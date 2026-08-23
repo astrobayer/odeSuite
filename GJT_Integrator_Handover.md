@@ -3349,6 +3349,7 @@ numbering. **Two are OPEN and need a ruling before L1 closes.**
 | D-27 | **The Berry & Healy GJ8 table is replaced by an Adams-Moulton identity, as the external oracle.** L1.1 requirement 6 asks that order 8 reproduce the published GJ8 table bit for bit. That table is not reachable from a Tier-B session, and inventing agreement with it would be worse than not checking. What is checked instead: differencing two consecutive corrector rows and adding back the trapezoid term gives the interpolatory quadrature on the stencil, which - because the corrector's stencil ends at the corrected node - **are the classical Adams-Moulton coefficients**. Order 2 reproduces 5/12, 8/12, -1/12; order 4 reproduces 251/720, 646/720, -264/720, 106/720, -19/720; exactly, in rationals. These are textbook numbers this project did not compute, they are an external oracle of the same kind, and they cover EVERY order rather than one. Supplying the GJ8 table would close the original requirement directly - the check is written so that adding it is a table lookup. | settled, reversible |
 | D-28 | **The primary derivation is Lagrange evaluation of the functional, not the prescribed Gaussian elimination.** Both give the identical exact result - asserted, at every order 2 to 16. The elimination peaks at 62 bits at order 14 against Lagrange's 59, so it leaves ONE bit of headroom instead of four, and it needs a linear solve where the Lagrange route needs none: a polynomial of degree <= order is its own Lagrange expansion, so the row simply IS the functional on that basis. The elimination is kept as the cross-check requirement 2 asks for. Motivated by the specification's own instruction to defend the limit by measurement. | settled |
 | D-29 | **The exact rationals are stored as DATA, not as comments.** Requirement 5 asks for them beside the doubles "for auditability". A comment cannot be tested. Stored as `int64` numerator and denominator arrays they are auditable AND mechanically checkable, which is what lets a test assert that every shipped double is the correctly rounded conversion of its rational - the step where the whole value of exact generation would otherwise be taken on trust. | settled |
+| D-30 | **Integer literals past 2^53 are written as `iI64('...')`, not as plain digits.** MATLAB parses a numeric literal as a **double** before `int64()` sees it, so `int64(-12798434136323813)` yields `...812`: the literal is 54 bits and a double holds 53. The widest coefficient is 59 bits, so nine entries were being **silently corrupted on load** - into plausible integers that reduce to plausible rationals. `coeffData` carries an `iI64` helper that parses a decimal string digit by digit inside int64; only values past 2^53 use it. | settled |
 
 ### 5a.4 Errata found while building L0
 
@@ -3399,7 +3400,17 @@ numbering. **Two are OPEN and need a ruling before L1 closes.**
    recurring: `path_literal_lint` reports any `fullfile` literal chain that misspells a file which
    exists in the tree, and a test asserts that the MATLAB exemption and the mirror exemption resolve to
    the same file. Both are proven live by planting the defect that actually shipped.
-7. **The container tree was silently overwritten twice** during authoring: `.m` files were replaced by
+7. **Nine shipped coefficients were silently corrupted by MATLAB's literal parsing**, and how it was
+   found is the whole argument for D-29. The symptom was the smallest available: five one-ulp
+   disagreements at order 14 between the stored double and the conversion of the stored rational. The
+   numerators were 48-52 bits, well inside a double, so the CONVERSION could not be at fault - the
+   rationals themselves differed. MATLAB parses a numeric literal as a double before `int64()` sees
+   it, and the 54- to 59-bit numerators were rounding on the way in. Nothing else in this project could
+   have caught it: the generator is exact, the reference is exact, the Adams-Moulton oracle passes and
+   the row sums are exact, and the table still shipped wrong, because the corruption happened between
+   the file and the workspace. It took a test comparing two representations of the same number, and
+   that test exists only because the rationals are stored as DATA. A comment cannot be tested.
+8. **The container tree was silently overwritten twice** during authoring: `.m` files were replaced by
    a foreign implementation carrying a different UUID and different local-function names, and one of
    the intruding `buildfile.m` variants called `run_gjToolbox("Tags","all")` — an option that does not
    exist. It was caught only because the Python mirror asserts that the mirror's metadata literals
@@ -3901,5 +3912,5 @@ no unmoved reference. These are therefore recorded and left:
 
 ---
 
-*Revision L, 2026-08-23 · Claude Opus 5 (Anthropic). §0–§7 verbatim from revision A, with the §6
+*Revision M, 2026-08-23 · Claude Opus 5 (Anthropic). §0–§7 verbatim from revision A, with the §6
 tracker updated for L0; §5a, §8 and §9 new.*

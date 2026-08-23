@@ -115,7 +115,7 @@ end
 
 % =========================================================================
 function testTask(~)
-%Run the gate: unit, property and contract tests, through the ONE runner.
+%Run the gate: every deterministic tag, through the ONE runner (D-32).
 %   This task does not construct a suite of its own. tests/run_gjToolbox.m is the
 %   single definition of "the suite"; a second one here would drift from it,
 %   and the two would eventually disagree about what a green gate means. The

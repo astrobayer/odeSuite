@@ -137,6 +137,23 @@ jobs:
   matlab:
     name: MATLAB gate
     needs: static
+    # if: always() - AND THE REASON IS NOT TOLERANCE FOR A RED STATIC JOB.
+    #
+    # The last step of this job regenerates toolbox/doc/html and uploads it.
+    # That artefact is the ONLY route by which a Tier-B session - no MATLAB,
+    # so it cannot run the generator - can repair a stale reference page
+    # (decision D-25). With a bare "needs: static", a static job that FAILS
+    # because a page is stale skips the job that produces the fix, and the
+    # branch is unrecoverable by any session: WORKFLOW_GUIDE Part 6's
+    # "a gate can fail on an artefact nobody in the session can produce",
+    # built by hand into this file.
+    #
+    # So the ordering is kept - MATLAB still starts after the cheap gates, and
+    # a static failure is still red - but the escape hatch is not gated behind
+    # the check that reports the problem it exists to solve. The cost is a
+    # MATLAB provisioning on runs that were going to be red anyway; the
+    # alternative cost is a branch nobody can unblock.
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

@@ -57,8 +57,8 @@ pattern = '\d+\.\d+\.\d+';
 marker  = 'version-literal-ok';
 % THE PATH PARTS ARE SEPARATE ARGUMENTS, so a bulk rename that rewrites
 % dotted NAMES cannot be trusted to rewrite them correctly: the namespace
-% migration turned 'gjVersion.m' into 'gjToolbox.versionInfo.m', a file  % retired-name-ok
-% name that matches nothing, and the one legitimate version literal in
+% migration turned the old version file name into a dotted one that
+% matches nothing, and the one legitimate version literal in
 % the repository stopped being excluded. tests/tVersionInfo.m now checks
 % that this path resolves to a file that exists.
 allowed = string(fullfile(root, 'toolbox', '+gjToolbox', 'versionInfo.m'));

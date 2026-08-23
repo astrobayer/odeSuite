@@ -225,6 +225,25 @@ class TestRepository(unittest.TestCase):
                            "the naive division never failed, so this test "
                            "proves nothing about why the algorithm exists")
 
+    def test_the_mirror_has_no_second_documentation_generator(self):
+        """[CONTRACT] toolbox/doc/html has exactly ONE generator, in MATLAB.
+
+        A comment saying "do not re-add this" is a reminder; this is a
+        mechanism. The Python renderer that used to live in repo_checks
+        produced the committed pages every round while gjToolboxBuild
+        .exportHelpHtml produced what shipped, and nothing compared them - the
+        two-sources-of-truth pattern DOCUMENTATION_GUIDE Part 3 exists to
+        prevent. The pages now come from the MATLAB generator alone, committed
+        from the CI artefact.
+        """
+        self.assertFalse(hasattr(rc, "export_help_html"),
+                         "a second documentation generator has reappeared in "
+                         "repo_checks; the MATLAB exportHelpHtml is the only "
+                         "authority and CI is the route that runs it")
+        src = (rc.REPO_ROOT / "tools" / "python" / "repo_checks.py").read_text()
+        self.assertNotIn("<html", src.lower(),
+                         "repo_checks is emitting HTML again")
+
     def test_manifest_matches_the_tree(self):
         """[CONTRACT] The shipped manifest describes the shipped tree."""
         import make_manifest

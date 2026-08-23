@@ -3337,13 +3337,14 @@ numbering. **Two are OPEN and need a ruling before L1 closes.**
 | D-15 | New folder **`tools/+gjToolboxBuild/`**, not in the §5 L0 tree. It holds the repository scanners, needed by *both* `buildfile.m` and the `[CONTRACT]` tests; putting them in `toolbox/` would ship build machinery to users, and duplicating them would let the build and the tests disagree about the rule they enforce. Not shipped in the `.mltbx`. | settled |
 | D-16 | **The `[PERF]` gate on `Budget` is DERIVED, not chosen.** P-03 asks for 1e7 `count()` calls in < 1 s, i.e. 100 ns/call - an absolute wall-clock figure, which §4.2 itself makes the *secondary* metric. The requirement underneath is a ratio, stated in P-03's own parenthesis: counting must not be the bottleneck beside a 30 us force model. At 5 % of 30 us the bound is **1.5 us/call**, and unlike 100 ns it does not move when the machine does. **Measured on R2026a/Linux: 0.062 us/call** - 24x inside the derived bound, and the spec's own 100 ns is met with 38 % to spare, so no design change is needed. The spec figure is met but deliberately not gated: 1.6x headroom would fail on a slower machine for a reason nobody could act on. Sanity check on the longest arc: 30 days at h = 5 s is 518,400 steps, 2 evaluations per PECE step, ~1.04e6 counted evaluations - an order of magnitude BELOW the 1e7 the spec names, so 0.065 s of counting against 31 s of force model. | settled |
 | D-17 | `mustBeStepSize` requires `isa(h,'double')`, so `int32(60)` and `single(60)` are refused rather than silently changing the arithmetic of the whole integration. **Negative `h` is accepted**: backward integration is a first-class case (R5 fixes the step, it does not fix the sign). | settled |
-| D-18 | Layer-2 documentation is **generated from the help blocks** by `gjToolboxBuild.exportHelpHtml`, not hand-written. §3.2 specifies `.mlx` export, which stands for the ten *topic* pages at L10; the per-function *reference* pages are generated so they cannot drift from the help text, and `buildtool doc` regenerates them. `toolbox/info.xml` deliberately carries no version number. | settled |
+| D-18 | Layer-2 documentation is **generated from the help blocks** by `gjToolboxBuild.exportHelpHtml`, not hand-written, and that MATLAB function is the **only** generator (amended 2026-08-23: a Python re-implementation in `repo_checks` was deleted, see D-25). §3.2 specifies `.mlx` export, which stands for the ten *topic* pages at L10; the per-function *reference* pages are generated so they cannot drift from the help text, and `buildtool doc` regenerates them. `toolbox/info.xml` deliberately carries no version number. | settled |
 | D-19 | `LICENSE` is **MIT**, copyright **Matthias Weigelt**, 2026. | settled |
 | D-20 | Source is **ASCII only** (no em dashes, no typographic quotes) and every file carries the footer `%   Generated <date> <HH:MM> UTC by Claude <model> (Anthropic).` Encoding robustness across the zip → Windows → MATLAB path; the footer is machine-checked by the structural lint. | settled |
 | D-21 | The version scan covers `toolbox/`, `tests/`, `tools/`, `buildfile.m` and `gjToolboxSetup.m`, excludes `toolbox/+gjToolbox/versionInfo.m`, and honours the line marker `% version-literal-ok` for generated fixtures. `CHANGELOG.md` is out of scope: it is *supposed* to list versions. | settled |
 | D-22 | **One test driver, `tests/run_gjToolbox.m`, and one output file, `tests/last_run.txt`.** See §8 rule S1. | settled |
 | D-23 | **The tree ships with `docs_src/MANIFEST.txt` and the runner verifies it before doing anything else.** See §8 rule S2. | settled |
 | D-24 | **One flat namespace, `gjToolbox`.** `+gj` and the `gjt` prefix are gone; `+gj/+util`, `+coeff`, `+core`, `+model`, `+alt` are collapsed into `toolbox/+gjToolbox/`, and the loose `toolbox/gjXxx.m` entry points move inside it. Flattened members carry their former sub-namespace as a prefix (`gj.coeff.generate` -> `gjToolbox.coeffGenerate`, `gj.core.step` -> `gjToolbox.coreStep`); `+util` members keep their names, which were already unambiguous. `gjVersion` becomes **`gjToolbox.versionInfo`** - NOT `gjToolbox.version`, because a package member is reachable by its short name from every other file in the package, so a member called `version` would shadow the built-in `version` for the whole toolbox, starting with `versionInfo` itself, which calls it. Error identifiers become `gjToolbox:...`; the build helpers become `gjToolboxBuild`; `run_gjt` -> `run_gjToolbox`, `gjt_setup` -> `gjToolboxSetup`. Internals now go in `toolbox/+gjToolbox/private/`, which is a real boundary rather than the convention the sub-namespaces were. | settled |
+| D-25 | **One documentation generator, and the committed pages come from CI.** `toolbox/doc/html` had two generators - `gjToolboxBuild.exportHelpHtml`, which ships and which `buildtool doc` runs, and a Python re-implementation in `repo_checks`, which is what actually produced the committed pages every round because the authoring sandbox has no MATLAB. Nothing compared them, and the first CI run measured the cost: fifteen content pages byte-identical, `gjToolbox.css` differing on four lines. The Python renderer is **deleted**; a test asserts it has not reappeared, so the rule is a mechanism rather than a comment. The pages are now committed from the CI artefact, which is the Tier-B route of `WORKFLOW_GUIDE` Part 6: CI runs the generator after the gate and uploads the output, a session commits it, **CI never commits**. | settled |
 
 ### 5a.4 Errata found while building L0
 
@@ -3567,9 +3568,17 @@ version scan enforces the absence.
 
 ### S6 — Documentation is generated where it can be
 
-Per-function reference HTML is rendered from the help blocks by `gjToolboxBuild.exportHelpHtml`, so layer-2
-documentation cannot drift from layer 1. Only the ten *topic* pages of §3.2 are authored by hand, as
-`.mlx`, at L10.
+Per-function reference HTML is rendered from the help blocks by `gjToolboxBuild.exportHelpHtml`, so
+layer-2 documentation cannot drift from layer 1. Only the ten *topic* pages of §3.2 are authored by
+hand, as `.mlx`, at L10.
+
+**That MATLAB function is the only generator, and a Tier-B session does not write those pages by
+hand.** It cannot run the generator, and a careful transcription that survives becomes a second
+generator with no tests - which is exactly what happened here and is recorded as D-25. The route is:
+CI runs the generator after the gate and uploads its output as an artefact; a session downloads it and
+commits only the files its change touched; **CI never commits**. Enumerate any further gate whose
+subject is a generated artefact *before* the tier goes away, not during the outage - the outage is
+when a shortcut looks reasonable.
 
 ### S7 — Trust the verification, not the tree
 
@@ -3860,16 +3869,12 @@ construction.**
 because the loop is what judges every other change and a round that alters it and something else has
 no unmoved reference. These are therefore recorded and left:
 
-1. **`toolbox/doc/html` has TWO generators, and they already disagree.** `gjToolboxBuild.exportHelpHtml`
-   (MATLAB, what `buildtool doc` runs) and `repo_checks.export_help_html` (Python, what has actually
-   been producing the shipped pages every round). `DOCUMENTATION_GUIDE` Part 3 is explicit that one
-   generator is the authority and a careful transcription becomes a second generator with no tests.
-   **Measured on the first CI run: the fifteen content pages are byte-identical and `gjToolbox.css`
-   differs on four lines** - the MATLAB writer wraps its rules at a narrower column. Cosmetic today,
-   and exactly the shape the guide warns about: the copy nobody reads is the one that rots, and a
-   rotted copy is indistinguishable from a fresh one until someone checks. Nothing checks. The fix is
-   to delete the Python generator and take the artefact from CI, which is the route Part 6 prescribes
-   and which this workflow already provides.
+1. ~~**`toolbox/doc/html` has TWO generators, and they already disagree.**~~ **CLOSED 2026-08-23,
+   decision D-25.** Measured on the first CI run: fifteen content pages byte-identical,
+   `gjToolbox.css` differing on four lines, because the MATLAB writer wraps its rules at a narrower
+   column. Cosmetic on the day it was found - and the copy nobody reads is the one that rots, so it
+   was not going to stay cosmetic. The Python renderer is deleted, a test asserts it has not
+   reappeared, and the committed pages now come from the CI artefact.
 2. **There is no documentation sync gate at all.** Nothing checks that the shipped reference pages
    still match the help blocks they were generated from. `DOCUMENTATION_GUIDE` Part 3 names this
    exactly: a stamp gate is not a content gate, and the expensive case is content rot behind a correct
@@ -3887,5 +3892,5 @@ no unmoved reference. These are therefore recorded and left:
 
 ---
 
-*Revision I, 2026-08-23 · Claude Opus 5 (Anthropic). §0–§7 verbatim from revision A, with the §6
+*Revision J, 2026-08-23 · Claude Opus 5 (Anthropic). §0–§7 verbatim from revision A, with the §6
 tracker updated for L0; §5a, §8 and §9 new.*

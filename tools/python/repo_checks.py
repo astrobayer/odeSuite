@@ -274,131 +274,29 @@ def structural_lint(
 
 
 # ---------------------------------------------------------------------------
-# documentation generation - mirror of gjToolboxBuild.exportHelpHtml
+# THE DOCUMENTATION GENERATOR USED TO LIVE HERE, AND IT WAS DELETED.
+#
+# toolbox/doc/html had TWO generators: gjToolboxBuild.exportHelpHtml, which is
+# what "buildtool doc" runs and what ships, and a Python re-implementation
+# here, which is what actually produced the committed pages every round
+# because the authoring sandbox has no MATLAB. Nothing compared them.
+#
+# DOCUMENTATION_GUIDE Part 3 names this exactly: one generator is the
+# authority, and a careful transcription that survives becomes a second
+# generator with no tests. The first CI run measured the cost - fifteen
+# content pages byte-identical, gjToolbox.css differing on four lines,
+# because the MATLAB writer wraps its rules at a narrower column. Cosmetic on
+# the day it was found, and the copy nobody reads is the one that rots.
+#
+# The pages are now produced by the MATLAB generator ALONE, and committed by
+# whoever can run it. In a Tier-B session that is nobody, so CI runs the
+# generator after the gate and uploads the output as an artefact
+# (WORKFLOW_GUIDE Part 6); a session downloads it and commits the files its
+# change touched. CI never commits.
+#
+# DO NOT RE-ADD A PYTHON RENDERER HERE. If a future session cannot regenerate
+# the pages, that is the artefact route's job, not a second implementation's.
 # ---------------------------------------------------------------------------
-
-CSS = """body { font-family: Helvetica, Arial, sans-serif; margin: 0; color: #1a1a1a; }
-.content { max-width: 52rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
-h1 { font-size: 1.7rem; border-bottom: 2px solid #cfd8dc; padding-bottom: .3rem; }
-h2 { font-size: 1.05rem; letter-spacing: .06em; color: #37474f; margin-top: 1.8rem; }
-.lead { font-size: 1.05rem; color: #37474f; }
-.crumb a { color: #00695c; text-decoration: none; font-size: .85rem; }
-pre { background: #f5f7f8; border-left: 3px solid #b0bec5; padding: .7rem 1rem;
-      overflow-x: auto; font-size: .87rem; line-height: 1.45; }
-table.api { border-collapse: collapse; width: 100%; font-size: .92rem; }
-table.api td { border-bottom: 1px solid #e0e0e0; padding: .35rem .5rem;
-               vertical-align: top; }
-table.api td:first-child { white-space: nowrap; font-family: Consolas, monospace; }
-.footer { margin-top: 2.5rem; color: #78909c; font-size: .8rem; }"""
-
-
-def _escape(s: str) -> str:
-    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-
-def _body(block: list[str]) -> str:
-    if not block:
-        return "<p><em>No help text.</em></p>"
-    txt = [_escape(re.sub(r"^\s*%\s?", "", line)) for line in block]
-    parts, buf = [], []
-
-    def flush():
-        if buf and any(x.strip() for x in buf):
-            parts.append("<pre>" + "\n".join(buf) + "</pre>")
-        buf.clear()
-
-    for line in txt:
-        if re.fullmatch(r"[A-Z][A-Z ]+", line.strip()):
-            flush()
-            parts.append(f"<h2>{line.strip()}</h2>")
-        else:
-            buf.append(line)
-    flush()
-    return "\n".join(parts)
-
-
-def export_help_html(out_dir: Path | None = None, banner: str | None = None):
-    """Mirror of gjToolboxBuild.exportHelpHtml; writes the committed reference pages."""
-    from gjToolbox_mirror import version_string
-
-    out_dir = out_dir or (REPO_ROOT / "toolbox" / "doc" / "html")
-    banner = banner or version_string()
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    files = [f for f in list_source_files(["toolbox"])
-             if "/doc/" not in f.as_posix()]
-    entries = []
-    for f in files:
-        info = help_block(f)
-        name = qualified_name(f)
-        h1 = re.sub(r"^\s*%\s*\S+\s*", "", info.h1).strip()
-        entries.append((name, h1))
-        page = "\n".join([
-            "<!DOCTYPE html>",
-            '<html lang="en">',
-            "<head>",
-            '<meta charset="utf-8"/>',
-            f"<title>{name}</title>",
-            '<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>',
-            "</head>",
-            "<body>",
-            '<div class="content">',
-            '<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>',
-            f"<h1>{name}</h1>",
-            f'<p class="lead">{_escape(h1)}</p>',
-            _body(info.block),
-            f'<p class="footer">{banner}</p>',
-            "</div>",
-            "</body>",
-            "</html>",
-        ])
-        (out_dir / f"{name}.html").write_text(page + "\n", encoding="utf-8")
-
-    entries.sort()
-    rows = "\n".join(
-        f'<tr><td><a href="{n}.html">{n}</a></td><td>{_escape(h)}</td></tr>'
-        for n, h in entries)
-    index = "\n".join([
-        "<!DOCTYPE html>",
-        '<html lang="en">',
-        "<head>",
-        '<meta charset="utf-8"/>',
-        "<title>Gauss-Jackson Toolbox</title>",
-        '<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>',
-        "</head>",
-        "<body>",
-        '<div class="content">',
-        "<h1>Gauss-Jackson Toolbox</h1>",
-        '<p class="lead">Precise orbit propagation by the doubly summed '
-        "Gauss-Jackson method. Reference pages are generated from the in-code "
-        "help, so they cannot drift.</p>",
-        "<h2>Functions and classes</h2>",
-        '<table class="api">',
-        rows,
-        "</table>",
-        f'<p class="footer">{banner}</p>',
-        "</div>",
-        "</body>",
-        "</html>",
-    ])
-    (out_dir / "index.html").write_text(index + "\n", encoding="utf-8")
-
-    toc_items = "\n".join(
-        f'        <tocitem target="{n}.html">{n} - {_escape(h)}</tocitem>'
-        for n, h in entries)
-    toc = "\n".join([
-        '<?xml version="1.0" encoding="utf-8"?>',
-        '<toc version="2.0">',
-        '    <tocitem target="index.html">Gauss-Jackson Toolbox',
-        '        <tocitem target="index.html">Reference</tocitem>',
-        toc_items,
-        "    </tocitem>",
-        "</toc>",
-    ])
-    (out_dir / "helptoc.xml").write_text(toc + "\n", encoding="utf-8")
-    (out_dir / "gjToolbox.css").write_text(CSS + "\n", encoding="utf-8")
-    return [e[0] for e in entries]
-
 
 # ---------------------------------------------------------------------------
 # Path-literal lint.

@@ -85,6 +85,19 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Install mirror dependencies
+        # The first CI run failed here, and it was the right failure: the
+        # authoring sandbox ships numpy and a bare hosted runner does not, so
+        # an undeclared dependency was invisible until a clean machine tried
+        # it. That is what this tier is for.
+        run: python3 -m pip install --upgrade pip -r tools/python/requirements.txt
+
+      - name: Record the oracle versions
+        # A measurement without its oracle version is not reproducible.
+        run: |
+          python3 -c "import sys, numpy; \
+            print('python', sys.version.split()[0], '| numpy', numpy.__version__)"
+
       - name: Ship manifest matches the tree
         # FIRST, before anything reads a source file. If the tree is not the
         # tree that was shipped, every result below describes something else.

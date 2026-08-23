@@ -1397,6 +1397,13 @@ end
 for k = 1:numel(summary.static.errors)
     fprintf(fid, '  CHECK ITSELF FAILED: %s\n', summary.static.errors{k});
 end
+% R3: a diagnostic is a claim about the world too. This file must not READ as
+% the whole gate when one part of the gate is judged elsewhere.
+fprintf(fid, ['  documentation sync : NOT JUDGED HERE. The reference pages ' ...
+    'are checked against\n                       the help blocks by ' ...
+    'tools/python/doc_sync.py, in the static\n' ...
+    '                       CI job, which every branch passes before this ' ...
+    'one runs.\n']);
 
 if ~isempty(summary.unexpected)
     fprintf(fid, '\n--- UNEXPECTED WARNING IDENTIFIER(S) - NOT GREEN ---\n');

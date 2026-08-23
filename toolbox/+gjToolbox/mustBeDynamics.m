@@ -32,7 +32,7 @@ function mustBeDynamics(d)
 %   EXAMPLE
 %     gjToolbox.mustBeDynamics(@(t,r,v) -3.986004418e14*r/norm(r)^3);
 %
-%   See also GJ.UTIL.MUSTBEFINITEHANDLE.
+%   See also GJTOOLBOX.MUSTBEFINITEHANDLE.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build provenance.
 %   Generated 2026-07-31 21:05 UTC by Claude Opus 5 (Anthropic).

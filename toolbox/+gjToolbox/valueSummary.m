@@ -29,7 +29,7 @@ function s = valueSummary(x)
 %     gjToolbox.valueSummary(Inf)          % 'Inf'
 %     gjToolbox.valueSummary(zeros(3,7))   % '[3x7 double]'
 %
-%   See also GJ.UTIL.MUSTBESTEPSIZE, GJ.UTIL.MUSTBEORDER.
+%   See also GJTOOLBOX.MUSTBESTEPSIZE, GJTOOLBOX.MUSTBEORDER.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build provenance.
 %   Generated 2026-07-31 21:05 UTC by Claude Opus 5 (Anthropic).

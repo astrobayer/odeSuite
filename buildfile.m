@@ -34,7 +34,7 @@ function plan = buildfile
 %   EXAMPLE
 %     buildtool check test
 %
-%   See also BUILDTOOL, GJTOOLBOX.VERSIONINFO, GJBUILD.SCANHARDCODEDVERSIONS.
+%   See also BUILDTOOL, GJTOOLBOX.VERSIONINFO, GJTOOLBOXBUILD.SCANHARDCODEDVERSIONS.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build provenance.
 %   Generated 2026-07-31 21:05 UTC by Claude Opus 5 (Anthropic).

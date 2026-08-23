@@ -3345,6 +3345,7 @@ numbering. **Two are OPEN and need a ruling before L1 closes.**
 | D-23 | **The tree ships with `docs_src/MANIFEST.txt` and the runner verifies it before doing anything else.** See §8 rule S2. | settled |
 | D-24 | **One flat namespace, `gjToolbox`.** `+gj` and the `gjt` prefix are gone; `+gj/+util`, `+coeff`, `+core`, `+model`, `+alt` are collapsed into `toolbox/+gjToolbox/`, and the loose `toolbox/gjXxx.m` entry points move inside it. Flattened members carry their former sub-namespace as a prefix (`gj.coeff.generate` -> `gjToolbox.coeffGenerate`, `gj.core.step` -> `gjToolbox.coreStep`); `+util` members keep their names, which were already unambiguous. `gjVersion` becomes **`gjToolbox.versionInfo`** - NOT `gjToolbox.version`, because a package member is reachable by its short name from every other file in the package, so a member called `version` would shadow the built-in `version` for the whole toolbox, starting with `versionInfo` itself, which calls it. Error identifiers become `gjToolbox:...`; the build helpers become `gjToolboxBuild`; `run_gjt` -> `run_gjToolbox`, `gjt_setup` -> `gjToolboxSetup`. Internals now go in `toolbox/+gjToolbox/private/`, which is a real boundary rather than the convention the sub-namespaces were. | settled |
 | D-25 | **One documentation generator, and the committed pages come from CI.** `toolbox/doc/html` had two generators - `gjToolboxBuild.exportHelpHtml`, which ships and which `buildtool doc` runs, and a Python re-implementation in `repo_checks`, which is what actually produced the committed pages every round because the authoring sandbox has no MATLAB. Nothing compared them, and the first CI run measured the cost: fifteen content pages byte-identical, `gjToolbox.css` differing on four lines. The Python renderer is **deleted**; a test asserts it has not reappeared, so the rule is a mechanism rather than a comment. The pages are now committed from the CI artefact, which is the Tier-B route of `WORKFLOW_GUIDE` Part 6: CI runs the generator after the gate and uploads the output, a session commits it, **CI never commits**. | settled |
+| D-26 | **The documentation sync gate, and a retired-name scan.** Nothing checked that the shipped reference pages still matched the help blocks they were generated from. That matters more here than in a project with a live toolchain: an authoring session is Tier B and CANNOT run the generator, so the only thing between a committed page and a reference silently missing a function was somebody remembering to fetch the CI artefact. `tools/python/doc_sync.py` makes it a mechanism. It decides staleness by **content**, not by the footer stamp - `DOCUMENTATION_GUIDE` Part 3's expensive case is rot behind a correct stamp - and it is a CHECKER, never a renderer, because a second renderer is what D-25 deleted. A second gate in the same file scans for names the namespace migration retired, in ANY case form: reading the tree found ten stale `GJ.UTIL.*` See-also lines, the check found **nineteen**. Both fire on planted defects in the same invocation, measured against the baseline rather than against zero. It runs in the `static` CI job, which every branch passes before the MATLAB job; `run_gjToolbox` does not judge it, and its log now says so. | settled |
 
 ### 5a.4 Errata found while building L0
 
@@ -3875,10 +3876,15 @@ no unmoved reference. These are therefore recorded and left:
    column. Cosmetic on the day it was found - and the copy nobody reads is the one that rots, so it
    was not going to stay cosmetic. The Python renderer is deleted, a test asserts it has not
    reappeared, and the committed pages now come from the CI artefact.
-2. **There is no documentation sync gate at all.** Nothing checks that the shipped reference pages
-   still match the help blocks they were generated from. `DOCUMENTATION_GUIDE` Part 3 names this
-   exactly: a stamp gate is not a content gate, and the expensive case is content rot behind a correct
-   stamp - twenty-one revisions of it, in the project that document is drawn from.
+2. ~~**There is no documentation sync gate at all.**~~ **CLOSED 2026-08-23, decision D-26.** It found
+   two defect classes on its first run, neither of which reading had found in full: nineteen retired
+   `GJ.UTIL.*` and `GJBUILD.*` names left by the namespace migration in uppercase See-also lines, and
+   - separately, by hand - a **stale bit budget in shipped help text**. `mustBeOrder` and `orderRange`
+   both stated 56 bits at order 14 with seven bits of headroom, taken from the specification's own
+   table, which §11.3 measured as 59 bits and four. One of the two was in an ERROR MESSAGE, so the
+   wrong number was being told to users. Corrected in the same round; the proper R1 fix - one
+   authority for the bit budget, in code - lands with `coeffGenerate` at L1.1, where the measurement
+   will live.
 3. **Evidence and status share one file.** `DOCUMENTATION_GUIDE` Part 4 wants them separated: a records
    file holds evidence and never status, the handover holds status and points at the evidence.
    Sections 5a and 11 here hold both.
@@ -3892,5 +3898,5 @@ no unmoved reference. These are therefore recorded and left:
 
 ---
 
-*Revision J, 2026-08-23 · Claude Opus 5 (Anthropic). §0–§7 verbatim from revision A, with the §6
+*Revision K, 2026-08-23 · Claude Opus 5 (Anthropic). §0–§7 verbatim from revision A, with the §6
 tracker updated for L0; §5a, §8 and §9 new.*

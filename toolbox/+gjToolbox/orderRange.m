@@ -4,11 +4,16 @@ function [kMin, kMax] = orderRange()
 %   validator, in the coefficient generator and in the coefficient tables.
 %   The ceiling is NOT a taste decision: exact coefficient generation runs in
 %   int64 rational arithmetic (project decision Q7, no Symbolic Toolbox), and
-%   the measured bit budget of the monomial system is 56 bits at order 14 -
-%   seven bits of headroom in a signed 64-bit integer - rising to 70 bits at
-%   order 16, which must ERROR rather than silently overflow. Order 14 is
-%   already far past practical need: POD runs at order 8 to 12 and the
-%   stability region shrinks as the order grows.
+%   the widest exact coefficient is 59 bits at order 14 against the 63 a
+%   signed 64-bit integer holds, rising to 65 bits at order 15, which must
+%   ERROR rather than silently overflow.
+%
+%   THE LIMIT IS A PROPERTY OF THE ANSWER, NOT OF THE METHOD. Measured
+%   2026-08-20: the peak intermediate of the derivation equals the peak of
+%   the final coefficients, so no better pivoting and no different basis can
+%   raise it - the numbers themselves do not fit. Order 14 is in any case far
+%   past practical need: POD runs at order 8 to 12 and the stability region
+%   shrinks as the order grows.
 %
 %   SYNTAX
 %     lim          = gjToolbox.orderRange()
@@ -34,7 +39,7 @@ function [kMin, kMax] = orderRange()
 %     [kMin, kMax] = gjToolbox.orderRange();
 %     orders = kMin:kMax;
 %
-%   See also GJ.UTIL.MUSTBEORDER.
+%   See also GJTOOLBOX.MUSTBEORDER.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build provenance.
 %   Generated 2026-07-31 21:05 UTC by Claude Opus 5 (Anthropic).

@@ -79,7 +79,7 @@ classdef Budget < handle
 %     Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson
 %     integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
 %
-%   See also GJ.UTIL.PHASE, GJPROPAGATE.
+%   See also GJTOOLBOX.PHASE, GJTOOLBOX.PROPAGATE.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build provenance.
 %   Generated 2026-07-31 21:05 UTC by Claude Opus 5 (Anthropic).

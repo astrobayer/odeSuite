@@ -122,6 +122,19 @@ jobs:
         working-directory: tools/python
         run: python3 -m unittest -v test_l0_mirror.TestRepository
 
+      - name: Documentation sync gate
+        # Two gates, reading different things: every public source has a page
+        # whose TEXT still carries its help block (a stamp gate would pass
+        # over exactly the rot that costs), and no source mentions a name the
+        # namespace migration retired. Both fire on planted defects in the
+        # same invocation - see doc_sync.py --self-test, run below.
+        working-directory: tools/python
+        run: python3 doc_sync.py
+
+      - name: Documentation gate fault-injection self-test
+        working-directory: tools/python
+        run: python3 doc_sync.py --self-test
+
       - name: Python mirror
         # The mirror is the pre-validation instrument, not a fallback
         # (VALIDATION_GUIDE Part 8). It carries the exact-rational derivation

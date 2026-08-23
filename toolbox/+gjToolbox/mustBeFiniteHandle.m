@@ -35,7 +35,7 @@ function mustBeFiniteHandle(f, nIn)
 %   EXAMPLE
 %     gjToolbox.mustBeFiniteHandle(@(t, r, v) -mu * r / norm(r)^3, 3);
 %
-%   See also GJ.UTIL.MUSTBEDYNAMICS.
+%   See also GJTOOLBOX.MUSTBEDYNAMICS.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build provenance.
 %   Generated 2026-07-31 21:05 UTC by Claude Opus 5 (Anthropic).

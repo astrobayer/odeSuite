@@ -27,7 +27,7 @@ function mustBeStateVector(x)
 %   EXAMPLE
 %     gjToolbox.mustBeStateVector([6878e3; 0; 0]);   % ok
 %
-%   See also GJ.UTIL.MUSTBESTATEMATRIX, GJ.UTIL.MUSTBEMONOTONICTIME.
+%   See also GJTOOLBOX.MUSTBESTATEMATRIX, GJTOOLBOX.MUSTBEMONOTONICTIME.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build provenance.
 %   Generated 2026-07-31 21:05 UTC by Claude Opus 5 (Anthropic).

@@ -27,7 +27,7 @@ function q = qualifiedName(file, toolboxDir)
 %   EXAMPLE
 %     gjToolboxBuild.qualifiedName("toolbox/+gjToolbox/Budget.m")   % "gjToolbox.Budget"
 %
-%   See also GJBUILD.EXPORTHELPHTML.
+%   See also GJTOOLBOXBUILD.EXPORTHELPHTML.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build provenance.
 %   Generated 2026-07-31 21:05 UTC by Claude Opus 5 (Anthropic).

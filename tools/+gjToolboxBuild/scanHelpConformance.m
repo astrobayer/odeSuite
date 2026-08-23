@@ -39,7 +39,7 @@ function findings = scanHelpConformance(roots)
 %     f = gjToolboxBuild.scanHelpConformance("toolbox");
 %     assert(isempty(f), "help text does not conform");
 %
-%   See also GJBUILD.SCANHARDCODEDVERSIONS, GJBUILD.EXPORTHELPHTML.
+%   See also GJTOOLBOXBUILD.SCANHARDCODEDVERSIONS, GJTOOLBOXBUILD.EXPORTHELPHTML.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build provenance.
 %   Generated 2026-07-31 21:05 UTC by Claude Opus 5 (Anthropic).

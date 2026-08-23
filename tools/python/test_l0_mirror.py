@@ -244,6 +244,30 @@ class TestRepository(unittest.TestCase):
         self.assertNotIn("<html", src.lower(),
                          "repo_checks is emitting HTML again")
 
+    def test_documentation_is_in_sync(self):
+        """[CONTRACT] Every page exists and still carries its help block."""
+        import doc_sync
+        findings = doc_sync.check_sync()
+        self.assertEqual(findings, [], f"\n" + "\n".join(findings))
+
+    def test_no_retired_names_remain(self):
+        """[CONTRACT] The namespace migration left nothing behind.
+
+        CODING_GUIDE Part 10: a rename pass in one case form is not a rename
+        pass. The 2026-08-01 migration rewrote the lowercase dotted names and
+        left GJ.UTIL.* and GJBUILD.* in NINETEEN uppercase See-also lines,
+        where each renders as a cross-reference to nothing. Reading the tree
+        found ten of them; this check found nineteen.
+        """
+        import doc_sync
+        findings = doc_sync.check_retired()
+        self.assertEqual(findings, [], f"\n" + "\n".join(findings))
+
+    def test_documentation_gates_detect_planted_defects(self):
+        """[CONTRACT] Both documentation gates are live, not vacuously passing."""
+        import doc_sync
+        self.assertEqual(doc_sync.self_test(), [])
+
     def test_manifest_matches_the_tree(self):
         """[CONTRACT] The shipped manifest describes the shipped tree."""
         import make_manifest

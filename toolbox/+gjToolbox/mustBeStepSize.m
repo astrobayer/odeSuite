@@ -27,7 +27,7 @@ function mustBeStepSize(h)
 %     gjToolbox.mustBeStepSize(5);     % ok
 %     gjToolbox.mustBeStepSize(-5);    % ok, backward integration
 %
-%   See also GJ.UTIL.MUSTBEORDER, GJ.UTIL.MUSTBEMONOTONICTIME.
+%   See also GJTOOLBOX.MUSTBEORDER, GJTOOLBOX.MUSTBEMONOTONICTIME.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build provenance.
 %   Generated 2026-07-31 21:05 UTC by Claude Opus 5 (Anthropic).

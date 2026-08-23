@@ -30,7 +30,7 @@ function mustBeMonotonicTime(t)
 %     gjToolbox.mustBeMonotonicTime([0 60 120]);    % ok
 %     gjToolbox.mustBeMonotonicTime([0 -60 -120]);  % ok, backward arc
 %
-%   See also GJ.UTIL.MUSTBESTEPSIZE.
+%   See also GJTOOLBOX.MUSTBESTEPSIZE.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build provenance.
 %   Generated 2026-07-31 21:05 UTC by Claude Opus 5 (Anthropic).

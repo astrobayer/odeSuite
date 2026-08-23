@@ -168,6 +168,12 @@ def check_retired(roots=("toolbox", "tests", "tools", "buildfile.m",
     for f in rc.list_source_files(list(roots)):
         rel = f.relative_to(rc.REPO_ROOT).as_posix()
         for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+            # The opt-out marker, same idiom as the version scan's
+            # "version-literal-ok". It exists for ONE case: a comment whose
+            # subject IS the migration, where naming the retired name is the
+            # point. A marker anywhere else is a defect wearing a hat.
+            if "retired-name-ok" in line:
+                continue
             m = _RETIRED_RE.search(line)
             if m:
                 findings.append(
@@ -177,13 +183,21 @@ def check_retired(roots=("toolbox", "tests", "tools", "buildfile.m",
 
 
 def self_test() -> list[str]:
-    """Prove both gates fire on a planted defect and are silent on a clean tree.
+    """Prove both gates fire on a planted defect, and restore the tree.
 
     VALIDATION_GUIDE Part 3: a check without a fixture proving it fires is not
     a check, and no coverage claim may come from an instrument written in the
-    same session as the change it checks unless that instrument has been shown
-    to fail on a known defect. The defects planted here are the two that were
-    ACTUALLY found when this file was written.
+    same session as the change it checks unless it has been shown to fail on a
+    known defect. The defects planted here are the two ACTUALLY found when
+    this file was written: a help block that moved on without its page, and an
+    uppercase retired name the migration missed.
+
+    IT MEASURES THE INCREMENT, NOT THE ABSENCE. An earlier version demanded a
+    clean baseline and reported "the tree was not clean to begin with" as a
+    self-test failure - which conflates "the gate found something" with "the
+    gate is broken", and is guaranteed to fire on exactly the branch where the
+    gate has just done its job. Comparing against the baseline findings is
+    also the stronger statement: THIS defect produces a NEW finding.
     """
     problems: list[str] = []
     sources = public_sources()
@@ -194,43 +208,58 @@ def self_test() -> list[str]:
     name = rc.qualified_name(victim)
     page = HTML_DIR / f"{name}.html"
     original_src = victim.read_text(encoding="utf-8")
+    base_sync = set(check_sync())
+    base_retired = set(check_retired())
 
-    if check_sync():
-        problems.append("self-test: the tree was not clean to begin with")
-
-    # 1. a page that no longer matches its source
+    # 1. a help block that has moved on without its page
     try:
         lines = original_src.splitlines(keepends=True)
+        planted = False
         for i, ln in enumerate(lines):
             if ln.startswith("%") and len(ln.strip()) > 30:
                 lines[i] = ln.rstrip("\n") + " PLANTED-DRIFT\n"
+                planted = True
                 break
+        if not planted:
+            problems.append("self-test: no help line to plant drift in")
         victim.write_text("".join(lines), encoding="utf-8")
-        if not check_sync():
+        if not (set(check_sync()) - base_sync):
             problems.append("check_sync missed a help block that had changed")
     finally:
         victim.write_text(original_src, encoding="utf-8")
 
-    # 2. a missing page
+    # 2. a page that is not there at all
     if page.is_file():
         original_page = page.read_text(encoding="utf-8")
         try:
             page.unlink()
-            if not check_sync():
+            if not (set(check_sync()) - base_sync):
                 problems.append("check_sync missed a deleted page")
         finally:
             page.write_text(original_page, encoding="utf-8")
+    else:
+        problems.append(f"self-test: {page.name} absent, cannot plant its loss")
 
-    # 3. a retired name
+    # 3. an uppercase retired name - the case the migration actually left
     try:
         victim.write_text(original_src + "\n% See also GJ.UTIL.SOMETHING.\n",
                           encoding="utf-8")
-        if not check_retired():
+        if not (set(check_retired()) - base_retired):
             problems.append("check_retired missed an uppercase retired name")
     finally:
         victim.write_text(original_src, encoding="utf-8")
 
-    if check_sync() or check_retired():
+    # 4. the marker must suppress, or the escape hatch is not real
+    try:
+        victim.write_text(
+            original_src + "\n% See also GJ.UTIL.SOMETHING.  % retired-name-ok\n",
+            encoding="utf-8")
+        if set(check_retired()) - base_retired:
+            problems.append("the retired-name-ok marker did not suppress")
+    finally:
+        victim.write_text(original_src, encoding="utf-8")
+
+    if set(check_sync()) != base_sync or set(check_retired()) != base_retired:
         problems.append("self-test: the tree was not restored")
     return problems
 

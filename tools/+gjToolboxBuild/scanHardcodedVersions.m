@@ -42,7 +42,7 @@ function findings = scanHardcodedVersions(roots)
 %     f = gjToolboxBuild.scanHardcodedVersions();
 %     assert(isempty(f), "hard-coded version literals found");
 %
-%   See also GJBUILD.SCANHELPCONFORMANCE, GJTOOLBOX.VERSIONINFO.
+%   See also GJTOOLBOXBUILD.SCANHELPCONFORMANCE, GJTOOLBOX.VERSIONINFO.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build provenance.
 %   Generated 2026-07-31 21:05 UTC by Claude Opus 5 (Anthropic).
@@ -57,7 +57,7 @@ pattern = '\d+\.\d+\.\d+';
 marker  = 'version-literal-ok';
 % THE PATH PARTS ARE SEPARATE ARGUMENTS, so a bulk rename that rewrites
 % dotted NAMES cannot be trusted to rewrite them correctly: the namespace
-% migration turned 'gjVersion.m' into 'gjToolbox.versionInfo.m', a file
+% migration turned 'gjVersion.m' into 'gjToolbox.versionInfo.m', a file  % retired-name-ok
 % name that matches nothing, and the one legitimate version literal in
 % the repository stopped being excluded. tests/tVersionInfo.m now checks
 % that this path resolves to a file that exists.

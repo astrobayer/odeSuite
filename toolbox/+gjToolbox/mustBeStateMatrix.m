@@ -28,7 +28,7 @@ function mustBeStateMatrix(Y)
 %   EXAMPLE
 %     gjToolbox.mustBeStateMatrix(zeros(6, 7));   % state + 6 STM columns
 %
-%   See also GJ.UTIL.MUSTBESTATEVECTOR.
+%   See also GJTOOLBOX.MUSTBESTATEVECTOR.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build provenance.
 %   Generated 2026-07-31 21:05 UTC by Claude Opus 5 (Anthropic).

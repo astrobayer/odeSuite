@@ -21,15 +21,26 @@ function mustBeOrder(k)
 %
 %   ALGORITHM
 %     The ceiling is exact-arithmetic capacity, not taste: coefficients are
-%     generated in int64 rational arithmetic (project decision Q7); the
-%     monomial system needs 56 bits at order 14 and 70 bits at order 16, so
-%     16 would overflow int64 and must be refused rather than rounded.
+%     generated in int64 rational arithmetic (project decision Q7).
+%
+%     MEASURED, 2026-08-20, and it is a property of the ANSWER rather than of
+%     any solution method: the widest exact coefficient of the summed tables
+%     is 59 bits at order 14 and 65 bits at order 15, against the 63 a signed
+%     64-bit integer holds. The peak intermediate of the derivation turns out
+%     to EQUAL the peak of the final coefficients, so no better pivoting, no
+%     different basis and no cleverer elimination can raise the limit - the
+%     numbers themselves do not fit. Orders above 14 must therefore be
+%     refused rather than rounded.
+%
+%     An earlier version of this text quoted 56 bits and seven bits of
+%     headroom, from the specification's own table. Re-deriving that table,
+%     as the specification asks, does not reproduce it.
 %
 %   EXAMPLE
 %     gjToolbox.mustBeOrder(8);    % ok
 %     gjToolbox.mustBeOrder(11);   % ok, odd orders are supported
 %
-%   See also GJ.UTIL.ORDERRANGE, GJ.UTIL.MUSTBESTEPSIZE.
+%   See also GJTOOLBOX.ORDERRANGE, GJTOOLBOX.MUSTBESTEPSIZE.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build provenance.
 %   Generated 2026-07-31 21:05 UTC by Claude Opus 5 (Anthropic).
@@ -39,8 +50,9 @@ if ~(isnumeric(k) && isscalar(k) && isreal(k) && isfinite(k) && ...
     error('gjToolbox:validator:order', ...
         ['Integration order must be an integer in [2, 14]; got %s. ' ...
          'The upper limit is exact-arithmetic capacity: coefficients are ' ...
-         'generated in int64 rational arithmetic, which holds order 14 ' ...
-         'with 7 bits of headroom but overflows at order 16 (70 bits).'], ...
+         'generated in int64 rational arithmetic, and the widest exact ' ...
+         'coefficient is 59 bits at order 14 against the 63 an int64 ' ...
+         'holds. Order 15 needs 65 and does not fit.'], ...
         gjToolbox.valueSummary(k));
 end
 end

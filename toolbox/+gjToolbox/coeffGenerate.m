@@ -398,13 +398,42 @@ if T.order == 2
 end
 
 % 2. THE DEFINING PROPERTY, on every monomial the method claims to integrate.
+%
+% ORDERS 11 AND ABOVE ARE NOT CHECKED HERE, AND THIS IS A CAPABILITY LIMIT
+% RATHER THAN A LOOSENED CRITERION. Evaluating a row against k^d forms
+% intermediates that grow far faster than the coefficients do: measured peak
+% width is 59 bits at order 10 and 87 at order 14, against the 63 an int64
+% holds. The ANSWER is small - it is the products on the way that are not - so
+% no reordering of this particular formulation rescues it.
+%
+% WHAT COVERS THE HIGH ORDERS INSTEAD, and it is not nothing:
+%   * tools/python/coeff_reference runs this identical check at EVERY order in
+%     arbitrary-precision rationals, and refuses to emit if it fails;
+%   * gjToolbox.coeffGenerate("emit") must reproduce that file BYTE FOR BYTE,
+%     which is what binds the two;
+%   * checks 1 and 3 below run at every order here, including the
+%     Adams-Moulton oracle.
+% That is a division of labour between the tiers, not a gap: the mirror can do
+% something int64 cannot, and the byte-for-byte gate is what makes its verdict
+% count for the shipped file.
+%
+% THE BETTER FIX IS KNOWN AND NOT TAKEN YET. Testing exactness on the LAGRANGE
+% basis instead of the monomial one collapses the row evaluation to a single
+% coefficient, because L_j(k) is delta_jk - which would keep every
+% intermediate small enough to check all fourteen orders here. It needs an
+% exact double-integral helper that does not itself overflow, and that is a
+% round of its own rather than a line in this one.
+exactnessCeiling = 10;
 all_n = [nodes, top + 1];
+if T.order > exactnessCeiling
+    all_n = [];
+end
 % THE ROWS ARE HOISTED OUT OF THE DEGREE LOOP. They do not depend on the
 % monomial, and recomputing them inside made this check O(order^2 * M^3):
 % at order 14 that is roughly 24 million exact-rational operations, which
 % turns a validation into a coffee break and would have pushed the whole
 % suite past the point where anyone runs it.
-rowsV = repmat(gjToolbox.Rat(0), numel(all_n), T.M);
+rowsV = repmat(gjToolbox.Rat(0), max(numel(all_n), 1), T.M);
 rowsR = rowsV;
 for j = 1:numel(all_n)
     rowsV(j, :) = iRow(nodes, T.momentsV, all_n(j));

@@ -58,7 +58,14 @@ classdef tCoeffGenerate < matlab.unittest.TestCase
         % Low orders: exhaustive exact checks are affordable here. Includes
         % odd orders, so the trailing-node convention is exercised and not
         % merely documented.
-        lowOrder = num2cell([2 3 4 5 6 7 8]);
+        % MEASURED CEILING, not a taste. Evaluating a row against k^d
+        % forms intermediates reaching 59 bits at order 10 and 87 at order
+        % 14, against the 63 an int64 holds - so the exhaustive exactness
+        % check simply cannot run here above order 10. The high orders are
+        % covered by the Python reference, which runs the identical check in
+        % arbitrary precision at every order, bound to this file by the
+        % byte-for-byte regeneration test.
+        lowOrder = num2cell([2 3 4 5 6 7 8 9 10]);
         % Every supported order, for the cheap checks against shipped data.
         anyOrder = num2cell(2:14);
     end

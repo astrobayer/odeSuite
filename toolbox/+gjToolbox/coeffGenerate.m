@@ -392,13 +392,24 @@ end
 
 % 2. THE DEFINING PROPERTY, on every monomial the method claims to integrate.
 all_n = [nodes, top + 1];
+% THE ROWS ARE HOISTED OUT OF THE DEGREE LOOP. They do not depend on the
+% monomial, and recomputing them inside made this check O(order^2 * M^3):
+% at order 14 that is roughly 24 million exact-rational operations, which
+% turns a validation into a coffee break and would have pushed the whole
+% suite past the point where anyone runs it.
+rowsV = repmat(gjToolbox.Rat(0), numel(all_n), T.M);
+rowsR = rowsV;
+for j = 1:numel(all_n)
+    rowsV(j, :) = iRow(nodes, T.momentsV, all_n(j));
+    rowsR(j, :) = iRow(nodes, T.momentsR, all_n(j));
+end
 for d = 0:T.order
     s = repmat(gjToolbox.Rat(0), 1, numel(all_n));
     S = s;
     for j = 1:numel(all_n)
         n = all_n(j);
-        fr = iRow(nodes, T.momentsV, n);
-        qr = iRow(nodes, T.momentsR, n);
+        fr = rowsV(j, :);
+        qr = rowsR(j, :);
         fv = gjToolbox.Rat(0);
         qv = gjToolbox.Rat(0);
         for i = 1:numel(nodes)

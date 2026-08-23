@@ -268,6 +268,32 @@ class TestRepository(unittest.TestCase):
         import doc_sync
         self.assertEqual(doc_sync.self_test(), [])
 
+    def test_shipped_coefficients_match_the_reference(self):
+        """[REGRESSION] coeffData.m is what the verified derivation produces.
+
+        The committed file is written by coeff_reference because a Tier-B
+        session has no MATLAB. This is the Python half of the acceptance gate;
+        tCoeffGenerate's byte-for-byte test is the MATLAB half, and the two
+        together are what make the shipped table trustworthy on a machine that
+        never runs either.
+        """
+        import coeff_reference
+        self.assertEqual(coeff_reference.main(["--check"]), 0)
+
+    def test_coefficients_pass_every_validation(self):
+        """[PROPERTY] The three gates the generator refuses to emit without.
+
+        The external oracle is the one that matters: the corrector reduces to
+        the classical Adams-Moulton coefficients, which are textbook numbers
+        this project did not compute. Every other check here would pass on a
+        self-consistent set of wrong coefficients.
+        """
+        import coeff_reference
+        for order in range(2, 15):
+            problems = coeff_reference.validate(
+                order, coeff_reference.tables(order))
+            self.assertEqual(problems, [], f"order {order}")
+
     def test_manifest_matches_the_tree(self):
         """[CONTRACT] The shipped manifest describes the shipped tree."""
         import make_manifest

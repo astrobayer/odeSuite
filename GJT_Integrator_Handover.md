@@ -3822,26 +3822,54 @@ The Tier-B artefact route of `WORKFLOW_GUIDE` Part 6 is wired: after the gate, C
 `toolbox/doc/html` and uploads it as an artefact. **CI never commits.** A session downloads the
 artefact and commits only the files its change touched.
 
-### 12.2 Debts opened by this round
+### 12.2 First verdict
+
+**Green on CI, MCP debt open** - in those words, never as "green" (`WORKFLOW_GUIDE` Part 6).
+
+Run [32651149246](https://github.com/matweigelt/odeSuite/actions/runs/32651149246), branch
+`ci/github-actions`, 2026-08-23. MATLAB R2026a Update 4 on `ubuntu-latest`, no Parallel Computing
+Toolbox. Both jobs green: manifest verified over 59 files, version literals none outside
+`versionInfo.m`, help conformance clean, code analyzer available and silent, **129 / 129 test points,
+0 failed, 0 incomplete, 10.73 s**, warning inventory empty.
+
+Note the release: the runner is **Update 4** where the last MCP run was Update 3. That is the CI/MCP
+split doing its job, and it is why both tiers are reported separately.
+
+**Prediction reconciliation, and a correction to the method.** Predicted 117; executed 129. The
+prediction is a finding even when the suite is green, and this one was wrong for a reason worth
+keeping: the grep counted test-function *declarations*, and MATLAB expands a parameterised test into
+one point per parameter value. `tBudget` carries a six-valued `phaseName` (+5) and `tValidators` an
+eight-valued `order` (+7). 117 + 5 + 7 = 129, exactly. Per class the executed counts also match the
+last MCP run where the classes are unchanged - `tRunner` 35 -> 37 is the two label tests added with
+the invocation-provenance change, and `tRat` 26 is new. **A declared-versus-executed reconciliation in
+this project must add the cardinality of every `TestParameter` property, or it under-counts by
+construction.**
+
+### 12.3 Debts opened by this round
 
 | debt | why | discharged by |
 |---|---|---|
-| **MATLAB MCP unavailable.** Every MATLAB claim in this round is Tier B: pre-validated in the mirror, unrun on a real MATLAB. | The bridge is down; development continues against CI per O37. | The first `matlab` job that reports green, cited by run id. |
+| **MATLAB MCP unavailable.** The bridge is down, so no verdict from the local machine. | Development continues against CI per O37; the row carries the reason, not just the word. | An MCP run of `run_gjToolbox()`. CI green does NOT discharge it: the tiers cover different ground on purpose - CI is a hosted Linux runner without the Parallel Computing Toolbox, and it is now also a different MATLAB update than the local machine. |
 | **Branch protection on `main` is NOT set.** | The token lacks `Administration`; the endpoint returns 403. `WORKFLOW_GUIDE` Part 3 calls that the safer default. | Matthias, in the web UI: require the `static` and `matlab` checks, and require branches to be up to date. **Until then CI is a reporting system, not a gate** - anyone, including a future session, can merge red. |
 | **The `csuites` job does not exist.** | There is no native layer yet; MEX kernels arrive at L4. | Added between `static` and `matlab` when the first C file lands, building the numerical core with plain `gcc` and no `mex.h`. |
 | **`perf` is not gated in CI.** | `VALIDATION_GUIDE` Part 4 withdraws absolute budgets: a budget is a ratio against a baseline **on the same machine**, and a hosted runner is a different machine every run. | The MCP tier, where the machine is known. The default tag set - unit, property, contract - is what blocks in CI. |
 
-### 12.3 Findings raised, NOT fixed in this round
+### 12.4 Findings raised, NOT fixed in this round
 
 `WORKFLOW_GUIDE` Part 6b: a change that touches the workflow itself is never mixed with anything,
 because the loop is what judges every other change and a round that alters it and something else has
 no unmoved reference. These are therefore recorded and left:
 
-1. **`toolbox/doc/html` has TWO generators and nothing compares them.** `gjToolboxBuild.exportHelpHtml`
+1. **`toolbox/doc/html` has TWO generators, and they already disagree.** `gjToolboxBuild.exportHelpHtml`
    (MATLAB, what `buildtool doc` runs) and `repo_checks.export_help_html` (Python, what has actually
    been producing the shipped pages every round). `DOCUMENTATION_GUIDE` Part 3 is explicit that one
    generator is the authority and a careful transcription becomes a second generator with no tests.
-   The CI step added this round will show on its first run whether the two agree.
+   **Measured on the first CI run: the fifteen content pages are byte-identical and `gjToolbox.css`
+   differs on four lines** - the MATLAB writer wraps its rules at a narrower column. Cosmetic today,
+   and exactly the shape the guide warns about: the copy nobody reads is the one that rots, and a
+   rotted copy is indistinguishable from a fresh one until someone checks. Nothing checks. The fix is
+   to delete the Python generator and take the artefact from CI, which is the route Part 6 prescribes
+   and which this workflow already provides.
 2. **There is no documentation sync gate at all.** Nothing checks that the shipped reference pages
    still match the help blocks they were generated from. `DOCUMENTATION_GUIDE` Part 3 names this
    exactly: a stamp gate is not a content gate, and the expensive case is content rot behind a correct

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Declares the toolbox to the MATLAB documentation browser. The version
+     number is deliberately absent: it lives only in gjToolbox.versionInfo.m (D-10). -->
+<productinfo>
+    <matlabrelease>R2024b</matlabrelease>
+    <name>Gauss-Jackson Toolbox</name>
+    <type>toolbox</type>
+    <icon></icon>
+    <help_location>doc/html</help_location>
+    <help_contents_icon>$toolbox/matlab/icons/bookicon.gif</help_contents_icon>
+</productinfo>

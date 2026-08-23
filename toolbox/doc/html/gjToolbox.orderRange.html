@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.orderRange</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.orderRange</h1>
+<p class="lead">Return the supported Gauss-Jackson order range.</p>
+<pre>ORDERRANGE Return the supported Gauss-Jackson order range.
+  Single point of access for the order limits, which appear in the option
+  validator, in the coefficient generator and in the coefficient tables.
+  The ceiling is NOT a taste decision: exact coefficient generation runs in
+  int64 rational arithmetic (project decision Q7, no Symbolic Toolbox), and
+  the measured bit budget of the monomial system is 56 bits at order 14 -
+  seven bits of headroom in a signed 64-bit integer - rising to 70 bits at
+  order 16, which must ERROR rather than silently overflow. Order 14 is
+  already far past practical need: POD runs at order 8 to 12 and the
+  stability region shrinks as the order grows.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    lim          = gjToolbox.orderRange()
+    [kMin, kMax] = gjToolbox.orderRange()
+</pre>
+<h2>INPUTS</h2>
+<pre>    (none)
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    kMin  double  [1 x 1]  Lowest supported order, 2 (dimensionless).
+    kMax  double  [1 x 1]  Highest supported order, 14 (dimensionless).
+          double  [1 x 2]  With one output: [kMin kMax].
+</pre>
+<h2>ERRORS</h2>
+<pre>    (none)
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    Constant. Both even and odd orders in [kMin, kMax] are supported; for
+    odd orders the stencil carries its extra node on the trailing side
+    (project decision Q6).
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    [kMin, kMax] = gjToolbox.orderRange();
+    orders = kMin:kMax;
+
+  See also GJ.UTIL.MUSTBEORDER.</pre>
+<p class="footer">Gauss-Jackson Toolbox 3.0.0 (2026-07-31)</p>
+</div>
+</body>
+</html>

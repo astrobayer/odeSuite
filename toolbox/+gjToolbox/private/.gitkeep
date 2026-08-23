@@ -1,0 +1,9 @@
+Internal helpers go here.
+
+A function in a private/ folder is callable ONLY from the folder above it,
+which is the package itself. That is a stronger boundary than the +util,
++core, +coeff sub-namespaces it replaces: those were only a convention, and
+gj.util.Budget was as reachable from outside as gjPropagate.
+
+The eight public names of section 4 stay in +gjToolbox; everything they lean
+on that no caller should ever see belongs here.

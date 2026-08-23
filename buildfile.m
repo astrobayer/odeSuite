@@ -1,0 +1,337 @@
+function plan = buildfile
+%BUILDFILE Build plan for the Gauss-Jackson Toolbox (buildtool, R2022b+).
+%   Defines every automated action on this repository. Nothing here needs an
+%   internet connection, the Symbolic Toolbox or the Parallel Computing
+%   Toolbox; the Symbolic Toolbox is NOT AVAILABLE in this project (decision
+%   Q7) and appears nowhere, not even behind a licence check.
+%
+%   SYNTAX
+%     buildtool                 % default tasks: check, test
+%     buildtool check
+%     buildtool test
+%     buildtool testFull
+%     buildtool coverage
+%     buildtool coeff
+%     buildtool doc
+%     buildtool bench
+%     buildtool package
+%
+%   INPUTS
+%     (none) Task selection happens on the buildtool command line.
+%
+%   OUTPUTS
+%     plan  matlab.buildtool.Plan  [1 x 1]  The build plan.
+%
+%   ERRORS
+%     Each task throws on failure with the identifier of the check that
+%     failed, e.g. gjToolboxBuild:check:hardcodedVersion. Task failures are surfaced
+%     by buildtool itself.
+%
+%   ALGORITHM
+%     Tasks are the local functions named <name>Task. Dependencies are
+%     declared below, so "buildtool package" runs the whole chain.
+%
+%   EXAMPLE
+%     buildtool check test
+%
+%   See also BUILDTOOL, GJTOOLBOX.VERSIONINFO, GJBUILD.SCANHARDCODEDVERSIONS.
+
+%   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build provenance.
+%   Generated 2026-07-31 21:05 UTC by Claude Opus 5 (Anthropic).
+
+plan = buildplan(localfunctions);
+
+plan("test").Dependencies     = "check";
+plan("testFull").Dependencies = "check";
+plan("coverage").Dependencies = "check";
+plan("doc").Dependencies      = "check";
+plan("package").Dependencies  = ["check", "test", "doc"];
+
+plan.DefaultTasks = ["check", "test"];
+end
+
+% =========================================================================
+function checkTask(~)
+%Static analysis: code issues, version literals, help-text conformance.
+iAddPaths();
+root = gjToolboxBuild.repoRoot();
+nFail = 0;
+
+% --- 1. Code Analyzer -----------------------------------------------------
+srcRoots = string(fullfile(root, {'toolbox', 'tests'}));
+srcRoots = srcRoots(arrayfun(@isfolder, srcRoots));
+if isempty(which('codeIssues'))
+    fprintf('  SKIP  codeIssues is unavailable in this release.\n');
+elseif isempty(srcRoots)
+    fprintf('  SKIP  no source folders to analyse.\n');
+else
+    issues = codeIssues(srcRoots);
+    errs = issues.Issues(issues.Issues.Severity == "error", :);
+    if height(errs) > 0
+        disp(errs(:, {'Location', 'LineStart', 'Description'}));
+        nFail = nFail + 1;
+        fprintf('  FAIL  code analyzer: %d error-severity issue(s).\n', height(errs));
+    else
+        fprintf('  ok    code analyzer: 0 error-severity issues.\n');
+    end
+end
+
+% --- 2. No hard-coded version literals ------------------------------------
+vf = gjToolboxBuild.scanHardcodedVersions();
+if height(vf) > 0
+    disp(vf);
+    nFail = nFail + 1;
+    fprintf(['  FAIL  %d hard-coded version literal(s) outside ' ...
+        'gjToolbox.versionInfo.m ' ...
+        '(design decision D-10).\n'], height(vf));
+else
+    fprintf(['  ok    version literal appears only in ' ...
+        'toolbox/+gjToolbox/versionInfo.m.\n']);
+end
+
+% --- 3. Help-text conformance --------------------------------------------
+hf = gjToolboxBuild.scanHelpConformance(["toolbox", "tools", ...
+    "gjToolboxSetup.m", string(fullfile('tests', 'run_gjToolbox.m'))]);
+hard = hf(strlength(hf.Missing) > 0, :);
+soft = hf(strlength(hf.Missing) == 0 & strlength(hf.Warnings) > 0, :);
+if height(hard) > 0
+    disp(hard);
+    nFail = nFail + 1;
+    fprintf('  FAIL  %d file(s) missing required help sections.\n', height(hard));
+else
+    fprintf('  ok    help text conforms in every source file.\n');
+end
+if height(soft) > 0
+    fprintf('  note  %d file(s) missing recommended sections (not fatal).\n', ...
+        height(soft));
+end
+
+if nFail > 0
+    error('gjToolboxBuild:check:failed', ...
+        'check FAILED: %d of 3 static checks did not pass.', nFail);
+end
+fprintf('PASS  check: 3 of 3 static checks passed.\n');
+end
+
+% =========================================================================
+function testTask(~)
+%Run the gate: unit, property and contract tests, through the ONE runner.
+%   This task does not construct a suite of its own. tests/run_gjToolbox.m is the
+%   single definition of "the suite"; a second one here would drift from it,
+%   and the two would eventually disagree about what a green gate means. The
+%   runner also writes tests/last_run.txt, which is the artefact a reviewer
+%   is asked to read, so running the gate and producing the evidence are the
+%   same act.
+iAddPaths();
+run_gjToolbox("Strict", true, "Label", "buildtool test");
+fprintf('PASS  test: see tests/last_run.txt for the full record.\n');
+end
+
+% =========================================================================
+function testFullTask(~)
+%Run every tag, including precision, perf, regression and external.
+iAddPaths();
+run_gjToolbox("Full", true, "Strict", true, ...
+    "Label", "buildtool testFull");
+fprintf('PASS  testFull: see tests/last_run.txt for the full record.\n');
+end
+
+% =========================================================================
+function coverageTask(~)
+%Measure statement coverage of toolbox/ and write doc/coverage/.
+%   Coverage is a MEASUREMENT, not the gate, and it is separated from the
+%   gate on purpose. The plugin needs one runner across the whole suite,
+%   which is incompatible with the per-file invocation that makes a load
+%   failure attributable - and attribution is worth more in a gate than a
+%   coverage number is. So the gate runs file by file in run_gjToolbox, and this
+%   task builds the folder-level suite once, purely to measure. It does not
+%   decide anything.
+iAddPaths();
+iRunCoverage(["unit", "property", "contract"]);
+end
+
+% =========================================================================
+function coeffTask(~)
+%Regenerate the exact coefficient tables and diff against the committed file.
+iAddPaths();
+if isempty(which('gjToolbox.coeffGenerate'))
+    fprintf('  SKIP  coeff: gjToolbox.coeffGenerate does not exist yet (level L1).\n');
+    return
+end
+root = gjToolboxBuild.repoRoot();
+committed = fullfile(root, 'toolbox', '+gjToolbox', 'coeffData.m');
+tmp = [tempname '.m'];
+closer = onCleanup(@() iDelete(tmp));
+gjToolbox.coeffGenerate(tmp);
+if ~isfile(committed)
+    error('gjToolboxBuild:coeff:missing', ...
+        'No committed coefficient file at %s; run gjToolbox.coeffGenerate.', committed);
+end
+if ~isequal(readlines(committed), readlines(string(tmp)))
+    error('gjToolboxBuild:coeff:drift', ...
+        ['Regenerated coefficients differ from the committed file (%s). ' ...
+         'Design rule R2: tables are exact constants, so a difference means ' ...
+         'either the generator or the committed file is wrong.'], committed);
+end
+fprintf('PASS  coeff: regenerated tables are bit-identical to the committed file.\n');
+end
+
+% =========================================================================
+function docTask(~)
+%Export Live Script topic pages and generate reference HTML from help text.
+iAddPaths();
+root   = gjToolboxBuild.repoRoot();
+outDir = fullfile(root, 'toolbox', 'doc', 'html');
+
+mlx = dir(fullfile(root, 'examples', '*.mlx'));
+for i = 1:numel(mlx)
+    [~, base] = fileparts(mlx(i).name);
+    export(fullfile(mlx(i).folder, mlx(i).name), ...
+        fullfile(outDir, [base '.html']));
+end
+fprintf('  ok    exported %d Live Script topic page(s).\n', numel(mlx));
+
+pages = gjToolboxBuild.exportHelpHtml(outDir);
+fprintf('  ok    generated %d reference page(s) into toolbox/doc/html.\n', ...
+    numel(pages));
+
+texFile = fullfile(root, 'doc', 'theory.tex');
+if isfile(texFile) && iHasPdflatex()
+    old = cd(fullfile(root, 'doc'));
+    closer = onCleanup(@() cd(old));
+    [st, out] = system('pdflatex -interaction=nonstopmode theory.tex');
+    if st ~= 0
+        disp(out);
+        error('gjToolboxBuild:doc:latex', 'pdflatex failed on doc/theory.tex.');
+    end
+    fprintf('  ok    built doc/theory.pdf.\n');
+else
+    fprintf('  SKIP  doc/theory.tex or pdflatex is unavailable.\n');
+end
+
+fprintf('PASS  doc: documentation regenerated.\n');
+end
+
+% =========================================================================
+function benchTask(~)
+%Run the work-precision benchmark and write doc/benchmarks.md.
+iAddPaths();
+if isempty(which('gjToolbox.workPrecision'))
+    fprintf('  SKIP  bench: gjToolbox.workPrecision does not exist yet (level L9).\n');
+    return
+end
+root = gjToolboxBuild.repoRoot();
+gjToolbox.workPrecision("OutputFile", fullfile(root, 'doc', 'benchmarks.md'));
+fprintf('PASS  bench: doc/benchmarks.md regenerated.\n');
+end
+
+% =========================================================================
+function packageTask(~)
+%Package the .mltbx, stamping version and UUID from gjToolbox.versionInfo.
+iAddPaths();
+root       = gjToolboxBuild.repoRoot();
+toolboxDir = fullfile(root, 'toolbox');
+v          = gjToolbox.versionInfo();
+
+% The build stamp is what turns gjToolbox.versionInfo().BuildDate from NaT into a date.
+stampFile = fullfile(toolboxDir, '+gjToolbox', 'buildstamp.txt');
+fid = fopen(stampFile, 'w');
+if fid < 0
+    error('gjToolboxBuild:package:stamp', 'Cannot write build stamp: %s', stampFile);
+end
+fprintf(fid, '%s\n', string(datetime('now', 'TimeZone', 'UTC'), 'uuuu-MM-dd HH:mm:ss'));
+fclose(fid);
+clear gjToolbox.versionInfo    % drop the persistent cache so the stamp is picked up
+
+releaseDir = fullfile(root, 'release');
+if ~isfolder(releaseDir)
+    mkdir(releaseDir);
+end
+outFile = fullfile(releaseDir, sprintf('GaussJacksonToolbox-%s.mltbx', v.Version));
+
+opts = matlab.addons.toolbox.ToolboxOptions(toolboxDir, v.Uuid);
+opts.ToolboxName       = v.Name;
+opts.ToolboxVersion    = v.Version;
+opts.ToolboxMatlabPath = string(toolboxDir);   % toolbox/ only: never tests/ or tools/
+opts.OutputFile        = outFile;
+opts.MinimumMatlabRelease = v.MatlabMin;
+matlab.addons.toolbox.packageToolbox(opts);
+
+fprintf('PASS  package: %s\n', outFile);
+end
+
+% =========================================================================
+% Local helpers - not tasks.
+% =========================================================================
+function iAddPaths()
+%IADDPATHS Put toolbox/, tools/ and tests/ on the path for the build.
+%   tests/ is included because the test tasks delegate to tests/run_gjToolbox.m
+%   rather than constructing a suite of their own.
+root = fileparts(mfilename('fullpath'));
+addpath(fullfile(root, 'toolbox'));
+addpath(fullfile(root, 'tools'));
+addpath(fullfile(root, 'tests'));
+end
+
+% -------------------------------------------------------------------------
+function iRunCoverage(tags)
+%IRUNCOVERAGE Build a tag-selected folder suite and measure its coverage.
+%   NOT the gate. See COVERAGETASK for why this construction is deliberately
+%   different from the one in tests/run_gjToolbox.m.
+import matlab.unittest.TestSuite
+import matlab.unittest.selectors.HasTag
+import matlab.unittest.plugins.CodeCoveragePlugin
+import matlab.unittest.plugins.codecoverage.CoverageReport
+
+root     = gjToolboxBuild.repoRoot();
+testsDir = fullfile(root, 'tests');
+if ~isfolder(testsDir) || isempty(dir(fullfile(testsDir, '**', 't*.m')))
+    fprintf('PASS  coverage: no test files present (empty tree).\n');
+    return
+end
+
+sel = HasTag(tags(1));
+for i = 2:numel(tags)
+    sel = sel | HasTag(tags(i));
+end
+suite = TestSuite.fromFolder(testsDir, sel, 'IncludingSubfolders', true);
+
+if isempty(suite)
+    fprintf('PASS  coverage: no tests matched tags [%s].\n', strjoin(tags, ' '));
+    return
+end
+
+runner = testrunner("textoutput");
+covDir = fullfile(root, 'doc', 'coverage');
+if ~isfolder(covDir)
+    mkdir(covDir);
+end
+runner.addPlugin(CodeCoveragePlugin.forFolder( ...
+    fullfile(root, 'toolbox'), 'IncludingSubfolders', true, ...
+    'Producing', CoverageReport(covDir, 'MainFile', 'index.html')));
+
+results = runner.run(suite);
+nPass = nnz([results.Passed]);
+fprintf('PASS  coverage: %d of %d passed in %.2f s [tags: %s].\n', ...
+    nPass, numel(results), sum([results.Duration]), strjoin(tags, ' '));
+fprintf('      report: %s\n', fullfile(covDir, 'index.html'));
+end
+
+% -------------------------------------------------------------------------
+function tf = iHasPdflatex()
+%IHASPDFLATEX True if pdflatex is callable from the shell.
+if ispc
+    [st, ~] = system('where pdflatex');
+else
+    [st, ~] = system('which pdflatex');
+end
+tf = (st == 0);
+end
+
+% -------------------------------------------------------------------------
+function iDelete(f)
+%IDELETE Remove a temporary file if it exists.
+if isfile(f)
+    delete(f);
+end
+end

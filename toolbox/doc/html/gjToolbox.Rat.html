@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.Rat</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.Rat</h1>
+<p class="lead">Exact rational number on a pair of int64, with overflow DETECTION.</p>
+<pre>RAT Exact rational number on a pair of int64, with overflow DETECTION.
+  The foundation the whole toolbox's correctness rests on. The coefficient
+  tables are derived once, offline, in exact arithmetic, precisely so that
+  no conditioning question can reach the shipped numbers - and that is only
+  true if the arithmetic really is exact. A silent overflow here would
+  produce a plausible wrong coefficient that every downstream test would
+  then confirm.
+
+  MATLAB INTEGER ARITHMETIC SATURATES, IT DOES NOT WRAP. int64 overflow
+  yields intmax quietly, with no error and no warning, so a saturated
+  product looks like an ordinary large number. Every multiply and every add
+  is therefore checked BEFORE it happens, and every reduction is by GCD
+  immediately afterwards so that magnitudes never drift upward without
+  cause.
+
+  THE SUPPORTED ORDER CEILING IS A PROPERTY OF THE ANSWER, NOT THE METHOD.
+  The widest exact coefficient of the summed Gauss-Jackson tables is 59 bits
+  at order 14 and 65 bits at order 15 (measured; see gjToolbox.coeffGenerate
+  and tRat). No cleverer elimination can change that: the number itself does
+  not fit. Hence orders 2..14 (project decision Q6), and order 15 and above
+  must ERROR rather than fall back to double.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    r = gjToolbox.Rat(n)              integer n, denominator 1
+    r = gjToolbox.Rat(n, d)           n/d, reduced, sign carried by Num
+    c = a + b, a - b, a * b, a / b    exact, overflow checked
+    tf = a == b, a &lt; b, a &lt;= b, ...   exact comparison
+    x = double(r)                     CORRECTLY ROUNDED, see ALGORITHM
+    s = string(r)                     "n/d", or "n" when d is 1
+</pre>
+<h2>PROPERTIES</h2>
+<pre>    Num  int64 [1 x 1]  Numerator. Carries the sign. Reduced against Den.
+    Den  int64 [1 x 1]  Denominator. Strictly positive, always. Reduced.
+</pre>
+<h2>METHODS</h2>
+<pre>    Rat        Construct from one or two integers.
+    plus       a + b, exact.
+    minus      a - b, exact.
+    mtimes     a * b, exact. Also times (.*), same operation on scalars.
+    mrdivide   a / b, exact. Also rdivide (./).
+    uminus     -a. Errors on the one value that cannot be negated.
+    abs        |a|.
+    sign       -1, 0 or 1, as a double.
+    isZero     True when the numerator is zero.
+    eq ne lt le gt ge   Exact comparison by cross-multiplication.
+    double     Correctly rounded conversion. See ALGORITHM.
+    string     Human-readable form. Also char and disp.
+    bitWidth   max(bits in |Num|, bits in Den). Instrumentation for the
+               bit-budget measurement; not part of the arithmetic.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:rat:overflow      An operation would exceed int64. The message
+                                names the operation and both operands, so a
+                                generator run says which order and which
+                                step ran out of room.
+    gjToolbox:rat:zeroDenom     Denominator zero.
+    gjToolbox:rat:notInteger    An input is not an integer value.
+    gjToolbox:rat:intMin        An input is intmin('int64'), whose magnitude
+                                has no int64 representation, so it cannot be
+                                reduced or negated safely.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    Reduction. After every operation both parts are divided by their GCD and
+    the sign is moved to the numerator. Reducing EVERY time, rather than at
+    the end, is what keeps the intermediates small enough to fit: deferring
+    it overflows the coefficient generation several orders earlier.
+
+    Overflow checks. Before a*b the test is |b| &gt; intmax/|a|, done in int64
+    so the check itself cannot overflow. Before a+b the test is on the sign
+    of the operands and the remaining headroom. No operation is attempted
+    and then inspected, because a saturated result is indistinguishable from
+    a legitimate intmax.
+
+    DOUBLE CONVERSION IS NOT double(Num)/double(Den). Numerator and
+    denominator reach 59 bits, past the 53 a double holds exactly, so that
+    expression rounds both operands and then divides two already-wrong
+    numbers. On random 62-bit pairs it gives the wrong double about 6% of
+    the time (measured). Instead the significand is built by integer long
+    division: the quotient is normalised into [1,2) by powers of two, 53
+    bits are extracted one at a time, then a round bit and a sticky bit, and
+    round-half-to-even is applied. Every intermediate stays below 2^61.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    a = gjToolbox.Rat(1, 12);
+    b = gjToolbox.Rat(-1, 120);
+    disp(string(a + b))                 % "3/40"
+    double(gjToolbox.Rat(int64(2)^59 - 1, int64(3)))
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson
+    integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
+    Muller, J.-M. et al. (2018). Handbook of Floating-Point Arithmetic,
+    2nd ed., chapter 4, on correctly rounded division.
+
+  See also GJTOOLBOX.COEFFGENERATE, GJTOOLBOX.COEFFTABLES.</pre>
+<p class="footer">Gauss-Jackson Toolbox 3.0.0 (2026-07-31)</p>
+</div>
+</body>
+</html>

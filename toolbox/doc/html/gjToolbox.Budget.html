@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.Budget</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.Budget</h1>
+<p class="lead">Count and limit force-model evaluations.</p>
+<pre>BUDGET Count and limit force-model evaluations.
+  Design rule R6: EVERY force-model evaluation in the toolbox passes through
+  a Budget. Force evaluations are the currency of this project - they are
+  the cost function the integrator exists to minimise, and they are the only
+  machine-independent performance metric, so they are counted exactly rather
+  than timed. The limit is also the guard against a runaway iteration: v1.8
+  shipped a startup loop that could take 50 corrector passes without anyone
+  noticing, which is what MaxEvals now makes impossible.
+
+  A Budget is a HANDLE object so that the kernel, the planner and the
+  diagnostics all see the same counter without passing it back out of every
+  call. Thread safety is neither provided nor needed: each parfor worker
+  constructs its own Budget (gjToolbox.propagateBatch, level L6).
+
+  COUNTING COST. count() is a handle-method call; in interpreted MATLAB that
+  costs of order 1 microsecond, which is small next to a 30 microsecond
+  force model but NOT free. Two idioms keep it small: resolve the phase to
+  an integer index once before a loop (see gjToolbox.Phase), and count m
+  columns of one vectorised evaluation with a single call, count(idx, m).
+</pre>
+<h2>SYNTAX</h2>
+<pre>    b = gjToolbox.Budget()
+    b = gjToolbox.Budget(maxEvals)
+    b.count(phase)
+    b.count(phase, k)
+    n = b.total
+    s = b.byPhase
+    b.reset()
+    b.summary()
+    t = b.summary()
+</pre>
+<h2>PROPERTIES</h2>
+<pre>    MaxEvals  double  [1 x 1]  Evaluation ceiling, dimensionless. Immutable
+                               after construction. Default Inf.
+    Counts    double  [1 x 6]  Per-phase counts, indexed by gjToolbox.Phase.
+                               Read-only from outside the class.
+    total     double  [1 x 1]  Dependent. Total evaluations counted.
+    byPhase   struct  [1 x 1]  Dependent. Fields startup, predictor,
+                               corrector, event, interpolant, user, each
+                               double [1x1].
+</pre>
+<h2>METHODS</h2>
+<pre>    Budget    Constructor. INPUT maxEvals double [1x1], nonnegative, may be
+              Inf; default Inf. OUTPUT b gjToolbox.Budget [1x1].
+    count     Increment a phase. INPUTS phase (string | char |
+              gjToolbox.Phase | double [1x1] index), k double [1x1]
+              increment, default 1. OUTPUT none.
+    reset     Zero all counters. INPUTS none. OUTPUT none.
+    summary   Report. INPUTS none. OUTPUT t table [7 x 3] with variables
+              Phase (string), Evaluations (double), Percent (double); the
+              last row is the total. With no output argument it prints a
+              formatted block instead.
+    indexOf   (Static) Resolve a phase to its counter index. INPUT phase
+              (string | char | gjToolbox.Phase | double). OUTPUT idx double
+              [1x1] in 1..6.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:budget:exceeded   The count passed MaxEvals. The message carries the
+                         full per-phase breakdown, because the useful
+                         question after a budget blow-up is always "which
+                         phase ate it".
+    gjToolbox:budget:phase      An unknown phase name, or a numeric index outside
+                         1..gjToolbox.Phase.numPhases().
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    A fixed 1-by-6 double vector plus a running total. No dynamic fields, no
+    map, no growth, no allocation per call. The limit test is one comparison
+    against the cached running total.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    b = gjToolbox.Budget(1000);
+    iPred = double(gjToolbox.Phase.Predictor);
+    b.count(iPred, 7);           % one vectorised call over 7 columns
+    b.count("corrector");
+    b.summary();
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson
+    integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
+
+  See also GJ.UTIL.PHASE, GJPROPAGATE.</pre>
+<p class="footer">Gauss-Jackson Toolbox 3.0.0 (2026-07-31)</p>
+</div>
+</body>
+</html>

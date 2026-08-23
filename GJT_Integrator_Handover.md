@@ -1,0 +1,3795 @@
+# Gauss-Jackson Toolbox v3.0 — Implementation Handover
+## Document 1 of 2: the INTEGRATOR toolbox
+
+**Companion to:** `GJT_v3_Review_and_Redesign.md` (read §5 and §6 of that document first)
+**Sister document:** `OFM_ForceModel_Handover.md` — the force-model toolbox, developed separately
+**Scope boundary:** this document contains **no force modelling whatsoever**. It specifies the
+numerical integrator and the *interface* that force models must satisfy. The only dynamics inside
+this toolbox are three analytic reference problems used as test fixtures.
+**Created:** 2026-07-23 · Claude Opus 4.8 (Anthropic)
+**Revised:** 2026-07-31 · Claude Opus 5 (Anthropic) — revisions C to G: level **L0 delivered**, repaired after the first real MATLAB runs, and migrated to the single flat `gjToolbox` namespace (D-24). §5a records what
+L0 built and the decisions D-11 to D-23 it had to make; §8 states the standing project rules that bind
+every later level (one runner, one log, a ship manifest); §9 is the handoff into L1. §0–§7 are unchanged
+except for the L0 row of the §6 tracker.
+**Purpose:** work through the build of v3.0 one function at a time, in separate chats, without losing
+coherence between them.
+
+---
+
+## Table of contents
+
+- [0. How to use this document](#0-how-to-use-this-document)
+- [1. The global preamble](#1-the-global-preamble--paste-at-the-top-of-every-implementation-chat)
+- [2. Coding standards](#2-coding-standards)
+- [3. Documentation guidelines](#3-documentation-guidelines)
+- [4. Test guidelines](#4-test-guidelines)
+- [5. Level prompts](#5-level-prompts) — L0 Foundation · L1 Coefficients · L2 Time · L3 Dynamics interface ·
+  L4 Kernels · L5 Planning · L6 Driver · L7 Diagnostics · L8 Alternatives · L9 Verification · L10 Delivery
+- [5a. L0 delivery record](#5a-l0-delivery-record--foundation-added-2026-07-31-revised-2026-08-01) — what L0 built, and what it decided
+- [6. Progress tracker](#6-progress-tracker)
+- [7. Final integration checklist](#7-final-integration-checklist)
+- [8. Standing project rules](#8-standing-project-rules-added-2026-07-31-these-bind-every-later-level) — how a round is run
+- [9. What L1 inherits](#9-what-l1-inherits-added-2026-07-31)
+- [11. L1 derivation record](#11-l1-derivation-record---the-mathematics-settled-2026-08-20) — **corrects the L1.1 prompt**
+- [10. Namespace migration](#10-namespace-migration---what-moved-and-the-two-things-that-could-not-2026-08-01) — the old-to-new name map
+
+---
+
+## 0. How to use this document
+
+**One prompt per architectural level.** The toolbox has eleven levels; §5 has eleven prompts. Each
+delivers a coherent, independently testable slice rather than a single file, so a level is one
+sitting rather than four or seven.
+
+1. Work **top to bottom**. Dependencies are strictly downward: a level never needs code from a
+   higher one.
+2. For each level: open a **fresh chat** and paste §1 (global preamble) + §2 (coding standards) +
+   §4.1 (test template) + the level's fenced prompt. That is the complete context needed.
+3. When a level is finished, tick it in §6 and paste its **finished source files** (not summaries)
+   into the next chat, for the components the next level calls directly.
+4. **Never** let an implementation chat invent an interface for something it depends on. If a
+   signature is unclear, come back here and fix this document first — this file is the contract.
+5. Every level ends with an **acceptance gate** demanding measured numbers. Do not start the next
+   level until it passes. The gates are the reason grouping by level is safe: a level is only
+   "done" when its components work *together*.
+
+**If a level is too large for one sitting**, split it at the component boundaries shown in its
+BUILD ORDER block — never in the middle of a component — and carry the finished files forward. The
+gate still applies to the level as a whole.
+
+**Effort estimate:** WP0–WP5 is the minimum viable v3.0 (≈ 20 prompts). WP6–WP7 are enhancements.
+WP8–WP9 are not optional — they are interleaved with WP0–WP5 (see the tracker).
+
+---
+
+## 1. The global preamble — paste at the top of every implementation chat
+
+```text
+CONTEXT — Gauss-Jackson Toolbox v3.0 (MATLAB R2024b+, targeting R2026a)
+
+You are implementing one function of a MATLAB toolbox for precise orbit propagation,
+designed for GRACE-class precise orbit determination. I am an experienced MATLAB
+programmer and a geodesist; be technical, be terse, do not explain MATLAB basics.
+
+ARCHITECTURE (do not deviate; do not invent interfaces for other functions):
+
+  L6 user surface : gjToolbox.propagate, gjToolbox.Options, gjToolbox.Dynamics, gjToolbox.invariants,
+                    gjToolbox.selectStep, gjToolbox.compare, gjToolbox.propagateBatch, gjToolbox.versionInfo
+  L5 drivers      : segment/breakpoint planning, event loop, output policy
+  L4 kernels      : gjToolbox.coreStartup, gjToolbox.coreStep, gjToolbox.coreInterpolant,
+                    gjToolbox.coreLte, gjToolbox.coreEvents, gjToolbox.coreReseed
+  L3 dynamics     : gjToolbox.DynamicsSource (the FROZEN INTERFACE);
+                    gjToolbox.Dynamics (the adapter); gjToolbox.modelVariational;
+                    gjToolbox.reference* (analytic test problems only)
+  L2 time         : gjToolbox.Grid (two-part epoch + integer step index)
+  L1 coefficients : gjToolbox.coeffTables / data / generate / verify
+  L0 foundation   : gjToolbox.versionInfo, gjToolbox.validators, gjToolbox.budget
+
+  A layer may only call layers strictly below it.
+
+NON-NEGOTIABLE DESIGN RULES:
+  R1 One formulation only: the DOUBLY-SUMMED Gauss-Jackson form. The non-summed
+     ("closed") form is 930x worse on long arcs and exists only as a test oracle.
+  R2 Coefficients are EXACT CONSTANTS generated offline in rational arithmetic.
+     Never solve a linear system for coefficients at run time.
+  R3 Time is two-part: (epoch, offset). Node times are index*h composed carefully,
+     never accumulated. No tolerance may ever be scaled by the MAGNITUDE OF
+     ABSOLUTE TIME - only by the local step size h.
+  R4 The integrated state is an n-by-m matrix Y. Column 1 is the trajectory;
+     further columns are state-transition-matrix columns or parameter
+     sensitivities or ensemble members. The kernel is column-agnostic.
+  R5 Fixed step. Never adapt the step inside a segment - it would corrupt the
+     running sums. Estimate the local error and report it instead.
+  R6 Every force-model evaluation is counted through gjToolbox.budget.
+  R7 Compensated (Neumaier) summation for all running sums and all time
+     accumulation.
+  R8 Use arguments blocks for validation. No hand-rolled isfield/narginchk
+     parsing. No positional option overloads.
+  R9 SCOPE: this toolbox contains NO force modelling. No gravity field, no
+     drag, no SRP, no ephemerides, no empirical accelerations, no external
+     data files. Real force models live in a SEPARATE toolbox that implements
+     the gjToolbox.DynamicsSource interface. The only dynamics here are three
+     analytic reference problems (harmonic oscillator, two-body, J2) that
+     exist solely as test fixtures and documentation examples. If a prompt
+     tempts you to add a force, it belongs in the other document.
+
+UNITS AND FRAMES: SI throughout (m, m/s, m/s^2, s) unless a function's help says
+otherwise. State vectors are COLUMN vectors. Histories are stored as
+n-by-m-by-N arrays internally and returned as N-by-n for the scalar case.
+
+PROJECT DECISIONS (settled 2026-07-24; treat as given, do not re-open):
+  Q1 FORCE-MODEL BINDING: support BOTH a plain @(t,r,v) handle (the default,
+     lowest-ceremony path) AND a MEX entry point taking n-by-m natively. The
+     binding is resolved ONCE at gjToolbox.Dynamics construction into a bound caller;
+     there is never a mode branch inside the stepping loop.
+  Q2 GRADIENTS: fully analytic gradients ARE available. The analytic path is
+     primary. Finite differences remain implemented, but only as (a) a
+     fallback for users without gradients and (b) the ORACLE that validates
+     the analytic gradient in the test suite. Because gradients are exact,
+     STM tolerances are TIGHT (1e-12, not 1e-6).
+  Q3 POD FLAVOUR: BOTH reduced-dynamic and purely dynamic. For THIS toolbox
+     that means two things must be first-class, even though the forces that
+     motivate them live elsewhere: (a) breakpoints, discontinuity handling and
+     gjToolbox.coreReseed("restart") are on the CRITICAL PATH; (b) parameter
+     sensitivities must use the time-windowed column scheme (P-11), driven by
+     activation windows the force model declares through the interface. The
+     integrator never learns WHAT a parameter is - only when it is active.
+  Q4 ARC LENGTH: both short and 30-day arcs. OutputFcn streaming is built in
+     from the start but is optional; OutputSelection defaults to "all".
+  Q5 TIME SCALE: TAI is the internal standard, everywhere, without exception.
+     gjToolbox.Grid stores its epoch as datetime with TimeZone "TAI"; every t handed
+     to a dynamics source is an offset in SI seconds from that TAI epoch.
+     Conversions to/from UTC, GPS, TT or UT1 are the CALLER's business and
+     happen outside the integrator - it never applies a leap second. Say so in
+     every help text where time enters.
+  Q6 ORDER RANGE: 2 to 14, even AND odd. For odd orders the stencil carries
+     the extra node on the TRAILING side. The upper limit is 14, not 16: see
+     Q7 - it is set by exact-arithmetic capacity, and it is verified, not
+     guessed. Order 14 is already far beyond practical need (the stability
+     region shrinks with order, and POD runs at 8-12).
+  Q7 NO SYMBOLIC TOOLBOX. Exact coefficient generation uses int64 rational
+     arithmetic implemented in this toolbox (gjToolbox.Rat), NOT sym/vpa. This
+     was verified numerically before being specified - see the measured bit
+     budget in L1 component 1. Orders 2-14 fit int64 with headroom; order 16
+     needs 70 bits and must ERROR, not silently overflow.
+  Q8 FRAMES: the integrator is FRAME-AGNOSTIC. It never rotates anything and
+     never needs to know which frame it is in. Accelerations go in and come
+     out in whatever inertial frame the dynamics source works in - in practice
+     ECI, with the force-model toolbox performing every required rotation
+     internally. gjToolbox.frames exists ONLY for diagnostics (RTN error
+     decomposition) and as a shared geometric utility; no kernel calls it.
+  Q9 gjToolbox.Options IS A VALUE CLASS, not a struct. Rationale in L6.
+
+DELIVERABLE FOR EVERY PROMPT:
+  1. The function file, complete, with full help text per the standard below.
+  2. Its test file, per the test guidelines below.
+  3. A 3-line summary of any design decision you had to make that this
+     document did not specify - flag it, do not silently choose.
+
+If you cannot run MATLAB, say so explicitly, mark every numerical claim as
+UNVERIFIED, and provide a Python mirror of the algorithm that reproduces the
+key numbers so they can be checked before the MATLAB code is trusted.
+```
+
+---
+
+## 2. Coding standards
+
+### 2.1 File header and help text template
+
+Every function file, without exception:
+
+```matlab
+function [out1, out2] = gjToolbox.thing(in1, in2, opts)
+%GJTOOLBOX.THING One-line H1 summary, imperative mood, ends with a period.
+%   Longer description: what it does, what it assumes, and the one thing a user
+%   is most likely to get wrong. Two to six sentences. State the reference
+%   (author, year) for any published algorithm.
+%
+%   SYNTAX
+%     out1 = gjToolbox.thing(in1, in2)
+%     [out1, out2] = gjToolbox.thing(in1, in2, opts)
+%
+%   INPUTS
+%     in1   double  [n x 1]      Position at the epoch, ECI, m.
+%     in2   double  [1 x 1]      Step size, s. Must be nonzero and finite.
+%     opts  gjToolbox.Options [1 x 1]    Validated option set. Optional; default gjToolbox.Options().
+%
+%   OUTPUTS
+%     out1  double  [N x n]      Position history, one row per grid node, m.
+%     out2  struct  [1 x 1]      Diagnostics. Fields:
+%                                  .forceEvals  double [1x1]  force-model calls
+%                                  .lteMax      double [1x1]  max local error, m
+%
+%   ERRORS
+%     gjToolbox.thing:size      IN1 and IN2 are not conformable.
+%     gjToolbox.thing:step      IN2 is zero, NaN, or Inf.
+%
+%   ALGORITHM
+%     Two to ten lines. The equation numbers from doc/theory.pdf, or the
+%     reference equation. Enough that a reader can check the code against it.
+%
+%   EXAMPLE
+%     r0 = [6878e3; 0; 0];
+%     out = gjToolbox.thing(r0, 60);
+%
+%   REFERENCES
+%     Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson
+%     integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
+%
+%   See also GJPROPAGATE, GJOPTIONS.
+
+%   Gauss-Jackson Toolbox — see gjToolbox.versionInfo for version and build provenance.
+%   Generated 2026-07-23 by Claude Opus 4.8 (Anthropic).
+```
+
+**Rules that follow from this template**
+- The `INPUTS`/`OUTPUTS` blocks always show **type, dimension, description, and unit**. Dimensions use
+  the symbols `n` (state length), `m` (columns), `N` (grid nodes), `p` (parameters) consistently.
+- Every documented error identifier must exist in the code, and every `error()` in the code must be
+  documented. A contract test enforces this (P-32).
+- The provenance footer carries **date and model**, but *not* the version number — the version lives
+  only in `gjToolbox.versionInfo` (design decision D-10). `buildfile.m` verifies that no file hard-codes a version.
+
+### 2.2 Style
+
+| Rule | Rationale |
+|---|---|
+| `arguments` blocks for all validation; custom validators in `gjToolbox.validators` | R8; puts the contract next to the signature |
+| Error identifiers `namespace:shortReason`, message states **what** was wrong and **what to do** | Users act on messages, not on stack traces |
+| No `%#ok<AGROW>` — preallocate. `N` is always known before stepping. | v1.8 grew four arrays per segment |
+| No `eval`, no `assignin`, no dynamic field names in hot paths | Blocks JIT |
+| Hot loops: no `cellfun`, no anonymous-function calls per step, no `struct` field access per step — hoist to locals before the loop | Interpreter overhead is the second cost after the force model |
+| One function = one job. If the help text needs the word "and" twice in the H1 line, split it. | v1.8's `odegj2.m` did seven jobs in 682 lines |
+| Public functions live in `toolbox/`; everything else in `toolbox/+gjToolbox/...` | Namespace hygiene; `localSummedAnchors` was public by accident |
+| Numeric literals in the algorithm get a comment naming their origin | Traceability of the 1e-8, 1e-10, 1e-14 magic numbers in v1.8 |
+
+---
+
+## 3. Documentation guidelines
+
+Three documentation layers, each with a different audience. **All three are toolbox deliverables.**
+
+### 3.1 Layer 1 — in-code help (`help gjToolbox.thing`)
+Per the template in §2.1. Enforced by contract tests.
+
+### 3.2 Layer 2 — doc-browser HTML (`doc gjToolbox.thing`)
+- Authored as MATLAB Live Scripts (`.mlx`) in `examples/`, one per topic — **not** hand-written HTML.
+- Exported by `buildfile.m` via `export(mlxFile, htmlFile)` into `toolbox/doc/html/`.
+- `toolbox/info.xml` declares `<help_location>doc/html</help_location>`; `helptoc.xml` gives the tree.
+- Required topic pages:
+
+| Page | Content |
+|---|---|
+| `GettingStarted` | Install, first propagation, reading a `gjToolbox.Solution` |
+| `DynamicsLifecycle` | **The construct → prepare → evaluate model, for users new to it — see §4a below for the full teaching text this page must deliver** |
+| `ChoosingOrderAndStep` | Work-precision guidance, `gjToolbox.selectStep`, the stability ceiling |
+| `VariationalEquations` | STM and sensitivity propagation for POD — the flagship page |
+| `Breakpoints` | Empirical accelerations, manoeuvres, data gaps, why the table must restart |
+| `DenseOutput` | The native interpolant, consistency of (r,v), observation epochs |
+| `Diagnostics` | `report()`, invariants, LTE, contraction factor, force budget |
+| `Performance` | Force-eval budgeting, PECE vs PECEC, `gjToolbox.propagateBatch`, when `parfor` pays |
+| `Alternatives` | RKN12(10), Encke, MCPI — decision table |
+| `Validation` | Cross-validation against Koblick GJ8, analytic Kepler, published tables |
+
+- Every page ends with a runnable block whose output is regenerated at build time, so documentation
+  cannot drift from behaviour.
+
+### 3.3 Layer 3 — theory document (`doc/theory.tex` → `.pdf`)
+Split v1.8's single document into three:
+
+| Document | Contains | Explicitly excludes |
+|---|---|---|
+| `doc/theory.tex` | Derivation of the summed form, coefficient definitions and their exactness/shift-invariance conditions, error analysis, dense-output derivation, stability | Changelog, benchmarks, install instructions |
+| `CHANGELOG.md` | Version history, Keep-a-Changelog format | Everything else |
+| `doc/benchmarks.md` | Generated by `gjToolbox.workPrecision` at build time: work-precision curves, force budgets, MEX cost-benefit | Prose that could go stale silently |
+
+Theory document must state, for every coefficient table, the **exact rational values** for order 8 so
+an independent reader can check the generator.
+
+---
+
+## 4. Test guidelines
+
+### 4a. The dynamics lifecycle — canonical teaching text
+
+> This is a **new concept for anyone arriving from MATLAB's `odeXX` family**, and it is the single
+> most likely thing for a first-time user to trip over. The text and examples below are the source
+> of truth for three deliverables: the `DynamicsLifecycle` documentation page (P-37), the lifecycle
+> paragraphs of `GettingStarted` (P-37), and the EXTENDING page in the force-model toolbox (OFM
+> F-14). Those deliverables should adapt this material, not reinvent it, so the explanation a user
+> reads is the same one a term-author reads.
+
+**The one-sentence version.** A force model is *built once*, *prepared once per run*, and *evaluated
+many times per step* — three phases instead of the ODE convention's one, because in orbit
+determination the setup is expensive, depends on the arc, and must be timed separately.
+
+**Why it differs from `ode113`.** With `ode113(@f, tspan, y0)` the right-hand side `@f` is assumed
+stateless and cheap. Any setup the user needs, they do themselves before the call and close over in
+the handle:
+
+```matlab
+A   = build_matrix();                    % implicit "prepare", done by hand
+sol = ode113(@(t,y) A*y, tspan, y0);     % the handle closes over A
+```
+
+That works when the setup (a) needs nothing the solver knows, (b) doesn't change the problem's size,
+and (c) needn't be measured. In precise orbit determination all three fail: the accelerometer spline
+must span nodes *before* `t0` (whose extent only the planner knows), the empirical-parameter count is
+a *function of the arc length*, and setup cost must be excluded from the force-evaluation budget the
+whole toolbox exists to minimise. So the toolbox makes preparation **explicit** rather than hiding it
+in a closure. This is the same construct/init/solve shape used by SPICE (`furnsh` then query),
+Sundials (`CVodeCreate`/`CVodeInit`/`CVode`), Orekit and GODOT — MATLAB's built-in solvers are the
+outlier, not this toolbox.
+
+**What the user actually does — the lifecycle is invisible for ordinary use.** A user *composing* a
+model from existing forces never writes or calls `prepare`. They meet exactly three lines:
+
+```matlab
+fm  = ofmForceModel(term1, term2, ...);          % WHAT forces (the physics)
+opt = gjToolbox.Options(Order = 8, Step = 5, ...);        % HOW to integrate (numerics)
+sol = gjToolbox.propagate(gjToolbox.Dynamics(fm), tspan, r0, v0, opt);
+```
+
+`prepare` runs automatically inside that third line. The teaching page must open by reassuring the
+reader of exactly this: **for using the toolbox, the lifecycle costs you nothing to know; for
+extending it, here is what to implement.**
+
+**The minimal case still works with zero ceremony.** Because the base class supplies a no-op
+`prepare`, the two-body one-liner is unchanged from the ODE convention:
+
+```matlab
+sol = gjToolbox.propagate(@(t,r,v) -mu*r/norm(r)^3, [0 86400], r0, v0, 60);
+```
+
+The user who writes this never encounters the lifecycle at all. The page should show this *first*, so
+the concept is introduced only once the reader has seen that the simple path is still simple.
+
+**Where the user's problem enters.** Everything problem-specific lives in exactly two objects plus
+three arguments — and nowhere else:
+
+| Problem changes | You change |
+|---|---|
+| different physics (which forces, spacecraft area/mass, estimated parameters, data products) | the `ofmForceModel` |
+| different numerics (order, step, epoch, variational mode, events, output) | the `gjToolbox.Options` |
+| different arc or initial state | `tspan`, `r0`, `v0` |
+
+Coefficients, kernels, the interpolant, the planner and `prepare` itself are problem-*independent*
+and never touched.
+
+**The worked example the page must contain** — a term that genuinely needs each phase, annotated so
+the reader sees which work belongs where:
+
+```matlab
+classdef DragTerm < ofm.force.Term
+    properties (SetAccess = protected)
+        ParameterNames = "Cd_scale";  ParameterUnits = "-";  DefaultValues = 1;
+    end
+    properties (Access = private)
+        AoverM                    % CONSTRUCT: cheap, run-independent
+        atmosphereModel           % CONSTRUCT: parsed once, shareable
+        densityInterpolant = []   % PREPARE:  built per run, over this span
+        workspace          = []   % PREPARE:  n-by-m scratch, allocated once
+    end
+    methods
+        function obj = DragTerm(AoverM, atmosphereModel)
+            % ---- CONSTRUCT: once per model, expensive, shareable across
+            %      runs and across parfor workers. NO arc knowledge here.
+            obj.AoverM = AoverM;
+            obj.atmosphereModel = atmosphereModel;   % e.g. parse NRLMSISE tables
+        end
+
+        function obj = prepare(obj, context)
+            % ---- PREPARE: once per run, before any accel(). Everything that
+            %      depends on THIS arc but not on the state.
+            if context.Span(2) > obj.atmosphereModel.validUntil
+                error('drag:spanUnavailable', ...
+                      'Atmosphere data ends at %g s; arc needs %g s.', ...
+                      obj.atmosphereModel.validUntil, context.Span(2));
+            end
+            % build a C2 density interpolant over the STENCIL span (which
+            % reaches before t0 for a centred startup) - the planner told us
+            % how far, because only it knows the order and startup mode
+            obj.densityInterpolant = ...
+                buildC2Density(obj.atmosphereModel, context.StencilSpan);
+            obj.workspace = zeros(3, context.MaxColumns);   % no per-step alloc
+        end
+
+        function a = accel(obj, t, R, V, p)
+            % ---- EVALUATE: 2-3x per step. Allocation-free. Physics only.
+            rho  = obj.densityInterpolant(t);            % prepared; no rebuild
+            Vrel = V - crossOmega(R);
+            a    = -0.5 * p(1) * obj.AoverM .* rho .* vecnorm(Vrel) .* Vrel;
+        end
+    end
+end
+```
+
+**The three mistakes the page must name explicitly**, because each is the natural instinct of someone
+carrying ODE habits:
+
+1. *Building the interpolant inside `accel`* ("lazy init on first call"). It poisons the
+   force-evaluation budget, makes the first step mysteriously slow, and breaks under `parfor`. The
+   page shows this as the wrong version next to the right one.
+2. *Splining over `[t0, tEnd]` instead of `context.StencilSpan`*, then hitting `NaN` during the
+   centred startup because the model has no data before `t0`. The page shows the error message the
+   correct version produces instead.
+3. *Assuming `accel` is called in time order.* It is not — predictor and corrector both hit
+   `t_{n+1}`, and event bisection runs backward and forward within a step. A term that advances a
+   data cursor breaks silently during event location. The page states this as a rule, with the
+   reason.
+
+**The parallel-computing payoff** the page should close on: because construction is shareable and
+preparation is per-run, `gjToolbox.propagateBatch` parses the expensive model *once* and prepares a cheap
+per-worker copy — something the ODE closure convention cannot express, since it would serialise the
+whole parsed model to every worker.
+
+---
+
+## 4. Test guidelines
+
+### 4.1 Test file template — paste into every implementation chat
+
+```matlab
+classdef tGjThing < matlab.unittest.TestCase
+%TGJTOOLBOX.THING Tests for gjToolbox.thing.
+%   Class map (every test must declare which class it belongs to in its
+%   own H1 comment):
+%     [UNIT]        one function, one behaviour, deterministic
+%     [PROPERTY]    a mathematical identity that must hold for all inputs
+%                   in a declared set (exactness, symmetry, invariance)
+%     [CONTRACT]    the documented interface: shapes, identifiers, call
+%                   counts, immutability, and the corrector contraction bound
+%     [PRECISION]   roundoff, conditioning, scale and epoch invariance,
+%                   long-arc drift
+%     [PERF]        cost, measured in FORCE EVALUATIONS first and seconds second
+%     [REGRESSION]  frozen fixture comparison
+
+    properties (TestParameter)
+        order = num2cell(4:2:14);
+        stepSize = {60, 30, 5};
+    end
+
+    methods (Test, TestTags = {'unit'})
+        function tDoesTheThing(tc)
+            % [UNIT] One sentence: what behaviour is pinned here.
+            ...
+            tc.verifyEqual(actual, expected, 'RelTol', 1e-12);
+        end
+    end
+end
+```
+
+### 4.2 The five test classes and what each must cover
+
+**[UNIT]** — the ordinary ones. One behaviour per test. Analytic truth wherever it exists
+(harmonic oscillator, two-body Kepler with `keplerUniversal`, polynomial accelerations).
+
+**[PROPERTY]** — mathematical identities, ideally over `TestParameter` sweeps:
+
+| Property | Test |
+|---|---|
+| Polynomial exactness | An acceleration `a(t) = t^q`, `q ≤ order-1`, must be integrated **exactly** (to roundoff, RelTol ~1e-14). This is the definitive coefficient check — it catches a wrong table that an accuracy test with generous tolerances misses. |
+| Symmetry | Velocity coefficient rows are antisymmetric, position rows symmetric, about the centre node. |
+| Shift invariance | The row for node `n` computed from window `W` equals the row for `n+1` computed from `W` shifted — this is the condition the "anchor" enforces; getting it wrong **diverges**. |
+| Time reversibility | Forward then backward over the same grid returns the initial state to the roundoff floor. |
+| Order of convergence | Halving `h` reduces global error by `2^order` (measure the slope of a log-log error/step curve; verify within ±0.3 of nominal). **This is the strongest single test in the suite.** |
+| Scale invariance | Same problem in SI and in canonical units agrees to `eps`-level *relative* error. |
+| Interpolant consistency | `d/dt` of the interpolated position equals the interpolated velocity to `~1e-12` relative. |
+| STM identities | `Φ(t,t) = I`; `Φ(t₂,t₀) = Φ(t₂,t₁)Φ(t₁,t₀)`; `Φ(t₀,t₁) = Φ(t₁,t₀)⁻¹`; and for a conservative field `Φ` is symplectic: `ΦᵀJΦ = J` to integration accuracy. |
+| Variational vs finite difference | Columns of `Φ` match a central finite difference of the trajectory w.r.t. perturbed initial conditions to ~5 significant digits. |
+
+**[CONTRACT]** — two distinct meanings, both required:
+
+*(a) Interface contract*
+- Every documented error identifier fires for the documented bad input.
+- Every `error()` in the source appears in the help text (parse the file; fail otherwise).
+- Output shapes match the help text for `m = 1` and `m > 1`.
+- A **mock dynamics** that records every call verifies: the kernel calls the force model exactly the
+  documented number of times per step; never outside `[tstart, tend]` unless a centred startup was
+  requested; always with the documented argument shapes; never with `NaN`.
+- Option objects are immutable after construction; `gjToolbox.Solution` is immutable.
+- Alternative propagators (`rkn1210`, `mcpi`) accept the same inputs and return the same
+  `gjToolbox.Solution` type, so they are drop-in substitutable.
+
+*(b) Contraction contract (the numerical one)*
+- The corrector iteration must be a **contraction**. Measure
+  `θ = ‖y^{(m+1)} − y^{(m)}‖ / ‖y^{(m)} − y^{(m−1)}‖` during a run and verify `θ < 0.5` for the
+  advertised step sizes.
+- Verify the theoretical scaling: `θ ∝ h²·‖∂a/∂r‖`. Halving `h` must reduce `θ` by ≈ 4.
+  This is the test that tells you whether `PECE` is safe for a given force model — it is the
+  quantitative replacement for v1.8's "verify on YOUR force model" hand-wave.
+- Verify that the startup iteration converges within its budget for every supported order, and that
+  a deliberately non-contracting case (`h` beyond the stability limit) **errors** rather than
+  returning silently wrong numbers.
+
+**[PRECISION]** — everything v1.8's suite structurally could not see:
+
+| Test | Why |
+|---|---|
+| **Epoch invariance.** Run the same arc with `t0 = 0` and with `t0 = 7.5e8 s`; results must agree to the roundoff floor. | Catches defect F-01 (375 m error) and F-03 |
+| **Time-tag exactness.** `grid.time(k)` at `k = 1e6`, `h = 5 s`, epoch 2026 must be exact to < 1 ns. | Two-part time works |
+| **Compensated vs naive summation.** Over `N = 1e5` steps, the uncompensated error grows as `√N·eps`; the compensated one must not. Assert the ratio > 10. | Pins R7 |
+| **Dense-output conditioning at arc boundaries.** Interpolation error in the *first* and *last* intervals must be within 2× of the interior. | Catches defect F-02 (Λ = 374) |
+| **Long-arc energy drift.** 5-day Kepler arc: relative energy drift < 1e-13, and the drift must be non-secular (fit a line; slope must be statistically insignificant). | The reason the summed form exists |
+| **Non-smooth acceleration.** Inject a step discontinuity mid-arc; verify the LTE monitor flags it and that a declared breakpoint restores full order. | Limitation 1 — the POD blocker |
+| **Denormal and extreme inputs.** `h = 1e-6`, `n = 3000`, states of 1e-3 and 1e11. | Scale robustness |
+
+**[PERF]** — use `matlab.perftest.TestCase`, but gate on the deterministic metric:
+
+- **Primary metric: force evaluations.** Machine-independent, reproducible, and it is the real cost.
+  Assert exact counts: startup ≤ budget, `PECE` = `2N + startup`, `PECEC` = `3N + startup`.
+- **Secondary metric: wall clock**, reported but only gated with a wide margin (e.g. 3× a stored
+  baseline) so CI does not fail on a busy machine.
+- **Interpreter-overhead metric:** run with a zero-cost force model (`@(t,Y) zeros(size(Y))`) to
+  isolate the integrator's own cost per step. Regressions here are what MEX work targets.
+- **Scaling:** verify cost is `O(N)` in steps and `O(m)` in columns, and that `m = 7` (state + STM)
+  costs < 2× `m = 1` when the force model is vectorised.
+- `gjToolbox.propagateBatch` on 8 members must beat serial by > 3× with a 4-worker pool and a
+  100 µs force model — and must be *documented as slower* below a stated force-model cost.
+
+**[REGRESSION]** — frozen fixtures in `resources/`:
+- Order-8 coefficient tables as exact rationals, checked bit-for-bit.
+- A 1-day LEO arc state history, `AbsTol = 1e-9 m`, regenerated only with an explicit changelog entry.
+- The Koblick GJ8 cross-validation, skipped with a clear message if the external files are absent.
+
+### 4.3 Test suite mechanics
+
+- One test class per source file, named `tGjThing.m`, in `tests/` mirroring the source tree.
+- `matlab.unittest.TestSuite.fromFolder` + selectors by tag: `runtests(... ,'Tag','unit')`.
+- Tags: `unit`, `property`, `contract`, `precision`, `perf`, `regression`, `external`.
+- Default `buildfile` test task runs `unit + property + contract`; `precision` and `perf` on demand;
+  `external` only when the Koblick files are on the path.
+- **Tolerance discipline:** every tolerance in a test carries a comment giving its *origin*
+  (theoretical error bound, measured value × 10, or roundoff floor). No bare magic numbers.
+- Target coverage: 100 % of public functions, ≥ 90 % statements overall, measured by
+  `matlab.unittest.plugins.CodeCoveragePlugin`.
+
+---
+
+## 5. Level prompts
+
+Each level below is **one prompt**. Copy the whole fenced block into a fresh chat, together with
+§1 (global preamble), §2 (coding standards) and §4.1 (test template). Each level prompt carries its
+own file manifest, internal build order, and acceptance gate.
+
+Component IDs in brackets (`P-nn`) are retained for traceability against the review document and
+earlier revisions; they are not separate work items. **No specification text was shortened in the
+regrouping** — the components are reproduced verbatim under their level.
+
+| Level | Name | Components | Depends on |
+|---|---|---|---|
+| **L0** | Foundation | 4 | — |
+| **L1** | Coefficients | 3 | L0 |
+| **L2** | Time | 1 | L0 |
+| **L3** | The dynamics interface | 4 | L0, L2 |
+| **L4** | Numerical kernels | 7 | L1, L2, L3 |
+| **L5** | Planning | 1 | L2, L3 |
+| **L6** | Driver and results | 4 | L4, L5 |
+| **L7** | Diagnostics | 3 | L6 |
+| **L8** | Alternative integrators | 5 | L3, L4, L6 |
+| **L9** | Verification | 6 | L0-L8 |
+| **L10** | Delivery | 5 | L0-L9 |
+
+---
+
+### L0 — Foundation
+
+**Prompt ID:** `GJT-L0` · **Depends on:** — · **Components:** 4
+
+Version metadata, argument validators, the force-evaluation budget, and the build system. Nothing numerical.
+
+**File manifest — every one is a deliverable:**
+
+- `toolbox/+gjToolbox/versionInfo.m`
+- `tests/tVersionInfo.m`
+- `toolbox/+gjToolbox/` validator functions
+- `tests/tValidators.m`
+- `toolbox/+gjToolbox/Budget.m`
+- `tests/tBudget.m`
+- `buildfile.m`
+- folder tree
+- `.gitignore`
+- `LICENSE`
+- `CHANGELOG.md`
+
+
+```text
+=========================================================================
+LEVEL L0 - FOUNDATION
+=========================================================================
+Implement ALL 4 component(s) below, in the order given. They form one
+architectural level and share one acceptance gate. Deliver every source file
+AND its test file; do not stop after the source files.
+
+BUILD ORDER (a later component may call an earlier one; none may call
+anything from a higher level):
+  L0.1  gjToolbox.versionInfo   [P-01]
+  L0.2  gjToolbox.validators   [P-02]
+  L0.3  gjToolbox.budget   [P-03]
+  L0.4  buildfile.m and the repository skeleton   [P-04]
+
+-------------------------------------------------------------------------
+COMPONENT L0.1 - gjToolbox.versionInfo    [P-01]
+FILES: toolbox/+gjToolbox/versionInfo.m, tests/tVersionInfo.m
+-------------------------------------------------------------------------
+Implement gjToolbox.versionInfo.m - the SOLE source of version and provenance metadata for the
+toolbox. Nothing else in the toolbox may hard-code a version string.
+
+  v = gjToolbox.versionInfo()          -> struct
+  s = gjToolbox.versionInfo("string")  -> "Gauss-Jackson Toolbox 3.0.0 (2026-07-23)"
+
+Struct fields (all [1x1] unless noted):
+  .Name          string   "Gauss-Jackson Toolbox"
+  .Version       string   semantic version, e.g. "3.0.0"
+  .ReleaseDate   datetime the release date, TimeZone "UTC"
+  .BuildDate     datetime when the .mltbx was packaged, or NaT in a dev tree
+  .GeneratedBy   string   the model/author provenance line
+  .MatlabMin     string   minimum supported MATLAB release, e.g. "R2024b"
+  .Uuid          string   the stable toolbox UUID used for .mltbx upgrades
+  .Dependencies  struct   .ParallelToolbox (logical) — the ONLY optional
+                          dependency. Do NOT add a Symbolic Toolbox field:
+                          it is not available in this project (decision Q7)
+                          and nothing may branch on it.
+                          - populated by license/ver checks at call time, cached
+
+Requirements:
+  - Cache the struct in a persistent variable; the licence checks are slow.
+  - The version literal appears exactly ONCE in the whole repository, here.
+  - Provide gjToolbox.versionInfo("check") which errors if the running MATLAB is older
+    than .MatlabMin, with identifier gjToolbox:version:matlabTooOld.
+
+Tests: [UNIT] fields present and correctly typed; "string" form matches the
+struct; [CONTRACT] a test that greps the entire toolbox tree for a hard-coded
+version-like literal (\d+\.\d+\.\d+) outside gjToolbox.versionInfo.m and FAILS if any is
+found - this is the mechanism that prevents the v1.8 provenance drift.
+
+-------------------------------------------------------------------------
+COMPONENT L0.2 - gjToolbox.validators    [P-02]
+FILES: toolbox/+gjToolbox/ validator functions, tests/tValidators.m
+-------------------------------------------------------------------------
+Implement the custom argument validators used by every arguments block in the
+toolbox. One function per file in +gjToolbox/.
+
+  mustBeStepSize(h)          finite, nonzero, real, scalar double
+  mustBeOrder(k)             integer, 2 <= k <= 14 (see decision Q6/Q7;
+                             the ceiling is exact-arithmetic capacity, and the
+                             error message must say so and name the limit)
+  mustBeStateVector(x)       real, finite, nonempty, column (or row - reshape
+                             is the caller's job; this only validates)
+  mustBeStateMatrix(Y)       real, finite, n-by-m, n >= 1, m >= 1
+  mustBeMonotonicTime(t)     real, finite, strictly monotonic vector
+  mustBeDynamics(d)          is a gjToolbox.Dynamics object (forward-declared; use a
+                             class check that degrades gracefully if the class
+                             does not exist yet)
+  mustBeFiniteHandle(f)      function_handle with the right nargin/nargout
+
+Requirements:
+  - Error identifiers of the form gjToolbox:validator:<name>.
+  - Messages state the offending value and the requirement, e.g.
+    "Step size must be finite and nonzero; got Inf."
+  - Zero allocation; these run inside arguments blocks on every call.
+
+Tests: [UNIT] each validator accepts a valid case and rejects at least three
+invalid ones with the documented identifier. [PERF] validating a 6-element
+vector must cost < 5 microseconds (they are on the hot path of nothing, but
+gjToolbox.Dynamics calls them per construction, not per step - confirm that).
+
+-------------------------------------------------------------------------
+COMPONENT L0.3 - gjToolbox.budget    [P-03]
+FILES: toolbox/+gjToolbox/Budget.m, tests/tBudget.m
+-------------------------------------------------------------------------
+Implement gjToolbox.Budget - a handle class that counts and limits force-model
+evaluations. Design rule R6: every force evaluation in the toolbox passes
+through this.
+
+  b = gjToolbox.Budget(maxEvals)      maxEvals = Inf by default
+  b.count(phase)                    increment; phase is a string:
+                                    "startup" | "predictor" | "corrector" |
+                                    "event" | "interpolant" | "user"
+  b.total                           dependent property, total count
+  b.byPhase                         dependent, struct of per-phase counts
+  b.reset()
+  b.summary()                       formatted table for reports
+
+Requirements:
+  - handle class, but the counting method must be CHEAP: a plain property
+    increment, no dynamic fields, no containers.Map in the hot path. Use a
+    fixed-size double vector indexed by an enumeration.
+  - Exceeding maxEvals throws gjToolbox:budget:exceeded with the phase breakdown in
+    the message. This is the guard against v1.8's unbounded 50-iteration
+    startup loop.
+  - Thread-safety is NOT required (each parfor worker gets its own Budget).
+
+Tests: [UNIT] counting, reset, summary; [CONTRACT] exceeding the limit throws
+the documented identifier and the message contains the phase breakdown;
+[PERF] 1e7 count() calls must cost < 1 s (i.e. the counter is not the
+bottleneck next to a 30 microsecond force model).
+
+-------------------------------------------------------------------------
+COMPONENT L0.4 - buildfile.m and the repository skeleton    [P-04]
+FILES: buildfile.m, folder tree, .gitignore, LICENSE, CHANGELOG.md
+-------------------------------------------------------------------------
+Create the repository skeleton and buildfile.m using MATLAB's build tool
+(buildtool, R2022b+).
+
+Folder tree (create with .gitkeep placeholders):
+  buildfile.m  README.md  CHANGELOG.md  LICENSE
+  toolbox/  toolbox/+gjToolbox/{+coeff,+core,+model,+alt,+util}/
+  tests/  examples/  doc/  resources/
+
+Build tasks:
+  check      : code analyzer (codeIssues) over toolbox/ and tests/, fail on
+               any error-severity issue; plus the "no hard-coded version"
+               grep from P-01; plus a help-text conformance check (every
+               public function has SYNTAX/INPUTS/OUTPUTS/ERRORS sections).
+  test       : runtests with tags unit+property+contract, code coverage
+               report to doc/coverage/.
+  testFull   : adds precision+perf+regression.
+  coeff      : regenerate the coefficient data file and diff it against the
+               committed one; fail if they differ (guards R2). Requires NO
+               toolbox beyond base MATLAB - exact generation uses gjToolbox.Rat
+               (decision Q7), so this task always runs.
+  doc        : export examples/*.mlx to toolbox/doc/html/, regenerate
+               helptoc.xml, build doc/theory.pdf if pdflatex is available.
+  bench      : run gjToolbox.workPrecision, write doc/benchmarks.md.
+  package    : depends on check+test+doc; build the .mltbx with
+               matlab.addons.toolbox.ToolboxOptions, stamping Version and
+               Uuid from gjToolbox.versionInfo, ToolboxMatlabPath = toolbox/ only.
+
+Requirements:
+  - Tasks declare dependencies; `buildtool package` must run the full chain.
+  - No task may depend on an internet connection, on the Symbolic Toolbox, or
+    on the Parallel Computing Toolbox. The Symbolic Toolbox is NOT AVAILABLE
+    in this project (decision Q7) and must appear nowhere - not even behind a
+    licence check.
+  - Print a one-line PASS/FAIL summary per task.
+
+Tests: not a test file - but `buildtool check` on an empty tree must pass, and
+a deliberately malformed help text must make it fail.
+
+=========================================================================
+LEVEL L0 ACCEPTANCE GATE - do not proceed until this passes.
+Report the MEASURED numbers, not a claim that it passed.
+=========================================================================
+buildtool check and buildtool test pass on the skeleton; the no-hard-coded-version grep is live.
+```
+
+---
+
+### L1 — Coefficients
+
+**Prompt ID:** `GJT-L1` · **Depends on:** L0 · **Components:** 3
+
+Exact, constant Gauss-Jackson coefficient tables and their verifier. The highest-value level in the project: everything downstream inherits its correctness.
+
+**File manifest — every one is a deliverable:**
+
+- `toolbox/+gjToolbox/Rat.m`
+- `toolbox/+gjToolbox/coeffGenerate.m`
+- `toolbox/+gjToolbox/coeffData.m`
+- `tests/tRat.m`
+- `tests/tCoeffGenerate.m`
+- `toolbox/+gjToolbox/coeffTables.m`
+- `tests/tCoeffTables.m`
+- `toolbox/+gjToolbox/coeffVerify.m`
+- `tests/tCoeffVerify.m`
+
+
+```text
+=========================================================================
+LEVEL L1 - COEFFICIENTS
+=========================================================================
+Implement ALL 3 component(s) below, in the order given. They form one
+architectural level and share one acceptance gate. Deliver every source file
+AND its test file; do not stop after the source files.
+
+BUILD ORDER (a later component may call an earlier one; none may call
+anything from a higher level):
+  L1.1  gjToolbox.coeffGenerate and the generated data file   [P-05]
+  L1.2  gjToolbox.coeffTables   [P-06]
+  L1.3  gjToolbox.coeffVerify   [P-07]
+
+-------------------------------------------------------------------------
+COMPONENT L1.1 - gjToolbox.coeffGenerate and the generated data file    [P-05]
+FILES: toolbox/+gjToolbox/Rat.m, toolbox/+gjToolbox/coeffGenerate.m, toolbox/+gjToolbox/coeffData.m, tests/tRat.m, tests/tCoeffGenerate.m
+-------------------------------------------------------------------------
+Implement gjToolbox.coeffGenerate - the OFFLINE, EXACT generator of all Gauss-Jackson
+coefficient tables, and use it to produce the committed constant file
+gjToolbox.coeffData.
+
+BACKGROUND. The summed Gauss-Jackson form (Berry & Healy 2004) maintains
+  s_n = s_{n-1} + (a_{n-1} + a_n)/2                 (first sum)
+  S_n = S_{n-1} + s_{n-1} + a_{n-1}/2               (second sum)
+and reconstructs
+  v_n = h  * ( s_n + sum_k b(n,k) a_k )
+  r_n = h^2* ( S_n + sum_k A(n,k) a_k )
+where k runs over the stencil -half..+half (half = order/2) and n over the same
+range for the corrector rows, plus n = half+1 for the one-sided predictor rows.
+
+The rows are determined by requiring EXACTNESS: for a(t) equal to each monomial
+in the local index up to degree order, the reconstructed v_n and r_n must equal
+the exact integrals. Differencing consecutive rows eliminates the unknown
+summation constants and gives a well-posed system; the remaining degrees of
+freedom (the "anchor" rows) are fixed by SHIFT INVARIANCE - the requirement
+that a node's correction term not depend on which window it sits in, because
+s and S are global sequences - plus one gauge condition absorbed by the S_0
+seed.
+
+CRITICAL - what went wrong in v1.8 and must not be repeated: the previous
+implementation solved these systems AT RUN TIME in double precision in the
+MONOMIAL basis. Measured condition numbers: 2.0e5 (order 8), 7.0e9 (order 12),
+2.2e12 (order 14), giving relative errors in the coefficients of 1.5e-13,
+7.4e-11 and 5.1e-9 respectively. The workaround was to restrict the summed form
+to even orders 4-10 and hard-code "anchor" rows. Both the restriction and the
+hard-coded rows must disappear.
+
+REQUIREMENTS
+ 1. Derive EXACTLY, WITHOUT THE SYMBOLIC TOOLBOX (project decision Q7). It is
+    not available and must not be a dependency. Implement gjToolbox.Rat: an
+    exact rational on a pair of int64, reduced by gcd after EVERY operation,
+    with MANDATORY overflow detection before every multiply (check
+    |a| > intmax('int64')/|b| and error gjToolbox:rat:overflow naming the operation
+    and the order being generated). Never silently wrap.
+
+    THE BIT BUDGET IS MEASURED, NOT ASSUMED. Exact rational Gaussian
+    elimination on the monomial system, over ALL corrector and predictor rows
+    and both quantities, needs the following worst-case intermediate width:
+
+        order  |  worst intermediate  |  headroom to 63 bits
+          4    |        11 bits       |        52
+          6    |        20            |        43
+          8    |        28            |        35
+         10    |        36            |        27
+         12    |        51            |        12
+         14    |        56            |         7
+         16    |        70            |        -7   OVERFLOWS
+
+    Hence the supported range is 2..14 (decision Q6). Order 16 must ERROR with
+    a message stating that exact generation exceeds int64 and that a multiword
+    integer path would be required - it must never fall back to double.
+    Re-derive this table as part of the generator's own test suite so the
+    limit is defended by measurement rather than by this comment.
+
+    A NOTE ON WHAT DOES NOT WORK, so nobody re-treads it: the classical
+    difference-basis recursions (Adams-Bashforth gamma_j, Stormer sigma_j) are
+    the textbook route and are WORSE here - their lcm denominators reach 66
+    and 85 bits respectively by j = 18, overflowing int64 sooner than the
+    monomial elimination does. Use the monomial system with per-operation gcd
+    reduction.
+
+ 2. CONDITIONING IS NOT AN ISSUE IN EXACT ARITHMETIC - that is the entire
+    point of generating offline. The monomial Vandermonde's ill-conditioning
+    (cond ~ 2.2e12 at order 14) is what made v1.8's RUN-TIME double-precision
+    solve unusable; in exact rationals the condition number is irrelevant and
+    the result is the true coefficient. Still cross-check by deriving a second
+    time in the Newton backward-difference basis and asserting EXACT rational
+    equality of the converted results - two independent algebraic paths
+    agreeing exactly is the strongest available correctness evidence.
+
+ 3. Support orders 2..14, EVEN AND ODD (decision Q6). For odd orders the
+    stencil is asymmetric and the extra node goes on the TRAILING side; state
+    this convention explicitly in the help text and in the theory document,
+    and test an odd order end to end so the convention is exercised, not just
+    documented.
+ 4. Emit for each order:
+      .bSummed   [M x M]   velocity rows,  n = -half..+half
+      .aSummed   [M x M]   position rows
+      .bPredict  [1 x M]   one-sided velocity predictor row
+      .aPredict  [1 x M]   one-sided position predictor row
+      .bCorrect  [1 x M]   velocity corrector row (n = +half)
+      .aCorrect  [1 x M]   position corrector row
+      .errorConst struct   leading error constants for the predictor and
+                           corrector, for BOTH v and r - needed by gjToolbox.coreLte
+    where M = order+1. Store each as (a) exact numerator/denominator int64
+    pairs and (b) the correctly rounded double.
+ 5. data.m is GENERATED. Write it with a header stating it is generated, by
+    what, when, and that it must not be hand-edited. Include the exact
+    rationals as comments next to the doubles for auditability.
+ 6. Validate before writing: order 8 velocity rows must reproduce the published
+    Berry & Healy / Koblick GJ8 tables EXACTLY. Refuse to write the file
+    otherwise, with a clear diff.
+ 7. gjToolbox.Rat is a DELIVERABLE of this component, with its own tests:
+    construction, reduction, the four operations, comparison, conversion to
+    the correctly-rounded double, and - most importantly - that every
+    overflow is DETECTED rather than wrapped. Test the detection by
+    deliberately multiplying near intmax. It is ~150 lines and it is the
+    foundation the whole toolbox's correctness rests on, so give it the same
+    care as the kernels.
+
+Tests (tCoeffGenerate, tags property+regression):
+  [PROPERTY] exactness on every monomial degree 0..order, exact rational check
+  [PROPERTY] antisymmetry of bSummed rows, symmetry of aSummed rows
+  [PROPERTY] shift invariance of the anchor rows
+  [PROPERTY] row sums match the analytic integral of the constant function
+  [REGRESSION] order 8 matches the frozen Berry & Healy table bit-for-bit
+  [PROPERTY] the two derivation bases agree to EXACT rational equality
+  [CONTRACT] generating with an unsupported order errors gjToolbox:coeff:order
+  [CONTRACT] order 16 errors gjToolbox:rat:overflow (or gjToolbox:coeff:order) with a
+             message naming the bit limit - and NEVER returns a double
+             approximation
+  [PROPERTY] the measured bit-budget table above is reproduced by the
+             generator's own instrumentation, for orders 4..14
+  [UNIT] an ODD order (e.g. 9) generates, verifies, and integrates correctly -
+         the trailing-node convention must be exercised
+  [CONTRACT] gjToolbox.Rat detects overflow on multiply, add and conversion,
+             in every case, and never wraps silently
+
+-------------------------------------------------------------------------
+COMPONENT L1.2 - gjToolbox.coeffTables    [P-06]
+FILES: toolbox/+gjToolbox/coeffTables.m, tests/tCoeffTables.m
+-------------------------------------------------------------------------
+Implement gjToolbox.coeffTables(order) - the cached, hot-path accessor to the constant
+coefficient data. This is what the kernels call.
+
+  C = gjToolbox.coeffTables(order)
+
+Returns a struct of doubles, ready for use, with the fields listed in P-05 plus:
+  .order, .half, .M
+  .bPredictT, .aPredictT, .bCorrectT, .aCorrectT   pre-transposed column
+                                                   vectors, so the stepper
+                                                   never transposes per step
+  .interp     struct with the polynomial coefficients (in the fractional step
+              variable sigma in [0,1]) of the two dense-output quadratures
+              described in P-15 - i.e. the coefficients of
+                 int_0^sigma P(u) du    and   int_0^sigma int_0^u P(w) dw du
+              expressed in the ordinate basis. Precomputed here so the
+              interpolant is a matrix multiply.
+
+Requirements:
+  - persistent cache keyed by order; a repeat call must be < 1 microsecond.
+  - The cache must be invalidated if `clear functions` is called - standard
+    persistent behaviour, just document it.
+  - NEVER solve anything here. Pure table lookup and reshaping.
+  - Unsupported order -> gjToolbox:coeff:order, message listing the supported range.
+
+Tests: [UNIT] fields and dimensions for orders 2..14; [PERF] cached call under
+1 microsecond, first call under 1 ms; [CONTRACT] returned struct is a value
+copy (mutating it must not corrupt the cache - verify explicitly).
+
+-------------------------------------------------------------------------
+COMPONENT L1.3 - gjToolbox.coeffVerify    [P-07]
+FILES: toolbox/+gjToolbox/coeffVerify.m, tests/tCoeffVerify.m
+-------------------------------------------------------------------------
+Implement gjToolbox.coeffVerify(order) - a self-check that the SHIPPED tables satisfy
+their defining properties. Runs in the build's check task and is available to
+users who need to certify the toolbox for a project.
+
+  report = gjToolbox.coeffVerify(order)      one order
+  report = gjToolbox.coeffVerify("all")      every supported order
+  gjToolbox.coeffVerify(...)                 with no output, prints a table and
+                                       errors on any failure
+
+report is a table with one row per property, columns:
+  Order | Property | Residual | Tolerance | Passed
+
+Properties checked (all in DOUBLE, against the shipped doubles - this verifies
+the data file, not the generator):
+  1. monomial exactness, degrees 0..order, both v and r rows
+  2. antisymmetry / symmetry
+  3. shift invariance
+  4. consistency of the predictor rows with the corrector rows advanced one step
+  5. the error constants reproduce the measured order of convergence on an
+     analytic problem (a light integration, order+2 steps only)
+
+Tolerances must be derived from the conditioning of each check and stated in
+the help text, not chosen by eye.
+
+Tests: [PROPERTY] verify("all") passes for the shipped data; [CONTRACT] a
+deliberately corrupted table (perturb one entry by 1e-12) must be DETECTED -
+this is the test that proves the verifier has teeth.
+
+=========================================================================
+LEVEL L1 ACCEPTANCE GATE - do not proceed until this passes.
+Report the MEASURED numbers, not a claim that it passed.
+=========================================================================
+gjToolbox.coeffVerify("all") passes for orders 2-14, and order 16 fails with the documented overflow error rather than silently; order 8 matches Berry & Healy bit-for-bit; buildtool coeff regenerates a byte-identical data.m.
+```
+
+---
+
+### L2 — Time
+
+**Prompt ID:** `GJT-L2` · **Depends on:** L0 · **Components:** 1
+
+The two-part time grid. One class, but it is where two of v1.8's four silent-wrong-number defects are eliminated.
+
+**File manifest — every one is a deliverable:**
+
+- `toolbox/+gjToolbox/Grid.m`
+- `tests/tGrid.m`
+
+
+```text
+=========================================================================
+LEVEL L2 - TIME
+=========================================================================
+Implement ALL 1 component(s) below, in the order given. They form one
+architectural level and share one acceptance gate. Deliver every source file
+AND its test file; do not stop after the source files.
+
+BUILD ORDER (a later component may call an earlier one; none may call
+anything from a higher level):
+  L2.1  gjToolbox.Grid   [P-08]
+
+-------------------------------------------------------------------------
+COMPONENT L2.1 - gjToolbox.Grid    [P-08]
+FILES: toolbox/+gjToolbox/Grid.m, tests/tGrid.m
+-------------------------------------------------------------------------
+Implement gjToolbox.Grid - the two-part time grid. Design rule R3.
+
+MOTIVATION. v1.8 computed node times as t0 + k*h in one double. At a real epoch
+(t0 ~ 7.5e8 s past J2000) eps(t0) = 1.2e-7 s, which at 7.6 km/s is 0.9 mm of
+along-track quantisation in the time tags alone. Worse, a dense-output routine
+scaled a tolerance by abs(t0) and silently snapped queries within 75 ms of a
+node to that node - up to 375 m of error. Both defects vanish if absolute time
+never appears in an arithmetic expression with a small increment.
+
+  g = gjToolbox.Grid(epoch, h, N)
+  g = gjToolbox.Grid(epoch, h, N, Breakpoints = bp, Segments = segTable)
+
+Properties (immutable value class):
+  .Epoch        datetime [1x1]  TimeZone "TAI" - NOT a choice, see decision
+                                Q5. The reference instant of index 0. All
+                                offsets are SI seconds from it. The grid never
+                                applies a leap second and never converts time
+                                scales; a caller working in UTC or GPS
+                                converts BEFORE constructing the grid, and the
+                                help text must say so explicitly.
+  .EpochMjd     double   [1x1]  the same instant as MJD, for interop
+  .Step         double   [1x1]  h, seconds, may be negative for backward arcs
+  .N            double   [1x1]  number of steps; nodes are 0..N
+  .Breakpoints  double   [1xB]  offsets (s) where the difference table must
+                                restart; snapped to nodes on construction
+  .Segments     table            one row per constant-h segment
+
+Methods:
+  t   = g.offset(k)        [1xK] exact offset in seconds from Epoch for integer
+                                 or fractional index k. MUST be exact for
+                                 integer k to < 1 ns at k = 1e7. Use a
+                                 two-product/compensated scheme, not k*h.
+  dt  = g.datetime(k)      datetime of node k, full precision
+  k   = g.indexOf(t)       index (possibly fractional) of an offset
+  sub = g.segment(i)       a gjToolbox.Grid restricted to segment i
+  g2  = g.reverse()        the same grid traversed backwards
+  tf  = g.span()           [t0 tEnd] offsets
+  ok  = g.contains(t)      logical, with a tolerance of eps-level in h, NOT in t
+
+Requirements:
+  - Construction from datetime (TimeZone must be TAI - reject anything else
+    with gjToolbox:grid:timeScale, naming the required scale, rather than silently
+    reinterpreting), from MJD (double or two-part [mjdInt mjdFrac], understood
+    as TAI), or from plain seconds with epoch = 0 for unit-test use.
+  - Provide gjToolbox.Grid.fromUTC(...) as an EXPLICIT, clearly-named convenience that
+    performs the UTC->TAI conversion and states in its help that it is the
+    only place in the toolbox where a leap second is applied. Everything else
+    stays pure TAI.
+  - N is derived from a requested span ONLY through an explicit, documented rule:
+    N = round(span/h) if within 1e-9 relative, otherwise ERROR with
+    gjToolbox:grid:incommensurate and a message giving the two nearest valid h values.
+    Do NOT silently truncate the span the way v1.8 did - that produced a
+    solution over an interval the caller did not ask for, and then made
+    dense output at tspan(end) throw.
+  - Breakpoints not on a node are snapped to the nearest node and a warning
+    gjToolbox:grid:breakpointSnapped is issued with the shift in seconds.
+
+Tests:
+  [UNIT] construction from all three time forms; segment splitting; reverse
+  [PRECISION] offset(k) exact to < 1 ns for k = 1e7, h = 5 s, epoch 2026
+  [PRECISION] round-trip indexOf(offset(k)) == k for 1e6 random k
+  [PROPERTY] reverse().reverse() == original
+  [CONTRACT] incommensurate span errors with the documented identifier and the
+             message names two valid step sizes
+
+=========================================================================
+LEVEL L2 ACCEPTANCE GATE - do not proceed until this passes.
+Report the MEASURED numbers, not a claim that it passed.
+=========================================================================
+offset(k) exact to < 1 ns at k = 1e7 with a real epoch; incommensurate spans error, naming two valid step sizes.
+```
+
+---
+
+### L3 — The dynamics interface
+
+**Prompt ID:** `GJT-L3` · **Depends on:** L0, L2 · **Components:** 4
+
+The boundary with force modelling: the frozen interface, its adapter, the analytic test problems, the variational wrapper, and the Encke formulation. **This level is a public contract** — the force-model toolbox is written against it, so freeze it deliberately.
+
+**File manifest — every one is a deliverable:**
+
+- `toolbox/+gjToolbox/DynamicsSource.m`
+- `toolbox/+gjToolbox/Dynamics.m`
+- `tests/tGjDynamics.m`
+- `toolbox/+gjToolbox/+reference/{oscillator
+- twoBody
+- j2}.m`
+- `tests/tReference.m`
+- `toolbox/+gjToolbox/modelVariational.m`
+- `tests/tVariational.m`
+- `toolbox/+gjToolbox/modelEncke.m`
+- `tests/tEncke.m`
+
+
+```text
+=========================================================================
+LEVEL L3 - THE DYNAMICS INTERFACE
+=========================================================================
+Implement ALL 4 component(s) below, in the order given. They form one
+architectural level and share one acceptance gate. Deliver every source file
+AND its test file; do not stop after the source files.
+
+BUILD ORDER (a later component may call an earlier one; none may call
+anything from a higher level):
+  L3.1  gjToolbox.DynamicsSource (the frozen interface) + gjToolbox.Dynamics (the adapter)   [P-09]
+  L3.2  gjToolbox.reference*   [P-10]
+  L3.3  gjToolbox.modelVariational   [P-11]
+  L3.4  gjToolbox.modelEncke   [P-24]
+
+-------------------------------------------------------------------------
+COMPONENT L3.1 - gjToolbox.DynamicsSource (the frozen interface) + gjToolbox.Dynamics (the adapter)    [P-09]
+FILES: toolbox/+gjToolbox/DynamicsSource.m, toolbox/+gjToolbox/Dynamics.m, tests/tGjDynamics.m
+-------------------------------------------------------------------------
+Implement the boundary between the integrator and force modelling. This is the
+most important interface in the project: it is what allows force models to be
+developed, extended and replaced in a SEPARATE toolbox without ever touching
+the integrator.
+
+Two deliverables, one coherent unit.
+
+=========================================================================
+PART A - gjToolbox.DynamicsSource : THE FROZEN INTERFACE
+=========================================================================
+An abstract class. Any object a force-model toolbox wants to hand to the
+integrator inherits from it. THIS DEFINITION IS NORMATIVE - it is reproduced
+verbatim in the force-model handover document, and changing it is a breaking
+change to both toolboxes.
+
+  classdef (Abstract) DynamicsSource
+      % ---- declared at CONSTRUCTION: run-independent ----
+      properties (Abstract, SetAccess = protected)
+          StateSize      % n, scalar double
+          ParameterRule  % how parameters are GENERATED, not how many. A
+                         % fixed count, or a rule such as "3 per 900 s
+                         % bucket" whose concrete count depends on the arc.
+      end
+      % ---- materialised by PREPARE: run-dependent ----
+      properties (SetAccess = protected)
+          ParameterSpec = []   % struct, see below
+          Breakpoints   = []   % 1-by-B, ALREADY node-aligned
+          IsPrepared (1,1) logical = false
+      end
+      methods (Abstract)
+          obj = prepare(obj, context)   % ONCE per run, before any accel
+          A   = accel(obj, t, R, V)     % n-by-m -> n-by-m
+          tf  = hasGradient(obj)
+      end
+      methods   % optional; base class supplies working defaults
+          [Gr, Gv, Gp] = gradient(obj, t, r, v)
+          [A,Gr,Gv,Gp] = evaluate(obj, t, R, V, want)   % fused form
+          tf           = isFused(obj)
+          obj          = release(obj)   % teardown, called under onCleanup
+      end
+  end
+
+ParameterSpec is a plain struct with EXACTLY four fields, MATERIALISED BY
+prepare() because its size can depend on the arc (a 15-minute-bucket
+empirical model is 288 parameters over a day and 8640 over 30 days):
+      .Count      double   number of estimated parameters, p
+      .ActiveFrom 1-by-p   time from which each parameter influences the
+                           trajectory; -Inf for always-active
+      .ActiveTo   1-by-p   time after which it no longer does; +Inf likewise
+      .Id         string   a hash of the full parameter definition
+
+=========================================================================
+THE THREE-PHASE LIFECYCLE - the part most easily got wrong
+=========================================================================
+  CONSTRUCT   once per model. Expensive and SHAREABLE across runs and across
+              parfor workers. Parse coefficient files, resolve data products,
+              validate the analytic gradient. Nothing here may depend on the
+              arc, the grid, or the column count, because none of them exist
+              yet.
+  PREPARE     once per RUN (and once per parfor worker). Moderate cost, NOT
+              shareable. Everything that depends on the run but not on the
+              state: build interpolants over THIS span, allocate n-by-m
+              workspace, materialise the parameter schedule against THIS
+              grid, decide whether to build second-derivative recursion
+              tables. Returns a prepared copy; IsPrepared becomes true.
+  EVALUATE    2-3 times per step. Must be ALLOCATION-FREE. Physics only.
+
+  accel() on an unprepared source errors gjToolbox:dynamics:notPrepared.
+
+context (a plain struct) carries everything prepare needs:
+      .Grid              gjToolbox.Grid - the authoritative, node-exact time base
+      .Epoch             absolute epoch; t is thereafter an OFFSET from it
+      .Span              [t0 tEnd] offsets
+      .StencilSpan       the times force evaluations may ACTUALLY occur
+      .MaxColumns        m, for workspace allocation
+      .WantGradient      false lets a term skip second-derivative tables
+      .WantParamPartials
+      .CorrectorIters    expected evaluations per step, for budgeting
+
+  StencilSpan MATTERS. A centred startup evaluates at t0 - (order/2)*h,
+  BEFORE the arc begins - exactly where accelerometer and attitude data do
+  not exist in real processing. Handing the model the stencil span lets it
+  fail loudly at preparation time (gjToolbox:dynamics:spanUnavailable, with a
+  message pointing at Startup = "onesided") instead of returning NaN on the
+  first step.
+
+  Giving the model the GRID also removes breakpoint snapping entirely: the
+  model declares boundaries that are already node-aligned, because it can
+  see the nodes. No snap, no warning, no ambiguity.
+
+  FORBIDDEN: lazy initialisation on first accel ("if isempty(obj.spline),
+  build it"). It is the obvious shortcut and it poisons the force-evaluation
+  budget, makes the first step mysteriously slow, corrupts the timing
+  measurements this toolbox exists to produce, and puts mutable state where
+  parfor will find it.
+
+=========================================================================
+WHAT THE INTEGRATOR PROMISES IN RETURN - the reverse contract
+=========================================================================
+  - prepare() is called exactly once per run, after the grid is built and
+    before any accel().
+  - Column 1 of R and V is always the trajectory.
+  - t always lies within context.StencilSpan.
+  - release() is called under onCleanup, so a failed run does not leak.
+
+  AND THE ONE THING A MODEL MUST NOT ASSUME: accel() is called
+  NON-MONOTONICALLY AND REPEATEDLY AT THE SAME t. Predictor and corrector
+  both evaluate at t_{n+1}; event bisection evaluates backwards and forwards
+  within a step; the interpolant may re-evaluate anywhere. A model that
+  advances an internal data cursor, or caches "last t" assuming forward
+  progress, will produce silently wrong values during event location. State
+  this in the class help text - it must be read, not discovered.
+
+THE FIVE RULES OF THE INTERFACE - state them in the class help text:
+
+  1. PARAMETER VALUES NEVER CROSS IT. accel and gradient take no parameter
+     argument. Values are bound inside the source object. The integrator
+     cannot see them, cannot marshal them, and cannot get them wrong.
+
+  2. THE INTEGRATOR NEVER INTERPRETS PARAMETER IDENTITY. It uses .Count to
+     size the sensitivity columns, .ActiveFrom/.ActiveTo to drive the
+     time-windowed scheme in P-11, and .Id for the mismatch check in
+     gjToolbox.Solution. Names, units, owning terms and physical meaning are opaque
+     force-side metadata, carried through untouched and handed back in the
+     Solution.
+
+  3. GRADIENTS ARE OPTIONAL BUT DECLARED. hasGradient() must be honest.
+     A source that returns zeros from gradient() instead of declaring their
+     absence is a defect, because zeros are indistinguishable from a
+     forgotten implementation.
+
+  4. BREAKPOINTS ARE THE SOURCE'S RESPONSIBILITY. The force model knows where
+     its own discontinuities are; the integrator cannot infer them. They flow
+     automatically into gjToolbox.propagate's planner with no user action.
+
+  5. SOURCES MUST BE PARFOR-SAFE. Either value semantics throughout, or a
+     reset() that returns an independent copy. No shared mutable handle state
+     crossing a worker boundary.
+
+Ship ONE concrete implementation with the interface, in the integrator:
+gjToolbox.FunctionHandleSource, wrapping a plain @(t,r,v) handle. It is what makes
+the minimal call work with zero ceremony and it is the reference example for
+force-model authors.
+
+=========================================================================
+PART B - gjToolbox.Dynamics : THE ADAPTER
+=========================================================================
+  dyn = gjToolbox.Dynamics(@(t,r,v) -mu*r/norm(r)^3)     % handle, auto-wrapped
+  dyn = gjToolbox.Dynamics(source)                       % any gjToolbox.DynamicsSource
+  dyn = gjToolbox.Dynamics(source, Binding = "mex", Budget = b)
+
+gjToolbox.Dynamics is NOT a force model and must contain no physics. It adds exactly
+four things the interface deliberately leaves out:
+
+  1. BUDGET COUNTING (R6) - every call through gjToolbox.Budget.
+  2. BINDING RESOLUTION (decision Q1) - resolve "scalar" | "vectorized" |
+     "mex", and fused vs unfused, ONCE at construction into a stored function
+     handle. No mode branch in the stepping loop. Build two bound callers,
+     accel-only and accel+gradient, so the stepper picks between two handles.
+     Do NOT use matlab.mixin.Heterogeneous dispatch anywhere near the hot
+     path - it can cost tens of microseconds per call.
+  3. VALIDATION - shape checked on the FIRST call then trusted (cache n);
+     gjToolbox.Dynamics:shapeChanged if it later differs. NaN/Inf checked EVERY call
+     (cheap against any real force model, and it turns a silent divergence
+     into a diagnosable one) -> gjToolbox.Dynamics:nonFinite with t and the offending
+     column. EAGER GRADIENT VALIDATION at construction: compare the supplied
+     gradient against central differences of the supplied accel at one probe
+     state, erroring gjToolbox.Dynamics:gradientMismatch beyond 1e-6 relative. A sign
+     error or transpose in Gr yields a plausible STM, a slowly converging
+     least-squares and a biased answer - catch it here, not in month three.
+  4. THE FINITE-DIFFERENCE FALLBACK - for sources with hasGradient() == false,
+     with a documented step rule (cbrt(eps)*scale), a one-time
+     gjToolbox.Dynamics:fdGradient warning, and its accuracy cost stated (~1e-8
+     relative, which caps STM accuracy correspondingly). Fallback only:
+     analytic gradients are the primary path (decision Q2).
+
+NOTE ON WHERE m > 1 ACTUALLY MATTERS: with analytic gradients the variational
+columns are advanced by Gr and Gv, NOT by the force model. So the n-by-m accel
+call serves ensembles, batch members and multi-satellite arcs - not the STM.
+Say this in the help; it is routinely misunderstood.
+
+Tests:
+  [CONTRACT] a minimal in-test DynamicsSource subclass satisfies the interface
+             and propagates correctly - this is the conformance harness the
+             force-model toolbox will reuse, so write it to be exportable
+  [CONTRACT] LIFECYCLE: prepare() is called exactly once, before any accel();
+             accel() on an unprepared source errors; release() runs even when
+             the propagation throws (assert via onCleanup with an injected
+             failure)
+  [CONTRACT] NON-MONOTONIC CALLS: a mock source that records its call
+             sequence proves the integrator does call accel() repeatedly at
+             the same t and out of order during event refinement - so the
+             prohibition is documented against observed behaviour, not
+             against a guess
+  [CONTRACT] a source whose ParameterRule yields a span-dependent count
+             materialises 288 parameters over a 1-day arc and 8640 over 30
+             days, from the SAME object
+  [CONTRACT] a source that cannot serve context.StencilSpan errors at
+             preparation time, not on the first step
+  [UNIT] all binding modes and the fused/unfused paths agree BIT-FOR-BIT
+  [CONTRACT] shape validation happens exactly once; nonFinite fires; budget
+             counts match; a dishonest hasGradient() is detected
+  [CONTRACT] eager validation catches an injected sign error and an injected
+             transpose in Gr
+  [CONTRACT] ParameterSpec with a mismatched .Id is rejected downstream
+  [CONTRACT] a source with shared handle state fails the parfor-safety check
+  [PROPERTY] finite-difference fallback matches an analytic gradient to 6
+             significant digits
+  [PERF] dispatch overhead over a raw handle call < 5 % for a 30 us model, in
+         every binding mode
+
+-------------------------------------------------------------------------
+COMPONENT L3.2 - gjToolbox.reference* — analytic test problems (NOT a force library)    [P-10]
+FILES: toolbox/+gjToolbox/+reference/{oscillator,twoBody,j2}.m, tests/tReference.m
+-------------------------------------------------------------------------
+Implement exactly three analytic reference problems. They are the backbone of
+the entire test suite and of the documentation examples.
+
+SCOPE DISCIPLINE (rule R9). These are TEST FIXTURES, not the beginning of a
+force library. Each is a few dozen lines, self-contained, with no external
+data, no file I/O, no ephemerides and no configuration. Real gravity fields,
+drag, radiation pressure, tides and empirical accelerations belong in the
+force-model toolbox and must NEVER appear here. If one of these files grows
+past ~150 lines, something has been added that does not belong.
+
+Each returns a gjToolbox.DynamicsSource with an ANALYTIC gradient, plus a companion
+truth function.
+
+  gjToolbox.referenceOscillator(omega)        r'' = -omega.^2 .* r
+      truth: exact, closed form.
+      Use for: coefficient exactness, order-of-convergence, cheap unit tests.
+
+  gjToolbox.referenceTwoBody(mu)              r'' = -mu*r/|r|^3
+      truth: universal-variable Kepler propagation. Implement the Stumpff
+      functions with proper series/argument reduction, not a naive Newton
+      iteration; accuracy must reach ~1e-13 relative.
+      Use for: long-arc energy drift, POD-realistic scales, benchmarks,
+      external cross-validation against Koblick GJ8.
+
+  gjToolbox.referenceJ2(mu, Re, J2)           two-body + J2 only
+      no closed-form truth; supply the analytic secular rates of Omega, omega
+      and M as a WEAK truth for long-arc property tests.
+      Use for: gradient tests, STM and symplecticity tests (J2 gives a
+      non-trivial, exactly differentiable Gr), and the P-45 capstone.
+
+Requirements:
+  - Analytic gradients for all three, verified against central differences to
+    8 digits in the tests.
+  - Fully vectorized over n-by-m columns - they are the reference for what
+    Binding = "vectorized" means, and the force-model toolbox will pattern
+    -match them.
+  - Value semantics, parfor-safe, no handle state.
+  - Constants from a single documented source (mu = 3.986004418e14 m^3/s^2,
+    Re = 6378136.3 m, J2 = 1.0826359e-3); cite it.
+  - Provide twoBody.energy and .angularMomentum for the invariant tests.
+
+Tests: [PROPERTY] each analytic gradient matches central differences to 8
+digits; Kepler truth conserves energy and angular momentum to 1e-14; the
+universal-variable solver handles e = 0, e = 0.9 and hyperbolic e = 1.5;
+[CONTRACT] all three satisfy the DynamicsSource conformance harness from P-09.
+
+-------------------------------------------------------------------------
+COMPONENT L3.3 - gjToolbox.modelVariational    [P-11]
+FILES: toolbox/+gjToolbox/modelVariational.m, tests/tVariational.m
+-------------------------------------------------------------------------
+Implement gjToolbox.modelVariational - the wrapper that turns a dynamics with a
+gradient into the EXTENDED second-order system whose columns are the state
+transition matrix and the parameter sensitivities. This is the single most
+important capability missing from v1.8, and the reason for design rule R4.
+
+THEORY. With a = a(t, r, v, p), write Phi = d[r;v]/d[r0;v0] and S = d[r;v]/dp.
+The position-block partitions Phi_rr, Phi_rv obey the SECOND-ORDER variational
+equations
+    Phi_r'' = Gr * Phi_r + Gv * Phi_r'
+    S_r''   = Gr * S_r   + Gv * S_r'   + Gp
+with Gr = da/dr, Gv = da/dv, Gp = da/dp, and initial conditions
+    Phi_r(t0) = [I_n, 0],  Phi_r'(t0) = [0, I_n],  S_r(t0) = 0, S_r'(t0) = 0.
+Because they are SECOND ORDER IN THE SAME FORM as the trajectory, they are
+integrated by the same Gauss-Jackson kernel on the same grid, as extra columns
+of the n-by-m state matrix. No separate integrator, no first-order stacking.
+
+  vdyn = gjToolbox.modelVariational(dyn, mode)
+      mode = "stm" | "params" | "stm+params" | "none"
+
+Returns a gjToolbox.Dynamics whose accel(t, R, V) with R, V of size n-by-m computes:
+  column 1        : a(t, R(:,1), V(:,1), p)                the trajectory
+  columns 2..n+1  : Gr*R(:,j) + Gv*V(:,j)                  d/dr0 block
+  columns n+2..2n+1 : same                                 d/dv0 block
+  columns 2n+2..  : Gr*R(:,j) + Gv*V(:,j) + Gp(:,j-2n-1)   sensitivities
+
+and which reports .ColumnMap, a struct describing what each column is, so
+gjToolbox.Solution can slice Phi out again.
+
+TIME-WINDOWED SENSITIVITY COLUMNS - MANDATORY (project decision Q3).
+A reduced-dynamic arc estimates piecewise empirical accelerations: for a 1-day
+arc with 15-minute buckets and 3 components that is 96*3 = 288 parameters, i.e.
+m = 1 + 6 + 288 = 295 columns. DO NOT carry them. Exploit the block-triangular
+structure in time:
+
+  - dr/dp_j is IDENTICALLY ZERO before bucket j opens. Do not propagate it.
+  - While bucket j is OPEN, propagate dr/dp_j from zero initial conditions
+    under the INHOMOGENEOUS variational equation, forcing Gp = the unit
+    direction of that component (rotated to the integration frame). This is
+    3 (or 6) active columns, never more.
+  - When bucket j CLOSES at t_j, Gp becomes zero, so from then on dr/dp_j
+    obeys the HOMOGENEOUS equation and is simply transported by the state
+    transition matrix. STORE the 2n-vector at t_j and STORE Phi(t_j, t0);
+    reconstruct any later value as
+        d[r;v]/dp_j (t) = Phi(t,t0) * Phi(t_j,t0)^{-1} * d[r;v]/dp_j (t_j)
+    Store the boundary Phi rather than inverting a long-arc Phi wherever you
+    can, and report cond(Phi) in the diagnostics - over a 30-day arc the
+    inverse is the numerically delicate step, and the user must be able to
+    see when it is degrading.
+
+Net effect: carried columns are 1 + 2n + (3 or 6) ~= 10, not 295. Stored
+closed-bucket data is B*2n + B*(2n)^2 doubles - trivial. State this in the
+help text with the arithmetic, because it is the difference between a usable
+and an unusable reduced-dynamic run.
+
+Because this scheme needs Phi, mode "params" REQUIRES "stm". Either force it
+on with a one-time notice, or error gjToolbox:variational:paramsNeedStm - choose and
+document.
+
+Requirements:
+  - Gr, Gv, Gp are evaluated ONCE per call at the trajectory column, then
+    applied to all other columns with a single matrix multiply. Do not call
+    the gradient per column.
+  - Gradients are ANALYTIC in this project (decision Q2), so the STM is limited
+    only by integration error, not by ~1e-8 finite-difference noise. Tolerances
+    below are set accordingly.
+  - m = 1 + 2n (stm) + active params; for n = 3 that is m = 10 typically.
+    State the memory implication in the help.
+  - The variational columns are LINEAR in the state, so the corrector never
+    needs to iterate on them past the trajectory column. Exploit this - with
+    PECE it saves nothing, but with "auto" corrector iterations it prevents
+    the linear columns from driving extra sweeps. Document if you do not.
+  - Error gjToolbox:variational:noGradient if dyn has no gradient and mode ~= "none",
+    with a message pointing at the finite-difference option.
+
+Tests:
+  [PROPERTY] Phi(t,t) = I; Phi(t2,t0) = Phi(t2,t1)*Phi(t1,t0) to 1e-12
+  [PROPERTY] Phi(t0,t1) = inv(Phi(t1,t0)) to 1e-12
+  [PROPERTY] for the two-body model, Phi is SYMPLECTIC: Phi'*J*Phi = J to
+             1e-12 - with analytic gradients this is a TIGHT test, and it is
+             the strongest single check available
+  [PROPERTY] columns of Phi match central finite differences of the propagated
+             trajectory to 8 digits (not 5 - the gradients are exact, so a
+             loose tolerance here would hide a real sign error)
+  [PROPERTY] time-windowed reconstruction of a closed bucket's sensitivity
+             matches the same quantity obtained by naively carrying that
+             column for the whole arc, to 1e-10. THE test for this scheme.
+  [PROPERTY] a sensitivity is exactly zero before its bucket opens
+  [PRECISION] cond(Phi) is reported and grows as expected (~t^2 in-track) over
+              a 1-day arc
+  [PERF] m = 10 costs < 2x m = 1
+
+-------------------------------------------------------------------------
+COMPONENT L3.4 - gjToolbox.modelEncke    [P-24]
+FILES: toolbox/+gjToolbox/modelEncke.m, tests/tEncke.m
+-------------------------------------------------------------------------
+Implement gjToolbox.modelEncke - the Encke formulation as a dynamics wrapper. Best
+accuracy-per-line-of-code item in the whole redesign: same force-eval count,
+1-3 digits better on near-Keplerian arcs.
+
+  edyn = gjToolbox.modelEncke(dyn, mu, opts)
+
+Integrate the DEVIATION dr = r - r_ref from an osculating reference conic
+r_ref(t) propagated analytically:
+    dr'' = a_pert(t, r_ref + dr, ...) + f(q) * (mu/|r_ref|^3) * ...
+using the standard f(q) series to avoid the catastrophic cancellation in
+  -mu*(r/|r|^3 - r_ref/|r_ref|^3).
+Use the well-conditioned form with q = (dr . (dr - 2r))/|r|^2 and
+f(q) = q(3 + 3q + q^2)/(1 + (1+q)^(3/2)).
+
+RECTIFICATION: when |dr|/|r_ref| exceeds a threshold (default 1e-3), the
+reference conic must be re-osculated. This creates a DISCONTINUITY in the
+integrated variable, so rectification must be reported to the driver as a
+BREAKPOINT requiring gjToolbox.coreReseed("restart"). Do not hide this - it is the
+one real cost of the method and it interacts with WP4.
+
+Requirements:
+  - The wrapper must be transparent: gjToolbox.propagate sees a normal gjToolbox.Dynamics; the
+    Solution must return TOTAL r, v (reference + deviation), not deviations.
+  - Analytic gradient of the Encke system in terms of the underlying gradient.
+  - Document the accuracy gain with measured numbers on a J2 LEO arc
+    (gjToolbox.referenceJ2 — no external force model is needed to show the gain).
+
+Tests: [PROPERTY] Encke and Cowell agree to within their respective accuracies;
+[PRECISION] Encke error is at least 10x smaller than Cowell at the same h on a
+1-day LEO arc with gjToolbox.referenceJ2 - assert the gain, do not just claim it; [UNIT]
+rectification triggers, is reported, and does not corrupt the solution;
+[PROPERTY] f(q) series is accurate for q down to 1e-16 (no cancellation).
+
+=========================================================================
+LEVEL L3 ACCEPTANCE GATE - do not proceed until this passes.
+Report the MEASURED numbers, not a claim that it passed.
+=========================================================================
+Symplecticity and composition identities on the STM pass to 1e-12 for two-body and J2; analytic gradients match finite differences to 8 digits; a third-party gjToolbox.DynamicsSource subclass written from the interface alone passes the conformance harness.
+```
+
+---
+
+### L4 — Numerical kernels
+
+**Prompt ID:** `GJT-L4` · **Depends on:** L1, L2, L3 · **Components:** 7
+
+The integrator proper: compensated summation, startup, the stepping loop, the native interpolant, the error estimator, event location, table reseeding. The only level where per-step cost matters.
+
+**File manifest — every one is a deliverable:**
+
+- `toolbox/+gjToolbox/compensated.m` (or a small class)
+- `tests/tCompensated.m`
+- `toolbox/+gjToolbox/coreStartup.m`
+- `tests/tStartup.m`
+- `toolbox/+gjToolbox/coreStep.m`
+- `tests/tStep.m`
+- `toolbox/+gjToolbox/coreInterpolant.m`
+- `tests/tInterpolant.m`
+- `toolbox/+gjToolbox/coreLte.m`
+- `tests/tLte.m`
+- `toolbox/+gjToolbox/coreEvents.m`
+- `tests/tEvents.m`
+- `toolbox/+gjToolbox/coreReseed.m`
+- `tests/tReseed.m`
+
+
+```text
+=========================================================================
+LEVEL L4 - NUMERICAL KERNELS
+=========================================================================
+Implement ALL 7 component(s) below, in the order given. They form one
+architectural level and share one acceptance gate. Deliver every source file
+AND its test file; do not stop after the source files.
+
+BUILD ORDER (a later component may call an earlier one; none may call
+anything from a higher level):
+  L4.1  gjToolbox.compensated   [P-12]
+  L4.2  gjToolbox.coreStartup   [P-13]
+  L4.3  gjToolbox.coreStep   [P-14]
+  L4.4  gjToolbox.coreInterpolant   [P-15]
+  L4.5  gjToolbox.coreLte   [P-16]
+  L4.6  gjToolbox.coreEvents   [P-17]
+  L4.7  gjToolbox.coreReseed   [P-18]
+
+-------------------------------------------------------------------------
+COMPONENT L4.1 - gjToolbox.compensated    [P-12]
+FILES: toolbox/+gjToolbox/compensated.m (or a small class), tests/tCompensated.m
+-------------------------------------------------------------------------
+Implement Neumaier-compensated summation primitives for the running sums
+(design rule R7).
+
+  acc = gjToolbox.compensated.init(x)         acc.sum, acc.comp (both n-by-m)
+  acc = gjToolbox.compensated.add(acc, dx)    Neumaier compensated accumulate
+  y   = gjToolbox.compensated.value(acc)      acc.sum + acc.comp
+
+Requirements:
+  - Neumaier (not plain Kahan): handle the case |dx| > |sum| correctly.
+  - Vectorized over n-by-m arrays with no loops.
+  - Must be inlinable into the stepping loop without a function-call overhead
+    per step; if MATLAB's call overhead is measurable, provide the three-line
+    inline form as a documented code snippet in the help text and use THAT in
+    gjToolbox.coreStep, with this function as the tested reference.
+
+Tests:
+  [PRECISION] sum 1e6 terms of alternating magnitude 1 and 1e-16; compensated
+              result must be exact, naive must not be
+  [PRECISION] random-walk growth: over N = 1e5 accumulations the naive error
+              grows as sqrt(N)*eps, the compensated one stays O(eps). Assert
+              a ratio > 10.
+  [PERF] compensated add costs < 4x a naive add on an n-by-m array
+
+-------------------------------------------------------------------------
+COMPONENT L4.2 - gjToolbox.coreStartup    [P-13]
+FILES: toolbox/+gjToolbox/coreStartup.m, tests/tStartup.m
+-------------------------------------------------------------------------
+Implement gjToolbox.coreStartup - the self-consistent seeding of the Gauss-Jackson
+difference table and running sums. Gauss-Jackson is not self-starting; this is
+where accuracy is won or lost, because the startup error is a hard floor on the
+whole arc.
+
+  [state, budget] = gjToolbox.coreStartup(dyn, grid, R0, V0, C, opts)
+
+Inputs: dyn (gjToolbox.Dynamics), grid (gjToolbox.Grid), R0/V0 (n-by-m), C (coefficient
+tables from gjToolbox.coeffTables), opts with fields .Mode, .MaxIter, .Tol.
+
+Returns `state`, the kernel's working state: the acceleration ring buffer, the
+compensated running sums s and S, the node index, and the diagnostics.
+
+MODES
+  "centred"   (default) nodes -half..+half about t0, iterated to
+              self-consistency against the coefficient tables. This is what
+              Berry & Healy prescribe and what Koblick's GJ8 does. It requires
+              force evaluations BEFORE t0.
+  "onesided"  nodes 0..order, iterated. REQUIRED when the force model is
+              undefined before t0 - which is the normal case in real GRACE
+              processing, where accelerometer and attitude data start at the
+              beginning of the data span. Document the accuracy cost (expect
+              roughly one digit versus centred).
+  "seeded"    the caller supplies the first order+1 nodes (e.g. from a previous
+              arc, or from gjToolbox.altRkn1210); only the sums are seeded.
+
+ALGORITHM (centred/onesided)
+  1. Produce an initial guess for the stencil nodes. Use gjToolbox.altRkn1210 at a
+     tight tolerance if available (WP6), otherwise a fixed-step RK4 refined by
+     the iteration below - do NOT call ode113: a foreign adaptive solver's
+     error is not compatible with the GJ interpolant and its cost is
+     unbounded and uncounted.
+  2. Seed s and S from the exact relations
+         s_0 = v_0/h   - sum_k b(0,k) a_k
+         S_0 = r_0/h^2 - sum_k A(0,k) a_k
+     and propagate s, S to the other stencil nodes with the trapezoidal
+     recurrences, using compensated summation.
+  3. Reconstruct r_n, v_n at every stencil node from the tables, re-evaluate
+     the accelerations, and repeat until the change in the acceleration
+     stencil satisfies the convergence test.
+  4. Return the converged state.
+
+CONVERGENCE TEST - fix v1.8's defects here:
+  - The test must be RELATIVE and dimensionless:
+        max|a_new - a_old| <= Tol * max(|a|,  atol_floor)
+    with Tol defaulting to 8*eps and an explicit, documented floor. v1.8 used
+    an absolute 1e-14*max(1,max|a|), which is scale-dependent.
+  - MaxIter defaults to 12, not 50, and NOT converging is an ERROR
+    (gjToolbox:startup:noConvergence) reporting the achieved residual, the iteration
+    count and the force-eval cost - v1.8 exited a 50-iteration loop silently.
+  - Every force evaluation goes through dyn/budget.
+
+Requirements:
+  - Fully n-by-m aware: the variational columns are seeded identically.
+  - Must report, in the diagnostics: iterations used, final residual, force
+    evaluations, and the mode actually used.
+  - If grid.Step is negative, the stencil mirrors correctly.
+
+Tests:
+  [UNIT] harmonic oscillator: after startup, the reconstructed stencil matches
+         the analytic solution to 1e-14 relative
+  [PROPERTY] centred and onesided startups agree to within the documented
+             accuracy cost on a smooth problem
+  [CONTRACT] a non-converging case (h beyond stability) ERRORS with the
+             documented identifier; the budget is respected; the force model
+             is never called outside [t0 - half*h, t0 + half*h] in centred
+             mode and never before t0 in onesided mode (mock dynamics)
+  [PERF] force-eval count for order 8 centred startup is <= a stated budget
+         (state the number you achieve; it must be a small multiple of the
+         stencil size, not hundreds as in v1.8)
+
+-------------------------------------------------------------------------
+COMPONENT L4.3 - gjToolbox.coreStep — **the hot path**    [P-14]
+FILES: toolbox/+gjToolbox/coreStep.m, tests/tStep.m
+-------------------------------------------------------------------------
+Implement gjToolbox.coreStep - the summed Gauss-Jackson stepping loop. This is the
+only place in the toolbox where per-step cost matters.
+
+  [state, out] = gjToolbox.coreStep(dyn, grid, state, C, opts)
+
+Advances `state` from its current node to the end of the grid (or to the next
+breakpoint), writing history through the output policy in `opts`.
+
+PER-STEP ALGORITHM (predictor-corrector, PECE or PEC(EC)^k)
+  S_{n+1} = S_n + s_n + a_n/2                                (compensated)
+  v_pred  = h  * ( s_n + a_n/2 + A_win * bPredict )
+  r_pred  = h^2* ( S_{n+1}     + A_win * aPredict )
+  a_{n+1} = dyn.accel(t_{n+1}, r_pred, v_pred)               [E]
+  repeat k times:                                            [C][E]
+      s_{n+1} = s_n + (a_n + a_{n+1})/2                      (compensated)
+      v_corr  = h  * ( s_{n+1} + A_win2 * bCorrect )
+      r_corr  = h^2* ( S_{n+1} + A_win2 * aCorrect )
+      a_{n+1} = dyn.accel(t_{n+1}, r_corr, v_corr)
+  accept.
+
+REQUIREMENTS - performance
+  - A_win is n-by-m-by-M; express the two contractions as ONE matrix multiply
+    against a pre-transposed [M x 2] coefficient block, exactly as v1.8's
+    fused operator did, but without rebuilding the operator cache each
+    segment and without building the (order-1) unused ramp-up caches that
+    v1.8 allocated and never read.
+  - The acceleration history is a RING BUFFER of M columns per state column.
+    Never shift or reallocate. Index arithmetic only. (Two ring-buffer bugs
+    are the classic failure here - test the wrap explicitly.)
+  - Hoist everything out of the loop: coefficient vectors, h, h^2, n, m, the
+    function handle. No struct field access, no property access, no anonymous
+    functions inside the loop.
+  - Preallocate all output. N is known.
+  - Target: with a zero-cost force model, interpreter overhead per step must be
+    under 10 microseconds for n = 6, m = 1 on a current desktop. Measure and
+    report; this is the number that decides whether a MEX kernel is worth it.
+
+REQUIREMENTS - correctness
+  - Compensated summation for s and S (R7).
+  - Corrector iteration count: opts.CorrectorIters may be a fixed integer
+    (1 = PECE, 2 = PECEC) or "auto", in which case iterate until the
+    correction falls below opts.CorrectorTol, capped at opts.MaxCorrectorIters
+    (default 4), and RECORD the achieved contraction factor
+    theta = |dy_k| / |dy_{k-1}| in the diagnostics. Warn once per run
+    (gjToolbox:step:weakContraction) if theta > 0.5.
+  - Call gjToolbox.coreLte once per step if opts.EstimateError is true and store the
+    estimate.
+  - Never modify the grid. Never adapt h (R5).
+  - Return, in `out`: force-eval counts by phase, max/mean LTE, max theta, and
+    the final ring-buffer state so the caller can chain segments.
+
+Tests:
+  [PROPERTY] polynomial exactness: for a(t) a polynomial of degree <= order-1,
+             the step is exact to 1e-14 relative. THE definitive kernel test.
+  [PROPERTY] order of convergence: halving h reduces global error by 2^order,
+             verified as a fitted slope within +-0.3, for orders 4,6,8,10,12
+  [PROPERTY] time reversibility to the roundoff floor
+  [UNIT] ring-buffer wrap: run exactly M, M+1 and 3M+1 steps and compare
+         against a naive non-ring reference implementation, bit-for-bit
+  [CONTRACT] force-eval count is EXACTLY 2N (PECE) or 3N (PECEC) plus startup;
+             mock dynamics verifies the argument shapes and times
+  [CONTRACT] contraction: measured theta < 0.5 at the advertised step sizes,
+             and theta scales as h^2 (halving h quarters theta) - this is the
+             quantitative justification for using PECE
+  [PRECISION] 5-day Kepler arc, h = 60 s, order 8: relative energy drift
+             < 1e-13 and NON-SECULAR (fit a line to the drift; the slope must
+             be insignificant against its own scatter)
+  [PRECISION] compensated vs uncompensated over 1e5 steps: ratio > 10
+   [PERF] interpreter overhead per step with a zero-cost model; O(N) scaling in
+          steps and O(m) in columns; m = 13 under 2x m = 1
+
+-------------------------------------------------------------------------
+COMPONENT L4.4 - gjToolbox.coreInterpolant    [P-15]
+FILES: toolbox/+gjToolbox/coreInterpolant.m, tests/tInterpolant.m
+-------------------------------------------------------------------------
+Implement gjToolbox.coreInterpolant - dense output from the integrator's OWN
+interpolating polynomial. Design decision D-08.
+
+MOTIVATION. v1.8 fitted a separate 16-point barycentric Lagrange polynomial
+through the stored r, v and a histories INDEPENDENTLY. Three consequences:
+(i) the interpolated velocity is not the derivative of the interpolated
+position, so any observable built from both (range-rate, KBR) is inconsistent;
+(ii) the fit discards the Hermite information already available; (iii) at the
+first and last intervals the 16-node window is clipped one-sided and its
+Lebesgue constant reaches 374 versus 1.72 in the interior - a 200x accuracy
+loss exactly at the arc boundaries where POD stitches arcs.
+
+CORRECT CONSTRUCTION. Within a step from node n, let P(u) be the Newton
+backward-difference polynomial through the last order+1 accelerations. Then for
+sigma in [0,1]:
+    v(n + sigma) = v_n + h   * int_0^sigma P(u) du
+    r(n + sigma) = r_n + h*sigma*v_n + h^2 * int_0^sigma int_0^u P(w) dw du
+Both integrals are polynomials in sigma whose ordinate-basis coefficients are
+precomputed in gjToolbox.coeffTables (.interp). Evaluation is then one polynomial
+evaluation in sigma plus one matrix multiply against the acceleration window.
+The result is CONSISTENT (v is exactly dr/dt), the SAME order as the
+integration, O(1) per query, and uniformly conditioned across the arc.
+
+  [R, V, A] = gjToolbox.coreInterpolant(state, C, sigma)
+  [R, V, A] = gjToolbox.coreInterpolant(sol, tq)          (driver-level convenience)
+
+Requirements:
+  - Vectorized over query times: group queries by their bracketing node, one
+    matrix multiply per group, as v1.8 did - that part was right.
+  - Exact reproduction at sigma = 0 and sigma = 1 (to roundoff), WITHOUT any
+    snapping heuristic. If you need a tolerance anywhere, scale it by h,
+    NEVER by absolute time (this is defect F-01).
+  - Outputs V and A only computed when requested.
+  - Extrapolation (sigma outside [0,1]) is allowed up to |sigma| <= 1 for
+    event refinement, but must warn beyond that.
+
+Tests:
+  [PROPERTY] consistency: numerical d/dt of R equals V to 1e-12 relative
+  [PROPERTY] reproduces nodes exactly at sigma = 0, 1
+  [PROPERTY] exact for polynomial accelerations of degree <= order-1
+  [PRECISION] interpolation error in the FIRST and LAST intervals is within 2x
+              of the interior error - the direct regression test for F-02
+  [PRECISION] epoch invariance: same arc at t0 = 0 and t0 = 7.5e8 s gives
+              identical interpolated values - the direct regression test for
+              F-01. This test MUST fail against the v1.8 algorithm.
+  [PERF] 2e5 query points in under 50 ms
+
+-------------------------------------------------------------------------
+COMPONENT L4.5 - gjToolbox.coreLte    [P-16]
+FILES: toolbox/+gjToolbox/coreLte.m, tests/tLte.m
+-------------------------------------------------------------------------
+Implement gjToolbox.coreLte - the local truncation error estimator and smoothness
+monitor (design decision D-07). Fixed step is preserved; we estimate, we do not
+adapt.
+
+  est = gjToolbox.coreLte(rPred, rCorr, vPred, vCorr, C, h)
+
+Milne device: for a predictor-corrector pair whose leading error constants are
+c_p and c_c (shipped in C.errorConst from P-05), the local truncation error of
+the corrected value is
+    lte ~= c_c/(c_p - c_c) * (y_corr - y_pred)
+Return a struct with .position, .velocity (n-by-m, absolute, in m and m/s) and
+.relative.
+
+SECOND FUNCTION - the smoothness monitor. The highest-order backward difference
+of the acceleration history is proportional to h^order * a^(order)(t). For a
+smooth force model it varies slowly; at a DISCONTINUITY (thruster firing,
+empirical-acceleration bucket boundary, accelerometer gap, eclipse entry) it
+JUMPS by orders of magnitude. Provide
+
+  flag = gjToolbox.coreLte.smoothness(Awin, C)
+
+returning a struct with the current highest difference, its running median, and
+a logical .suspectDiscontinuity when the ratio exceeds a documented threshold
+(propose 10, justify it). This is the toolbox's guard against the single most
+under-appreciated limitation of multistep methods (see the review, Limitation 1).
+
+Requirements:
+  - Cost must be negligible: no extra force evaluations, no allocation.
+  - The error constants must come from the coefficient tables, not be
+    hard-coded here.
+
+Tests:
+  [PROPERTY] on a problem with known analytic solution, the estimated LTE
+             agrees with the measured per-step error to within a factor of 2
+             over three decades of h
+  [PROPERTY] the estimate scales as h^(order+2) for the position
+  [UNIT] the smoothness monitor fires on an injected step discontinuity and
+         does not fire on a smooth J2 arc over 1 day
+  [PERF] zero force evaluations; < 2 % of step cost
+
+-------------------------------------------------------------------------
+COMPONENT L4.6 - gjToolbox.coreEvents    [P-17]
+FILES: toolbox/+gjToolbox/coreEvents.m, tests/tEvents.m
+-------------------------------------------------------------------------
+Implement gjToolbox.coreEvents - event location on the native interpolant.
+
+  [te, ye, ie, stop] = gjToolbox.coreEvents(eventFcn, state, C, tPrev, tCurr)
+
+eventFcn follows MATLAB's ODE convention:
+  [value, isterminal, direction] = eventFcn(t, r, v)
+
+ALGORITHM
+  1. Evaluate the event function at both bracketing nodes; detect sign changes
+     respecting `direction`.
+  2. Refine using the interpolant from P-15. Use Brent's method (or safeguarded
+     secant + bisection) on sigma in [0,1], NOT plain bisection - bisection
+     needs ~50 iterations for machine precision, Brent needs ~8. Each iteration
+     costs one interpolant evaluation plus one eventFcn call (counted as
+     phase "event" in the budget).
+  3. Tolerance on sigma, not on absolute time (F-01 again): converge to
+     |dsigma| < 4*eps.
+
+Requirements:
+  - Multiple simultaneous events, terminal events, and directional events.
+  - The interpolant call must be the P-15 one, so the located state is
+    consistent (r and v from the same polynomial).
+  - Return `stop` so the driver can halt cleanly and truncate the history.
+
+Tests:
+  [UNIT] locate the apogee/perigee of an eccentric Kepler orbit; compare to the
+         analytic time to 1e-9 s
+  [UNIT] ascending-node crossings over 10 orbits: count and spacing correct
+  [PROPERTY] the located state satisfies the event function to 1e-12
+  [CONTRACT] terminal events stop the integration at the event, not at the
+             next node; direction filtering works; identifiers as documented
+  [PERF] < 12 eventFcn evaluations per located event
+
+-------------------------------------------------------------------------
+COMPONENT L4.7 - gjToolbox.coreReseed    [P-18]
+FILES: toolbox/+gjToolbox/coreReseed.m, tests/tReseed.m
+-------------------------------------------------------------------------
+Implement gjToolbox.coreReseed - seamless restart of the difference table at a segment
+boundary, a breakpoint, or a step-size change. Replaces v1.8's full ode113
+startup at every segment (which cost ~400 uncounted force evaluations per
+boundary and injected foreign error).
+
+  state2 = gjToolbox.coreReseed(state1, gridNew, dyn, C, mode)
+
+MODES
+  "interpolate"  (default, for a STEP-SIZE CHANGE with a continuous force
+                 model) Rebuild the stencil for the new h by evaluating the
+                 OLD solution's interpolant at the new stencil nodes, then
+                 re-evaluating the accelerations there and re-seeding s and S.
+                 Cost: order+1 force evaluations, versus a full startup.
+                 Accuracy: limited by the interpolant, which is the same order
+                 as the integration - so this is essentially free accuracy.
+  "restart"      (REQUIRED at a genuine discontinuity - a manoeuvre, an
+                 accelerometer gap, an empirical-acceleration bucket boundary)
+                 The old accelerations are on the WRONG SIDE of the
+                 discontinuity and must not enter the new table. Perform a
+                 one-sided startup (P-13, "onesided") from the boundary state
+                 forward. This is the correct and only safe handling.
+  "carry"        continue with the same h across a segment label change; no
+                 work at all.
+
+CRITICAL PATH (project decision Q3). Reduced-dynamic POD re-estimates empirical
+accelerations every 6-15 minutes. Each bucket boundary is a genuine
+discontinuity in the acceleration, so "restart" is not an occasional special
+case - it is the WORKHORSE, executed ~100-250 times per day-long arc. Budget it
+explicitly:
+
+  h = 5 s, 15-min buckets -> 180 steps/bucket, 96 buckets/day
+  base cost   : 2 * 17280 = 34 560 force evaluations (PECE)
+  restart cost: ~(order+1) * ~4 iterations ~= 36 per boundary
+  overhead    : 96 * 36 / 34 560 ~= 10 %
+  at 6-min buckets (240/day) the overhead is ~25 %
+
+Report the measured overhead in the diagnostics. If your implementation exceeds
+15 % at 15-minute buckets, the one-sided startup in P-13 is too expensive and
+must be revisited - that is the acceptance criterion.
+
+Requirements:
+  - The mode must be CHOSEN BY THE DRIVER from the grid's breakpoint metadata,
+    not guessed here. Error gjToolbox:reseed:modeRequired if ambiguous.
+  - Preserve compensated-sum state where mathematically valid; recompute it
+    where not, and say which in the diagnostics.
+  - n-by-m aware. At a restart the VARIATIONAL columns restart too: Phi does
+    NOT reset to the identity (it is continuous across a force discontinuity),
+    but the difference table backing it does. Getting this wrong silently
+    corrupts every subsequent partial derivative - test it explicitly.
+  - A closing empirical-acceleration bucket must trigger the P-11 hand-off:
+    store the sensitivity 2n-vector and the boundary Phi before reseeding.
+
+Tests:
+  [PROPERTY] "interpolate" across a step-size change on a smooth problem loses
+             no accuracy versus integrating the whole arc at the finer step
+             (within a factor of 2)
+  [PROPERTY] "restart" at an injected discontinuity recovers full order, while
+             "interpolate" across the same discontinuity demonstrably does not
+             - assert BOTH, so the test documents why the distinction exists
+  [PERF] "interpolate" costs exactly order+1 force evaluations
+
+=========================================================================
+LEVEL L4 ACCEPTANCE GATE - do not proceed until this passes.
+Report the MEASURED numbers, not a claim that it passed.
+=========================================================================
+Polynomial exactness, order of convergence, reversibility, epoch invariance and non-secular energy drift all pass for orders 4-12. Force-eval counts are exact.
+```
+
+---
+
+### L5 — Planning
+
+**Prompt ID:** `GJT-L5` · **Depends on:** L2, L3 · **Components:** 1
+
+Everything decided before the first force evaluation: grid, breakpoints, reseed modes, column layout, output policy, budget. Pure — zero force evaluations. **New in this revision**; extracted from the driver, which previously carried eight responsibilities against a 250-line budget it could not have met.
+
+**File manifest — every one is a deliverable:**
+
+- `toolbox/+gjToolbox/corePlan.m`
+- `toolbox/+gjToolbox/Plan.m`
+- `tests/tPlan.m`
+
+
+```text
+=========================================================================
+LEVEL L5 - PLANNING
+=========================================================================
+Implement ALL 1 component(s) below, in the order given. They form one
+architectural level and share one acceptance gate. Deliver every source file
+AND its test file; do not stop after the source files.
+
+BUILD ORDER (a later component may call an earlier one; none may call
+anything from a higher level):
+  L5.1  gjToolbox.corePlan + gjToolbox.Plan   [P-46]
+
+-------------------------------------------------------------------------
+COMPONENT L5.1 - gjToolbox.corePlan + gjToolbox.Plan    [P-46]
+FILES: toolbox/+gjToolbox/corePlan.m, toolbox/+gjToolbox/Plan.m, tests/tPlan.m
+-------------------------------------------------------------------------
+Implement the PLANNING layer. Everything that must be decided BEFORE the first
+force evaluation lives here, and nothing else does.
+
+This level exists because the responsibilities below were originally specified
+inside gjToolbox.propagate, which also had to run the integration - eight jobs in one
+function, and a stated 250-line budget that could not have been met. Separating
+them makes the planning logic directly testable instead of reachable only
+through an end-to-end propagation, and it gives the user something to inspect
+before committing to a 30-day run.
+
+TWO STAGES, WITH THE FORCE MODEL'S prepare() BETWEEN THEM. This is not a
+stylistic split - it resolves a genuine circularity:
+
+      the layout needs ParameterSpec        (to size columns and the schedule)
+      ParameterSpec needs the grid/span     (a 15-min-bucket empirical model is
+                                             288 parameters over a day, 8640
+                                             over 30 days)
+      the grid needs only tspan and opts    (no model involved)
+
+  so:
+      grid   = gjToolbox.corePlan.grid(tspan, opts)        % model not involved
+      dyn    = dyn.prepare(context)                  % L3; count now concrete,
+                                                     % breakpoints node-aligned
+      plan   = gjToolbox.corePlan.layout(dyn, grid, opts)  % columns, schedule, budget
+
+  gjToolbox.corePlan(dyn, tspan, opts) remains as a convenience wrapper running all
+  three, and is what gjToolbox.propagate calls. Both stages must also be callable
+  separately, because gjToolbox.propagateBatch prepares once per worker against a
+  shared grid.
+
+  Stage 1 builds the context struct that prepare() receives, including
+  StencilSpan - which requires knowing the startup mode and order, so it is
+  computed here and not guessed by the model.
+
+RESPONSIBILITIES
+  1. GRID (stage 1). Build the gjToolbox.Grid from opts.Epoch, opts.Step and tspan. An
+     incommensurate span ERRORS here (gjToolbox:grid:incommensurate), before any force
+     evaluation - v1.8 silently truncated the arc and then threw from the
+     dense-output routine after the whole integration had been paid for.
+  2. BREAKPOINTS (stage 2). Merge three sources - segment boundaries from
+     opts.Step, dyn.Breakpoints from the PREPARED force model, and
+     event-driven restarts - then sort, de-duplicate and record the ORIGIN of
+     each so diagnostics can attribute a restart. No snapping is required:
+     a prepared source was given the grid and returns node-aligned
+     breakpoints. If one is nevertheless off-node, that is a defect in the
+     source - error gjToolbox:plan:breakpointOffNode rather than silently snapping.
+  3. RESEED MODE per boundary: "carry" (same h, no discontinuity),
+     "interpolate" (step-size change, continuous model) or "restart" (genuine
+     discontinuity). Chosen HERE from breakpoint metadata - gjToolbox.coreReseed must
+     never guess.
+  4. COLUMN LAYOUT (stage 2). From the PREPARED dyn.ParameterSpec and
+     opts.Variational, compute m, the
+     ColumnMap, and the ACTIVATION SCHEDULE that drives the time-windowed
+     sensitivity scheme: which parameter columns are active over which node
+     ranges, when each closes, and where the boundary Phi must be stored.
+     This is where 288 declared parameters become ~3 carried columns.
+  5. OUTPUT POLICY. Resolve opts.OutputSelection / OutputTimes / OutputFcn into
+     a concrete node-storage plan and an interpolation request list. Compute
+     the resulting memory footprint.
+  6. BUDGET ESTIMATE. Predict force evaluations by phase (startup, predictor,
+     corrector, restarts, events) and check against opts.MaxForceEvals, failing
+     early with the breakdown rather than after 40 minutes of integration.
+  7. COMBINATION VALIDATION. Variational ~= "none" requires dyn.hasGradient();
+     Events requires the documented signature; OutputTimes must lie in the
+     span; "params" requires "stm" (see P-11).
+
+gjToolbox.Plan properties (all read-only): Grid, Segments, Breakpoints (table: time,
+origin, reseedMode), ColumnMap, ActivationSchedule, OutputPolicy, BudgetEstimate,
+MemoryEstimate.
+
+Methods: summary(t) prints the whole plan as a readable report - node count,
+step, order, breakpoints by origin, columns carried vs parameters declared,
+predicted force evaluations, predicted peak memory. This is the call a user
+makes before starting a long run, and it is worth designing to be read.
+
+THREE HARD RULES
+  - PURE. Neither stage performs any force EVALUATION. prepare() sits between
+    them and may do arbitrary setup work, but it too must not evaluate the
+    force model - assert this with the mock.
+  - ORDER. Stage 2 must refuse an unprepared source
+    (gjToolbox:plan:sourceNotPrepared). That single check makes the lifecycle
+    unskippable rather than merely documented. That is what makes
+    "errors before any force evaluation" a testable property rather than an
+    aspiration, and it is asserted with a mock that counts calls.
+  - IMMUTABLE. A Plan cannot be edited after construction; re-plan instead.
+    gjToolbox.Solution stores the Plan it was built from, so every result carries a
+    complete, inspectable record of how it was produced.
+
+Tests:
+  [CONTRACT] planning an incommensurate span errors with ZERO force
+             evaluations (mock asserts the count)
+  [CONTRACT] stage 2 refuses an unprepared source with the documented
+             identifier
+  [CONTRACT] the context handed to prepare() carries a StencilSpan that
+             actually covers every subsequent force evaluation - verify by
+             recording all evaluation times in a mock and comparing
+  [PROPERTY] the same source object planned over a 1-day and a 30-day arc
+             yields 288 and 8640 parameters respectively, and ~10 carried
+             columns in both cases
+  [CONTRACT] Variational without a gradient errors at plan time
+  [UNIT] breakpoints from segments, force model and events merge, sort,
+         de-duplicate and snap correctly, retaining their origin
+  [UNIT] reseed mode selection is correct for each boundary kind
+  [PROPERTY] the activation schedule matches the parameter windows exactly: a
+             column is active iff its parameter is, and closed-bucket storage
+             points are correct
+  [PROPERTY] carried columns equal 1 + 2n + max simultaneous active parameters,
+             NOT 1 + 2n + total parameters - assert on a 288-parameter case
+  [PROPERTY] the budget estimate is within 5 % of the measured force-eval count
+             for a representative run
+  [UNIT] summary() reports every field and is stable under an empty plan
+
+=========================================================================
+LEVEL L5 ACCEPTANCE GATE - do not proceed until this passes.
+Report the MEASURED numbers, not a claim that it passed.
+=========================================================================
+Planning an invalid run errors with a mock-verified count of ZERO force evaluations; a 288-parameter case yields ~10 carried columns; the budget estimate is within 5 % of measured.
+```
+
+---
+
+### L6 — Driver and results
+
+**Prompt ID:** `GJT-L6` · **Depends on:** L4, L5 · **Components:** 4
+
+The single point of access, its option set, its result object, and the pre-flight step selector.
+
+**File manifest — every one is a deliverable:**
+
+- `toolbox/+gjToolbox/Options.m`
+- `tests/tGjOptions.m`
+- `toolbox/+gjToolbox/Solution.m`
+- `tests/tSolution.m`
+- `toolbox/+gjToolbox/propagate.m`
+- `tests/tGjPropagate.m`
+- `toolbox/+gjToolbox/selectStep.m`
+- `tests/tGjSelectStep.m`
+
+
+```text
+=========================================================================
+LEVEL L6 - DRIVER AND RESULTS
+=========================================================================
+Implement ALL 4 component(s) below, in the order given. They form one
+architectural level and share one acceptance gate. Deliver every source file
+AND its test file; do not stop after the source files.
+
+BUILD ORDER (a later component may call an earlier one; none may call
+anything from a higher level):
+  L6.1  gjToolbox.Options   [P-19]
+  L6.2  gjToolbox.Solution   [P-20]
+  L6.3  gjToolbox.propagate   [P-21]
+  L6.4  gjToolbox.selectStep   [P-22]
+
+-------------------------------------------------------------------------
+COMPONENT L6.1 - gjToolbox.Options    [P-19]
+FILES: toolbox/+gjToolbox/Options.m, tests/tGjOptions.m
+-------------------------------------------------------------------------
+Implement gjToolbox.Options - the validated, immutable option set. odeset analogue, but
+arguments-based and typed. Design rule R8.
+
+  opt = gjToolbox.Options()
+  opt = gjToolbox.Options(Order = 10, Step = 5, ...)
+  opt = gjToolbox.Options(existingOpt, Order = 12)     copy-with-modification
+
+Options, with defaults and the rationale for each default in the help text:
+
+  Order              (8)          integer 2..14  (decision Q6)
+  Step               (required)   scalar h, or an [m x 2] table of
+                                  [h, segmentEndTime] - keep v1.8's segment
+                                  syntax, it was good
+  Epoch              (0)          datetime | MJD | seconds
+  Startup            ("centred")  "centred" | "onesided" | "seeded"
+  CorrectorIters     ("auto")     1 | 2 | ... | "auto"
+                                  NOTE: with analytic Gr available (decision
+                                  Q2) the contraction factor can be PREDICTED
+                                  rather than measured:
+                                     theta ~= h^2 * |gamma*| * rho(Gr)
+                                  For LEO, rho(Gr) = 2*mu/r^3 = 2.45e-6 s^-2 at
+                                  r = 6878 km, so theta ~= 6e-6 at h = 5 s and
+                                  ~1e-3 at h = 60 s - three orders of magnitude
+                                  inside the contraction bound. PECE is
+                                  therefore safe with enormous margin for LEO,
+                                  and "auto" will settle on 1 iteration,
+                                  costing 2 force evaluations per step instead
+                                  of v1.8's default 3. Verify with the real Gr
+                                  via the P-32 contraction tests before
+                                  relying on it.
+  MaxCorrectorIters  (4)
+  CorrectorTol       (8*eps)      relative
+  Variational        ("none")     "none" | "stm" | "params" | "stm+params"
+  EstimateError      (true)       run the Milne device
+  SmoothnessMonitor  (true)
+  Events             ([])         function handle
+  OutputTimes        ([])         evaluate the solution at these times
+  OutputSelection    ("all")      "all" | "final" | "nodes" | index vector -
+                                  the memory policy; a 30-day 5 s arc with
+                                  m = 13 is 174 MB if you keep everything
+  OutputFcn          ([])         streaming callback, called per step; return
+                                  true to stop. Lets a POD run accumulate
+                                  normal equations without materialising the
+                                  trajectory.
+  MaxForceEvals      (Inf)
+  Parallel           ("off")      "off" | "batch" - NEVER inside a single arc
+  Verbose            (false)
+
+Requirements:
+  - IMMUTABLE VALUE CLASS - this is decided (project decision Q9), not left
+    open. Use a classdef value class with an arguments-block constructor.
+    The reasons, in order of weight:
+      1. TYPED VALIDATION AT THE BOUNDARY. arguments blocks give per-property
+         validators and error identifiers for free; a struct needs 50 lines of
+         isfield/error, which is exactly the v1.8 pattern being removed.
+      2. TAB COMPLETION AND doc INTEGRATION. gjToolbox.Options( then Tab lists the
+         options with their types. A struct offers nothing.
+      3. ENFORCEABLE IMMUTABILITY. SetAccess = immutable makes "an option set
+         cannot change under a running propagation" a language guarantee
+         rather than a convention, which matters because gjToolbox.Solution stores
+         the options that produced it.
+      4. A REAL display() METHOD showing only non-defaults.
+      5. TYPE DISPATCH: other functions can declare `opts (1,1) gjToolbox.Options` in
+         their own arguments blocks and get validation with no code.
+    The cost - a classdef file instead of a struct - is paid once per run, not
+    per step, so it is invisible in the force-evaluation budget. Do NOT use a
+    handle class: options must copy by value so that
+    opts2 = gjToolbox.Options(opts, Order = 12) cannot mutate opts.
+  - Cross-validation of combinations: e.g. Variational ~= "none" requires the
+    dynamics to have a gradient - but that check belongs in gjToolbox.propagate, not
+    here; here only validate what is self-contained. Document the split.
+  - display() method printing a compact table of non-default values.
+
+Tests: [UNIT] defaults; copy-with-modification; [CONTRACT] every documented
+invalid value raises the documented identifier; immutability is enforced;
+[UNIT] display shows only non-defaults.
+
+-------------------------------------------------------------------------
+COMPONENT L6.2 - gjToolbox.Solution    [P-20]
+FILES: toolbox/+gjToolbox/Solution.m, tests/tSolution.m
+-------------------------------------------------------------------------
+Implement gjToolbox.Solution - the immutable result object returned by every
+propagator in the toolbox (design decision: alternatives are drop-in
+substitutable, so they return this type too).
+
+Properties (all read-only):
+  .Grid          gjToolbox.Grid
+  .T             [N x 1]      node offsets, s (convenience view)
+  .R, .V, .A     [N x n]      trajectory history (column 1 of the state)
+  .Columns       struct       the ColumnMap from gjToolbox.modelVariational
+  .Y             [n x m x N]  the full state matrix history, or empty if
+                              OutputSelection reduced it
+  .Sums          struct       final s, S and their compensation terms, so the
+                              solution can be CONTINUED exactly
+  .Coefficients  struct       the tables used (order, provenance)
+  .Options       gjToolbox.Options
+  .Dynamics      gjToolbox.Dynamics   (without the budget handle - a value snapshot)
+  .Diagnostics   struct       .forceEvals (by phase), .lteMax, .lteMean,
+                              .contraction, .startupIters, .wallTime,
+                              .discontinuitiesFlagged, .warnings
+
+Methods:
+  [r,v,a] = eval(sol, tq)      native interpolant (P-15). Consistent (r,v).
+  Phi = stm(sol, t1, t2)       [2n x 2n]; composed from stored columns;
+                               errors gjToolbox:solution:noStm if not propagated
+  S   = sensitivity(sol, t)    [2n x p]
+  c   = invariants(sol, fcn)   delegates to gjToolbox.invariants
+  rep = report(sol)            a formatted numerical health report:
+                               order, h, N, force evals, LTE, contraction
+                               factor, invariant drift, epoch, warnings.
+                               ONE call that tells a user whether to trust
+                               the run.
+  sol2 = append(sol, sol3)     concatenate contiguous arcs, validating
+                               continuity of time and state
+  sol2 = restart(sol, tspan)   continue from the stored sums - EXACT
+                               continuation, no new startup
+  plot(sol)                    ground track / components / drift, tiled
+  export(sol, filename)        write to a documented format; support at least
+                               .mat and a plain CSV of T,R,V
+
+Requirements:
+  - Immutable: construct once, in gjToolbox.propagate. No setters.
+  - Memory-aware: .Y may be empty by policy; every method must degrade with a
+    clear error rather than an index failure.
+  - restart() must reproduce, bit-for-bit, the result of a single long
+    propagation over the joined span. Test that explicitly - it is the
+    strongest possible statement about the correctness of the stored sums.
+
+Tests:
+  [PROPERTY] restart-then-continue equals one long run BIT-FOR-BIT
+  [PROPERTY] append preserves monotonic time and continuity
+  [UNIT] stm composition and error when absent; report contains every field
+  [CONTRACT] immutability; graceful errors when .Y was reduced by policy
+
+-------------------------------------------------------------------------
+COMPONENT L6.3 - gjToolbox.propagate — **the single point of access**    [P-21]
+FILES: toolbox/+gjToolbox/propagate.m, tests/tGjPropagate.m
+-------------------------------------------------------------------------
+Implement gjToolbox.propagate - THE entry point of the toolbox. Everything else is
+either something it calls or something it returns.
+
+  sol = gjToolbox.propagate(dyn, tspan, r0, v0)                       % h from defaults
+  sol = gjToolbox.propagate(dyn, tspan, r0, v0, h)
+  sol = gjToolbox.propagate(dyn, tspan, r0, v0, opts)
+  sol = gjToolbox.propagate(accelFcn, ...)                            % handle is wrapped
+
+RESPONSIBILITIES - now only FIVE, because planning moved to Level 5:
+  1. Normalise inputs: wrap a bare handle in gjToolbox.Dynamics; build gjToolbox.Options;
+     coerce r0/v0 to n-by-1 columns.
+  2. Call gjToolbox.corePlan, which builds the grid, calls dyn.prepare(context) and
+     returns the Plan. Every decision about grid, breakpoints, reseed modes,
+     column layout, output policy and budget comes back in it. Do NOT
+     recompute any of it, and do NOT second-guess it. Register
+     dyn.release() with onCleanup immediately, so a throw mid-arc still
+     tears the model down.
+  3. Assemble the initial n-by-m state matrix from plan.ColumnMap, wrapping dyn
+     in gjToolbox.modelVariational when the plan says so, with the correct Phi/S
+     initial conditions. Fetch coefficients once.
+  4. EXECUTE: loop over the plan's segments - startup or reseed as the plan
+     dictates -> step -> events -> collect, honouring the plan's output policy.
+  5. Assemble and return a gjToolbox.Solution, storing the Plan inside it.
+
+If this file exceeds ~200 lines excluding help, something still belongs in a
+kernel or in the planner.
+
+EXPLICIT NON-RESPONSIBILITIES: no coefficient arithmetic, no summation
+recurrences, no interpolation formulae, no force evaluations of its own. If
+this file exceeds ~250 lines excluding help, something belongs in a kernel.
+
+BEHAVIOURS TO GET RIGHT (each fixes a specific v1.8 defect):
+  - An incommensurate span ERRORS at planning time (in gjToolbox.corePlan), before
+    any force evaluation - v1.8 silently truncated the arc and then threw from
+    the dense-output routine at the very end.
+  - The first segment's startup mode is opts.Startup; every later segment uses
+    gjToolbox.coreReseed, never a fresh startup.
+  - opts.Startup is honoured for every formulation - v1.8 silently ignored it
+    in the summed path.
+  - Backward propagation (tspan decreasing) works throughout, including
+    events, breakpoints and the interpolant.
+  - Warnings are collected into Diagnostics.warnings AND issued, so a
+    non-interactive run leaves a record.
+
+Tests:
+  [UNIT] the four call signatures; harmonic oscillator and Kepler accuracy
+  [UNIT] segments, backward arcs, events, output times, multi-body stacked
+         states
+  [PROPERTY] end-to-end order of convergence for orders 4..12
+  [PROPERTY] a propagation with Variational="stm" reproduces finite-difference
+             sensitivities to 5 digits over a full orbit
+  [PRECISION] the same arc at epoch 0 and epoch 7.5e8 s agrees to the roundoff
+              floor - the end-to-end regression test for F-01/F-03
+  [CONTRACT] incommensurate span errors BEFORE any force evaluation (mock
+             dynamics asserts zero calls) - delegated to the planner, but
+             asserted end to end here too
+  [CONTRACT] force-eval totals equal startup + 2N or 3N exactly
+  [REGRESSION] a frozen 1-day LEO arc reproduces to 1e-9 m
+
+-------------------------------------------------------------------------
+COMPONENT L6.4 - gjToolbox.selectStep    [P-22]
+FILES: toolbox/+gjToolbox/selectStep.m, tests/tGjSelectStep.m
+-------------------------------------------------------------------------
+Implement gjToolbox.selectStep - pre-flight step-size and order selection. This is the
+tool that replaces the guesswork in "pick H so that the drift looks acceptable".
+
+  rec = gjToolbox.selectStep(dyn, tspan, r0, v0, targetAccuracy)
+  rec = gjToolbox.selectStep(..., Orders = 4:2:14, Probe = 0.02)
+
+ALGORITHM
+  1. Probe: integrate a SHORT fraction of the arc (default 2 %, at least one
+     orbital period if a period can be inferred) at a few (order, h)
+     combinations.
+  2. From the measured LTE (P-16) and the known error order, extrapolate the
+     h required to meet targetAccuracy over the FULL arc, accounting for the
+     t^2 in-track amplification of energy error - state the amplification
+     model you use in the help; do not hide it.
+  3. Estimate the force-eval cost of each candidate and return the cheapest
+     that meets the target.
+  4. Flag combinations that violate the stability bound or where the corrector
+     contraction factor exceeds 0.5.
+
+Returns a table sorted by cost:
+  Order | Step | PredictedError | ForceEvals | Contraction | Stable | Recommended
+
+Requirements:
+  - Total probe cost must be bounded and reported (default: under 2 % of the
+    full run's estimated cost).
+  - Must work without an analytic solution - it uses the LTE estimate, not a
+    reference trajectory.
+  - Document clearly that this is an ESTIMATE, and that a long-arc validation
+    run is still the final word.
+
+Tests:
+  [PROPERTY] on a two-body problem with known error behaviour, the recommended
+             h achieves the target accuracy within a factor of 3 when actually
+             run - verify by running it
+  [UNIT] the returned table is sorted and complete; stability flags fire for
+         deliberately excessive h
+  [PERF] probe cost within the stated bound
+
+=========================================================================
+LEVEL L6 ACCEPTANCE GATE - do not proceed until this passes.
+Report the MEASURED numbers, not a claim that it passed.
+=========================================================================
+gjToolbox.propagate reproduces the Koblick GJ8 cross-validation, passes epoch invariance, delivers finite-difference-verified STM columns, and restart() reproduces a long run bit-for-bit. THIS IS v3.0-MINIMAL.
+```
+
+---
+
+### L7 — Diagnostics
+
+**Prompt ID:** `GJT-L7` · **Depends on:** L6 · **Components:** 3
+
+Invariants, frame rotations, and solution comparison in the frame orbit people actually read.
+
+**File manifest — every one is a deliverable:**
+
+- `toolbox/+gjToolbox/invariants.m`
+- `tests/tInvariants.m`
+- `toolbox/+gjToolbox/frames.m`
+- `tests/tFrames.m`
+- `toolbox/+gjToolbox/compare.m`
+- `tests/tGjCompare.m`
+
+
+```text
+=========================================================================
+LEVEL L7 - DIAGNOSTICS
+=========================================================================
+Implement ALL 3 component(s) below, in the order given. They form one
+architectural level and share one acceptance gate. Deliver every source file
+AND its test file; do not stop after the source files.
+
+BUILD ORDER (a later component may call an earlier one; none may call
+anything from a higher level):
+  L7.1  gjToolbox.invariants   [P-27]
+  L7.2  gjToolbox.frames   [P-28]
+  L7.3  gjToolbox.compare   [P-29]
+
+-------------------------------------------------------------------------
+COMPONENT L7.1 - gjToolbox.invariants    [P-27]
+FILES: toolbox/+gjToolbox/invariants.m, tests/tInvariants.m
+-------------------------------------------------------------------------
+Implement gjToolbox.invariants - conserved-quantity evaluation and drift analysis.
+Generalises v1.8's gjToolbox.conserved (which was sound; keep its zero-baseline
+handling, drop its per-row loop).
+
+  [C, drift, stats] = gjToolbox.invariants(sol)                    built-ins
+  [C, drift, stats] = gjToolbox.invariants(sol, fcn)               user quantity
+  [...] = gjToolbox.invariants(fcn, T, R, V)                       standalone form
+
+Built-ins, auto-selected when the dynamics is a known model:
+  specific energy, angular momentum vector and magnitude, Laplace-Runge-Lenz
+  vector, and (for a rotating frame) the Jacobi constant.
+
+Outputs:
+  C      [N x q]  history
+  drift  [N x q]  relative drift, or ABSOLUTE where C(1,:) == 0 (keep v1.8's
+                  rule; it was right)
+  stats  struct   .maxDrift, .rmsDrift, .secularSlope, .secularPValue
+
+The secular analysis is the point: fit a straight line to the drift and report
+both the slope and whether it is statistically distinguishable from zero. A
+BOUNDED oscillating drift is healthy; a SECULAR one means the wrong formulation
+or too coarse a step. v1.8 could only show you a plot; this makes it a number.
+
+Requirements:
+  - Fully vectorized over the history: one call to the user function with
+    matrix arguments if it declares itself vectorized, otherwise arrayfun.
+  - Error if the user function returns an inconsistent size (keep the v1.8
+    check).
+
+Tests: [UNIT] energy of the harmonic oscillator and Kepler orbit; vector
+outputs; zero-baseline absolute drift; [PROPERTY] the secular-slope test
+correctly separates a summed-form run (non-secular) from a deliberately
+non-summed reference run (secular) - this test encodes the central finding of
+the whole review; [PERF] 1e6 nodes in under 1 s.
+
+-------------------------------------------------------------------------
+COMPONENT L7.2 - gjToolbox.frames    [P-28]
+FILES: toolbox/+gjToolbox/frames.m, tests/tFrames.m
+-------------------------------------------------------------------------
+Implement gjToolbox.frames - the frame rotations needed for orbit DIAGNOSTICS.
+
+SCOPE, AND WHY IT IS NARROW (project decision Q8). The integrator is
+FRAME-AGNOSTIC: no kernel, no planner and no driver ever rotates anything or
+asks what frame it is in. Accelerations enter and leave in whatever inertial
+frame the dynamics source works in - in practice ECI, with the FORCE-MODEL
+toolbox performing every rotation it needs (body-fixed gravity, instrument
+-frame accelerometry, RTN empirical directions) entirely inside itself.
+
+This module therefore exists for exactly two purposes:
+  1. DIAGNOSTICS - decomposing position and velocity DIFFERENCES into radial,
+     along-track and cross-track for gjToolbox.compare and for error plots, because
+     that is the only decomposition an orbit analyst can interpret at a glance.
+  2. A SHARED GEOMETRIC UTILITY the force-model toolbox may reuse rather than
+     re-implement, since RTN construction is pure geometry with no physics in
+     it.
+
+It is a PUBLIC utility for that second reason, but nothing inside the
+integrator's own call path invokes it. If you find a kernel calling this
+module, that is a design error - report it rather than working around it.
+
+  M   = gjToolbox.frames.rtn(r, v)         [3 x 3 x N] inertial -> radial /
+                                         along-track (transverse) / cross-track
+  drtn= gjToolbox.frames.toRtn(dr, r, v)   rotate a difference vector history
+  dxyz= gjToolbox.frames.fromRtn(drtn,r,v)
+
+Requirements:
+  - Vectorized over N with pagemtimes; no loops.
+  - Define the convention EXPLICITLY in the help: R = r/|r| (radial, outward),
+    N = (r x v)/|r x v| (cross-track, along orbit normal), T = N x R
+    (along-track, completing the right-handed triad and lying in the orbital
+    plane). State that this is the RTN convention, also called RSW, and note
+    the two neighbouring conventions it is NOT: velocity-normal-conormal
+    (VNC), where the first axis is v/|v| rather than r/|r| - they coincide
+    only for a circular orbit - and NTW/QSW orderings that permute the same
+    axes. Getting this wrong silently rotates every error plot in the project,
+    so the help text must be unambiguous and the test must pin the triad.
+  - The rotation is expressed for a TRAJECTORY (r,v); when applied to a
+    difference vector, the (r,v) used to build the triad is the REFERENCE
+    solution's, not the difference's. Say so - it is the classic misuse.
+  - Handle the degenerate radial-velocity-parallel case with a clear error.
+
+Tests: [PROPERTY] orthonormality and det = +1 for random states; round-trip
+toRtn/fromRtn is the identity to 1e-15; [UNIT] a purely radial offset maps to
+[d 0 0].
+
+-------------------------------------------------------------------------
+COMPONENT L7.3 - gjToolbox.compare    [P-29]
+FILES: toolbox/+gjToolbox/compare.m, tests/tGjCompare.m
+-------------------------------------------------------------------------
+```text
+Implement gjToolbox.compare - compare two solutions (or a solution against a truth
+function) on a common grid, in the frame that orbit people actually read.
+
+  cmp = gjToolbox.compare(solA, solB)
+  cmp = gjToolbox.compare(solA, truthFcn)
+  cmp = gjToolbox.compare(..., Times = tq, Frame = "rtn")
+
+Returns a struct/table with, per time:
+  position and velocity differences in XYZ and in RTN,
+  and the summary statistics: max, RMS, and the fitted growth exponent of the
+  along-track error (which should be ~t^2 if energy is drifting and ~t if not
+  - this diagnostic is exactly how the 930x defect in v1.8 was found).
+
+Requirements:
+  - Both solutions are resampled onto the comparison times with THEIR OWN
+    native interpolants (P-15), so no foreign interpolation error is injected.
+  - plot(cmp) produces the standard three-panel RTN error plot.
+  - Refuse to compare solutions whose spans do not overlap, with a clear error.
+
+Tests: [UNIT] comparing a solution to itself gives exactly zero; [PROPERTY] a
+deliberately energy-drifting reference shows the t^2 along-track growth and the
+fitted exponent is 2.0 +- 0.2; [UNIT] the truth-function form works with the
+analytic Kepler solution.
+```
+
+---
+
+=========================================================================
+LEVEL L7 ACCEPTANCE GATE - do not proceed until this passes.
+Report the MEASURED numbers, not a claim that it passed.
+=========================================================================
+The secular-slope test separates a summed run from a non-summed one; RTN round-trips to 1e-15.
+```
+
+---
+
+### L8 — Alternative integrators
+
+**Prompt ID:** `GJT-L8` · **Depends on:** L3, L4, L6 · **Components:** 5
+
+Four alternative propagators plus batch parallelism. **Two are needed EARLY despite their level number:** `stormerCowell` is the oracle several L4 and L7 tests compare against, and `rkn1210` is L4's startup engine. Build those two during L4 and the rest here.
+
+**File manifest — every one is a deliverable:**
+
+- `toolbox/+gjToolbox/altRkn1210.m`
+- `tests/tRkn.m`
+- `toolbox/+gjToolbox/altStormerCowell.m`
+- `tests/tStormerCowell.m`
+- `toolbox/+gjToolbox/altIrkGauss.m`
+- `tests/tIrkGauss.m`
+- `toolbox/+gjToolbox/altMcpi.m`
+- `tests/tMcpi.m`
+- `toolbox/+gjToolbox/propagateBatch.m`
+- `tests/tBatch.m`
+
+
+```text
+=========================================================================
+LEVEL L8 - ALTERNATIVE INTEGRATORS
+=========================================================================
+Implement ALL 5 component(s) below, in the order given. They form one
+architectural level and share one acceptance gate. Deliver every source file
+AND its test file; do not stop after the source files.
+
+BUILD ORDER (a later component may call an earlier one; none may call
+anything from a higher level):
+  L8.1  gjToolbox.altRkn1210   [P-23]
+  L8.2  gjToolbox.altStormerCowell   [P-42]
+  L8.3  gjToolbox.altIrkGauss   [P-41]
+  L8.4  gjToolbox.altMcpi   [P-25]
+  L8.5  gjToolbox.propagateBatch   [P-26]
+
+-------------------------------------------------------------------------
+COMPONENT L8.1 - gjToolbox.altRkn1210    [P-23]
+FILES: toolbox/+gjToolbox/altRkn1210.m, tests/tRkn.m
+-------------------------------------------------------------------------
+Implement gjToolbox.altRkn1210 - a Runge-Kutta-Nystrom 12(10) variable-step
+integrator for r'' = a(t,r,v). It earns its place three times: as the startup
+engine (P-13), as an independent truth generator for the test suite, and as the
+right tool for eccentric orbits where fixed-step GJ is wasteful.
+
+  sol = gjToolbox.altRkn1210(dyn, tspan, r0, v0, opts)
+
+Use the Dormand-El-Mikkawy-Prince RKN12(10)17M coefficients. Cite the source
+precisely and include the coefficients as exact rationals where published,
+doubles otherwise, in a generated data file mirroring gjToolbox.coeffData.
+
+Requirements:
+  - Same signature and same gjToolbox.Solution return type as gjToolbox.propagate: it must be
+    a DROP-IN substitute (contract test in P-32 enforces this).
+  - Standard PI step-size control; RelTol/AbsTol from opts.
+  - Dense output via the published interpolant if available, otherwise Hermite
+    on the stage values; document which.
+  - n-by-m aware (so it can also propagate variational equations).
+  - Every force evaluation through the budget.
+
+Tests: [PROPERTY] order of convergence 12 on a smooth problem; [UNIT] matches
+gjToolbox.propagate to 1e-10 on a 1-day Kepler arc; [CONTRACT] drop-in substitutability;
+[PERF] force evals per unit accuracy vs GJ8 on circular and e = 0.7 orbits -
+report the crossover, it is the guidance users need.
+
+-------------------------------------------------------------------------
+COMPONENT L8.2 - gjToolbox.altStormerCowell    [P-42]
+FILES: toolbox/+gjToolbox/altStormerCowell.m, tests/tStormerCowell.m
+-------------------------------------------------------------------------
+Implement gjToolbox.altStormerCowell - the NON-SUMMED ordinate-form predictor-
+corrector, i.e. exactly what v1.8 shipped as its default "closed" formulation:
+
+    r_{k+1} = r_k + h*v_k + h^2 * (coefficients . acceleration window)
+    v_{k+1} = v_k +         h   * (coefficients . acceleration window)
+
+PURPOSE. This is NOT a recommended propagator and must never be reachable from
+gjToolbox.propagate. It exists for exactly two reasons, both of them testing:
+
+  1. It is the ORACLE for the central claim of the redesign. Several tests
+     assert that the summed form has NO secular energy drift while the
+     non-summed form does (P-27's secular-slope test, P-33 item 5, the
+     Validation documentation page). Those tests need a real, running
+     non-summed integrator to compare against. Without this file they are
+     asserting a property against nothing.
+  2. It is an INDEPENDENT check of the coefficient tables along a different
+     algebraic path: the same backward-difference coefficients, used without
+     the summed recurrences, must reproduce the same solution to within the
+     accumulated-roundoff difference over short arcs. A coefficient error that
+     both paths share is unlikely.
+
+Requirements:
+  - Be named with the alt prefix, be documented as NOT FOR PRODUCTION USE in its H1 line
+    and its first paragraph, and state the measured penalty: ~930x worse
+    position error and ~1000x worse energy on a 5-day, 74-orbit Kepler arc at
+    h = 60 s, order 8.
+  - Share gjToolbox.coeffTables and gjToolbox.coreStartup - do not duplicate them. The
+    whole point is that only the STEPPING RECURSION differs.
+  - Same gjToolbox.Solution return type so gjToolbox.compare works on it directly.
+  - Explicitly EXCLUDED from the P-32 substitutability test: it is not a valid
+    substitute, and the test suite should record that exclusion deliberately
+    rather than by omission.
+
+Tests:
+  [PROPERTY] over a SHORT arc (a few orbits) it agrees with the summed form to
+             within the expected roundoff difference - this validates the
+             shared coefficients
+  [PROPERTY] over a 5-day arc it exhibits a STATISTICALLY SIGNIFICANT secular
+             energy drift while the summed form does not, and the along-track
+             error grows as t^2 with a fitted exponent of 2.0 +- 0.2. This
+             single test is the executable form of the review's central
+             finding, and it is why this file exists.
+  [UNIT] reproduces v1.8's published numbers for the 12 h and 5 day Kepler
+         cases to within a factor of 2 (a sanity check on the port)
+
+-------------------------------------------------------------------------
+COMPONENT L8.3 - gjToolbox.altIrkGauss    [P-41]
+FILES: toolbox/+gjToolbox/altIrkGauss.m, tests/tIrkGauss.m
+-------------------------------------------------------------------------
+Implement gjToolbox.altIrkGauss - an s-stage Gauss-Legendre implicit Runge-Kutta
+collocation integrator. This is the method Bernese uses for orbit integration,
+and it is the toolbox's SYMPLECTIC cross-check: for a conservative field it
+conserves energy and the symplectic form to machine precision by construction,
+which makes it the ideal independent witness for the long-arc drift claims that
+motivated this whole rewrite.
+
+  sol = gjToolbox.altIrkGauss(dyn, tspan, r0, v0, opts)     opts.Stages = 2..8
+
+Order is 2s (s = 6 gives order 12, comparable to GJ12). Nodes and weights are
+the Gauss-Legendre points on [0,1]; GENERATE THEM EXACTLY in the P-05
+generator alongside the GJ tables, not at run time (design rule R2).
+
+THE IMPLICIT SOLVE - and where decision Q2 pays off again.
+Each step solves s coupled stage equations. Use SIMPLIFIED NEWTON with the
+ANALYTIC Jacobian: because dyn.gradient supplies Gr and Gv exactly, the
+iteration matrix is
+    M = I - h*(A kron [0 I; Gr Gv])
+formed and factorised ONCE per step (or held over several steps until the
+convergence rate degrades - the standard Hairer-Wanner strategy). Fixed-point
+iteration would need h*rho(Gr)^(1/2) small and would cost many more force
+evaluations; with exact gradients there is no reason to accept that.
+Report the Newton iteration count and the convergence rate in the diagnostics.
+
+Requirements:
+  - Same signature, same gjToolbox.Solution return type: a drop-in substitute
+    (P-32 enforces this).
+  - Dense output from the collocation polynomial itself - it is the natural,
+    consistent interpolant, and it is one of this method's real advantages.
+  - n-by-m aware. The variational columns are LINEAR, so their stage equations
+    solve in ONE Newton step with the same factorised M - exploit this, it is
+    nearly free STM propagation.
+  - Fixed step by default; optional step control from the embedded estimate.
+  - Honest cost accounting in the help: ~s*k force evaluations per step with
+    k = 2-4 Newton iterations, i.e. 12-24 for s = 6, against 2 for GJ PECE.
+    The method buys structure preservation and large stable steps, NOT
+    cheapness. Say so plainly.
+
+Tests:
+  [PROPERTY] order of convergence 2s for s = 2,3,4
+  [PROPERTY] SYMPLECTICITY: for the two-body problem the discrete flow
+             satisfies Phi'*J*Phi = J to 1e-14 - tighter than Gauss-Jackson
+             can achieve, and the reason this method is here
+  [PROPERTY] energy drift over a 5-day Kepler arc is bounded and shows NO
+             secular component, at a step where GJ8 already drifts - this is
+             the independent confirmation of the central review finding
+  [UNIT] agrees with gjToolbox.propagate to 1e-10 on a 1-day Kepler arc
+  [CONTRACT] drop-in substitutability; Newton failure errors rather than
+             silently returning an unconverged stage
+  [PERF] force evaluations per unit accuracy vs GJ8/GJ12 and RKN12(10);
+         report the crossover step size
+
+-------------------------------------------------------------------------
+COMPONENT L8.4 - gjToolbox.altMcpi    [P-25]
+FILES: toolbox/+gjToolbox/altMcpi.m, tests/tMcpi.m
+-------------------------------------------------------------------------
+Implement gjToolbox.altMcpi - Modified Chebyshev-Picard Iteration. This is the ONLY
+way to parallelise a SINGLE arc: the force evaluations at all Chebyshev nodes
+within an iteration are independent.
+
+  sol = gjToolbox.altMcpi(dyn, tspan, r0, v0, opts)
+
+ALGORITHM
+  Split the arc into segments of at most ~1/4 orbital period. Within a segment,
+  sample at N Chebyshev-Gauss-Lobatto nodes, and iterate the Picard integral
+  operator in the Chebyshev basis until convergence. The acceleration at all N
+  nodes in a given iteration depends only on the PREVIOUS iterate, hence
+  parfor.
+
+Requirements:
+  - opts.Parallel = "nodes" enables parfor over nodes; "off" is the default.
+  - Report force evaluations honestly: MCPI costs 5-15x MORE force evaluations
+    than Gauss-Jackson in serial. Its value is wall-clock with many workers
+    and an expensive model. State the crossover you measure, and put it in the
+    Alternatives documentation page. Do NOT oversell it.
+  - Warm-start each segment from the previous one's endpoint expansion.
+  - Same gjToolbox.Solution return type; dense output from the Chebyshev expansion
+    (which is excellent - a genuine advantage).
+
+Tests: [PROPERTY] agrees with gjToolbox.propagate to 1e-9 on a 1-day Kepler arc;
+[PERF] parallel efficiency with 4, 8, 16 workers and a synthetic 100 microsecond
+force model; report and assert the measured crossover against serial GJ;
+[CONTRACT] drop-in substitutability.
+
+-------------------------------------------------------------------------
+COMPONENT L8.5 - gjToolbox.propagateBatch    [P-26]
+FILES: toolbox/+gjToolbox/propagateBatch.m, tests/tBatch.m
+-------------------------------------------------------------------------
+```text
+Implement gjToolbox.propagateBatch - parfor over independent arcs. This is where the
+Parallel Computing Toolbox actually pays for itself (near-linear scaling),
+unlike anything inside a single arc.
+
+  sols = gjToolbox.propagateBatch(dyn, tspan, R0, V0, opts)
+
+R0, V0 are n-by-K (K members). Returns a 1-by-K array (or cell) of gjToolbox.Solution.
+
+Requirements:
+  - parfor over K with a sliced output. Each worker gets its OWN
+    gjToolbox.Budget (dyn.withBudget) - a shared handle would serialise.
+  - Detect whether a pool exists; do NOT start one (the caller owns the pool).
+    If none exists, run serially and say so once.
+  - Support a per-member options array, or one shared options object.
+  - Aggregate diagnostics: total force evals, worst LTE, any member that
+    warned or failed. A single failed member must NOT abort the batch - catch,
+    record, and return an error marker in that slot.
+  - Progress reporting via parfor.progress or a DataQueue when Verbose.
+
+Requirements - DOCUMENT THE ANTI-PATTERNS in the help text:
+    parfor over steps (impossible - sequential dependence)
+    parfor over the 3 spatial components (overhead >> work)
+    gpuArray for n = 6 (kernel launch latency dominates)
+    starting a pool inside the function (the caller owns the pool)
+
+Tests: [UNIT] K = 8 members match K individual gjToolbox.propagate calls exactly;
+[CONTRACT] a deliberately failing member is isolated and reported;
+[PERF] > 3x speedup with 4 workers on a 100 microsecond force model, AND a
+documented measurement of the force-model cost below which the batch is slower
+than serial.
+```
+
+---
+
+=========================================================================
+LEVEL L8 ACCEPTANCE GATE - do not proceed until this passes.
+Report the MEASURED numbers, not a claim that it passed.
+=========================================================================
+All alternatives are drop-in substitutable (except stormerCowell, deliberately excluded); irkGauss is symplectic to 1e-14; work-precision crossovers measured and documented.
+```
+
+---
+
+### L9 — Verification
+
+**Prompt ID:** `GJT-L9` · **Depends on:** L0-L8 · **Components:** 6
+
+The cross-cutting suites: fixtures, coefficient properties, contracts, precision, performance, regression. Per-component tests ship with their own level; these are the suites that span levels.
+
+**File manifest — every one is a deliverable:**
+
+- `tests/+fixtures/`
+- `tests/tFixtures.m`
+- `tests/tCoefficientProperties.m`
+- `tests/tContracts.m`
+- `tests/tPrecision.m`
+- `tests/tPerformance.m`
+- `resources/perfBaseline.mat`
+- `tests/tRegression.m`
+- `tests/tExternal.m`
+- `resources/*.mat`
+
+
+```text
+=========================================================================
+LEVEL L9 - VERIFICATION
+=========================================================================
+Implement ALL 6 component(s) below, in the order given. They form one
+architectural level and share one acceptance gate. Deliver every source file
+AND its test file; do not stop after the source files.
+
+BUILD ORDER (a later component may call an earlier one; none may call
+anything from a higher level):
+  L9.1  Shared test fixtures   [P-30]
+  L9.2  Coefficient property test suite   [P-31]
+  L9.3  Contract test suite   [P-32]
+  L9.4  Numerical precision test suite   [P-33]
+  L9.5  Performance test suite   [P-34]
+  L9.6  Regression and external validation   [P-35]
+
+-------------------------------------------------------------------------
+COMPONENT L9.1 - Shared test fixtures    [P-30]
+FILES: tests/+fixtures/, tests/tFixtures.m
+-------------------------------------------------------------------------
+Implement the shared test fixtures every other test class uses.
+
+  fixtures.leoState()        canonical GRACE-like state: a = 6878 km,
+                             i = 89 deg, e = 0.001, epoch 2026-01-01 TAI.
+                             Returns r0, v0, mu, period, and the epoch as
+                             datetime - so no test hard-codes an orbit again.
+  fixtures.oscillator()      the unit-scale test problem
+  fixtures.eccentricState()  e = 0.7 GTO-like, for step-size stress
+  fixtures.mockDynamics()    a gjToolbox.Dynamics that RECORDS every call: times,
+                             argument shapes, column counts, order of phases.
+                             This is the backbone of every contract test.
+  fixtures.discontinuous()   a dynamics with a declared step discontinuity at
+                             a known time, for breakpoint and smoothness tests
+  fixtures.polynomial(deg)   a(t) = t^deg, for exactness tests
+  fixtures.tolerance(name)   central registry of test tolerances, each with a
+                             documented ORIGIN (theoretical bound / measured
+                             value x 10 / roundoff floor). No bare magic
+                             numbers anywhere in the suite.
+
+Requirements:
+  - Every fixture is deterministic; any randomness uses a fixed rng seed set
+    inside the fixture and restored afterwards (use
+    matlab.unittest.fixtures.PathFixture-style discipline).
+  - The mock dynamics must be cheap enough to use in performance tests.
+
+Tests: [UNIT] each fixture returns what it documents; the mock correctly
+records a known call sequence.
+
+-------------------------------------------------------------------------
+COMPONENT L9.2 - Coefficient property test suite    [P-31]
+FILES: tests/tCoefficientProperties.m
+-------------------------------------------------------------------------
+Implement the standalone property test suite for the coefficient tables. This
+is separate from tCoeffGenerate because it must run against the SHIPPED data
+without the generator, on every build, for every supported order.
+
+Use TestParameter over order = 2:14. For each order verify:
+  1. monomial exactness, degrees 0..order, for velocity and position rows
+  2. antisymmetry of velocity rows, symmetry of position rows
+  3. shift invariance of the anchor rows
+  4. predictor/corrector consistency
+  5. the leading error constants predict the measured order of convergence
+  6. order 8 matches the frozen Berry & Healy reference bit-for-bit
+  7. every entry is finite and within a plausible magnitude range (a corrupted
+     table often shows up here first)
+
+Every tolerance must cite its origin. Tests 1-4 should hold to ~1e-15
+relative; if they do not, the data file is wrong and the build must fail.
+
+-------------------------------------------------------------------------
+COMPONENT L9.3 - Contract test suite    [P-32]
+FILES: tests/tContracts.m
+-------------------------------------------------------------------------
+Implement the cross-cutting CONTRACT test suite. Two distinct meanings, both
+required (see the test guidelines).
+
+(a) INTERFACE CONTRACTS
+  1. Help-text conformance: parse every public function; assert it has H1,
+     SYNTAX, INPUTS, OUTPUTS, ERRORS, EXAMPLE and See also sections, and that
+     the INPUTS/OUTPUTS entries list type, dimension and description.
+  2. Error-identifier completeness, BOTH directions: every identifier
+     documented in ERRORS fires for some input, and every error() in the
+     source is documented. Parse the source; do not maintain a list by hand.
+  3. Shape contracts: for m = 1 and m = 13, every function's outputs have the
+     documented dimensions.
+  4. Substitutability: gjToolbox.propagate, gjToolbox.altRkn1210 and gjToolbox.altMcpi accept the
+     same inputs and return gjToolbox.Solution objects that respond to the same
+     methods with the same shapes.
+  5. Force-model call contract, via the mock: exact call counts per phase,
+     argument shapes, no calls outside the declared time span, no NaN
+     arguments, and no calls at all before a planning-time error.
+  6. Immutability of gjToolbox.Options and gjToolbox.Solution.
+  7. No hard-coded version literals outside gjToolbox.versionInfo (the P-01 grep).
+
+(b) CONTRACTION CONTRACTS (numerical)
+  8. Measure the corrector contraction factor theta on the LEO fixture at the
+     advertised step sizes; assert theta < 0.5 for orders 4..12.
+  9. Assert the scaling theta ~ h^2: halving h must quarter theta, within 20 %.
+ 10. Assert that PECE and PECEC agree to within the LTE when theta < 0.5, and
+     that they DIVERGE when theta > 1 - the second half is what justifies the
+     "auto" corrector policy.
+ 11. Assert the startup iteration converges within its budget for orders 4..14,
+     and errors (not warns, not silently exits) when it cannot.
+
+-------------------------------------------------------------------------
+COMPONENT L9.4 - Numerical precision test suite    [P-33]
+FILES: tests/tPrecision.m
+-------------------------------------------------------------------------
+Implement the PRECISION test suite - the class of tests v1.8 structurally could
+not perform, because every one of its accuracy tests started at t = 0 with
+unit-scale states.
+
+  1. EPOCH INVARIANCE. The same arc propagated with Epoch = 0 and with
+     Epoch = 2026-01-01 (7.5e8 s past J2000) must agree to the roundoff floor,
+     in both the node values and the dense output. THIS TEST MUST FAIL against
+     the v1.8 algorithm - include a comment saying so, and the measured v1.8
+     failure magnitude (375 m), so nobody removes it as redundant.
+  2. TIME-TAG EXACTNESS. grid.offset(k) at k = 1e7, h = 5 s, real epoch, exact
+     to < 1 ns.
+  3. SCALE INVARIANCE. The same physical problem in SI and in canonical units
+     (DU = 6878 km, TU such that mu = 1) agrees to eps-level RELATIVE error.
+  4. COMPENSATED SUMMATION. Over 1e5 steps, the uncompensated error grows as
+     sqrt(N)*eps and the compensated one does not; assert a ratio > 10.
+  5. LONG-ARC ENERGY. 5-day Kepler arc, h = 60 s, order 8: relative energy
+     drift < 1e-13 AND non-secular (fitted slope insignificant).
+  6. DENSE-OUTPUT BOUNDARY CONDITIONING. Interpolation error in the first and
+     last intervals within 2x of the interior. (v1.8: Lebesgue constant 374 vs
+     1.72 - cite it in the comment.)
+  7. INTERPOLANT CONSISTENCY. d/dt of interpolated r equals interpolated v to
+     1e-12 relative.
+  8. TIME REVERSIBILITY. Forward then backward returns to the initial state at
+     the roundoff floor.
+  9. EXTREME SCALES. h = 1e-6 s; n = 3000; states of magnitude 1e-3 and 1e11.
+ 10. NON-SMOOTH ACCELERATION. With a declared breakpoint, full order is
+     retained; without it, the smoothness monitor flags the discontinuity.
+     Assert BOTH.
+
+-------------------------------------------------------------------------
+COMPONENT L9.5 - Performance test suite    [P-34]
+FILES: tests/tPerformance.m, resources/perfBaseline.mat
+-------------------------------------------------------------------------
+Implement the PERFORMANCE suite using matlab.perftest.TestCase.
+
+GATING RULE: gate on FORCE EVALUATIONS (deterministic, machine-independent);
+report wall-clock but gate it only against a stored baseline with a 3x margin,
+so CI does not fail on a busy machine. v1.8's single timeit test with a 2.0 s
+absolute threshold is exactly what not to do.
+
+Measurements:
+  1. Force-eval counts: exact assertions for startup, PECE (2N), PECEC (3N),
+     events (<= 12 per event), reseed (order+1).
+  2. Interpreter overhead per step with a ZERO-COST force model, for
+     n = 6, m = 1 and m = 13. This isolates the integrator's own cost and is
+     the number that decides whether a MEX kernel is worth writing.
+  3. Scaling: O(N) in steps, O(m) in columns; m = 13 under 2x m = 1 with a
+     vectorized model.
+  4. Work-precision: force evaluations required to reach 1e-3, 1e-6, 1e-9 m of
+     final position error, for GJ orders 8/10/12, RKN12(10), and ode113. Store
+     the curve; this is the data behind the Alternatives documentation page.
+  5. Dense output: 2e5 queries under 50 ms.
+  6. Batch parallel efficiency at 1/2/4/8 workers with a synthetic 100 us
+     force model; assert > 3x at 4 workers and RECORD the crossover cost below
+     which serial wins.
+  7. Memory: peak footprint for a 30-day 5 s arc with OutputSelection "all" vs
+     "final"; assert the reduced policy is under a stated bound.
+
+Baselines are committed in resources/perfBaseline.mat and updated only with an
+explicit CHANGELOG entry.
+
+-------------------------------------------------------------------------
+COMPONENT L9.6 - Regression and external validation    [P-35]
+FILES: tests/tRegression.m, tests/tExternal.m, resources/*.mat
+-------------------------------------------------------------------------
+```text
+Implement the regression and external cross-validation suites.
+
+tRegression (tag: regression)
+  - Frozen fixtures: order-8 coefficient tables (exact), a 1-day LEO arc
+    (AbsTol 1e-9 m), a 5-day Kepler arc energy history, an STM at +1 orbit.
+  - Any change to a fixture requires an explicit CHANGELOG entry; the test
+    prints the diff and the instruction when it fails.
+  - Include a fixture generated with Variational="stm+params", because that is
+    the path most likely to break silently.
+
+tExternal (tag: external, SKIPPED with a clear message when unavailable)
+  - Koblick GJ8 + keplerUniversal cross-validation, ported from v1.8's
+    bench/validateVsKoblickGJ8.m - this was the strongest asset in the old
+    toolbox and must survive the rewrite. Assert: position agreement within
+    the documented margin AND better energy behaviour, on a 12 h and a 5 day
+    arc, against ANALYTIC truth (not against each other).
+  - Optionally: comparison against an SP3 ephemeris if the user supplies one -
+    scaffold the interface, skip if absent.
+```
+
+---
+
+=========================================================================
+LEVEL L9 ACCEPTANCE GATE - do not proceed until this passes.
+Report the MEASURED numbers, not a claim that it passed.
+=========================================================================
+Coverage >= 90 % statements and 100 % of public functions; every documented error identifier fires; the contraction bound and its h^2 scaling are asserted.
+```
+
+---
+
+### L10 — Delivery
+
+**Prompt ID:** `GJT-L10` · **Depends on:** L0-L9 · **Components:** 5
+
+Help audit, metadata, examples, the capstone integration test, the theory document, packaging.
+
+**File manifest — every one is a deliverable:**
+
+- `toolbox/+gjToolbox/Contents.m`
+- `toolbox/info.xml`
+- `toolbox/doc/helptoc.xml`
+- `examples/*.mlx`
+- `examples/J2ReferenceArc.mlx`
+- `tests/tJ2ReferenceArc.m`
+- `doc/theory.tex`
+- `CHANGELOG.md`
+- `doc/benchmarks.md`
+- `buildfile.m` package task (completed)
+- `resources/toolboxUuid.txt`
+
+
+```text
+=========================================================================
+LEVEL L10 - DELIVERY
+=========================================================================
+Implement ALL 5 component(s) below, in the order given. They form one
+architectural level and share one acceptance gate. Deliver every source file
+AND its test file; do not stop after the source files.
+
+BUILD ORDER (a later component may call an earlier one; none may call
+anything from a higher level):
+  L10.1  Help-text audit and toolbox metadata   [P-36]
+  L10.2  Example live scripts   [P-37]
+  L10.3  J2 reference arc   [P-45]
+  L10.4  Theory document restructure   [P-38]
+  L10.5  Packaging   [P-39]
+
+-------------------------------------------------------------------------
+COMPONENT L10.1 - Help-text audit and toolbox metadata    [P-36]
+FILES: toolbox/+gjToolbox/Contents.m, toolbox/info.xml, toolbox/doc/helptoc.xml
+-------------------------------------------------------------------------
+Audit every public function's help text against the template in the coding
+standards, and produce the toolbox metadata.
+
+  - Contents.m at the TOOLBOX ROOT (not in a subfolder - v1.8 put it in code/,
+    where `help GaussJacksonToolbox` could not find it). Group by: Propagation,
+    Dynamics, Diagnostics, Alternatives, Utilities. One line each.
+  - info.xml with name, type toolbox, version read from gjToolbox.versionInfo at build
+    time, and help_location pointing at the generated doc/html.
+  - helptoc.xml mirroring the topic pages in the documentation guidelines.
+  - A check function used by `buildtool check` that fails the build on any
+    help-text non-conformance.
+
+Every INPUTS/OUTPUTS entry must state type, dimension, description AND UNIT.
+Every function that assumes a reference frame must say which.
+
+-------------------------------------------------------------------------
+COMPONENT L10.2 - Example live scripts    [P-37]
+FILES: examples/*.mlx
+-------------------------------------------------------------------------
+Write the ten example live scripts listed in the documentation guidelines
+(GettingStarted, DynamicsLifecycle, ChoosingOrderAndStep, VariationalEquations,
+Breakpoints, DenseOutput, Diagnostics, Performance, Alternatives, Validation).
+
+DynamicsLifecycle IS A REQUIRED, FIRST-CLASS PAGE, not an appendix. It teaches
+the construct -> prepare -> evaluate model to users arriving from MATLAB's
+odeXX family, for whom it is genuinely new. Its content is SPECIFIED VERBATIM
+in section 4a of this handover - "The dynamics lifecycle: canonical teaching
+text". Adapt that text into a runnable live script; do not invent a parallel
+explanation. The page MUST, in this order:
+  1. open by reassuring the reader the lifecycle is invisible for ordinary use,
+     and show the two-body one-liner working with zero ceremony;
+  2. show the three-line compose/configure/propagate pattern and the
+     "what changes when my problem changes" table;
+  3. present the fully annotated DragTerm example from 4a, running it;
+  4. show each of the three classic mistakes AS RUNNABLE WRONG-VERSIONS beside
+     the right one - the lazy-init budget corruption, the wrong-span NaN, and
+     the non-monotonic-call cursor bug - so the reader SEES the failure, not
+     just a warning about it;
+  5. close on the gjToolbox.propagateBatch construct-once/prepare-per-worker payoff.
+
+GettingStarted must include a short lifecycle paragraph that links to
+DynamicsLifecycle, again drawn from 4a - a first-time user should meet the
+concept gently on page one, then be pointed to the full treatment.
+
+Requirements (all pages):
+  - Each runs end to end in under 30 s on a laptop.
+  - Each ends with a runnable verification block whose output is regenerated at
+    build time, so the documentation cannot drift from behaviour.
+  - VariationalEquations is the flagship: propagate a gjToolbox.referenceJ2 arc with
+    Variational="stm", verify the STM against finite differences, map a
+    covariance forward, and show the RTN error ellipse. This page is the proof
+    that the toolbox is POD-capable WITHOUT any force library - keep it free of
+    external dependencies (rule R9).
+  - Breakpoints must show the WRONG result (no breakpoint declared, order
+    silently lost) next to the right one. Teaching the limitation is more
+    valuable than hiding it.
+  - Performance must show the force-eval budget, not just tic/toc, and must
+    make the point that preparation cost is reported SEPARATELY from
+    evaluation cost - the reader should see why the lifecycle split exists in
+    the numbers, not only in prose.
+
+-------------------------------------------------------------------------
+COMPONENT L10.3 - J2 reference arc — integrator capstone    [P-45]
+FILES: examples/J2ReferenceArc.mlx, tests/tJ2ReferenceArc.m
+-------------------------------------------------------------------------
+Build the integrator toolbox's capstone worked example and integration test.
+
+THE POINT OF THIS FILE, stated plainly: it must demonstrate that the toolbox is
+POD-capable using ONLY gjToolbox.referenceJ2 - no gravity field, no ephemeris, no
+accelerometer data, no external toolbox. If this runs, the integrator is
+complete and correct on its own terms, and any later failure in a real
+application is a force-model problem, not an integrator problem. Preserving
+that separation of blame is one of the main reasons the toolboxes are split.
+
+(The full GRACE-class demonstration - real force stack, KBR observables,
+empirical accelerations - is the capstone of the SEPARATE force-model handover
+document, and it depends on this one passing first.)
+
+SCENARIO
+  Single spacecraft, gjToolbox.referenceJ2, a = 6878 km, e = 0.001, i = 89 deg,
+  epoch 2026-01-01T00:00:00 TAI, 1 day, h = 5 s, order 8, PECE.
+
+WALK THE WORKFLOW
+  1. TIME. Build the grid from a datetime epoch. Show node time tags exact to
+     sub-nanosecond, and state what single-double accumulation would have cost
+     (~0.9 mm along-track).
+  2. PLAN. Call gjToolbox.corePlan and print plan.summary() BEFORE integrating -
+     node count, breakpoints by origin, columns carried, predicted force
+     evaluations and peak memory. Then show the prediction against the
+     measured outcome at the end.
+  3. PROPAGATE with Variational = "stm"; verify Phi against a finite-difference
+     re-propagation to 8 digits.
+  4. SYNTHETIC OBSERVATIONS at epochs that deliberately do NOT lie on the grid,
+     formed from the dense output. Include a range-rate-like observable and
+     show it is consistent - the interpolated v really is d/dt of the
+     interpolated r. Contrast with what independent fits of r and v would give.
+     This is the clearest demonstration of design decision D-08.
+  5. ONE GAUSS-NEWTON ITERATION on the initial state, recovering an injected
+     perturbation. Uses only Phi; no force parameters needed.
+  6. INJECTED DISCONTINUITY. Add an impulsive velocity change mid-arc as a
+     declared breakpoint; show full order retained. Then suppress the
+     declaration and show the order loss and the smoothness-monitor flags side
+     by side. Teaching the failure is the point.
+  7. STREAMING. Re-run with OutputFcn accumulating normal equations without
+     materialising the trajectory; assert identical results, report the memory
+     difference against plan.MemoryEstimate.
+  8. DIAGNOSTICS. sol.report(): force-eval budget by phase, LTE, contraction
+     factor, invariant drift, cond(Phi), restart overhead. Then gjToolbox.compare
+     against a gjToolbox.altIrkGauss run as an independent symplectic witness.
+  9. COST TABLE. Force evaluations, wall clock and memory for m = 1 and m = 7;
+     confirm m = 7 costs under 2x m = 1.
+
+REQUIREMENTS
+  - Runs in under 60 s on a laptop with NO external dependency of any kind.
+  - Every plot labelled with units and frame; RTN for all error plots.
+  - Ship also as tests/tJ2ReferenceArc.m, tag "integration", shortened to a
+    2-hour arc, asserting recovery of the injected perturbation to within the
+    noise-implied uncertainty.
+
+Tests (tag integration):
+  [PROPERTY] estimated initial state recovers the injected perturbation within
+             3-sigma
+  [PROPERTY] Phi columns match finite-difference re-propagation to 8 digits
+  [PROPERTY] interpolated velocity equals d/dt of interpolated position to
+             1e-12 relative
+  [PRECISION] suppressing the breakpoint degrades the order; the smoothness
+              monitor flags it
+  [CONTRACT] the streaming run and the in-memory run agree exactly
+  [CONTRACT] plan.BudgetEstimate is within 5 % of the measured force-eval count
+  [PERF] m = 7 under 2x m = 1; restart overhead within the P-18 budget
+
+-------------------------------------------------------------------------
+COMPONENT L10.4 - Theory document restructure    [P-38]
+FILES: doc/theory.tex, CHANGELOG.md, doc/benchmarks.md
+-------------------------------------------------------------------------
+Split v1.8's single 45 kB LaTeX document into three. The old file mixed a
+derivation, a 130-line changelog and a performance essay; only the first
+belongs in a theory document.
+
+doc/theory.tex - contains, and must NOT contain a changelog or benchmarks:
+  1. The second-order problem and why a doubly-summed method is the right tool
+  2. Newton backward-difference interpolation and the summed recurrences
+  3. Derivation of the coefficient conditions: exactness, shift invariance, the
+     gauge freedom in S, and how the seed fixes it
+  4. The EXACT rational coefficient values for order 8, so an independent
+     reader can verify the generator
+  5. Error analysis: local truncation error, the Milne estimate, the leading
+     constants, and the t^2 in-track amplification of energy error
+  6. Why the non-summed form drifts secularly - with the measured 930x figure
+     AND the mechanism, not just the number
+  7. The dense-output derivation (the native interpolant, not a Lagrange fit),
+     including why independent fits of r and v are inconsistent
+  8. Startup: the self-consistency condition, and why a foreign adaptive
+     solver is not an adequate seed
+  9. Variational equations in second-order form, and the time-windowed
+     sensitivity scheme with its Phi-transport argument
+ 10. Stability: the region, the practical h*omega ceiling per order, and the
+     analytic contraction estimate theta ~= h^2*|gamma*|*rho(Gr)
+ 11. The dynamics interface: what the integrator requires of a force model and
+     why the boundary is drawn where it is
+ 12. Known limitations, as a numbered list matching the review document
+ 13. References
+
+CHANGELOG.md: Keep-a-Changelog format, opening with a v3.0.0 entry that lists
+every breaking change from v1.8 and links each to its rationale.
+
+doc/benchmarks.md: GENERATED by buildtool bench. Never hand-edited.
+
+-------------------------------------------------------------------------
+COMPONENT L10.5 - Packaging    [P-39]
+FILES: buildfile.m package task (completed), resources/toolboxUuid.txt
+-------------------------------------------------------------------------
+```text
+Complete the packaging task.
+
+  - matlab.addons.toolbox.ToolboxOptions with a STABLE UUID stored in
+    resources/ and read by gjToolbox.versionInfo, so MATLAB recognises upgrades rather
+    than installing side-by-side copies.
+  - ToolboxMatlabPath = the toolbox/ folder ONLY. Do not add tests/, examples/
+    or doc/ to the installed path.
+  - Version and release date stamped from gjToolbox.versionInfo.
+  - Include doc/html so `doc` integration works after install.
+  - Declare required products: MATLAB (minimum from gjToolbox.versionInfo.MatlabMin) and
+    OPTIONALLY Parallel Computing Toolbox - the toolbox must run without it.
+  - Post-package smoke test: install the .mltbx into a clean path, run
+    `runtests('tests','Tag','unit')`, uninstall. Fail the build if the smoke
+    test fails.
+```
+
+---
+
+=========================================================================
+LEVEL L10 ACCEPTANCE GATE - do not proceed until this passes.
+Report the MEASURED numbers, not a claim that it passed.
+=========================================================================
+buildtool package green from a clean tree; the .mltbx installs, doc integration works, the smoke test passes; the J2 capstone runs in under 60 s with no external dependency.
+```
+
+---
+
+---
+
+## 5a. L0 DELIVERY RECORD — Foundation *(added 2026-07-31; revised 2026-08-01)*
+
+### 5a.1 Status
+
+**L0 IS SIGNED OFF.** The `run_gjToolbox` log of 2026-08-01 13:56 (UTC+2) reports GATE: GREEN on
+MATLAB R2026a Update 3, Linux — 101 of 101 test points, nothing failed, nothing incomplete, 2.18 s;
+the ship manifest verified over 49 files; no version literal outside `versionInfo.m`; help conformance
+clean; code analyzer available and reporting no error-severity issue; and an empty warning inventory.
+`buildtool check` and `buildtool test` both pass.
+
+It took three rounds and six errata to get there, and **every one of those defects was invisible to the
+sandbox**: a `strncmp` arity MATLAB rejects, a `datetime` format character that needs a time zone, a
+table column named in the plural, `isobject` returning true for a string, a validator order that
+diagnosed NaN as "not nonnegative", and a path built from separate quoted arguments that a bulk rename
+silently reassembled into nothing. None of them is a logic error, so no mirror could have caught them;
+all of them are MATLAB API semantics, which only MATLAB knows. That is rule S4 stated as evidence
+rather than as a caveat, and it is why the loop ends at the user's machine.
+
+| Evidence | Status |
+|---|---|
+| Python mirror + repository scanners, 43 tests | **43/43 PASS, 0.19 s** — measured |
+| `buildtool check` and `buildtool test` | **PASS**, reported by the user 2026-08-01 |
+| Hard-coded version literals outside `gjToolbox.versionInfo.m` | **0** — measured, and the scan is proven live by a planted-violation test |
+| Help conformance over `toolbox/`, `tools/+gjToolboxBuild/`, `run_gjToolbox.m`, `gjToolboxSetup.m` | **0 hard findings** — measured |
+| Structural lint (bracket/END balance, ASCII, footers) over 26 `.m` files | **0 problems** — measured |
+| Ship manifest against the tree, after a zip round trip | **49 files verified** — measured |
+| `run_gjToolbox` in MATLAB, R2026a/Linux | run 1: 99/101 (errata 4). run 2: 100/101 (errata 6). run 3: **101/101, GATE GREEN**, 2.18 s, manifest and static checks clean, no warnings |
+| `gjToolbox.Budget.count` cost | **0.062 us/call measured** on R2026a/Linux - D-16 closed |
+
+### 5a.2 What was delivered
+
+```
+buildfile.m                      check / test / testFull / coverage / coeff / doc / bench / package
+gjToolboxSetup.m                      single point of access: path + Help-browser index
+GJT_Integrator_Handover.md       this document, travelling with the tree
+toolbox/+gjToolbox/versionInfo.m              the one place a version number exists
+toolbox/info.xml                 declares doc/html to the Help browser (no version)
+toolbox/+gjToolbox/               mustBeStepSize mustBeOrder mustBeStateVector
+                                 mustBeStateMatrix mustBeMonotonicTime mustBeDynamics
+                                 mustBeFiniteHandle valueSummary orderRange Phase Budget
+toolbox/doc/html/                12 reference pages + index + helptoc.xml + css,
+                                 GENERATED from the help blocks
+tests/run_gjToolbox.m                  THE test driver; writes tests/last_run.txt
+tests/tVersionInfo.m tValidators.m tBudget.m tRunner.m
+tools/+gjToolboxBuild/                  repoRoot listSourceFiles qualifiedName helpBlock
+                                 scanHardcodedVersions scanHelpConformance exportHelpHtml
+tools/python/                    gjToolbox_mirror.py repo_checks.py test_l0_mirror.py make_manifest.py
+docs_src/MANIFEST.txt            the ship manifest, generated
+README.md CHANGELOG.md LICENSE .gitignore
+```
+
+### 5a.3 Decisions this level had to make that §1 did not specify
+
+`D-10` (the version literal lives only in `gjToolbox.versionInfo`) is stated in §2.1. The following continue that
+numbering. **Two are OPEN and need a ruling before L1 closes.**
+
+| # | Decision | State |
+|---|---|---|
+| D-11 | `ReleaseDate` is **2026-07-31**, not the illustrative 2026-07-23 in the L0 prompt. | settled |
+| D-12 | Toolbox UUID **`a851ec74-4ed0-4ea6-bd88-300465f60d2d`**, generated once. Changing it makes the add-on manager treat a new `.mltbx` as a different toolbox rather than an upgrade, so it must never be regenerated. | frozen |
+| D-13 | `.BuildDate` comes from `toolbox/+gjToolbox/buildstamp.txt` (`uuuu-MM-dd HH:mm:ss`, UTC), written by the `package` task and git-ignored. **Its absence is the definition of a development tree** and yields `NaT`. | settled |
+| D-14 | Three files beyond the manifest, all in `+gjToolbox`: `Phase` (the enumeration P-03 requires implicitly — "a fixed-size double vector indexed by an enumeration"), `valueSummary` (one shared error-message renderer, so seven validators do not each grow their own), `orderRange` (single point of access for the 2–14 limits). The validator keeps the limits as literals for speed; a `[PROPERTY]` test asserts parity with `orderRange`. | settled |
+| D-15 | New folder **`tools/+gjToolboxBuild/`**, not in the §5 L0 tree. It holds the repository scanners, needed by *both* `buildfile.m` and the `[CONTRACT]` tests; putting them in `toolbox/` would ship build machinery to users, and duplicating them would let the build and the tests disagree about the rule they enforce. Not shipped in the `.mltbx`. | settled |
+| D-16 | **The `[PERF]` gate on `Budget` is DERIVED, not chosen.** P-03 asks for 1e7 `count()` calls in < 1 s, i.e. 100 ns/call - an absolute wall-clock figure, which §4.2 itself makes the *secondary* metric. The requirement underneath is a ratio, stated in P-03's own parenthesis: counting must not be the bottleneck beside a 30 us force model. At 5 % of 30 us the bound is **1.5 us/call**, and unlike 100 ns it does not move when the machine does. **Measured on R2026a/Linux: 0.062 us/call** - 24x inside the derived bound, and the spec's own 100 ns is met with 38 % to spare, so no design change is needed. The spec figure is met but deliberately not gated: 1.6x headroom would fail on a slower machine for a reason nobody could act on. Sanity check on the longest arc: 30 days at h = 5 s is 518,400 steps, 2 evaluations per PECE step, ~1.04e6 counted evaluations - an order of magnitude BELOW the 1e7 the spec names, so 0.065 s of counting against 31 s of force model. | settled |
+| D-17 | `mustBeStepSize` requires `isa(h,'double')`, so `int32(60)` and `single(60)` are refused rather than silently changing the arithmetic of the whole integration. **Negative `h` is accepted**: backward integration is a first-class case (R5 fixes the step, it does not fix the sign). | settled |
+| D-18 | Layer-2 documentation is **generated from the help blocks** by `gjToolboxBuild.exportHelpHtml`, not hand-written. §3.2 specifies `.mlx` export, which stands for the ten *topic* pages at L10; the per-function *reference* pages are generated so they cannot drift from the help text, and `buildtool doc` regenerates them. `toolbox/info.xml` deliberately carries no version number. | settled |
+| D-19 | `LICENSE` is **MIT**, copyright **Matthias Weigelt**, 2026. | settled |
+| D-20 | Source is **ASCII only** (no em dashes, no typographic quotes) and every file carries the footer `%   Generated <date> <HH:MM> UTC by Claude <model> (Anthropic).` Encoding robustness across the zip → Windows → MATLAB path; the footer is machine-checked by the structural lint. | settled |
+| D-21 | The version scan covers `toolbox/`, `tests/`, `tools/`, `buildfile.m` and `gjToolboxSetup.m`, excludes `toolbox/+gjToolbox/versionInfo.m`, and honours the line marker `% version-literal-ok` for generated fixtures. `CHANGELOG.md` is out of scope: it is *supposed* to list versions. | settled |
+| D-22 | **One test driver, `tests/run_gjToolbox.m`, and one output file, `tests/last_run.txt`.** See §8 rule S1. | settled |
+| D-23 | **The tree ships with `docs_src/MANIFEST.txt` and the runner verifies it before doing anything else.** See §8 rule S2. | settled |
+| D-24 | **One flat namespace, `gjToolbox`.** `+gj` and the `gjt` prefix are gone; `+gj/+util`, `+coeff`, `+core`, `+model`, `+alt` are collapsed into `toolbox/+gjToolbox/`, and the loose `toolbox/gjXxx.m` entry points move inside it. Flattened members carry their former sub-namespace as a prefix (`gj.coeff.generate` -> `gjToolbox.coeffGenerate`, `gj.core.step` -> `gjToolbox.coreStep`); `+util` members keep their names, which were already unambiguous. `gjVersion` becomes **`gjToolbox.versionInfo`** - NOT `gjToolbox.version`, because a package member is reachable by its short name from every other file in the package, so a member called `version` would shadow the built-in `version` for the whole toolbox, starting with `versionInfo` itself, which calls it. Error identifiers become `gjToolbox:...`; the build helpers become `gjToolboxBuild`; `run_gjt` -> `run_gjToolbox`, `gjt_setup` -> `gjToolboxSetup`. Internals now go in `toolbox/+gjToolbox/private/`, which is a real boundary rather than the convention the sub-namespaces were. | settled |
+
+### 5a.4 Errata found while building L0
+
+1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a
+   quote after `)` as a transpose even when separated by a space, swallowed the rest of the line and
+   reported false bracket imbalances. Rule now: *a quote preceded by whitespace opens a character
+   literal.* That is what MATLAB does inside `[ ]`, and it is the case a naive implementation always
+   gets wrong.
+2. **`tGjVersion` contained a literal `9.9.9`** in the fixture it plants for the version scan — so the
+   scan would have flagged the very test that proves the scan works. The literal is composed at run
+   time with `sprintf` now, the file stays clean, and a second test proves the documented opt-out
+   marker suppresses a finding. Both directions of the rule are covered.
+3. **The first real MATLAB run died in the instrumentation, before a single test ran.**
+   `iArmToolboxWarnings` called `strncmp(id, prefixes, lens)` with a *vector* of prefix lengths;
+   `strncmp` requires a scalar length. Three things were wrong, and only one of them was the typo:
+   the predicate was buried inside a state-mutating helper and so unreachable from `tRunner`; nothing
+   in the Python mirror can catch a MATLAB API-semantics error; and a failure in a step that merely
+   *observes* the run destroyed the whole round, log included. Fixed on all three counts - the
+   predicate is now the pure `iIsProjectWarning`, reachable through the test hook and covered in both
+   directions; the comparison uses `startsWith`, which takes a pattern list and needs no lengths; and
+   every instrumentation step now runs through `iAttempt`, which records a failure, steps over it and
+   turns the gate red instead of ending the run. **Rule: instrumentation may cost its own output, never
+   the record.** Two neighbouring defects surfaced in the same audit - the log asked the
+   help-conformance table for a `Warning` column that is named `Warnings`, and `datetime` was given a
+   `z` format character without a time zone, which is an error rather than a silent drop. Both were on
+   paths the first run had not yet reached.
+4. **Two defects the first green-ish run exposed, both in the *acceptance* direction.** `Budget`
+   listed its validators as `{mustBeNonnegative, mustBeNonNan}`; validators fire in order and NaN also
+   fails `mustBeNonnegative` (`NaN >= 0` is false), so a NaN ceiling was rejected with the message
+   "Value must be nonnegative" - true, and useless to the reader. Order swapped. Worse,
+   `mustBeDynamics` accepted the string `"kepler"`, because `isobject` returns **true** for a string:
+   MATLAB's fundamental types are objects too, so `isobject` is not the test it looks like. The
+   degraded branch now names and refuses the container types explicitly. Both were tests that *should*
+   have failed and did - the value of writing the rejection cases, not only the acceptance cases.
+5. **The perf run was NOT GREEN for a warning nobody needed to act on.** `timeit` warns when the thing
+   it measures is too fast, which `mustBeStateVector` is. The warning is honest, but it was expected,
+   and the project's own rule says a test that raises a warning on purpose turns it off for its own
+   duration with an `onCleanup` restore. Left armed, it would have trained the reader to ignore the
+   warning inventory - which is the one thing that inventory cannot survive.
+6. **The namespace migration broke the version scanner, in exactly the way the migration itself
+   predicts.** MATLAB builds a path from *separate* quoted arguments, `fullfile(root, 'toolbox',
+   'gjVersion.m')`, so a bulk rename that rewrites dotted *names* rewrites those arguments too - and
+   produced `fullfile(root, 'toolbox', 'gjToolbox.versionInfo.m')`, a path that is syntactically
+   perfect and points at nothing. The one file allowed to carry a version literal stopped being
+   excluded, so `buildtool check` and `tVersionInfo` both failed on `versionInfo.m` itself. The Python
+   mirror had the same exemption written a second time, as a path, and *that* one was corrected during
+   the migration - which is precisely why it passed while MATLAB failed. Two things now stop this
+   recurring: `path_literal_lint` reports any `fullfile` literal chain that misspells a file which
+   exists in the tree, and a test asserts that the MATLAB exemption and the mirror exemption resolve to
+   the same file. Both are proven live by planting the defect that actually shipped.
+7. **The container tree was silently overwritten twice** during authoring: `.m` files were replaced by
+   a foreign implementation carrying a different UUID and different local-function names, and one of
+   the intruding `buildfile.m` variants called `run_gjToolbox("Tags","all")` — an option that does not
+   exist. It was caught only because the Python mirror asserts that the mirror's metadata literals
+   appear in the MATLAB source. This is the same class of failure as a lossy zip transfer, and it is
+   why D-23 exists. **A tree is not trusted because it looks right; it is trusted because it
+   verifies.**
+
+---
+
+---
+
+## 6. Progress tracker
+
+| Level | Name | Components | Status |
+|---|---|---|---|
+| **L0** | Foundation | 01, 02, 03, 04 | ☑ **DONE** · `run_gjToolbox` GREEN on R2026a/Linux, 2026-08-01: 101/101, 0 failed, 0 incomplete, 2.18 s, manifest and static checks clean, warning inventory empty · see §5a |
+| **L1** | Coefficients | 05, 06, 07 | ☐ |
+| **L2** | Time | 08 | ☐ |
+| **L3** | The dynamics interface | 09, 10, 11, 24 | ☐ |
+| **L4** | Numerical kernels | 12, 13, 14, 15, 16, 17, 18 | ☐ |
+| **L5** | Planning | 46 | ☐ |
+| **L6** | Driver and results | 19, 20, 21, 22 | ☐ |
+| **L7** | Diagnostics | 27, 28, 29 | ☐ |
+| **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ☐ |
+| **L9** | Verification | 30, 31, 32, 33, 34, 35 | ☐ |
+| **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |
+
+**A level is ticked only when `run_gjToolbox` reports GREEN on the user's MATLAB** (§8 rule S1). Built-and-
+self-consistent is not done: L0 sat in that state for a full round.
+
+**Critical path to v3.0-minimal:** L0 → L1 → L2 → L3 → L4 → L5 → L6, with `stormerCowell` and
+`rkn1210` pulled forward from L8 into L4. That is seven prompts to a correct, epoch-exact,
+exactly-coefficiented, POD-capable propagator.
+
+**Then:** L7 → L9 → L10 for a releasable toolbox; L8 when a real need for an alternative appears.
+
+**Force modelling is a separate document.** Do not begin `OFM_ForceModel_Handover.md` until the
+**L3 gate** has passed — it implements an interface that must be stable first.
+
+---
+
+## 7. Final integration checklist
+
+Before declaring v3.0 complete:
+
+**Numerics**
+- [ ] `gjToolbox.coeffVerify("all")` passes for orders 2–14; order 8 matches Berry & Healy bit-for-bit
+- [ ] Order of convergence measured and correct for orders 4, 6, 8, 10, 12
+- [ ] Polynomial exactness to 1e-14 for degree ≤ order−1
+- [ ] Epoch invariance: 0 vs 7.5e8 s agree to the roundoff floor
+- [ ] 5-day Kepler energy drift < 1e-13 and statistically non-secular
+- [ ] STM verified against finite differences to 5 digits; symplectic to integration accuracy
+- [ ] Time reversibility to the roundoff floor
+- [ ] Koblick GJ8 cross-validation reproduced against analytic truth
+
+**Interface**
+- [ ] One entry point (`gjToolbox.propagate`); the public surface is exactly the eight documented functions
+- [ ] Every error identifier documented and fired by a test, in both directions
+- [ ] `gjToolbox.Options` and `gjToolbox.Solution` immutable
+- [ ] Alternatives are drop-in substitutable
+- [ ] `restart()` reproduces a single long run bit-for-bit
+
+**Performance**
+- [ ] Force-eval counts exact and asserted for every phase
+- [ ] Interpreter overhead per step measured and recorded (the MEX decision number)
+- [ ] `m = 13` costs < 2× `m = 1`
+- [ ] Batch parallel efficiency measured, with the documented crossover
+
+**Robustness**
+- [ ] Smoothness monitor fires on undeclared discontinuities
+- [ ] Declared breakpoints restore full order
+- [ ] Startup non-convergence errors rather than exiting silently
+- [ ] Budget exceedance errors with a phase breakdown
+
+**Delivery**
+- [ ] `buildtool package` green from a clean tree
+- [ ] `.mltbx` installs, `doc` integration works, smoke test passes, uninstall clean
+- [ ] Nine example live scripts run end to end
+- [ ] Theory PDF, CHANGELOG and generated benchmarks present and consistent
+- [ ] No hard-coded version literal outside `gjToolbox.versionInfo` *(mechanised at L0: `gjToolboxBuild.scanHardcodedVersions`, run by `buildtool check` and by every `run_gjToolbox`)*
+- [ ] `run_gjToolbox()` reports GREEN from a clean tree, with the ship manifest verified
+- [ ] Coverage ≥ 90 % statements, 100 % of public functions
+
+---
+
+## 8. STANDING PROJECT RULES *(added 2026-07-31; these bind every later level)*
+
+These are process rules, not code rules. §2 governs how a file is written; this section governs how a
+round is run. Every one of them was learned from a failure that produced a *green-looking* result.
+
+### S1 — One runner, one output file
+
+`tests/run_gjToolbox.m` is the only entry point for running tests, and `tests/last_run.txt` is the only
+artefact a review reads. A level is judged from that file and nothing else.
+
+* With no arguments it runs everything; `Suite`, `Name`, `Tag` and `Full` narrow **the same run**.
+  There is deliberately no second engine that could drift from it. `buildtool test` and
+  `buildtool testFull` call the runner rather than constructing suites of their own.
+* It calls `runtests` **once per file**. `runtests` over a folder silently omits a file that fails to
+  load: the remaining files still report green while an entire class never ran. A load failure is
+  counted as a failure, attributed to one file by name, and listed explicitly.
+* It runs the **static half of the gate too** — the version scan, the help-conformance scan and
+  `codeIssues` at error severity — so that one uploaded file answers the whole acceptance gate rather
+  than half of it while reading like the whole.
+* It writes the log **before** printing the console summary, and every step that merely *observes* the
+  run - arming warnings, reading the environment, scanning the sources - runs through a guard that
+  records a failure and steps over it. **Instrumentation may cost its own output, never the record.**
+  A `.setupErrors` entry turns the gate red, so nothing is swallowed; the round simply is not lost.
+* **GREEN** means all of: manifest verified; static checks clean; no instrumentation step threw; at least one class discovered; every
+  discovered class loaded; zero failed; zero incomplete; no warning identifier outside the baseline.
+  The pass count alone is not the gate.
+* **One log file, and the log says who wrote it.** `buildtool test`, `buildtool testFull` and a bare
+  `run_gjToolbox()` all land in `tests/last_run.txt`, on purpose: a reviewer must never have to work out
+  which of several files is current. The cost showed itself the moment L0 went green - the header was
+  identical whichever invocation produced it, so the file could not answer "is this the build or a hand
+  run?". It answers now, on an `invoked` line: the build tasks pass their own name, a direct call is
+  derived from the stack. A run worth keeping goes to its own file with `LogFile`.
+* The warning **baseline is empty**, and adding to it is a handover-level decision, not a way to quiet
+  a noisy test. A test that raises a warning on purpose turns it off for the duration with an
+  `onCleanup` restore.
+* Test classes are **discovered**, never registered: `tests/t*.m` that are `classdef` files. A file
+  matching the glob that is not a class is reported as skipped, so a fixture left behind by a crashed
+  run announces itself instead of turning into a mysterious load error.
+
+### S2 — The tree ships with a manifest, and the runner checks it first
+
+`docs_src/MANIFEST.txt` lists every text file with its LF-normalised line count, a cheap two-part
+checksum and a SHA-256 prefix. `tools/python/make_manifest.py` generates it; `run_gjToolbox` verifies it
+**before discovering a single suite**, because if files went missing the class list is already wrong
+and every number below it describes a tree that is not the one that was shipped.
+
+Base MATLAB has no SHA, so the *cheap* checksum is the one MATLAB verifies:
+`s1 = mod(sum(b), 65521)`, `s2 = mod(sum(b .* (n:-1:1)), 2147483647)`. It catches truncation,
+substitution and reordering — the whole of the transfer-loss failure mode — and is not proof against a
+crafted collision, which nothing here needs. Line endings are normalised on both sides first, so a zip
+round trip through a Windows tool does not report the entire tree as altered; a check that cries wolf
+is worse than no check.
+
+**Regenerate the manifest after every edit**, before building the zip:
+`python3 tools/python/make_manifest.py`.
+
+### S3 — The round protocol
+
+1. A level is delivered as **one zip** containing the whole repository, this handover updated, and a
+   regenerated manifest.
+2. In a fresh MATLAB, from the repository root:
+   ```matlab
+   gjToolboxSetup();          % path + Help-browser index
+   run_gjToolbox();            % writes tests/last_run.txt
+   ```
+3. Upload **`tests/last_run.txt`**. Nothing else is needed, and no screenshot substitutes for it. A
+   second run overwrites it, so give a run you want to keep its own file:
+   `run_gjToolbox("Tag", "perf", "LogFile", "perf_run.txt")`.
+4. The next round starts from that file: every defect it shows is fixed before any new level begins.
+
+### S4 — MATLAB availability is stated, never assumed
+
+The authoring sandbox has **no MATLAB and no Octave**, and there is no MATLAB MCP connector. Every
+numerical or behavioural claim about MATLAB is therefore marked **UNVERIFIED** until a `run_gjToolbox` log
+says otherwise, and each level ships a **Python mirror** that reproduces the decision logic and runs
+the repository scanners against the real `.m` files. A mirror pass is evidence about the *logic*; it
+is not evidence that the *MATLAB syntax* runs. This is the §1 preamble's last paragraph, made
+operational.
+
+### S5 — Provenance, and the absence of version numbers
+
+Every file carries `Generated <date> <HH:MM> UTC by Claude <model> (Anthropic).` and **no version
+number** — the version lives only in `gjToolbox.versionInfo` (D-10). The structural lint enforces the footer; the
+version scan enforces the absence.
+
+### S6 — Documentation is generated where it can be
+
+Per-function reference HTML is rendered from the help blocks by `gjToolboxBuild.exportHelpHtml`, so layer-2
+documentation cannot drift from layer 1. Only the ten *topic* pages of §3.2 are authored by hand, as
+`.mlx`, at L10.
+
+### S7 — Trust the verification, not the tree
+
+Twice during L0 the working tree was silently replaced by files this project did not write. Assume a
+tree can be wrong for reasons nobody intended. This is why the manifest exists (S2), why the mirror
+asserts that its own literals appear in the MATLAB source, and why every round ends at your machine
+rather than in the sandbox.
+
+---
+
+## 9. WHAT L1 INHERITS *(added 2026-07-31)*
+
+Paste §1 + §2 + §4.1 + the L1 fenced prompt into the next chat, as §0 rule 2 says. This section is the
+short list of what already exists, so that the L1 chat neither re-invents it nor works around it.
+
+**Callable from L1, with these exact signatures:**
+
+```matlab
+v  = gjToolbox.versionInfo()                       % struct; also "string" and "check"
+gjToolbox.mustBeOrder(k)                 % integer, 2 <= k <= 14, message names int64 capacity
+[kMin, kMax] = gjToolbox.orderRange()    % the 2 and the 14, single point of access
+gjToolbox.mustBeStepSize(h)              % finite, nonzero, real, scalar DOUBLE; sign free
+gjToolbox.mustBeStateVector(x)           % real, finite, nonempty, vector
+gjToolbox.mustBeStateMatrix(Y)           % real, finite, n-by-m, n >= 1, m >= 1
+gjToolbox.mustBeMonotonicTime(t)         % real, finite, strictly monotonic, either direction
+gjToolbox.mustBeDynamics(d)              % degrades gracefully until gjToolbox.Dynamics exists (L3)
+gjToolbox.mustBeFiniteHandle(f, nIn)     % function_handle, arity checked, nargout > 0
+s  = gjToolbox.valueSummary(x)           % bounded-length value renderer for error messages
+b  = gjToolbox.Budget(maxEvals)          % b.count(phase), b.count(phase, k), .total, .byPhase,
+                                       % .reset(), .summary(); gjToolbox.Phase is the enumeration
+```
+
+**Notes that bear directly on L1:**
+
+* **`gjToolbox.Rat` does not exist yet.** It is L1.1's first deliverable, and it belongs in
+  `+gjToolbox/` beside the validators. `gjToolbox.mustBeOrder` already refuses orders outside 2–14 with a
+  message naming int64 capacity, so `Rat`'s `gjToolbox:rat:overflow` is the *second* line of defence, not the
+  first.
+* **`orderRange` is where 2 and 14 live.** If L1's measured bit budget ever moves the ceiling, change
+  it there; `mustBeOrder` keeps the limits as literals for speed and a `[PROPERTY]` test asserts the
+  two agree, so a change in one place fails loudly rather than drifting.
+* **The `coeff` build task already exists** and currently prints `SKIP` because `gjToolbox.coeffGenerate` is
+  absent. It will start enforcing R2 — regenerate and diff against the committed data file — the
+  moment L1 lands, without any edit to `buildfile.m`.
+* **`tests/tRat.m`, `tests/tCoeffGenerate.m`, `tests/tCoeffTables.m`, `tests/tCoeffVerify.m` are
+  discovered automatically.** They need no registration anywhere; they need only to be `classdef`
+  files whose name starts with `t` (S1).
+* **Every new file must carry the help template of §2.1 and the provenance footer of S5**, or
+  `buildtool check` and `run_gjToolbox` both fail on it. That is deliberate: it is cheaper to write the help
+  than to add it later.
+* **The exact-rational coefficients are the highest-value artefact in the project.** The Python
+  mirror already has the pattern to verify them independently: `fractions.Fraction` reproduces the
+  generator's arithmetic without int64 limits, so a disagreement between the mirror and `gjToolbox.coeffData`
+  is a real defect rather than a tolerance question. Use it.
+
+**Nothing from L0 is open.** D-16 closed on a measured 0.062 us/call; D-19 closed as MIT, copyright Matthias Weigelt. L1 can start.
+
+**One obligation that is NOT L1's:** `OFM_ForceModel_Handover.md` still names `gj.DynamicsSource` and `gjDynamics`, which §10 renamed. That document must be brought across **before L3**, not before L1 - the coefficient level touches no part of the dynamics interface.
+
+---
+
+---
+
+## 10. NAMESPACE MIGRATION - WHAT MOVED, AND THE TWO THINGS THAT COULD NOT *(2026-08-01)*
+
+Decision D-24 flattened `+gj/+util`, `+coeff`, `+core`, `+model`, `+alt` into one namespace,
+`gjToolbox`, and moved the loose `toolbox/gjXxx.m` entry points inside it. Sections 0 to 7 above have
+been rewritten throughout to the new names; this section is the map, so no later chat has to guess.
+
+| was | is |
+|---|---|
+| `gjVersion` | `gjToolbox.versionInfo` |
+| `gjPropagate`, `gjPropagateBatch` | `gjToolbox.propagate`, `gjToolbox.propagateBatch` |
+| `gjOptions`, `gjDynamics` | `gjToolbox.Options`, `gjToolbox.Dynamics` |
+| `gjSelectStep`, `gjCompare`, `gjInvariants` | `gjToolbox.selectStep`, `.compare`, `.invariants` |
+| `gj.Solution`, `gj.Grid`, `gj.Plan` | `gjToolbox.Solution`, `.Grid`, `.Plan` |
+| `gj.DynamicsSource`, `gj.FunctionHandleSource` | `gjToolbox.DynamicsSource`, `.FunctionHandleSource` |
+| `gj.util.X` | `gjToolbox.X` - names were already unambiguous |
+| `gj.coeff.generate`, `.tables`, `.verify`, `.data` | `gjToolbox.coeffGenerate`, `.coeffTables`, `.coeffVerify`, `.coeffData` |
+| `gj.core.startup`, `.step`, `.interpolant`, `.lte`, `.events`, `.reseed`, `.plan` | `gjToolbox.coreStartup`, `.coreStep`, `.coreInterpolant`, `.coreLte`, `.coreEvents`, `.coreReseed`, `.corePlan` |
+| `gj.model.variational`, `.encke` | `gjToolbox.modelVariational`, `.modelEncke` |
+| `gj.alt.stormerCowell`, `.rkn1210`, `.mcpi`, `.irkGauss` | `gjToolbox.altStormerCowell`, `.altRkn1210`, `.altMcpi`, `.altIrkGauss` |
+| `gj.reference.twoBody`, `.oscillator`, `.j2` | `gjToolbox.referenceTwoBody`, `.referenceOscillator`, `.referenceJ2` |
+| `gj:...` identifiers | `gjToolbox:...` |
+| `gjVersion:matlabTooOld` | `gjToolbox:version:matlabTooOld` |
+| `gjbuild.*`, `gjbuild:*` | `gjToolboxBuild.*`, `gjToolboxBuild:*` |
+| `run_gjt`, `gjt_setup` | `run_gjToolbox`, `gjToolboxSetup` |
+
+**The prefix rule is not decoration.** Inside a package folder, a member is reachable from every other
+member by its *short* name. A flat `gjToolbox.step` would therefore shadow `step` for the whole
+toolbox, `gjToolbox.data` would shadow `data`, and `gjToolbox.version` would shadow `version` - which
+`versionInfo` itself calls. The former sub-namespace, carried as a prefix, both prevents that and
+keeps the layer visible in the name, which is what `+core` and `+coeff` were actually doing.
+
+### The two things that could not move
+
+1. **`toolbox/` stays.** It is not a namespace; it is the packaging root.
+   `matlab.addons.toolbox.ToolboxOptions` takes a *folder*, and everything beneath it ships. `toolbox/`
+   is what keeps `tests/`, `tools/`, `docs_src/` and this document out of the `.mltbx`. Moving the
+   package to the repository root would ship the test suite and the build scripts to every user, or
+   force an explicit per-file packaging list that would then need its own drift check. The folder is on
+   the path and never appears in a name, so it costs nothing.
+2. **A namespace needs a `+` folder.** "One level higher" and "in a namespace" are mutually exclusive
+   for the same file: loose files in the ship root are global functions with a prefix, and a namespace
+   is a folder literally named `+gjToolbox`. What moved one level higher is the *sub*-namespace level:
+   `toolbox/+gj/+util/Budget.m` was three levels deep and `toolbox/+gjToolbox/Budget.m` is two.
+
+### What this obliges elsewhere
+
+`OFM_ForceModel_Handover.md` specifies the force-model side of the **frozen interface**, which names
+`gj.DynamicsSource` and `gjDynamics`. Those names have changed here. **The sister document must be
+renamed in lockstep before L3**, or the two toolboxes will not meet. Nothing else in this project
+depends on the old names.
+
+---
+
+---
+
+## 11. L1 DERIVATION RECORD - the mathematics, settled *(2026-08-20)*
+
+The coefficients are the highest-value artefact in the project, so the derivation was
+established and verified before any MATLAB was written. This section records the result, because a
+later chat must not have to re-derive it, and because **two statements in the L1.1 prompt turn out to
+be wrong** and the corrections matter.
+
+### 11.1 The derivation
+
+With `f_n(a) = sum_k b[n,k] a(k)` and `q_n(a) = sum_k A[n,k] a(k)`, the two summed recursions of the
+prompt force
+
+    f_n - f_{n-1} = int_{n-1}^n a - (a(n-1) + a(n))/2                    (1)
+    q_n - q_{n-1} = f_{n-1} + int_{n-1}^n int_{n-1}^u a - a(n-1)/2       (2)
+
+Equation (1) is the trapezoid defect: known exactly, for any polynomial. These fix only the
+DIFFERENCES of the rows.
+
+What fixes the rows themselves is **shift invariance**, and it does so uniquely. Because `s` and `S`
+are global sequences, a node's correction may not depend on which window it currently sits in, so
+`f_n = g o E^n` and `q_n = p o E^n` for single functionals `g`, `p`. Substituting into (1) and (2)
+turns each into one functional equation for one unknown. The operator `I - E^{-1}` is **injective** on
+the dual of the polynomials of degree <= order - a shift-invariant functional there is identically
+zero, by induction on the monomials - so each equation has exactly one solution.
+
+**There is therefore no free anchor row.** The L1.1 prompt speaks of "the remaining degrees of freedom
+(the anchor rows)" being fixed by shift invariance "plus one gauge condition absorbed by the S_0
+seed". Measured: after shift invariance there is nothing left to fix. The gauge is not a second
+condition; it is the *seeding* of `s_0` and `S_0` at startup, which is an L4 concern and not a
+coefficient. v1.8's hard-coded anchor rows were a symptom of solving a system that was underdetermined
+only because shift invariance had not been imposed.
+
+The moments come out as the Euler-Maclaurin constants, which is the first sign the derivation is
+right:
+
+    g(u^d) : m = [0, -1/12, 0, 1/120, 0, -1/252, 0, 1/240, ...]   = -B_{2k}/(2k), odd d only
+    q(u^d) : p = [1/12, 0, -1/120, 0, 1/252, 0, -1/240, ...]      even d only
+
+and the row is then the functional evaluated on the Lagrange basis, `row_k = Phi(L_k)`, with no linear
+solve at all.
+
+### 11.2 What was verified, and how
+
+| Check | Result |
+|---|---|
+| Scheme exact on every monomial 0..order, orders 2-14, even AND odd, at every stencil node and the one-sided predictor node | **exact, zero residual in rationals** |
+| Two independent derivations - Gaussian elimination on the monomial system, and Lagrange evaluation of the functional - agree | **exact rational equality, orders 2-16** |
+| Row sums: `sum_k b[n,k] = 0`, `sum_k A[n,k] = 1/12`, every row, every order | **exact** |
+| Moment parity (`m` odd-only, `p` even-only), which is what makes the b rows antisymmetric and the a rows symmetric | **exact** |
+| Correctly rounded rational -> double against an exact oracle | **0 mismatches** on every coefficient and 200,000 random 62-bit pairs |
+
+### 11.3 The bit budget is worse than the prompt states, and the ceiling is firmer
+
+The L1.1 prompt gives a measured table and asks for it to be re-derived. Re-derived, it does not
+reproduce. Measured peak intermediate width, exact Gaussian elimination on the monomial system:
+
+| order | prompt | measured (elimination) | measured (Lagrange) |
+|---|---|---|---|
+| 4 | 11 | 16 | 16 |
+| 6 | 20 | 22 | 22 |
+| 8 | 28 | 30 | 28 |
+| 10 | 36 | 46 | 42 |
+| 12 | 51 | 53 | 47 |
+| 14 | 56 | 62 | **59** |
+| 16 | 70 | 78 | 71 |
+
+At order 14 the headroom to 63 bits is **4 bits, not 7** - and by the elimination route the prompt
+prescribes, only **1 bit**.
+
+**But the important correction runs the other way.** The peak intermediate turns out to EQUAL the peak
+of the final coefficients: 59 bits at order 14, 65 at order 15. The limit is therefore not an artefact
+of the elimination strategy at all - *the coefficients themselves do not fit*. No cleverer algorithm,
+no better pivoting and no different basis can raise the ceiling. Decision Q6's range of 2..14 is
+correct, and it now rests on a property of the answer rather than on a property of one method, which
+is a considerably stronger footing. Order 15 must error for the same reason order 16 must.
+
+### 11.4 Two consequences for the implementation
+
+1. **The primary derivation path is Lagrange evaluation, not Gaussian elimination.** It produces the
+   identical exact result, needs no linear solve at all, and leaves 4 bits of headroom where the
+   elimination leaves 1. The elimination is kept as the cross-check demanded by requirement 2 - as is
+   the requirement's own Newton backward-difference suggestion where it fits in int64. Flagged as a
+   deviation from the prompt's prescribed method; the prompt's own instruction to defend the limit by
+   measurement is what motivates it.
+2. **`double(Num)/double(Den)` is not good enough.** At 59 bits both parts are past the 53 a double
+   holds exactly, so that expression rounds both operands and then divides two wrong numbers - on
+   random 62-bit pairs it returns the wrong double about **6%** of the time (measured). The conversion
+   is done by integer long division with a round bit, a sticky bit and round-half-to-even.
+
+### 11.5 Status of L1
+
+`gjToolbox.Rat` and `tests/tRat.m` are delivered. `coeffGenerate`, `coeffData`, `coeffTables` and
+`coeffVerify` are **not yet written**: this round bought the mathematics and the arithmetic
+foundation, which is where L1's whole correctness lives. Deferring is a deviation from the rule that a
+level ships whole (section 0), and it is flagged here rather than taken silently.
+
+The Python mirror carries the full derivation (`derive.py`, `lagrange.py`, `bits.py`,
+`roundeddiv.py`), so the generator has an exact reference to be tested against, and
+`coeffData.m` will ship generated by that mirror with `buildtool coeff` regenerating it
+byte-identically as the acceptance gate - a genuinely strong check, since any disagreement between the
+MATLAB generator and the verified reference shows up as a diff.
+
+---
+
+*Revision H, 2026-08-20 · Claude Opus 5 (Anthropic). §0–§7 verbatim from revision A, with the §6
+tracker updated for L0; §5a, §8 and §9 new.*

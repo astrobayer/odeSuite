@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.mustBeOrder</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.mustBeOrder</h1>
+<p class="lead">Validate a Gauss-Jackson integration order.</p>
+<pre>MUSTBEORDER Validate a Gauss-Jackson integration order.
+  Accepts an integer-valued scalar in [2, 14], even or odd. The limits are
+  duplicated here as literals rather than fetched from gjToolbox.orderRange so
+  that no function call happens inside an arguments block; a [PROPERTY] test
+  asserts that the two agree, which keeps gjToolbox.orderRange the single
+  source of truth without paying for it at validation time.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    gjToolbox.mustBeOrder(k)
+    arguments, k (1,1) double {gjToolbox.mustBeOrder}, end
+</pre>
+<h2>INPUTS</h2>
+<pre>    k   double  [1 x 1]    Integration order, dimensionless.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    (none) Returns silently if K is valid, throws otherwise.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:validator:order   K is not an integer in [2, 14].
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    The ceiling is exact-arithmetic capacity, not taste: coefficients are
+    generated in int64 rational arithmetic (project decision Q7); the
+    monomial system needs 56 bits at order 14 and 70 bits at order 16, so
+    16 would overflow int64 and must be refused rather than rounded.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    gjToolbox.mustBeOrder(8);    % ok
+    gjToolbox.mustBeOrder(11);   % ok, odd orders are supported
+
+  See also GJ.UTIL.ORDERRANGE, GJ.UTIL.MUSTBESTEPSIZE.</pre>
+<p class="footer">Gauss-Jackson Toolbox 3.0.0 (2026-07-31)</p>
+</div>
+</body>
+</html>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<toc version="2.0">
+    <tocitem target="index.html">Gauss-Jackson Toolbox
+        <tocitem target="index.html">Reference</tocitem>
+        <tocitem target="gjToolbox.Budget.html">gjToolbox.Budget - Count and limit force-model evaluations.</tocitem>
+        <tocitem target="gjToolbox.Phase.html">gjToolbox.Phase - Enumerate the force-evaluation phases counted by gjToolbox.Budget.</tocitem>
+        <tocitem target="gjToolbox.Rat.html">gjToolbox.Rat - Exact rational number on a pair of int64, with overflow DETECTION.</tocitem>
+        <tocitem target="gjToolbox.mustBeDynamics.html">gjToolbox.mustBeDynamics - Validate that a value is a dynamics source for the integrator.</tocitem>
+        <tocitem target="gjToolbox.mustBeFiniteHandle.html">gjToolbox.mustBeFiniteHandle - Validate a resolvable function handle of a given arity.</tocitem>
+        <tocitem target="gjToolbox.mustBeMonotonicTime.html">gjToolbox.mustBeMonotonicTime - Validate a strictly monotonic vector of time offsets.</tocitem>
+        <tocitem target="gjToolbox.mustBeOrder.html">gjToolbox.mustBeOrder - Validate a Gauss-Jackson integration order.</tocitem>
+        <tocitem target="gjToolbox.mustBeStateMatrix.html">gjToolbox.mustBeStateMatrix - Validate the n-by-m integrated state matrix.</tocitem>
+        <tocitem target="gjToolbox.mustBeStateVector.html">gjToolbox.mustBeStateVector - Validate a single state or position/velocity vector.</tocitem>
+        <tocitem target="gjToolbox.mustBeStepSize.html">gjToolbox.mustBeStepSize - Validate a Gauss-Jackson step size.</tocitem>
+        <tocitem target="gjToolbox.orderRange.html">gjToolbox.orderRange - Return the supported Gauss-Jackson order range.</tocitem>
+        <tocitem target="gjToolbox.valueSummary.html">gjToolbox.valueSummary - Render a value compactly for a validator error message.</tocitem>
+        <tocitem target="gjToolbox.versionInfo.html">gjToolbox.versionInfo - Return version and provenance metadata for the Gauss-Jackson Toolbox.</tocitem>
+    </tocitem>
+</toc>

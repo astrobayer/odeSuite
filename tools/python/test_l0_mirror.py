@@ -1,0 +1,586 @@
+"""Executable check of Gauss-Jackson Toolbox level L0 without MATLAB.
+
+Two kinds of test live here:
+
+  REPO   - the static checks of ``buildtool check``, run against the REAL
+           MATLAB sources.  A pass here is real evidence about the delivered
+           files, not about the mirror.
+  MIRROR - the decision logic of the validators, the budget and gjToolbox.versionInfo,
+           re-implemented in ``gjToolbox_mirror`` and exercised with exactly the
+           cases the MATLAB test classes use.  A pass here says the logic is
+           right; it does NOT say the MATLAB syntax runs.
+
+Run:  python3 -m unittest -v test_l0_mirror
+Generated 2026-07-31 21:05 UTC by Claude Opus 5 (Anthropic).
+"""
+
+from __future__ import annotations
+
+import re
+import math
+import time
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+import repo_checks as rc
+from gjToolbox_mirror import (Budget, DynamicsStub, MatlabError, PHASE_NAMES, m,
+                        must_be_dynamics, must_be_finite_handle,
+                        must_be_monotonic_time, must_be_order,
+                        must_be_state_matrix, must_be_state_vector,
+                        must_be_step_size, order_range, release_key,
+                        value_summary, version_check, version_string,
+                        VERSION_METADATA)
+
+
+# ===========================================================================
+# REPO - static checks against the delivered MATLAB source
+# ===========================================================================
+class TestRepository(unittest.TestCase):
+
+    def test_no_hardcoded_version_literals(self):
+        """[CONTRACT] The version literal exists only in gjToolbox.versionInfo.m (D-10)."""
+        findings = rc.scan_hardcoded_versions()
+        self.assertEqual(findings, [], f"\n{findings}")
+
+    def test_help_conformance_required_sections(self):
+        """[CONTRACT] Every source file carries the required help sections."""
+        findings = rc.scan_help_conformance(["toolbox"])
+        hard = [f for f in findings if f[2]]
+        self.assertEqual(hard, [], f"\n{hard}")
+
+    def test_help_conformance_of_build_tools(self):
+        """[CONTRACT] The build helpers follow the same template."""
+        findings = rc.scan_help_conformance(["tools/+gjToolboxBuild"])
+        hard = [f for f in findings if f[2]]
+        self.assertEqual(hard, [], f"\n{hard}")
+
+    def test_help_conformance_of_the_root_deliverables(self):
+        """[CONTRACT] run_gjToolbox and gjToolboxSetup follow the function template."""
+        findings = rc.scan_help_conformance(["gjToolboxSetup.m", "tests/run_gjToolbox.m"])
+        hard = [f for f in findings if f[2]]
+        self.assertEqual(hard, [], f"\n{hard}")
+
+    def test_path_literals_name_files_that_exist(self):
+        """[CONTRACT] No fullfile() chain misspells a file that is in the tree."""
+        findings = rc.path_literal_lint()
+        self.assertEqual(findings, [], f"\n{findings}")
+
+    def test_path_literal_lint_detects_a_planted_break(self):
+        """[CONTRACT] The lint above is live, not vacuously passing.
+
+        The planted break is the exact defect that shipped: the namespace
+        migration rewrote fullfile(root, 'toolbox', 'gjVersion.m') as a single
+        dotted file name, so the one file allowed to carry a version literal
+        stopped being excluded and the whole static gate failed on it.
+        """
+        target = rc.REPO_ROOT / "tools" / "+gjToolboxBuild" / \
+            "scanHardcodedVersions.m"
+        original = target.read_text(encoding="utf-8")
+        try:
+            target.write_text(original.replace(
+                "fullfile(root, 'toolbox', '+gjToolbox', 'versionInfo.m')",
+                "fullfile(root, 'toolbox', 'versionInfo.m')"),
+                encoding="utf-8")
+            self.assertTrue(rc.path_literal_lint(),
+                            "the lint did not fire on a planted broken path")
+        finally:
+            target.write_text(original, encoding="utf-8")
+
+    def test_matlab_and_mirror_exclude_the_same_version_file(self):
+        """[CONTRACT] Both scanners exempt exactly one file, and the same one.
+
+        The exemption is written twice - once in MATLAB as separate fullfile
+        arguments, once in Python as a path - and nothing else compares them.
+        When only the Python side was corrected during the namespace
+        migration, the MATLAB side kept pointing at a file that did not exist.
+        """
+        src = (rc.REPO_ROOT / "tools" / "+gjToolboxBuild"
+               / "scanHardcodedVersions.m").read_text(encoding="utf-8")
+        line = [ln for ln in src.splitlines() if ln.strip().startswith("allowed")]
+        self.assertEqual(len(line), 1, "expected exactly one 'allowed' line")
+        parts = re.findall(r"'([^']+)'", line[0])
+        self.assertTrue(parts, "no path literals on the 'allowed' line")
+        matlab = rc.REPO_ROOT.joinpath(*parts)
+        self.assertTrue(matlab.exists(), f"{matlab} does not exist")
+        self.assertEqual(matlab.resolve(), rc.ALLOWED_VERSION_FILE.resolve())
+
+    def test_derivation_paths_agree_exactly(self):
+        """[PROPERTY] The two independent algebraic derivations agree EXACTLY.
+
+        Gaussian elimination on the monomial system and Lagrange evaluation of
+        the functional share no code path beyond the moments. Exact rational
+        agreement at every order is the strongest correctness evidence
+        available for the coefficients, and it is what requirement 2 of the
+        L1.1 prompt asks for.
+        """
+        import bits, lagrange
+        for order in range(2, 15):
+            E = bits.generate(order)
+            L = lagrange.generate(order)
+            self.assertEqual(L["bSummed"], E["bSummed"], f"order {order} b")
+            self.assertEqual(L["aSummed"], E["aSummed"], f"order {order} a")
+            self.assertEqual(L["bPredict"], E["bPredict"], f"order {order} bP")
+            self.assertEqual(L["aPredict"], E["aPredict"], f"order {order} aP")
+
+    def test_scheme_is_exact_on_every_monomial(self):
+        """[PROPERTY] The summed recursions reproduce polynomial motion exactly.
+
+        For a of degree <= order the reconstructed v and r must satisfy the
+        two sum recursions with no residual whatever, at every node of the
+        stencil AND at the one-sided predictor node.
+        """
+        from fractions import Fraction as F
+        import derive, lagrange
+        for order in range(2, 15):
+            T = lagrange.generate(order)
+            nodes = T["nodes"]
+            allnodes = nodes + [nodes[-1] + 1]
+            for d in range(order + 1):
+                a = {k: F(k) ** d for k in allnodes}
+                s, S = {}, {}
+                for n in allnodes:
+                    fr = derive.row(nodes, T["m"][:order + 1], n, order)
+                    qr = derive.row(nodes, T["p"][:order + 1], n, order)
+                    f = sum(fr[i] * a[k] for i, k in enumerate(nodes))
+                    q = sum(qr[i] * a[k] for i, k in enumerate(nodes))
+                    s[n] = F(n) ** (d + 1) / F(d + 1) - f
+                    S[n] = F(n) ** (d + 2) / F((d + 1) * (d + 2)) - q
+                for n in allnodes[1:]:
+                    self.assertEqual(s[n] - s[n - 1], (a[n - 1] + a[n]) / 2,
+                                     f"order {order} degree {d} node {n} s")
+                    self.assertEqual(S[n] - S[n - 1], s[n - 1] + a[n - 1] / 2,
+                                     f"order {order} degree {d} node {n} S")
+
+    def test_row_sum_invariants(self):
+        """[PROPERTY] Row sums are exactly 0 and exactly 1/12.
+
+        For the constant acceleration the velocity correction vanishes and the
+        position correction is the single Euler-Maclaurin constant. Sharp,
+        cheap, and it fails loudly if a single entry is wrong.
+        """
+        from fractions import Fraction as F
+        import lagrange
+        for order in range(2, 15):
+            T = lagrange.generate(order)
+            for r in T["bSummed"]:
+                self.assertEqual(sum(r), F(0), f"order {order}")
+            for r in T["aSummed"]:
+                self.assertEqual(sum(r), F(1, 12), f"order {order}")
+
+    def test_bit_budget_sets_the_order_ceiling(self):
+        """[PROPERTY] The int64 ceiling is measured, and it is order 14.
+
+        The width that matters is the width of the COEFFICIENTS THEMSELVES,
+        not of the elimination's intermediates: they turn out to be the same
+        number, so no cleverer algorithm can raise the ceiling. 59 bits at
+        order 14, 65 at order 15.
+        """
+        import lagrange
+        widths = {}
+        for order in range(2, 17):
+            T = lagrange.generate(order)
+            finals = ([x for r in T["bSummed"] + T["aSummed"] for x in r]
+                      + T["bPredict"] + T["aPredict"])
+            widths[order] = max(max(abs(x.numerator).bit_length(),
+                                    x.denominator.bit_length())
+                                for x in finals)
+        self.assertEqual(widths[14], 59)
+        self.assertEqual(widths[15], 65)
+        for order in range(2, 15):
+            self.assertLessEqual(widths[order], 63,
+                                 f"order {order} does not fit int64")
+        for order in (15, 16):
+            self.assertGreater(widths[order], 63,
+                               f"order {order} unexpectedly fits int64")
+
+    def test_correctly_rounded_conversion(self):
+        """[PROPERTY] The long division matches an exact oracle everywhere.
+
+        Fraction -> float in Python is correctly rounded, so it is a perfect
+        oracle. The same check records how often double(n)/double(d) would
+        have been wrong, which is what justifies the algorithm existing.
+        """
+        import random
+        from fractions import Fraction as F
+        from roundeddiv import to_double
+        import lagrange
+        for order in range(2, 15):
+            T = lagrange.generate(order)
+            for x in ([v for r in T["bSummed"] + T["aSummed"] for v in r]
+                      + T["bPredict"] + T["aPredict"]):
+                self.assertEqual(to_double(x.numerator, x.denominator),
+                                 float(x), f"{x} at order {order}")
+        random.seed(7)
+        naive_wrong = 0
+        for _ in range(20000):
+            n = random.getrandbits(random.randint(1, 60)) or 1
+            d = random.getrandbits(random.randint(1, 60)) or 1
+            want = float(F(n, d))
+            self.assertEqual(to_double(n, d), want, f"{n}/{d}")
+            if float(n) / float(d) != want:
+                naive_wrong += 1
+        self.assertGreater(naive_wrong, 0,
+                           "the naive division never failed, so this test "
+                           "proves nothing about why the algorithm exists")
+
+    def test_manifest_matches_the_tree(self):
+        """[CONTRACT] The shipped manifest describes the shipped tree."""
+        import make_manifest
+        self.assertEqual(make_manifest.check(), [])
+
+    def test_manifest_generator_self_test(self):
+        """[CONTRACT] The manifest check detects change, so a pass means something."""
+        import make_manifest
+        self.assertEqual(make_manifest.self_test(), [])
+
+    def test_every_discovered_test_file_is_a_classdef(self):
+        """[CONTRACT] run_gjToolbox globs tests/t*.m and runs the classdef ones."""
+        for f in sorted((rc.REPO_ROOT / "tests").glob("t*.m")):
+            head = [ln.strip() for ln in f.read_text().splitlines()
+                    if ln.strip() and not ln.strip().startswith("%")]
+            self.assertTrue(head and head[0].startswith("classdef"),
+                            f"{f.name} matches the discovery glob but is not "
+                            "a classdef, so run_gjToolbox would skip it")
+
+    def test_runner_and_setup_are_present(self):
+        """[CONTRACT] The single driver and the single setup script shipped."""
+        for rel in ("tests/run_gjToolbox.m", "gjToolboxSetup.m", "tests/tRunner.m",
+                    "docs_src/MANIFEST.txt", "GJT_Integrator_Handover.md"):
+            self.assertTrue((rc.REPO_ROOT / rel).exists(), rel)
+
+    def test_structural_lint(self):
+        """[CONTRACT] Brackets and blocks balance; ASCII; provenance footers."""
+        problems = rc.structural_lint()
+        self.assertEqual(problems, [], "\n" + "\n".join(map(str, problems)))
+
+    def test_repository_skeleton_is_complete(self):
+        """[CONTRACT] Every file the L0 manifest requires exists."""
+        required = [
+            "buildfile.m", "README.md", "CHANGELOG.md", "LICENSE", ".gitignore",
+            "toolbox/+gjToolbox/versionInfo.m", "toolbox/info.xml",
+            "toolbox/+gjToolbox/Budget.m", "toolbox/+gjToolbox/Phase.m",
+            "tests/tVersionInfo.m", "tests/tValidators.m", "tests/tBudget.m",
+        ]
+        required += [f"toolbox/+gjToolbox/{n}.m" for n in
+                     ("mustBeStepSize", "mustBeOrder", "mustBeStateVector",
+                      "mustBeStateMatrix", "mustBeMonotonicTime",
+                      "mustBeDynamics", "mustBeFiniteHandle")]
+        # The namespace is FLAT (decision D-24): there are no sub-packages to
+        # place a keeper file in. What must exist instead is the private/
+        # folder, which is where internals go now that a sub-namespace no
+        # longer marks them.
+        required += ["toolbox/+gjToolbox/private/.gitkeep",
+                     "tests/run_gjToolbox.m", "gjToolboxSetup.m",
+                     "tests/tRunner.m", "docs_src/MANIFEST.txt",
+                     "GJT_Integrator_Handover.md"]
+        missing = [r for r in required if not (rc.REPO_ROOT / r).exists()]
+        self.assertEqual(missing, [])
+
+    def test_scanner_detects_a_planted_violation(self):
+        """[CONTRACT] The version scan is live: it fails on a planted literal."""
+        planted = rc.REPO_ROOT / "tests" / "_tPlanted.m"
+        planted.write_text("function _tPlanted()\n% v = 9.9.9;\nend\n",
+                           encoding="utf-8")
+        try:
+            findings = rc.scan_hardcoded_versions()
+            self.assertTrue(any("_tPlanted.m" in f[0] for f in findings))
+        finally:
+            planted.unlink()
+
+    def test_optout_marker_suppresses_a_finding(self):
+        """[CONTRACT] The documented opt-out marker works."""
+        planted = rc.REPO_ROOT / "tests" / "_tPlantedOk.m"
+        planted.write_text(
+            "function _tPlantedOk()\n% v = 9.9.9;  % version-literal-ok\nend\n",
+            encoding="utf-8")
+        try:
+            findings = rc.scan_hardcoded_versions()
+            self.assertFalse(any("_tPlantedOk.m" in f[0] for f in findings))
+        finally:
+            planted.unlink()
+
+    def test_malformed_help_text_fails_the_check(self):
+        """[CONTRACT] A missing OUTPUTS section is caught, as P-04 demands."""
+        planted = rc.REPO_ROOT / "toolbox" / "_gjPlanted.m"
+        planted.write_text(
+            "function _gjPlanted()\n%_GJPLANTED Do a thing.\n%\n"
+            "%   SYNTAX\n%     _gjPlanted()\n%\n%   INPUTS\n%     (none)\n"
+            "end\n", encoding="utf-8")
+        try:
+            findings = rc.scan_help_conformance(["toolbox"])
+            hard = [f for f in findings if "_gjPlanted" in f[0]]
+            self.assertEqual(len(hard), 1)
+            self.assertIn("OUTPUTS", hard[0][2])
+            self.assertIn("ERRORS", hard[0][2])
+        finally:
+            planted.unlink()
+
+
+# ===========================================================================
+# MIRROR - gjToolbox.versionInfo
+# ===========================================================================
+class TestVersion(unittest.TestCase):
+
+    def test_string_form(self):
+        """[UNIT] The banner is composed from name, version and release date."""
+        self.assertEqual(version_string(),
+                         "Gauss-Jackson Toolbox 3.0.0 (2026-07-31)")
+
+    def test_release_key_orders_releases(self):
+        """[UNIT] a/b releases sort correctly across year boundaries."""
+        self.assertLess(release_key("R2024a"), release_key("R2024b"))
+        self.assertLess(release_key("R2024b"), release_key("R2025a"))
+        self.assertEqual(release_key("2026a"), release_key("R2026a"))
+        self.assertEqual(release_key("nonsense"), -math.inf)
+
+    def test_check_passes_and_fails_at_the_right_boundary(self):
+        """[UNIT] R2024b is the floor: it passes, R2024a does not."""
+        self.assertTrue(version_check("2024b"))
+        self.assertTrue(version_check("2026a"))
+        with self.assertRaises(MatlabError) as cm:
+            version_check("2024a")
+        self.assertEqual(cm.exception.identifier, "gjToolbox:version:matlabTooOld")
+
+    def test_uuid_is_canonical(self):
+        """[UNIT] The UUID is 8-4-4-4-12 lowercase hex."""
+        import re
+        self.assertRegex(VERSION_METADATA["Uuid"],
+                         r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
+                         r"[0-9a-f]{4}-[0-9a-f]{12}$")
+
+    def test_matlab_source_agrees_with_the_mirror(self):
+        """[CONTRACT] The mirror's metadata equals the MATLAB literals."""
+        src = (rc.REPO_ROOT / "toolbox" / "+gjToolbox"
+               / "versionInfo.m").read_text()
+        for key in ("Version", "Uuid", "MatlabMin", "Name"):
+            self.assertIn(VERSION_METADATA[key], src,
+                          f"{key} differs between mirror and MATLAB source")
+
+
+# ===========================================================================
+# MIRROR - validators
+# ===========================================================================
+class TestValidators(unittest.TestCase):
+
+    def assertRejects(self, fn, value, identifier):
+        with self.assertRaises(MatlabError) as cm:
+            fn(value)
+        self.assertEqual(cm.exception.identifier, identifier)
+
+    def test_step_size(self):
+        """[UNIT] Forward and backward steps pass; zero and nonfinite fail."""
+        for good in (60.0, -5.0, 1e-6):
+            must_be_step_size(m(good))
+        for bad in (0.0, math.inf, math.nan):
+            self.assertRejects(must_be_step_size, m(bad), "gjToolbox:validator:stepSize")
+        self.assertRejects(must_be_step_size, m([5, 5]), "gjToolbox:validator:stepSize")
+        self.assertRejects(must_be_step_size, m(5, "int32"),
+                           "gjToolbox:validator:stepSize")
+        self.assertRejects(must_be_step_size, m(1 + 2j), "gjToolbox:validator:stepSize")
+
+    def test_step_size_message_names_the_value(self):
+        """[UNIT] The message states the offending value and the requirement."""
+        with self.assertRaises(MatlabError) as cm:
+            must_be_step_size(m(math.inf))
+        self.assertIn("Inf", cm.exception.message)
+        self.assertIn("nonzero", cm.exception.message)
+
+    def test_order_accepts_the_whole_supported_range(self):
+        """[PROPERTY] Orders 2..14, even and odd, are accepted; 1 and 15 are not."""
+        kmin, kmax = order_range()
+        for k in range(kmin, kmax + 1):
+            must_be_order(m(float(k)))
+        for k in (kmin - 1, kmax + 1, 16):
+            self.assertRejects(must_be_order, m(float(k)), "gjToolbox:validator:order")
+        for bad in (8.5, math.nan):
+            self.assertRejects(must_be_order, m(bad), "gjToolbox:validator:order")
+        self.assertRejects(must_be_order, m([8, 8]), "gjToolbox:validator:order")
+
+    def test_order_message_explains_the_ceiling(self):
+        """[UNIT] The refusal names int64 capacity and the limit."""
+        with self.assertRaises(MatlabError) as cm:
+            must_be_order(m(16.0))
+        self.assertIn("int64", cm.exception.message)
+        self.assertIn("14", cm.exception.message)
+
+    def test_state_vector(self):
+        """[UNIT] Row and column vectors pass; matrices and NaN do not."""
+        must_be_state_vector(m([[6878e3], [0], [0]]))
+        must_be_state_vector(m([[0, 7.6e3, 0]]))
+        for bad in ([], np.zeros((3, 3)), [[1], [math.nan], [3]],
+                    [[1], [math.inf], [3]], [[1], [2j], [3]]):
+            self.assertRejects(must_be_state_vector, m(bad),
+                               "gjToolbox:validator:stateVector")
+
+    def test_state_matrix(self):
+        """[UNIT] Any n-by-m passes (R4); N-D and nonfinite do not."""
+        for good in (np.zeros((6, 1)), np.zeros((6, 7)), np.zeros((3000, 2))):
+            must_be_state_matrix(m(good))
+        self.assertRejects(must_be_state_matrix, m([]),
+                           "gjToolbox:validator:stateMatrix")
+        self.assertRejects(must_be_state_matrix, m([[1, math.nan], [2, 3]]),
+                           "gjToolbox:validator:stateMatrix")
+        self.assertRejects(must_be_state_matrix, m([[1, 1j], [2, 3]]),
+                           "gjToolbox:validator:stateMatrix")
+
+    def test_monotonic_time(self):
+        """[UNIT] Both directions pass; repeats and reversals fail."""
+        must_be_monotonic_time(m([[0, 60, 120]]))
+        must_be_monotonic_time(m([[0, -60, -120]]))
+        must_be_monotonic_time(m(7.5e8))
+        must_be_monotonic_time(m([np.arange(0, 601, 60) + 7.5e8]))
+        for bad in ([[0, 60, 60]], [[0, 60, 30, 90]], [[0, math.nan, 120]], []):
+            self.assertRejects(must_be_monotonic_time, m(bad),
+                               "gjToolbox:validator:monotonicTime")
+
+    def test_dynamics_degraded_and_strict_branches(self):
+        """[UNIT] Before L3 a handle passes; once gjToolbox.Dynamics exists it does not."""
+        f = lambda t, r, v: r
+        must_be_dynamics(f, class_exists=False)
+        must_be_dynamics(DynamicsStub(), class_exists=True)
+        with self.assertRaises(MatlabError) as cm:
+            must_be_dynamics(f, class_exists=True)
+        self.assertEqual(cm.exception.identifier, "gjToolbox:validator:dynamics")
+        for bad in (m(42.0), "kepler", m([])):
+            with self.assertRaises(MatlabError):
+                must_be_dynamics(bad, class_exists=False)
+
+    def test_finite_handle_arity(self):
+        """[UNIT] Arity is enforced; varargin (negative nargin) is accepted."""
+        f = lambda t, r, v: r
+        must_be_finite_handle(f, 3, nargin=3)
+        must_be_finite_handle(f, 3, nargin=-1)
+        must_be_finite_handle(f, 2, nargin=2)
+        with self.assertRaises(MatlabError) as cm:
+            must_be_finite_handle(f, 3, nargin=1)
+        self.assertEqual(cm.exception.identifier, "gjToolbox:validator:finiteHandle")
+        with self.assertRaises(MatlabError):
+            must_be_finite_handle(f, 3, nargin=3, nargout=0)
+        with self.assertRaises(MatlabError):
+            must_be_finite_handle(f, 3, nargin=3, resolvable=False)
+        with self.assertRaises(MatlabError):
+            must_be_finite_handle(m(42.0))
+
+    def test_value_summary_stays_short(self):
+        """[UNIT] A 3000-by-7 state renders as a size, never as data."""
+        s = value_summary(m(np.zeros((3000, 7))))
+        self.assertLess(len(s), 60)
+        self.assertIn("3000x7", s)
+        self.assertEqual(value_summary(m(math.inf)), "Inf")
+
+
+# ===========================================================================
+# MIRROR - budget
+# ===========================================================================
+class TestBudget(unittest.TestCase):
+
+    def test_fresh_budget_is_empty(self):
+        """[UNIT] A new budget counts nothing and limits nothing."""
+        b = Budget()
+        self.assertEqual(b.total, 0)
+        self.assertEqual(b.max_evals, math.inf)
+        self.assertEqual(b.counts, [0.0] * 6)
+
+    def test_count_by_every_name(self):
+        """[UNIT] Each name lands in its own slot and nowhere else."""
+        for i, name in enumerate(PHASE_NAMES):
+            b = Budget()
+            b.count(name)
+            self.assertEqual(b.by_phase[name], 1)
+            self.assertEqual(b.counts[i], 1)
+            self.assertEqual(b.total, 1)
+
+    def test_name_and_index_agree(self):
+        """[UNIT] The hot-loop idiom (index) equals the readable one (name)."""
+        b1, b2 = Budget(), Budget()
+        b1.count("predictor")
+        b2.count(2)
+        self.assertEqual(b1.counts, b2.counts)
+
+    def test_case_insensitive(self):
+        """[UNIT] Phase names are case-insensitive."""
+        b = Budget()
+        b.count("Predictor")
+        b.count("PREDICTOR")
+        self.assertEqual(b.by_phase["predictor"], 2)
+
+    def test_increment_counts_columns(self):
+        """[UNIT] One vectorised evaluation over m columns counts as m."""
+        b = Budget()
+        b.count("predictor", 7)
+        self.assertEqual(b.total, 7)
+
+    def test_reset_keeps_the_limit(self):
+        """[UNIT] Reset zeroes the counters but not the ceiling."""
+        b = Budget(100)
+        b.count("startup", 5)
+        b.reset()
+        self.assertEqual(b.total, 0)
+        self.assertEqual(b.max_evals, 100)
+
+    def test_limit_is_inclusive(self):
+        """[CONTRACT] Reaching the limit is legal; passing it is not."""
+        b = Budget(3)
+        for _ in range(3):
+            b.count("startup")
+        self.assertEqual(b.total, 3)
+        with self.assertRaises(MatlabError) as cm:
+            b.count("predictor")
+        self.assertEqual(cm.exception.identifier, "gjToolbox:budget:exceeded")
+
+    def test_exceeded_message_carries_the_breakdown(self):
+        """[CONTRACT] The message answers "which phase ate the budget"."""
+        b = Budget(5)
+        b.count("startup", 4)
+        with self.assertRaises(MatlabError) as cm:
+            b.count("corrector", 3)
+        msg = cm.exception.message
+        for name in PHASE_NAMES:
+            self.assertIn(name, msg)
+        self.assertIn("7", msg)
+        self.assertIn("5", msg)
+
+    def test_unknown_phase(self):
+        """[CONTRACT] Bad specifiers are refused and never counted."""
+        b = Budget()
+        for bad in ("gravity", 0, 7, 2.5, object()):
+            with self.assertRaises(MatlabError) as cm:
+                b.count(bad)
+            self.assertEqual(cm.exception.identifier, "gjToolbox:budget:phase")
+        self.assertEqual(b.total, 0)
+
+    def test_total_equals_sum_of_phases(self):
+        """[PROPERTY] The cached total never diverges from the vector sum."""
+        rng = np.random.default_rng(42)
+        b = Budget()
+        for _ in range(200):
+            b.count(PHASE_NAMES[rng.integers(0, 6)], int(rng.integers(1, 6)))
+            self.assertEqual(b.total, sum(b.counts))
+
+    def test_summary_shape(self):
+        """[UNIT] summary() has one row per phase plus a total row."""
+        b = Budget(10)
+        b.count("predictor", 4)
+        rows = b.summary()
+        self.assertEqual(len(rows), 7)
+        self.assertEqual(rows[-1][0], "TOTAL")
+        self.assertEqual(rows[-1][1], 4)
+        self.assertAlmostEqual(rows[1][2], 100.0)
+
+    def test_counting_cost_is_reported(self):
+        """[PERF] Python-side cost of the counting logic, for scale only."""
+        b = Budget()
+        n = 200_000
+        t0 = time.perf_counter()
+        for _ in range(n):
+            b.count(2)
+        dt = (time.perf_counter() - t0) / n
+        print(f"\n    mirror Budget.count: {dt * 1e6:.3f} us/call "
+              f"(Python; MATLAB cost is UNVERIFIED)")
+        self.assertEqual(b.total, n)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

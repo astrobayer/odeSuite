@@ -15,8 +15,10 @@
 # anything is counted, so a zip round trip through a Windows tool does not
 # report the whole tree as altered.
 
+9e875f7f1a11  63299-0252721140     220  .github/workflows/ci.yml
 9b73e81aeb85  35348-1614472187     159  CHANGELOG.md
-082b95cf4d8b  51780-1854264175    3795  GJT_Integrator_Handover.md
+6891c8b25a9b  49655-0815120054      90  CLAUDE.md
+38b9d49d6524  44544-1002289055    3891  GJT_Integrator_Handover.md
 ab7230be091e  57907-1930446412     150  README.md
 f99cc9054fde  47934-0029707228     337  buildfile.m
 7741e6704f7b  31187-1557746055     168  gjToolboxSetup.m
@@ -69,5 +71,6 @@ e22860f36073  50593-0610220381      91  tools/+gjToolboxBuild/scanHardcodedVersi
 aceaf1847573  23300-0328753172      74  tools/python/lagrange.py
 02df07ce2b66  58231-1128051511     221  tools/python/make_manifest.py
 882242494bce  45629-0819297915     467  tools/python/repo_checks.py
+1c57139f5883  60445-0020584177      14  tools/python/requirements.txt
 af43eadaa68f  51609-0100198210      48  tools/python/roundeddiv.py
 9184e1ce6446  52574-0702805281     586  tools/python/test_l0_mirror.py

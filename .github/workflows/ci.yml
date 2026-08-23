@@ -1,0 +1,220 @@
+# odeSuite CI - the gates.
+#
+# Structure follows matweigelt/geomapper (14-Aug-2026), which in turn follows
+# the shAnalysis CI (v2.6.0): cheap static gates before any runtime
+# provisioning, a tight step-level cap on the MATLAB setup step, and repo
+# layout assertions before the suite so a wrong working directory fails
+# loudly instead of running nothing.
+#
+# Licensing: the repository is PUBLIC, so setup-matlab licenses base MATLAB on
+# GitHub-hosted runners with no token. If the repository is ever made private,
+# the matlab job fails with a licensing message and needs a MathWorks batch
+# licensing token in the secret MLM_LICENSE_TOKEN. That is the first thing to
+# check when this job fails - not the test code.
+#
+# WHAT THE GATE IS. run_gjToolbox is the single gate entry point: it verifies
+# the ship manifest, runs the static half (version-literal scan, help
+# conformance, code analyzer), runs every discovered test class in its own
+# runtests call so a load failure is attributable, harvests the warning
+# inventory, and errors under "Strict" when the verdict is not green.
+# WORKFLOW_GUIDE Part 4: the CI never calls a bare test runner, because a
+# bare runner reports failures but says nothing about coverage, and a suite
+# that fails to LOAD passes unseen. buildtool test delegates to the same
+# runner, so there is exactly one definition of "the suite" (R1).
+#
+# WHY THERE IS NO csuites JOB. The three-job shape in WORKFLOW_GUIDE Part 4
+# has a licence-free C job. odeSuite has no native layer yet - the MEX kernels
+# arrive at L4 and are packaged at L10. When they do, a csuites job belongs
+# here, between static and matlab, building the numerical core with plain gcc
+# and no mex.h. Recorded so it is added deliberately rather than remembered.
+#
+# WHY perf IS NOT GATED HERE. VALIDATION_GUIDE Part 4 withdraws absolute
+# budgets: a budget is a ratio against a recorded baseline ON THE SAME
+# MACHINE. A hosted runner is a different machine every run, so an absolute
+# timing assertion here would be exactly the instrument that document
+# retires. The perf tag runs on the MCP tier, where the machine is known.
+# The default tag set - unit, property, contract - is what blocks.
+#
+# gjToolbox | 2026-08-23 | Claude Opus 5 (Anthropic)
+
+name: gates
+
+# PUSH ON main PLUS pull_request, and NOT push on every branch.
+# WORKFLOW_GUIDE Part 4 forbids the pairing of push-on-all-branches with
+# pull_request: it runs everything twice the moment a PR exists. A branch with
+# an open pull request still gets a run on every push, because pull_request
+# fires on synchronize. What is given up is the run on a branch nobody has
+# opened a PR for - which Part 5 says should not exist, since the draft PR is
+# what buys the verdict.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  # Cancel superseded runs on a branch, never on main.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+
+  # ------------------------------------------------------------------
+  # STATIC GATES AND THE MIRROR. No MATLAB, so a structural defect fails
+  # in seconds instead of after minutes of environment provisioning.
+  #
+  # These are ONE job rather than two on purpose. The repository checks
+  # cost milliseconds and the mirror costs about six seconds; splitting
+  # them would buy the cheap-fails-first ordering for the price of a
+  # second checkout and a second Python provisioning, roughly twenty
+  # seconds each. Step order inside one job gives the same ordering for
+  # nothing. If the mirror ever grows past a minute, split it.
+  # ------------------------------------------------------------------
+  static:
+    name: static gates + mirror (no MATLAB)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install mirror dependencies
+        # The first CI run failed here, and it was the right failure: the
+        # authoring sandbox ships numpy and a bare hosted runner does not, so
+        # an undeclared dependency was invisible until a clean machine tried
+        # it. That is what this tier is for.
+        run: python3 -m pip install --upgrade pip -r tools/python/requirements.txt
+
+      - name: Record the oracle versions
+        # A measurement without its oracle version is not reproducible.
+        run: |
+          python3 -c "import sys, numpy; \
+            print('python', sys.version.split()[0], '| numpy', numpy.__version__)"
+
+      - name: Ship manifest matches the tree
+        # FIRST, before anything reads a source file. If the tree is not the
+        # tree that was shipped, every result below describes something else.
+        # Under CI git's content addressing already guarantees the transfer,
+        # so this exercises the manifest code path rather than relying on it -
+        # the manifest exists for the Tier-B chat handoff, where there is no
+        # git and a zip can silently lose a file.
+        working-directory: tools/python
+        run: python3 make_manifest.py --check
+
+      - name: Manifest checker fault-injection self-test
+        # VALIDATION_GUIDE Part 3: every check ships a self-test proving it
+        # fires on a broken tree and stays silent on a healthy one. A check
+        # without a fixture proving it fires is not a check.
+        working-directory: tools/python
+        run: python3 make_manifest.py --self-test
+
+      - name: Repository checks (structure, help, version literals, paths)
+        # Deliberately re-run as part of the full mirror below; running the
+        # cheap class on its own first is what makes a structural defect fail
+        # in under a second instead of after the derivation tests.
+        working-directory: tools/python
+        run: python3 -m unittest -v test_l0_mirror.TestRepository
+
+      - name: Python mirror
+        # The mirror is the pre-validation instrument, not a fallback
+        # (VALIDATION_GUIDE Part 8). It carries the exact-rational derivation
+        # of the Gauss-Jackson coefficients, so a change to the arithmetic
+        # that disagrees with the mathematics fails here, before MATLAB.
+        working-directory: tools/python
+        run: python3 -m unittest -v test_l0_mirror
+
+  # ------------------------------------------------------------------
+  # MATLAB. Public repository, so setup-matlab licenses base MATLAB with
+  # no token. Runs only after the static gates pass.
+  # ------------------------------------------------------------------
+  matlab:
+    name: MATLAB gate
+    needs: static
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v3
+        # Explicit step-level cap. Nominal duration is a couple of minutes;
+        # the pathological case runs five to ten and looks like a slow success
+        # while it burns the queue. Eight minutes is not a round guess: in the
+        # shAnalysis project this step hung four times in one session against
+        # a nominal 1.2 minutes. A tight cap makes a retry cost eight minutes
+        # rather than the whole job budget.
+        timeout-minutes: 8
+        with:
+          # Pin the release the toolbox targets. If this release is not yet
+          # offered by the action, that is the FIRST thing to check when this
+          # step fails.
+          release: R2026a
+          cache: true
+
+      - name: Run the gate
+        uses: matlab-actions/run-command@v3
+        with:
+          # RegisterDocs is off: builddocsearchdb is the slowest part of the
+          # setup and nothing except the Help browser depends on it, which no
+          # runner has.
+          #
+          # The layout assertions come before the suite so that a wrong
+          # working directory fails by name instead of running nothing and
+          # reporting green over zero tests.
+          command: |
+            fprintf('pwd: %s\n', pwd);
+            assert(isfolder('toolbox'), 'repo layout: toolbox missing in %s', pwd);
+            assert(isfolder('tests'),   'repo layout: tests missing in %s', pwd);
+            assert(isfolder('tools'),   'repo layout: tools missing in %s', pwd);
+            n = numel(dir(fullfile('tests', 't*.m')));
+            fprintf('test classes on disk: %d\n', n);
+            assert(n >= 5, 'repo layout: only %d test classes in tests/', n);
+            gjToolboxSetup(RegisterDocs = false);
+            run_gjToolbox("Strict", true, "Label", "CI");
+
+      - name: Upload the run log
+        # if: always() because the log is wanted MOST when the run is red.
+        # This is the same tests/last_run.txt a local run produces, so a CI
+        # verdict and an MCP verdict are read the same way.
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: last_run
+          path: tests/last_run.txt
+          if-no-files-found: error
+
+      # THE REFERENCE PAGES ARE GENERATED, AND THE GENERATOR NEEDS MATLAB.
+      # WORKFLOW_GUIDE Part 6: a gate whose subject is a generated artefact
+      # needs a Tier-B route, or the first tier outage turns a recorded debt
+      # into a blocked branch. The route is: CI runs the generator, uploads
+      # the output as an artefact, and a session commits it. CI never commits.
+      #
+      # IT RUNS AFTER THE GATE, NEVER BEFORE. Building first and auditing
+      # second would make the checks read CI's own fresh output instead of the
+      # pages the repository ships - a gate grading its own homework.
+      #
+      # if: always() because it is wanted most on the run that just went red
+      # on a stale page: that is the run whose artefact unblocks the branch.
+      - name: Regenerate the reference pages (artefact only - CI never commits)
+        if: always()
+        uses: matlab-actions/run-command@v3
+        with:
+          command: |
+            gjToolboxSetup(RegisterDocs = false);
+            pages = gjToolboxBuild.exportHelpHtml();
+            fprintf('regenerated %d reference page(s)\n', numel(pages));
+
+      - name: Upload the regenerated reference pages
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: doc-html
+          path: toolbox/doc/html/
+          if-no-files-found: error

@@ -1,0 +1,14 @@
+# Mirror dependencies.
+#
+# PINNED, not floated. An oracle without its version is not reproducible
+# (VALIDATION_GUIDE Part 2: "pyproj 3.7.2 / PROJ 9.5.1", not "PROJ"), and a
+# mirror whose numeric semantics drift underneath it stops being evidence
+# about the MATLAB it mirrors.
+#
+# numpy is used by gjToolbox_mirror.py ONLY, to model MATLAB array semantics:
+# shapes, finiteness, complexity, monotonicity. The exact-rational derivation
+# of the coefficients - derive.py, lagrange.py, bits.py, roundeddiv.py - uses
+# nothing but the standard library, on purpose. The mathematics that the whole
+# toolbox's correctness rests on should not be able to change because a wheel
+# did.
+numpy==2.4.4

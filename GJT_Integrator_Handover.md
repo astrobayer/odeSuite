@@ -30,6 +30,7 @@ coherence between them.
 - [7. Final integration checklist](#7-final-integration-checklist)
 - [8. Standing project rules](#8-standing-project-rules-added-2026-07-31-these-bind-every-later-level) — how a round is run
 - [9. What L1 inherits](#9-what-l1-inherits-added-2026-07-31)
+- [12. Continuous integration](#12-continuous-integration-2026-08-23) — the CI, its debts, and findings raised
 - [11. L1 derivation record](#11-l1-derivation-record---the-mathematics-settled-2026-08-20) — **corrects the L1.1 prompt**
 - [10. Namespace migration](#10-namespace-migration---what-moved-and-the-two-things-that-could-not-2026-08-01) — the old-to-new name map
 
@@ -3791,5 +3792,100 @@ MATLAB generator and the verified reference shows up as a diff.
 
 ---
 
-*Revision H, 2026-08-20 · Claude Opus 5 (Anthropic). §0–§7 verbatim from revision A, with the §6
+---
+
+## 12. CONTINUOUS INTEGRATION *(2026-08-23)*
+
+The repository is **matweigelt/odeSuite**, public. `.github/workflows/ci.yml` is
+modelled on `matweigelt/geomapper` (14-Aug-2026), which follows the shAnalysis CI: cheap static gates
+before any runtime provisioning, a tight step-level cap on the MATLAB setup step, and repo-layout
+assertions before the suite so a wrong working directory fails loudly instead of running nothing.
+
+### 12.1 Shape
+
+| job | needs | licence | what it judges |
+|---|---|---|---|
+| `static` | - | no | ship manifest, its fault-injection self-test, the repository checks, then the full Python mirror |
+| `matlab` | `static` | free (public repo) | `run_gjToolbox("Strict", true, "Label", "CI")` - the whole gate |
+
+Triggers are `push` on `main` plus `pull_request` plus `workflow_dispatch`. Not `push` on every
+branch: that pairing runs everything twice the moment a pull request exists. **A branch without a pull
+request therefore gets no runs at all** - the draft PR is what buys the verdict (`WORKFLOW_GUIDE`
+Part 5).
+
+CI calls the **gate**, never a bare runner: `run_gjToolbox` already carries the manifest check, the
+static half (version-literal scan, help conformance, code analyzer), per-file `runtests` so a load
+failure is attributable, the warning inventory and the green judgement, and errors under `Strict`.
+`buildtool test` delegates to the same runner, so there is exactly one definition of "the suite" (R1).
+
+The Tier-B artefact route of `WORKFLOW_GUIDE` Part 6 is wired: after the gate, CI regenerates
+`toolbox/doc/html` and uploads it as an artefact. **CI never commits.** A session downloads the
+artefact and commits only the files its change touched.
+
+### 12.2 First verdict
+
+**Green on CI, MCP debt open** - in those words, never as "green" (`WORKFLOW_GUIDE` Part 6).
+
+Run [32651149246](https://github.com/matweigelt/odeSuite/actions/runs/32651149246), branch
+`ci/github-actions`, 2026-08-23. MATLAB R2026a Update 4 on `ubuntu-latest`, no Parallel Computing
+Toolbox. Both jobs green: manifest verified over 59 files, version literals none outside
+`versionInfo.m`, help conformance clean, code analyzer available and silent, **129 / 129 test points,
+0 failed, 0 incomplete, 10.73 s**, warning inventory empty.
+
+Note the release: the runner is **Update 4** where the last MCP run was Update 3. That is the CI/MCP
+split doing its job, and it is why both tiers are reported separately.
+
+**Prediction reconciliation, and a correction to the method.** Predicted 117; executed 129. The
+prediction is a finding even when the suite is green, and this one was wrong for a reason worth
+keeping: the grep counted test-function *declarations*, and MATLAB expands a parameterised test into
+one point per parameter value. `tBudget` carries a six-valued `phaseName` (+5) and `tValidators` an
+eight-valued `order` (+7). 117 + 5 + 7 = 129, exactly. Per class the executed counts also match the
+last MCP run where the classes are unchanged - `tRunner` 35 -> 37 is the two label tests added with
+the invocation-provenance change, and `tRat` 26 is new. **A declared-versus-executed reconciliation in
+this project must add the cardinality of every `TestParameter` property, or it under-counts by
+construction.**
+
+### 12.3 Debts opened by this round
+
+| debt | why | discharged by |
+|---|---|---|
+| **MATLAB MCP unavailable.** The bridge is down, so no verdict from the local machine. | Development continues against CI per O37; the row carries the reason, not just the word. | An MCP run of `run_gjToolbox()`. CI green does NOT discharge it: the tiers cover different ground on purpose - CI is a hosted Linux runner without the Parallel Computing Toolbox, and it is now also a different MATLAB update than the local machine. |
+| **Branch protection on `main` is NOT set.** | The token lacks `Administration`; the endpoint returns 403. `WORKFLOW_GUIDE` Part 3 calls that the safer default. | Matthias, in the web UI: require the `static` and `matlab` checks, and require branches to be up to date. **Until then CI is a reporting system, not a gate** - anyone, including a future session, can merge red. |
+| **The `csuites` job does not exist.** | There is no native layer yet; MEX kernels arrive at L4. | Added between `static` and `matlab` when the first C file lands, building the numerical core with plain `gcc` and no `mex.h`. |
+| **`perf` is not gated in CI.** | `VALIDATION_GUIDE` Part 4 withdraws absolute budgets: a budget is a ratio against a baseline **on the same machine**, and a hosted runner is a different machine every run. | The MCP tier, where the machine is known. The default tag set - unit, property, contract - is what blocks in CI. |
+
+### 12.4 Findings raised, NOT fixed in this round
+
+`WORKFLOW_GUIDE` Part 6b: a change that touches the workflow itself is never mixed with anything,
+because the loop is what judges every other change and a round that alters it and something else has
+no unmoved reference. These are therefore recorded and left:
+
+1. **`toolbox/doc/html` has TWO generators, and they already disagree.** `gjToolboxBuild.exportHelpHtml`
+   (MATLAB, what `buildtool doc` runs) and `repo_checks.export_help_html` (Python, what has actually
+   been producing the shipped pages every round). `DOCUMENTATION_GUIDE` Part 3 is explicit that one
+   generator is the authority and a careful transcription becomes a second generator with no tests.
+   **Measured on the first CI run: the fifteen content pages are byte-identical and `gjToolbox.css`
+   differs on four lines** - the MATLAB writer wraps its rules at a narrower column. Cosmetic today,
+   and exactly the shape the guide warns about: the copy nobody reads is the one that rots, and a
+   rotted copy is indistinguishable from a fresh one until someone checks. Nothing checks. The fix is
+   to delete the Python generator and take the artefact from CI, which is the route Part 6 prescribes
+   and which this workflow already provides.
+2. **There is no documentation sync gate at all.** Nothing checks that the shipped reference pages
+   still match the help blocks they were generated from. `DOCUMENTATION_GUIDE` Part 3 names this
+   exactly: a stamp gate is not a content gate, and the expensive case is content rot behind a correct
+   stamp - twenty-one revisions of it, in the project that document is drawn from.
+3. **Evidence and status share one file.** `DOCUMENTATION_GUIDE` Part 4 wants them separated: a records
+   file holds evidence and never status, the handover holds status and points at the evidence.
+   Sections 5a and 11 here hold both.
+4. **No `codeAnalyzerConfiguration.json`.** `CODING_GUIDE` Part 1 recommends adopting the MathWorks
+   MATLAB Coding Guidelines as a machine-enforced base layer. `run_gjToolbox` already runs
+   `codeIssues`, but against the default configuration rather than that one.
+5. **Category coverage is not counted.** `VALIDATION_GUIDE` Part 1 wants seven categories counted
+   mechanically per public function, with exemptions that are claims of impossibility. This project
+   uses the handover's six tags and counts nothing. An audit that asked this question for the first
+   time in another project found 46 of 81 functions short after nine green runs.
+
+---
+
+*Revision I, 2026-08-23 · Claude Opus 5 (Anthropic). §0–§7 verbatim from revision A, with the §6
 tracker updated for L0; §5a, §8 and §9 new.*

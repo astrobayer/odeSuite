@@ -5,6 +5,8 @@
         <tocitem target="gjToolbox.Budget.html">gjToolbox.Budget - Count and limit force-model evaluations.</tocitem>
         <tocitem target="gjToolbox.Phase.html">gjToolbox.Phase - Enumerate the force-evaluation phases counted by gjToolbox.Budget.</tocitem>
         <tocitem target="gjToolbox.Rat.html">gjToolbox.Rat - Exact rational number on a pair of int64, with overflow DETECTION.</tocitem>
+        <tocitem target="gjToolbox.coeffData.html">gjToolbox.coeffData - Exact Gauss-Jackson coefficient tables. GENERATED - DO NOT EDIT.</tocitem>
+        <tocitem target="gjToolbox.coeffGenerate.html">gjToolbox.coeffGenerate - Derive the Gauss-Jackson coefficient tables in EXACT arithmetic.</tocitem>
         <tocitem target="gjToolbox.mustBeDynamics.html">gjToolbox.mustBeDynamics - Validate that a value is a dynamics source for the integrator.</tocitem>
         <tocitem target="gjToolbox.mustBeFiniteHandle.html">gjToolbox.mustBeFiniteHandle - Validate a resolvable function handle of a given arity.</tocitem>
         <tocitem target="gjToolbox.mustBeMonotonicTime.html">gjToolbox.mustBeMonotonicTime - Validate a strictly monotonic vector of time offsets.</tocitem>

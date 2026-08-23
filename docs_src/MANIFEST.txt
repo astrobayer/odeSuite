@@ -32,8 +32,8 @@ b732bbdeb188  29152-1381450474     295  tests/tValidators.m
 4e34c6f83dfc  20556-0466226613     267  toolbox/+gjToolbox/Budget.m
 a8e14382ddda  15016-0299728913      75  toolbox/+gjToolbox/Phase.m
 f52ed15076bd  37806-1617059598     465  toolbox/+gjToolbox/Rat.m
-2fc6afa948f4  52424-2004034399    2840  toolbox/+gjToolbox/coeffData.m
-89e1cdfbdc48  32906-1227726493     697  toolbox/+gjToolbox/coeffGenerate.m
+2960ff600388  63842-0294755757    2867  toolbox/+gjToolbox/coeffData.m
+df0dca062898  21639-2016148652     756  toolbox/+gjToolbox/coeffGenerate.m
 6d844a328ab3  40529-0347441898      67  toolbox/+gjToolbox/mustBeDynamics.m
 f41c97ca7a3a  29937-0329988849      74  toolbox/+gjToolbox/mustBeFiniteHandle.m
 8a61f44b04a5  40404-0191164487      54  toolbox/+gjToolbox/mustBeMonotonicTime.m
@@ -47,6 +47,8 @@ f41c97ca7a3a  29937-0329988849      74  toolbox/+gjToolbox/mustBeFiniteHandle.m
 285b56d6c7e6  27545-0807910692      97  toolbox/doc/html/gjToolbox.Budget.html
 606ee1928b9f  08644-0259273923      64  toolbox/doc/html/gjToolbox.Phase.html
 b4aee59fdf75  52502-1245925176     111  toolbox/doc/html/gjToolbox.Rat.html
+6f703af13343  38894-0567745354      79  toolbox/doc/html/gjToolbox.coeffData.html
+ab5187c9cd5e  43194-2021984108     131  toolbox/doc/html/gjToolbox.coeffGenerate.html
 c28888c1ed22  11999-0037793945      18  toolbox/doc/html/gjToolbox.css
 8cdff96ec862  36768-0175479770      50  toolbox/doc/html/gjToolbox.mustBeDynamics.html
 5a4e90da1967  45423-0201012695      53  toolbox/doc/html/gjToolbox.mustBeFiniteHandle.html
@@ -58,8 +60,8 @@ f48b1684e8ab  04728-0112343787      45  toolbox/doc/html/gjToolbox.mustBeStepSiz
 4c243f97cf0e  48463-0198261083      57  toolbox/doc/html/gjToolbox.orderRange.html
 13cec2d6a889  14421-0131513092      47  toolbox/doc/html/gjToolbox.valueSummary.html
 292bad62e40e  10728-0772595532      89  toolbox/doc/html/gjToolbox.versionInfo.html
-c9d864143f48  53323-0187548552      19  toolbox/doc/html/helptoc.xml
-0d99d26aa5b3  21880-0264415547      31  toolbox/doc/html/index.html
+5fa1437179ac  14375-0246009219      21  toolbox/doc/html/helptoc.xml
+32a95bce4fc7  49025-0334526551      33  toolbox/doc/html/index.html
 85f9fdddbbe6  41853-0009891137      11  toolbox/info.xml
 70f940a07ecd  21699-0990477235     253  tools/+gjToolboxBuild/exportHelpHtml.m
 9f7305659da2  50030-0216855477      84  tools/+gjToolboxBuild/helpBlock.m
@@ -69,7 +71,7 @@ cbfb6bf2a6ab  16946-0043195344      33  tools/+gjToolboxBuild/repoRoot.m
 a4e91d5e7f9f  49991-0607988658      91  tools/+gjToolboxBuild/scanHardcodedVersions.m
 c81e659ea761  55884-0673608746     105  tools/+gjToolboxBuild/scanHelpConformance.m
 7308d6b8a4e6  13643-0297542010      64  tools/python/bits.py
-59da9a24ff28  20226-1974270217     410  tools/python/coeff_reference.py
+a518b9dceba0  38150-0267873418     464  tools/python/coeff_reference.py
 73c2b858d253  44418-0661429552     115  tools/python/derive.py
 73f5bfa02b64  35179-1452975957     283  tools/python/doc_sync.py
 4fc20eadf27c  11346-1184598681     403  tools/python/gjToolbox_mirror.py

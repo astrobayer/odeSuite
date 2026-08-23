@@ -2774,11 +2774,12 @@ C.bPredict = [ ...
             1192.0926535234748 -709.52373117427214 318.51001606714271 ...
             -103.86581869864318 22.838867737812588 -2.723919971669873];
 C.aPredictNum = int64([ ...
-        111956703448001 -40041261268661 302343760758797 -12798434136323813 ...
-            4664489858362121 -56593380287849917 189270005735226313 ...
-            -10181489313613243 11697986951655493 -288635346137323063 ...
-            116599290804633667 -13445983301722871 55090213971489563 ...
-            -2216542222594547 99988596495773]);
+        111956703448001 -40041261268661 302343760758797 iI64('-12798434136323813') ...
+            4664489858362121 iI64('-56593380287849917') iI64('189270005735226313') ...
+            iI64('-10181489313613243') iI64('11697986951655493') ...
+            iI64('-288635346137323063') iI64('116599290804633667') ...
+            iI64('-13445983301722871') iI64('55090213971489563') -2216542222594547 ...
+            99988596495773]);
 C.aPredictDen = int64([ ...
         2134124568576000 50812489728000 54721142784000 533531142144000 ...
             64670441472000 355687428096000 711374856192000 29640619008000 ...
@@ -2828,13 +2829,39 @@ C.errorConstNum.rPredict = int64(50188465);
 C.errorConstDen.rPredict = int64(975822848);
 C.errorConst.rPredict = 0.051431942901177079;
 C.errorConstNum.vCorrect = int64(-111956703448001);
-C.errorConstDen.vCorrect = int64(32011868528640000);
+C.errorConstDen.vCorrect = int64(iI64('32011868528640000'));
 C.errorConst.vCorrect = -0.0034973498453499175;
 C.errorConstNum.vPredict = int64(-7912945060786751);
-C.errorConstDen.vPredict = int64(32011868528640000);
+C.errorConstDen.vPredict = int64(iI64('32011868528640000'));
 C.errorConst.vPredict = -0.24718785327096077;
 end
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.
+
+% ======================================================================
+function v = iI64(s)
+%II64 Exact int64 from a decimal string. DO NOT REPLACE WITH A LITERAL.
+%   MATLAB parses a numeric literal as a DOUBLE before int64() sees it, so
+%   int64(-12798434136323813) yields ...812 - silently, because the literal is
+%   54 bits and a double holds 53. The widest coefficient here is 59 bits, so
+%   a plain literal corrupts the table on load and the corrupted value is a
+%   perfectly plausible integer that reduces to a perfectly plausible rational.
+%
+%   Parsing digit by digit in int64 keeps every step inside the type. Only
+%   entries past 2^53 use this; everything smaller stays a plain literal so the
+%   file remains readable.
+v = int64(0);
+neg = ~isempty(s) && s(1) == '-';
+if neg
+    s = s(2:end);
+end
+for c = s
+    v = v * int64(10) + int64(double(c) - double('0'));
+end
+if neg
+    v = -v;
+end
+end
+
 %   Generated 2026-08-23 22:30 UTC by Claude Opus 5 (Anthropic).

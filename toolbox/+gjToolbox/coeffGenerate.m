@@ -536,6 +536,10 @@ parts(end + 1) = "";
 parts(end + 1) = "%   Gauss-Jackson Toolbox - see gjToolbox.versionInfo " + ...
     "for version and build";
 parts(end + 1) = "%   provenance.";
+parts(end + 1) = "";
+parts(end + 1) = "% " + string(repmat('=', 1, 70));
+parts(end + 1) = iI64HelperText();
+parts(end + 1) = "";
 parts(end + 1) = "%   Generated 2026-08-23 22:30 UTC by Claude Opus 5 " + ...
     "(Anthropic).";
 txt = strjoin(parts, newline) + newline;
@@ -629,18 +633,18 @@ L(end + 1) = "C.nodes = [" + strjoin(string(T.nodes), " ") + "];";
 for nm = ["bSummed", "aSummed"]
     v = T.(nm);
     L(end + 1) = "C." + nm + "Num = int64([ ...";                 %#ok<AGROW>
-    L(end + 1) = iMatrix(v, @(x) string(x.Num)) + "]);";          %#ok<AGROW>
+    L(end + 1) = iMatrix(v, @(x) iI64Literal(x.Num)) + "]);";          %#ok<AGROW>
     L(end + 1) = "C." + nm + "Den = int64([ ...";                 %#ok<AGROW>
-    L(end + 1) = iMatrix(v, @(x) string(x.Den)) + "]);";          %#ok<AGROW>
+    L(end + 1) = iMatrix(v, @(x) iI64Literal(x.Den)) + "]);";          %#ok<AGROW>
     L(end + 1) = "C." + nm + " = [ ...";                          %#ok<AGROW>
     L(end + 1) = iMatrix(v, @(x) iDbl(x)) + "];";                 %#ok<AGROW>
 end
 for nm = ["bPredict", "aPredict", "bCorrect", "aCorrect"]
     v = T.(nm);
     L(end + 1) = "C." + nm + "Num = int64([ ...";                 %#ok<AGROW>
-    L(end + 1) = iMatrix(v, @(x) string(x.Num)) + "]);";          %#ok<AGROW>
+    L(end + 1) = iMatrix(v, @(x) iI64Literal(x.Num)) + "]);";          %#ok<AGROW>
     L(end + 1) = "C." + nm + "Den = int64([ ...";                 %#ok<AGROW>
-    L(end + 1) = iMatrix(v, @(x) string(x.Den)) + "]);";          %#ok<AGROW>
+    L(end + 1) = iMatrix(v, @(x) iI64Literal(x.Den)) + "]);";          %#ok<AGROW>
     L(end + 1) = "C." + nm + " = [ ...";                          %#ok<AGROW>
     L(end + 1) = iMatrix(v, @(x) iDbl(x)) + "];";                 %#ok<AGROW>
 end
@@ -648,9 +652,9 @@ keys = sort(string(fieldnames(T.errorConst)));
 for k = keys.'
     x = T.errorConst.(char(k));
     L(end + 1) = "C.errorConstNum." + k + " = int64(" + ...
-        string(x.Num) + ");";                                     %#ok<AGROW>
+        iI64Literal(x.Num) + ");";                                     %#ok<AGROW>
     L(end + 1) = "C.errorConstDen." + k + " = int64(" + ...
-        string(x.Den) + ");";                                     %#ok<AGROW>
+        iI64Literal(x.Den) + ");";                                     %#ok<AGROW>
     L(end + 1) = "C.errorConst." + k + " = " + iDbl(x) + ";";     %#ok<AGROW>
 end
 L(end + 1) = "end";
@@ -694,4 +698,59 @@ for i = 1:size(v, 1)
     out(end + 1) = cur;                                           %#ok<AGROW>
 end
 s = strjoin(out, newline);
+end
+
+% =========================================================================
+function s = iI64Literal(v)
+%II64LITERAL An int64 literal MATLAB will read back EXACTLY.
+%   MATLAB parses a numeric literal as a DOUBLE before int64() sees it, so
+%   int64(-12798434136323813) yields ...812: the literal is 54 bits and a
+%   double holds 53. The widest coefficient here is 59 bits, so a plain
+%   literal corrupts the shipped table on load - silently, into a perfectly
+%   plausible integer that reduces to a perfectly plausible rational.
+%
+%   Found by the test that compares each shipped double against the
+%   conversion of its shipped rational, which exists only because decision
+%   D-29 stored the rationals as DATA. A comment could not have caught it.
+%
+%   Only values past 2^53 are wrapped, so the file stays readable and the
+%   protection appears exactly where it is needed.
+if abs(v) < int64(2)^53
+    s = string(v);
+else
+    s = "iI64('" + string(v) + "')";
+end
+end
+
+% ======================================================================
+function s = iI64HelperText()
+%II64HELPERTEXT The iI64 helper as it appears in the generated file.
+%   Held verbatim, because the only thing that must agree between this
+%   emitter and the Python reference is the BYTES.
+lines = [
+"function v = iI64(s)"
+"%II64 Exact int64 from a decimal string. DO NOT REPLACE WITH A LITERAL."
+"%   MATLAB parses a numeric literal as a DOUBLE before int64() sees it, so"
+"%   int64(-12798434136323813) yields ...812 - silently, because the literal is"
+"%   54 bits and a double holds 53. The widest coefficient here is 59 bits, so"
+"%   a plain literal corrupts the table on load and the corrupted value is a"
+"%   perfectly plausible integer that reduces to a perfectly plausible rational."
+"%"
+"%   Parsing digit by digit in int64 keeps every step inside the type. Only"
+"%   entries past 2^53 use this; everything smaller stays a plain literal so the"
+"%   file remains readable."
+"v = int64(0);"
+"neg = ~isempty(s) && s(1) == '-';"
+"if neg"
+"    s = s(2:end);"
+"end"
+"for c = s"
+"    v = v * int64(10) + int64(double(c) - double('0'));"
+"end"
+"if neg"
+"    v = -v;"
+"end"
+"end"
+];
+s = strjoin(lines, newline);
 end

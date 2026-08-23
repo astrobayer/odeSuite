@@ -307,13 +307,24 @@ end
 
 % =========================================================================
 function ec = iErrorConstants(order, nodes, mv, mr)
-%IERRORCONSTANTS Leading error constants, exactly, from the DEFECT.
-%   The rows are exact for degree <= order, so the first monomial they cannot
-%   reproduce is degree order+1, and the difference between what the
-%   functional wants and what the row returns IS the error constant once
-%   divided by (order+1)!. Nothing is estimated and nothing is differenced
-%   numerically: a finite difference here would need its own convergence test
-%   and would be the one approximation in an exact derivation.
+%IERRORCONSTANTS Leading error constants, exactly, and WITHOUT a huge product.
+%   The rows are exact for degree <= order, so the defect on degree order+1 is
+%   the error constant. The obvious way to get it - evaluate the row against
+%   k^(order+1) and subtract - forms products like 8e12 * 5.6e15 that exceed
+%   int64 even though the ANSWER is only 55 bits wide. The first MATLAB run
+%   died there, and Rat was right to refuse: nothing had overflowed except my
+%   arithmetic.
+%
+%   THE PRODUCT NEED NEVER BE FORMED. Let I be interpolation on the M nodes.
+%   Then u^(order+1) - I[u^(order+1)] is a monic polynomial of degree M
+%   vanishing at every node, so it IS the node polynomial omega(u) exactly.
+%   Since the row is the functional Phi on the Lagrange basis,
+%     defect = Phi(u^q) - Phi(I[u^q]) = Phi(u^q - I[u^q]) = Phi(omega),
+%   which is a contraction of the moments against the integer coefficients of
+%   omega(u+n). Widest intermediate across all orders: 43 bits.
+%
+%   This is not a workaround for the overflow. It is the shorter derivation,
+%   and the overflow is what made it worth finding.
 q = order + 1;
 top = nodes(end);
 fact = gjToolbox.Rat(iFactorial(q));
@@ -328,18 +339,14 @@ for t = 1:2
         else
             n = top;
         end
-        row = iRow(nodes, mom, n);
-        want = gjToolbox.Rat(0);
-        for j = 0:q
-            if j + 1 <= numel(mom)
-                want = want + gjToolbox.Rat(iBinom(q, j) * n^(q - j)) * mom(j + 1);
+        c = iPolyFromRoots(nodes - n);        % omega(u + n), integer, monic
+        acc = gjToolbox.Rat(0);
+        for d = 1:min(numel(c), numel(mom))
+            if c(d) ~= 0
+                acc = acc + mom(d) * gjToolbox.Rat(c(d));
             end
         end
-        got = gjToolbox.Rat(0);
-        for i = 1:numel(nodes)
-            got = got + row(i) * gjToolbox.Rat(int64(nodes(i))^q);
-        end
-        ec.(char(names(t) + role)) = (want - got) / fact;
+        ec.(char(names(t) + role)) = acc / fact;
     end
 end
 end

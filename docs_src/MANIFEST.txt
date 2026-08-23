@@ -24,7 +24,7 @@ ab7230be091e  57907-1930446412     150  README.md
 7741e6704f7b  31187-1557746055     168  gjToolboxSetup.m
 59ef00b9cf51  07448-1846382940    1510  tests/run_gjToolbox.m
 b606cb09da75  36006-1950159931     297  tests/tBudget.m
-15e618bced22  55303-1634841284     466  tests/tCoeffGenerate.m
+67e2492a95f3  23363-0286426102     473  tests/tCoeffGenerate.m
 10b496bbaf2a  01933-2146299681     336  tests/tRat.m
 8ef14235008c  42499-0045379246     489  tests/tRunner.m
 b732bbdeb188  29152-1381450474     295  tests/tValidators.m
@@ -33,7 +33,7 @@ b732bbdeb188  29152-1381450474     295  tests/tValidators.m
 a8e14382ddda  15016-0299728913      75  toolbox/+gjToolbox/Phase.m
 f52ed15076bd  37806-1617059598     465  toolbox/+gjToolbox/Rat.m
 2fc6afa948f4  52424-2004034399    2840  toolbox/+gjToolbox/coeffData.m
-a387f37b590b  57062-0142868303     690  toolbox/+gjToolbox/coeffGenerate.m
+89e1cdfbdc48  32906-1227726493     697  toolbox/+gjToolbox/coeffGenerate.m
 6d844a328ab3  40529-0347441898      67  toolbox/+gjToolbox/mustBeDynamics.m
 f41c97ca7a3a  29937-0329988849      74  toolbox/+gjToolbox/mustBeFiniteHandle.m
 8a61f44b04a5  40404-0191164487      54  toolbox/+gjToolbox/mustBeMonotonicTime.m

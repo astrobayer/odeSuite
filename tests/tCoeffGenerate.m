@@ -263,10 +263,17 @@ classdef tCoeffGenerate < matlab.unittest.TestCase
                 den = C.(nm + "Den");
                 val = C.(nm);
                 for k = 1:numel(val)
-                    want = double(gjToolbox.Rat(num(k), den(k)));
+                    r = gjToolbox.Rat(num(k), den(k));
+                    want = double(r);
+                    % NAME THE RATIONAL, not just the two doubles. The first
+                    % MATLAB run reported five one-ulp disagreements at order
+                    % 14 and nothing else - which is not enough to reproduce
+                    % them anywhere. A diagnostic is only useful if it carries
+                    % what the next reader needs to act on.
                     tc.verifyEqual(val(k), want, sprintf( ...
-                        '%s(%d) at order %d is not the correctly rounded double', ...
-                        nm, k, anyOrder));
+                        ['%s(%d) at order %d: stored %.17g, converted ' ...
+                         '%.17g, from the exact %s (%d bits)'], ...
+                        nm, k, anyOrder, val(k), want, string(r), bitWidth(r)));
                 end
             end
         end

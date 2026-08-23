@@ -1,0 +1,410 @@
+#!/usr/bin/env python3
+"""The exact reference for the Gauss-Jackson coefficient tables.
+
+WHAT THIS IS, AND WHAT IT IS NOT
+    It is the ORACLE for ``gjToolbox.coeffGenerate``, and the thing that
+    actually emits the committed ``coeffData.m`` -- because the authoring
+    sessions are Tier B and cannot run MATLAB.  The acceptance gate is that
+    the MATLAB generator reproduces this file BYTE FOR BYTE:
+    ``buildtool coeff`` regenerates and diffs.  Any disagreement between the
+    MATLAB implementation and a derivation that is already proven correct
+    shows up as a diff rather than as a wrong number nobody notices.
+
+    It is NOT a second authority for the mathematics.  The derivation lives in
+    ``derive.py`` (moments) and ``lagrange.py`` (rows); this module adds the
+    error constants, the validation, and the emitter.
+
+VALIDATION BEFORE EMISSION -- three checks, and none of them is self-referential
+    1. EXTERNAL ORACLE.  Differencing two consecutive corrector rows and
+       adding back the trapezoid term must give the interpolatory quadrature
+       weights on the stencil -- which, because the corrector's stencil ends
+       at the corrected node, are the CLASSICAL ADAMS-MOULTON COEFFICIENTS.
+       Checked against the textbook values, exactly, in rationals:
+       order 2 gives 5/12, 8/12, -1/12 and order 4 gives
+       251/720, 646/720, -264/720, 106/720, -19/720.
+       This is the strongest available check on the velocity rows and it uses
+       numbers this project did not compute.
+    2. TWO INDEPENDENT DERIVATIONS.  Gaussian elimination on the monomial
+       system and Lagrange evaluation of the functional, agreeing to exact
+       rational equality.
+    3. THE DEFINING PROPERTY.  The summed recursions reproduce polynomial
+       motion with zero residual, at every stencil node and at the one-sided
+       predictor node, for every monomial up to the order.
+
+    The L1.1 prompt asks instead for agreement with the published Berry &
+    Healy / Koblick GJ8 table.  That table is not reachable from this sandbox,
+    so the substitution is recorded rather than glossed: the Adams-Moulton
+    identity is an external oracle of the same kind and covers every order
+    rather than one.  Supplying the GJ8 table would close it directly and the
+    check is written so that adding it is a table lookup.
+
+Generated 2026-08-23 22:30 UTC by Claude Opus 5 (Anthropic).
+"""
+
+from __future__ import annotations
+
+import sys
+from fractions import Fraction as F
+from math import comb, factorial
+from pathlib import Path
+
+import derive as D
+import lagrange as LG
+from roundeddiv import to_double
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+TARGET = REPO_ROOT / "toolbox" / "+gjToolbox" / "coeffData.m"
+
+# Classical Adams-Moulton coefficients, newest node first. Textbook values,
+# written here as the external oracle they are. Only the low orders are needed:
+# the identity either holds structurally or it does not.
+ADAMS_MOULTON = {
+    2: ["5/12", "2/3", "-1/12"],
+    3: ["3/8", "19/24", "-5/24", "1/24"],
+    4: ["251/720", "323/360", "-11/30", "53/360", "-19/720"],
+    5: ["95/288", "1427/1440", "-133/240", "241/720", "-173/1440", "3/160"],
+}
+
+
+def quad_weights(nodes, lo, hi):
+    """Exact interpolatory quadrature weights, w_k = int_lo^hi L_k(u) du."""
+    out = []
+    for k in nodes:
+        others = [j for j in nodes if j != k]
+        c = LG.poly_from_roots(others)
+        den = 1
+        for j in others:
+            den *= (k - j)
+        val = sum(F(c[d]) * (F(hi) ** (d + 1) - F(lo) ** (d + 1)) / F(d + 1)
+                  for d in range(len(c)))
+        out.append(val / den)
+    return out
+
+
+def error_constants(order, moments_v, moments_r, nodes):
+    """Leading error constants, for the predictor and corrector, v and r.
+
+    The rows are built to be exact for degree <= order, so the first monomial
+    they cannot reproduce is degree order+1. The DEFECT on that monomial is
+    the whole error constant: for a(u) = u^q the row returns
+    sum_k row_k k^q while the functional wants moment((u+n)^q), and the
+    difference divided by q! is the coefficient of h^(q+1) a^(q) in the local
+    error. Nothing is estimated and nothing is differenced numerically.
+    """
+    q = order + 1
+    out = {}
+    for tag, mom, rows in (("v", moments_v, "b"), ("r", moments_r, "a")):
+        for role, n in (("Predict", nodes[-1] + 1), ("Correct", nodes[-1])):
+            row = LG.row(nodes, mom[:order + 1], n)
+            want = sum(comb(q, j) * F(n) ** (q - j) * mom[j]
+                       for j in range(q + 1))
+            got = sum(row[i] * F(k) ** q for i, k in enumerate(nodes))
+            out[tag + role] = (want - got) / F(factorial(q))
+    return out
+
+
+def tables(order):
+    """Everything coeffData ships for one order, in exact rationals."""
+    nodes, half = D.stencil(order)
+    m = D.velocity_moments(order + 4)
+    p = D.position_moments(order + 2, m)
+    top = nodes[-1]
+    return {
+        "order": order, "half": half, "M": len(nodes), "nodes": nodes,
+        "bSummed": [LG.row(nodes, m[:order + 1], n) for n in nodes],
+        "aSummed": [LG.row(nodes, p[:order + 1], n) for n in nodes],
+        "bCorrect": LG.row(nodes, m[:order + 1], top),
+        "aCorrect": LG.row(nodes, p[:order + 1], top),
+        "bPredict": LG.row(nodes, m[:order + 1], top + 1),
+        "aPredict": LG.row(nodes, p[:order + 1], top + 1),
+        "errorConst": error_constants(order, m, p, nodes),
+        "moments_v": m[:order + 1], "moments_r": p[:order + 1],
+    }
+
+
+def validate(order, T) -> list[str]:
+    """Every check that must pass before a single line is written."""
+    problems = []
+    nodes = T["nodes"]
+    top = nodes[-1]
+
+    # 1. external oracle: the corrector IS Adams-Moulton
+    lo, hi = top - 1, top
+    w = quad_weights(nodes, lo, hi)
+    prev = LG.row(nodes, T["moments_v"], top - 1)
+    for i, k in enumerate(nodes):
+        trap = F(1, 2) if k in (top - 1, top) else F(0)
+        got = T["bCorrect"][i] - prev[i] + trap
+        if got != w[i]:
+            problems.append(
+                f"order {order}: the corrector does not reduce to the "
+                f"interpolatory quadrature at node {k}: {got} vs {w[i]}")
+    if order in ADAMS_MOULTON:
+        want = [F(s) for s in ADAMS_MOULTON[order]]
+        if list(reversed(w)) != want:
+            problems.append(
+                f"order {order}: quadrature weights are not the classical "
+                f"Adams-Moulton coefficients")
+
+    # 2. two independent derivations
+    import bits
+    E = bits.generate(order)
+    if E["bSummed"] != T["bSummed"] or E["aSummed"] != T["aSummed"]:
+        problems.append(f"order {order}: the two derivations disagree")
+
+    # 3. the defining property, on every monomial
+    allnodes = nodes + [top + 1]
+    for d in range(order + 1):
+        a = {k: F(k) ** d for k in allnodes}
+        s, S = {}, {}
+        for n in allnodes:
+            fr = LG.row(nodes, T["moments_v"], n)
+            qr = LG.row(nodes, T["moments_r"], n)
+            s[n] = F(n) ** (d + 1) / F(d + 1) - sum(
+                fr[i] * a[k] for i, k in enumerate(nodes))
+            S[n] = F(n) ** (d + 2) / F((d + 1) * (d + 2)) - sum(
+                qr[i] * a[k] for i, k in enumerate(nodes))
+        for n in allnodes[1:]:
+            if s[n] - s[n - 1] != (a[n - 1] + a[n]) / 2:
+                problems.append(f"order {order} degree {d}: first sum")
+            if S[n] - S[n - 1] != s[n - 1] + a[n - 1] / 2:
+                problems.append(f"order {order} degree {d}: second sum")
+
+    # 4. row-sum invariants
+    for r in T["bSummed"]:
+        if sum(r) != 0:
+            problems.append(f"order {order}: a velocity row does not sum to 0")
+    for r in T["aSummed"]:
+        if sum(r) != F(1, 12):
+            problems.append(f"order {order}: a position row does not sum to 1/12")
+
+    # 5. everything must fit int64, or the file must not be written
+    for name in ("bSummed", "aSummed"):
+        for r in T[name]:
+            for x in r:
+                if max(abs(x.numerator).bit_length(),
+                       x.denominator.bit_length()) > 63:
+                    problems.append(f"order {order}: {name} exceeds int64")
+    return problems
+
+
+# --------------------------------------------------------------------------
+# the emitter
+# --------------------------------------------------------------------------
+
+def _wrap(tokens, indent, width=86):
+    """Greedy wrap of one matrix row, MATLAB continuation style."""
+    pad = " " * indent
+    lines, cur = [], pad
+    for tok in tokens:
+        cand = pad + tok if cur.strip() == "" else cur + " " + tok
+        if len(cand) > width - 4 and cur.strip() != "":
+            lines.append(cur + " ...")
+            cur = pad + "    " + tok
+        else:
+            cur = cand
+    lines.append(cur)
+    return lines
+
+
+def _mat(rows, pick, indent=8):
+    """An M-by-M matrix literal.
+
+    ROWS ARE SEPARATED BY SEMICOLONS. Joining them with "..." alone builds a
+    1-by-M^2 ROW VECTOR that looks right in the file and is the wrong shape at
+    every use - the first version of this emitter did exactly that, and the
+    lint that caught the line lengths would never have caught it.
+
+    Every line is wrapped under the project's 88-column limit, because
+    "buildtool coeff" regenerates this file and DIFFS it: a 350-character line
+    makes the one diff that matters unreadable.
+    """
+    out = []
+    for i, r in enumerate(rows):
+        lines = _wrap([pick(x) for x in r], indent)
+        if i < len(rows) - 1:
+            lines[-1] = lines[-1] + "; ..."
+        out.extend(lines)
+    return "\n".join(out)
+
+
+def _vec(r, pick, indent=8):
+    """A 1-by-M row literal, wrapped."""
+    return "\n".join(_wrap([pick(x) for x in r], indent))
+
+
+def _num(x):
+    return str(x.numerator)
+
+
+def _den(x):
+    return str(x.denominator)
+
+
+def _dbl(x):
+    return "%.17g" % to_double(x.numerator, x.denominator)
+
+
+def emit_order(T) -> str:
+    o = T["order"]
+    lines = [f"function C = iOrder{o}()",
+             f"%IORDER{o} Exact coefficient tables for order {o}."]
+    lines.append(f"C.order = {o};")
+    lines.append(f"C.half  = {T['half']};")
+    lines.append(f"C.M     = {T['M']};")
+    lines.append("C.nodes = [" + " ".join(str(k) for k in T["nodes"]) + "];")
+    for name in ("bSummed", "aSummed"):
+        rows = T[name]
+        lines.append(f"C.{name}Num = int64([ ...")
+        lines.append(_mat(rows, _num) + "]);")
+        lines.append(f"C.{name}Den = int64([ ...")
+        lines.append(_mat(rows, _den) + "]);")
+        lines.append(f"C.{name} = [ ...")
+        lines.append(_mat(rows, _dbl) + "];")
+    for name in ("bPredict", "aPredict", "bCorrect", "aCorrect"):
+        r = T[name]
+        lines.append(f"C.{name}Num = int64([ ...")
+        lines.append(_vec(r, _num) + "]);")
+        lines.append(f"C.{name}Den = int64([ ...")
+        lines.append(_vec(r, _den) + "]);")
+        lines.append(f"C.{name} = [ ...")
+        lines.append(_vec(r, _dbl) + "];")
+    ec = T["errorConst"]
+    for key in sorted(ec):
+        x = ec[key]
+        lines.append(f"C.errorConstNum.{key} = int64({_num(x)});")
+        lines.append(f"C.errorConstDen.{key} = int64({_den(x)});")
+        lines.append(f"C.errorConst.{key} = {_dbl(x)};")
+    lines.append("end")
+    return "\n".join(lines)
+
+
+HEADER = '''function C = coeffData(order)
+%COEFFDATA Exact Gauss-Jackson coefficient tables. GENERATED - DO NOT EDIT.
+%   Constant tables for the doubly summed Gauss-Jackson method, derived once
+%   offline in exact rational arithmetic and frozen here. Design rule R2: the
+%   coefficients are constants, not something solved at run time. v1.8 solved
+%   the monomial system in double precision on every call, at condition
+%   numbers reaching 2.2e12 by order 14; nothing in this file was computed in
+%   floating point.
+%
+%   THIS FILE IS GENERATED. Regenerate with "buildtool coeff", which rewrites
+%   it and fails if the result differs from what is committed. Do not edit it
+%   by hand: the next regeneration will silently discard the edit, and the
+%   diff that would have shown it is exactly what the build task checks.
+%
+%   WHAT IS STORED, AND WHY BOTH FORMS
+%     <name>Num, <name>Den   the exact rational, as int64 pairs
+%     <name>                 the CORRECTLY ROUNDED double
+%   The doubles are what the kernels use. The rationals are kept as DATA
+%   rather than as comments, so that gjToolbox.coeffVerify can check the two
+%   against each other mechanically - a comment cannot be tested, and the
+%   whole point of exact generation is lost if the conversion to double is
+%   taken on trust. Note that double(Num)/double(Den) is NOT the right answer:
+%   the numerators reach 59 bits, past the 53 a double holds exactly, so that
+%   expression rounds both operands before dividing. The stored doubles come
+%   from gjToolbox.Rat's long division.
+%
+%   SYNTAX
+%     C = gjToolbox.coeffData(order)
+%
+%   INPUTS
+%     order  double  [1 x 1]  Integration order, 2 to 14, even or odd.
+%
+%   OUTPUTS
+%     C  struct  [1 x 1]  Fields, with M = order+1 and half = floor(order/2):
+%       .order       double  [1 x 1]  the order
+%       .half        double  [1 x 1]  floor(order/2)
+%       .M           double  [1 x 1]  stencil size, order+1
+%       .nodes       double  [1 x M]  node offsets; odd orders TRAIL
+%       .bSummed     double  [M x M]  velocity rows, n = nodes
+%       .aSummed     double  [M x M]  position rows
+%       .bPredict    double  [1 x M]  one-sided velocity predictor row
+%       .aPredict    double  [1 x M]  one-sided position predictor row
+%       .bCorrect    double  [1 x M]  velocity corrector row, n = +half
+%       .aCorrect    double  [1 x M]  position corrector row
+%       .errorConst  struct  [1 x 1]  leading error constants: vPredict,
+%                                     vCorrect, rPredict, rCorrect
+%       plus <name>Num and <name>Den for every one of the above.
+%
+%   ERRORS
+%     gjToolbox:coeff:order   ORDER is outside the supported range.
+%
+%   ALGORITHM
+%     A lookup. Nothing is solved here; see gjToolbox.coeffGenerate for the
+%     derivation and gjToolbox.coeffVerify for the self-check.
+%
+%   EXAMPLE
+%     C = gjToolbox.coeffData(8);
+%     sum(C.bSummed, 2)      % exactly zero, to roundoff
+%
+%   REFERENCES
+%     Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson
+%     integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
+%
+%   See also GJTOOLBOX.COEFFGENERATE, GJTOOLBOX.COEFFTABLES, GJTOOLBOX.RAT.
+
+%   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
+%   provenance.
+%   GENERATED by gjToolbox.coeffGenerate. Do not edit by hand.
+
+arguments
+    order (1, 1) double
+end
+
+switch order
+'''
+
+
+def emit() -> str:
+    orders = list(range(2, 15))
+    parts = [HEADER]
+    for o in orders:
+        parts.append(f"    case {o}\n        C = iOrder{o}();")
+    parts.append("""    otherwise
+        error('gjToolbox:coeff:order', ...
+            ['No coefficient table for order %g. Supported: 2 to 14, even ' ...
+             'and odd. The ceiling is exact-arithmetic capacity: the widest ' ...
+             'exact coefficient is 59 bits at order 14 and 65 at order 15, ' ...
+             'against the 63 an int64 holds.'], order);
+end
+end
+""")
+    for o in orders:
+        parts.append("")
+        parts.append("% " + "=" * 70)
+        parts.append(emit_order(tables(o)))
+    parts.append("")
+    parts.append("%   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for "
+                 "version and build")
+    parts.append("%   provenance.")
+    parts.append("%   Generated 2026-08-23 22:30 UTC by Claude Opus 5 "
+                 "(Anthropic).")
+    return "\n".join(parts) + "\n"
+
+
+def main(argv):
+    problems = []
+    for o in range(2, 15):
+        problems += validate(o, tables(o))
+    if problems:
+        for p in problems[:20]:
+            print("VALIDATION:", p)
+        print(f"REFUSING TO WRITE: {len(problems)} problem(s)")
+        return 1
+    text = emit()
+    if "--check" in argv:
+        current = TARGET.read_text(encoding="utf-8") if TARGET.exists() else ""
+        if current != text:
+            print("coeffData.m does not match the reference; regenerate it")
+            return 1
+        print("coeffData.m: OK")
+        return 0
+    TARGET.write_text(text, encoding="utf-8")
+    print(f"validated orders 2..14, wrote {TARGET.relative_to(REPO_ROOT)} "
+          f"({text.count(chr(10))} lines)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

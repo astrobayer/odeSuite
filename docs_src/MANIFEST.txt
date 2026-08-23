@@ -31,6 +31,8 @@ b732bbdeb188  29152-1381450474     295  tests/tValidators.m
 4e34c6f83dfc  20556-0466226613     267  toolbox/+gjToolbox/Budget.m
 a8e14382ddda  15016-0299728913      75  toolbox/+gjToolbox/Phase.m
 f52ed15076bd  37806-1617059598     465  toolbox/+gjToolbox/Rat.m
+2fc6afa948f4  52424-2004034399    2840  toolbox/+gjToolbox/coeffData.m
+0fb37bd084be  14774-1205365997     679  toolbox/+gjToolbox/coeffGenerate.m
 6d844a328ab3  40529-0347441898      67  toolbox/+gjToolbox/mustBeDynamics.m
 f41c97ca7a3a  29937-0329988849      74  toolbox/+gjToolbox/mustBeFiniteHandle.m
 8a61f44b04a5  40404-0191164487      54  toolbox/+gjToolbox/mustBeMonotonicTime.m
@@ -66,6 +68,7 @@ cbfb6bf2a6ab  16946-0043195344      33  tools/+gjToolboxBuild/repoRoot.m
 a4e91d5e7f9f  49991-0607988658      91  tools/+gjToolboxBuild/scanHardcodedVersions.m
 c81e659ea761  55884-0673608746     105  tools/+gjToolboxBuild/scanHelpConformance.m
 7308d6b8a4e6  13643-0297542010      64  tools/python/bits.py
+59da9a24ff28  20226-1974270217     410  tools/python/coeff_reference.py
 73c2b858d253  44418-0661429552     115  tools/python/derive.py
 73f5bfa02b64  35179-1452975957     283  tools/python/doc_sync.py
 4fc20eadf27c  11346-1184598681     403  tools/python/gjToolbox_mirror.py

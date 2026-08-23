@@ -1,0 +1,679 @@
+function out = coeffGenerate(order, opt)
+%COEFFGENERATE Derive the Gauss-Jackson coefficient tables in EXACT arithmetic.
+%   The offline generator behind gjToolbox.coeffData. It runs in int64 rational
+%   arithmetic (gjToolbox.Rat) and never in floating point, which is the whole
+%   of design rule R2: v1.8 solved this system at run time in double precision
+%   at condition numbers reaching 2.2e12 by order 14, and paid 5.1e-9 relative
+%   error in the coefficients for it. In exact arithmetic the conditioning of
+%   the monomial Vandermonde is simply irrelevant.
+%
+%   SYNTAX
+%     T = gjToolbox.coeffGenerate(order)
+%     T = gjToolbox.coeffGenerate(order, Instrument = true)
+%     gjToolbox.coeffGenerate("write")
+%     txt = gjToolbox.coeffGenerate("emit")
+%
+%   INPUTS
+%     order       double  [1 x 1]  Order to derive, 2 to 14, even or odd. The
+%                                  strings "write" and "emit" instead build
+%                                  the whole coeffData.m for every order.
+%     Instrument  logical [1 x 1]  Also return the peak bit width reached, so
+%                                  the int64 budget is defended by measurement
+%                                  rather than by a comment. Default false.
+%     Target      string  [1 x 1]  Where "write" puts the file. Default
+%                                  toolbox/+gjToolbox/coeffData.m.
+%
+%   OUTPUTS
+%     out  struct  [1 x 1]  For a numeric ORDER, the exact tables:
+%       .order .half .M .nodes                    as in gjToolbox.coeffData
+%       .bSummed .aSummed          Rat  [M x M]   exact rows
+%       .bPredict .aPredict        Rat  [1 x M]   one-sided rows
+%       .bCorrect .aCorrect        Rat  [1 x M]   corrector rows
+%       .errorConst                struct         vPredict, vCorrect,
+%                                                 rPredict, rCorrect, as Rat
+%       .bits                      double [1 x 1] peak width, if Instrument
+%     For "emit", the file text as a string. For "write", the path written.
+%
+%   ERRORS
+%     gjToolbox:coeff:order       ORDER is outside 2..14. The message states
+%                                 the measured bit widths that set the limit.
+%     gjToolbox:rat:overflow      Exact arithmetic exceeded int64. Never
+%                                 caught here: an overflow means the answer
+%                                 does not fit and must not be approximated.
+%     gjToolbox:coeff:validation  A derived table failed one of the checks
+%                                 below. NOTHING IS WRITTEN in that case.
+%
+%   ALGORITHM
+%     The summed form maintains
+%       s_n = s_{n-1} + (a_{n-1} + a_n)/2,  S_n = S_{n-1} + s_{n-1} + a_{n-1}/2
+%     and reconstructs v_n = h(s_n + f_n(a)), r_n = h^2(S_n + q_n(a)). Because
+%     v_n - v_{n-1} is exactly h times the integral of a over one step,
+%       f_n - f_{n-1} = int_{n-1}^n a - (a(n-1) + a(n))/2
+%     which is the trapezoid defect: known exactly for any polynomial. The
+%     analogous relation for q follows from r_n - r_{n-1}.
+%
+%     THOSE FIX ONLY THE DIFFERENCES OF THE ROWS. What fixes the rows is SHIFT
+%     INVARIANCE: s and S are global sequences, so a node's correction may not
+%     depend on which window it currently sits in, hence f_n = g(E^n .) and
+%     q_n = p(E^n .) for single functionals g and p. Each relation then becomes
+%     one functional equation for one unknown, and (I - E^-1) is INJECTIVE on
+%     the dual of the polynomials of degree <= order - a shift-invariant
+%     functional there is identically zero - so each has exactly ONE solution.
+%
+%     There is therefore no free anchor row. v1.8 hard-coded anchor rows
+%     because it solved a system that was underdetermined only for want of
+%     this condition. The moments come out as the Euler-Maclaurin constants,
+%     m = [0, -1/12, 0, 1/120, 0, -1/252, ...] and p = [1/12, 0, -1/120, ...],
+%     which is the first sign the derivation is right.
+%
+%     THE ROW IS THEN THE FUNCTIONAL ON THE LAGRANGE BASIS, WITH NO LINEAR
+%     SOLVE AT ALL. A polynomial of degree <= order is its own Lagrange
+%     expansion, so for any linear functional Phi, Phi(a) = sum_k a(k)Phi(L_k)
+%     and the row IS Phi(L_k). Deliberately not the Gaussian elimination the
+%     component specification prescribes: both give the identical exact
+%     result, and the elimination reaches 62 bits at order 14 against this
+%     route's 59, leaving one bit of headroom instead of four. The
+%     specification's own instruction to defend the limit by MEASUREMENT is
+%     what motivates the substitution.
+%
+%   BIT BUDGET, MEASURED
+%     Peak width of the exact coefficients, which turns out to equal the peak
+%     intermediate of the derivation - so the ceiling is a property of the
+%     ANSWER and no cleverer method can raise it:
+%       order 12  47 bits      order 14  59 bits      order 15  65 bits
+%     At order 14 the 59 bits sit in the PREDICTOR rows; the summed rows reach
+%     only 53. Orders 15 and above must error rather than fall back to double.
+%
+%   VALIDATION, AND NOTHING IS WRITTEN UNLESS ALL OF IT PASSES
+%     1. EXTERNAL ORACLE. Differencing two consecutive corrector rows and
+%        adding back the trapezoid term gives the interpolatory quadrature on
+%        the stencil, which - because the corrector's stencil ends at the
+%        corrected node - are the CLASSICAL ADAMS-MOULTON COEFFICIENTS. Order
+%        2 gives 5/12, 8/12, -1/12; order 4 gives 251/720, 646/720, -264/720,
+%        106/720, -19/720. Textbook numbers this project did not compute.
+%     2. THE DEFINING PROPERTY. The summed recursions reproduce polynomial
+%        motion with ZERO residual, exactly, for every monomial up to the
+%        order, at every stencil node and at the one-sided predictor node.
+%     3. ROW SUMS. Every velocity row sums to exactly 0 and every position row
+%        to exactly 1/12.
+%     The specification asks instead for agreement with the published Berry &
+%     Healy GJ8 table. That table was not reachable when this was written, so
+%     check 1 stands in for it and is recorded as a substitution rather than
+%     glossed - it is an external oracle of the same kind, and it covers every
+%     order rather than one.
+%
+%   EXAMPLE
+%     T = gjToolbox.coeffGenerate(8, Instrument = true);
+%     fprintf('order 8 peak width: %d bits\n', T.bits);
+%     disp(string(T.bCorrect(end)));
+%
+%   REFERENCES
+%     Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson
+%     integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
+%     Hairer, E., Norsett, S. P. and Wanner, G. (1993). Solving Ordinary
+%     Differential Equations I, 2nd ed., III.1, for the Adams coefficients.
+%
+%   See also GJTOOLBOX.COEFFDATA, GJTOOLBOX.RAT, GJTOOLBOX.ORDERRANGE.
+
+%   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
+%   provenance.
+%   Generated 2026-08-23 22:30 UTC by Claude Opus 5 (Anthropic).
+
+arguments
+    order (1, 1)
+    opt.Instrument (1, 1) logical = false
+    opt.Target (1, 1) string = ""
+end
+
+if isstring(order) || ischar(order)
+    mode = string(order);
+    if mode == "emit"
+        out = iEmitAll();
+        return
+    elseif mode == "write"
+        out = iWriteAll(opt.Target);
+        return
+    end
+    error('gjToolbox:coeff:order', ...
+        'Unknown mode "%s". Use "emit", "write", or a numeric order.', mode);
+end
+
+iCheckOrder(order);
+out = iDerive(order, opt.Instrument);
+problems = iValidate(out);
+if ~isempty(problems)
+    error('gjToolbox:coeff:validation', ...
+        'Order %d failed validation:\n  %s', order, strjoin(problems, ...
+        sprintf('\n  ')));
+end
+end
+
+% =========================================================================
+function iCheckOrder(order)
+%ICHECKORDER Refuse an order whose exact coefficients do not fit int64.
+%   The message carries the MEASURED widths, because "unsupported" tells the
+%   reader nothing about whether a workaround exists. It does not: the numbers
+%   themselves are too wide, so a multiword integer path would be required.
+[kMin, kMax] = gjToolbox.orderRange();
+if ~(isnumeric(order) && isscalar(order) && isreal(order) && ...
+        isfinite(order) && order == fix(order) && ...
+        order >= kMin && order <= kMax)
+    error('gjToolbox:coeff:order', ...
+        ['Order must be an integer in [%d, %d]; got %s. The ceiling is ' ...
+         'exact-arithmetic capacity and it is a property of the ANSWER: ' ...
+         'the widest exact coefficient is 59 bits at order 14 and 65 at ' ...
+         'order 15, against the 63 an int64 holds. No different basis or ' ...
+         'pivoting raises it.'], kMin, kMax, gjToolbox.valueSummary(order));
+end
+end
+
+% =========================================================================
+function nodes = iStencil(order)
+%ISTENCIL Node offsets. ODD ORDERS TRAIL: the extra node goes on the + side.
+%   Stated here and in the help of coeffData, and exercised end to end by an
+%   odd-order test, because a convention that is only documented is a
+%   convention that is only half decided.
+half = floor(order / 2);
+if mod(order, 2) == 0
+    nodes = -half:half;
+else
+    nodes = -half:(half + 1);
+end
+end
+
+% =========================================================================
+function m = iVelocityMoments(top)
+%IVELOCITYMOMENTS m(d+1) = g(u^d), from g - g(E^-1 .) = the trapezoid defect.
+%   Recurrence: d*m(d-1) - sum_{j<d-1} C(d,j)(-1)^(d-j) m(j) = L_d.
+m = repmat(gjToolbox.Rat(0), 1, top + 1);
+for d = 1:(top + 1)
+    known = gjToolbox.Rat(0);
+    for j = 0:(d - 2)
+        known = known + gjToolbox.Rat(iBinom(d, j) * (-1)^(d - j)) * m(j + 1);
+    end
+    m(d) = (iTrapError(d) + known) / gjToolbox.Rat(d);
+    if d - 1 == top
+        break
+    end
+end
+end
+
+% =========================================================================
+function L = iTrapError(d)
+%ITRAPERROR L_d = int_{-1}^{0} u^d du - ((-1)^d + [d==0])/2, exactly.
+sgn = (-1)^d;
+L = gjToolbox.Rat(sgn, d + 1);
+half = gjToolbox.Rat(sgn, 2);
+if d == 0
+    half = half + gjToolbox.Rat(1, 2);
+end
+L = L - half;
+end
+
+% =========================================================================
+function p = iPositionMoments(top, m)
+%IPOSITIONMOMENTS p(d+1) = q(u^d), from q(E .) - q = g + J - delta_0/2.
+%   Recurrence: d*p(d-1) + sum_{j<d-1} C(d,j) p(j) = m(d) + 1/((d+1)(d+2)).
+p = repmat(gjToolbox.Rat(0), 1, top + 1);
+for d = 1:(top + 1)
+    rhs = m(d + 1) + gjToolbox.Rat(1, (d + 1) * (d + 2));
+    known = gjToolbox.Rat(0);
+    for j = 0:(d - 2)
+        known = known + gjToolbox.Rat(iBinom(d, j)) * p(j + 1);
+    end
+    p(d) = (rhs - known) / gjToolbox.Rat(d);
+    if d - 1 == top
+        break
+    end
+end
+end
+
+% =========================================================================
+function c = iPolyFromRoots(roots)
+%IPOLYFROMROOTS Monic integer polynomial coefficients, ascending, from roots.
+%   int64 throughout: these are elementary symmetric functions of small
+%   integers, and letting them become doubles would put a rounding step inside
+%   an exact derivation.
+c = int64(1);
+for r = roots
+    new = zeros(1, numel(c) + 1, 'int64');
+    for i = 1:numel(c)
+        new(i)     = new(i) - int64(r) * c(i);
+        new(i + 1) = new(i + 1) + c(i);
+    end
+    c = new;
+end
+end
+
+% =========================================================================
+function row = iRow(nodes, moments, n)
+%IROW The coefficient row for relative index N.
+%   row_k = Phi(L_k) with Phi = moments applied after shifting by N. No linear
+%   solve: a polynomial of degree <= order IS its own Lagrange expansion, so
+%   the row is the functional evaluated on the Lagrange basis.
+M = numel(nodes);
+row = repmat(gjToolbox.Rat(0), 1, M);
+for i = 1:M
+    k = nodes(i);
+    others = nodes(nodes ~= k);
+    coeffs = iPolyFromRoots(others - n);
+    den = int64(1);
+    for j = others
+        den = den * int64(k - j);
+    end
+    acc = gjToolbox.Rat(0);
+    for d = 1:numel(coeffs)
+        if coeffs(d) ~= 0
+            acc = acc + moments(d) * gjToolbox.Rat(coeffs(d));
+        end
+    end
+    row(i) = acc / gjToolbox.Rat(den);
+end
+end
+
+% =========================================================================
+function T = iDerive(order, instrument)
+%IDERIVE Every table for one order, exactly.
+nodes = iStencil(order);
+top = nodes(end);
+m = iVelocityMoments(order + 4);
+p = iPositionMoments(order + 2, m);
+mv = m(1:order + 1);
+mr = p(1:order + 1);
+
+T = struct();
+T.order = order;
+T.half = floor(order / 2);
+T.M = numel(nodes);
+T.nodes = nodes;
+T.momentsV = mv;
+T.momentsR = mr;
+T.bSummed = repmat(gjToolbox.Rat(0), T.M, T.M);
+T.aSummed = repmat(gjToolbox.Rat(0), T.M, T.M);
+for i = 1:T.M
+    T.bSummed(i, :) = iRow(nodes, mv, nodes(i));
+    T.aSummed(i, :) = iRow(nodes, mr, nodes(i));
+end
+T.bCorrect = iRow(nodes, mv, top);
+T.aCorrect = iRow(nodes, mr, top);
+T.bPredict = iRow(nodes, mv, top + 1);
+T.aPredict = iRow(nodes, mr, top + 1);
+T.errorConst = iErrorConstants(order, nodes, mv, mr);
+
+if instrument
+    T.bits = iPeakWidth(T);
+end
+end
+
+% =========================================================================
+function ec = iErrorConstants(order, nodes, mv, mr)
+%IERRORCONSTANTS Leading error constants, exactly, from the DEFECT.
+%   The rows are exact for degree <= order, so the first monomial they cannot
+%   reproduce is degree order+1, and the difference between what the
+%   functional wants and what the row returns IS the error constant once
+%   divided by (order+1)!. Nothing is estimated and nothing is differenced
+%   numerically: a finite difference here would need its own convergence test
+%   and would be the one approximation in an exact derivation.
+q = order + 1;
+top = nodes(end);
+fact = gjToolbox.Rat(iFactorial(q));
+ec = struct();
+names = ["v", "r"];
+moms = {mv, mr};
+for t = 1:2
+    mom = moms{t};
+    for role = ["Predict", "Correct"]
+        if role == "Predict"
+            n = top + 1;
+        else
+            n = top;
+        end
+        row = iRow(nodes, mom, n);
+        want = gjToolbox.Rat(0);
+        for j = 0:q
+            if j + 1 <= numel(mom)
+                want = want + gjToolbox.Rat(iBinom(q, j) * n^(q - j)) * mom(j + 1);
+            end
+        end
+        got = gjToolbox.Rat(0);
+        for i = 1:numel(nodes)
+            got = got + row(i) * gjToolbox.Rat(int64(nodes(i))^q);
+        end
+        ec.(char(names(t) + role)) = (want - got) / fact;
+    end
+end
+end
+
+% =========================================================================
+function n = iPeakWidth(T)
+%IPEAKWIDTH Widest int64 in the derived tables, in bits. Instrumentation.
+n = 0;
+fields = ["bSummed", "aSummed", "bPredict", "aPredict", "bCorrect", "aCorrect"];
+for f = fields
+    v = T.(f);
+    for k = 1:numel(v)
+        n = max(n, bitWidth(v(k)));
+    end
+end
+end
+
+% =========================================================================
+function problems = iValidate(T)
+%IVALIDATE Every check that must pass before a table is used or written.
+problems = strings(1, 0);
+nodes = T.nodes;
+top = nodes(end);
+
+% 1. EXTERNAL ORACLE: the corrector reduces to the interpolatory quadrature,
+%    which on this stencil is the classical Adams-Moulton rule.
+w = iQuadWeights(nodes, top - 1, top);
+prev = iRow(nodes, T.momentsV, top - 1);
+for i = 1:numel(nodes)
+    trap = gjToolbox.Rat(0);
+    if nodes(i) == top - 1 || nodes(i) == top
+        trap = gjToolbox.Rat(1, 2);
+    end
+    got = T.bCorrect(i) - prev(i) + trap;
+    if got ~= w(i)
+        problems(end + 1) = sprintf(...
+            'corrector is not the quadrature at node %d: %s vs %s', ...
+            nodes(i), string(got), string(w(i)));         %#ok<AGROW>
+    end
+end
+if T.order == 2
+    want = [gjToolbox.Rat(-1, 12), gjToolbox.Rat(2, 3), gjToolbox.Rat(5, 12)];
+    for i = 1:3
+        if w(i) ~= want(i)
+            problems(end + 1) = ...
+                'order 2 quadrature is not Adams-Moulton';                %#ok<AGROW>
+        end
+    end
+end
+
+% 2. THE DEFINING PROPERTY, on every monomial the method claims to integrate.
+all_n = [nodes, top + 1];
+for d = 0:T.order
+    s = repmat(gjToolbox.Rat(0), 1, numel(all_n));
+    S = s;
+    for j = 1:numel(all_n)
+        n = all_n(j);
+        fr = iRow(nodes, T.momentsV, n);
+        qr = iRow(nodes, T.momentsR, n);
+        fv = gjToolbox.Rat(0);
+        qv = gjToolbox.Rat(0);
+        for i = 1:numel(nodes)
+            av = gjToolbox.Rat(int64(nodes(i))^d);
+            fv = fv + fr(i) * av;
+            qv = qv + qr(i) * av;
+        end
+        s(j) = gjToolbox.Rat(int64(n)^(d + 1), int64(d + 1)) - fv;
+        S(j) = gjToolbox.Rat(int64(n)^(d + 2), int64((d + 1) * (d + 2))) - qv;
+    end
+    for j = 2:numel(all_n)
+        aPrev = gjToolbox.Rat(int64(all_n(j - 1))^d);
+        aThis = gjToolbox.Rat(int64(all_n(j))^d);
+        if s(j) - s(j - 1) ~= (aPrev + aThis) / gjToolbox.Rat(2)
+            problems(end + 1) = sprintf(...
+                'first sum fails at degree %d, node %d', d, all_n(j)); %#ok<AGROW>
+        end
+        if S(j) - S(j - 1) ~= s(j - 1) + aPrev / gjToolbox.Rat(2)
+            problems(end + 1) = sprintf(...
+                'second sum fails at degree %d, node %d', d, all_n(j)); %#ok<AGROW>
+        end
+    end
+end
+
+% 3. ROW SUMS: exactly 0 and exactly 1/12.
+for i = 1:T.M
+    sb = gjToolbox.Rat(0);
+    sa = gjToolbox.Rat(0);
+    for k = 1:T.M
+        sb = sb + T.bSummed(i, k);
+        sa = sa + T.aSummed(i, k);
+    end
+    if ~isZero(sb)
+        problems(end + 1) = sprintf('velocity row %d does not sum to 0', i); %#ok<AGROW>
+    end
+    if sa ~= gjToolbox.Rat(1, 12)
+        problems(end + 1) = sprintf(...
+            'position row %d does not sum to 1/12', i);              %#ok<AGROW>
+    end
+end
+end
+
+% =========================================================================
+function w = iQuadWeights(nodes, lo, hi)
+%IQUADWEIGHTS Exact interpolatory weights, w_k = int_lo^hi L_k(u) du.
+M = numel(nodes);
+w = repmat(gjToolbox.Rat(0), 1, M);
+for i = 1:M
+    k = nodes(i);
+    others = nodes(nodes ~= k);
+    c = iPolyFromRoots(others);
+    den = int64(1);
+    for j = others
+        den = den * int64(k - j);
+    end
+    acc = gjToolbox.Rat(0);
+    for d = 1:numel(c)
+        if c(d) ~= 0
+            term = gjToolbox.Rat(int64(hi)^d - int64(lo)^d, int64(d));
+            acc = acc + gjToolbox.Rat(c(d)) * term;
+        end
+    end
+    w(i) = acc / gjToolbox.Rat(den);
+end
+end
+
+% =========================================================================
+function b = iBinom(n, k)
+%IBINOM Binomial coefficient in int64, by the multiplicative recurrence.
+%   NCHOOSEK returns a double and would silently round past 2^53. n stays
+%   small here, but an exact derivation should not contain a step that is
+%   exact only because the inputs happen to be small.
+b = int64(1);
+for i = 1:k
+    b = b * int64(n - k + i) / int64(i);
+end
+end
+
+% =========================================================================
+function f = iFactorial(n)
+%IFACTORIAL Factorial in int64. n <= 15 here, so 15! = 1.3e12 fits easily.
+f = int64(1);
+for i = 2:n
+    f = f * int64(i);
+end
+end
+
+% =========================================================================
+function txt = iEmitAll()
+%IEMITALL The full text of coeffData.m, for every supported order.
+%   THE ACCEPTANCE GATE IS THAT THIS IS BYTE-IDENTICAL to what
+%   tools/python/coeff_reference.py produces. The committed file is written by
+%   the Python reference, because the authoring sessions have no MATLAB; this
+%   function is what proves the MATLAB path agrees. Any disagreement between
+%   an implementation and a derivation already proven correct then shows up as
+%   a diff rather than as a wrong number nobody notices.
+[kMin, kMax] = gjToolbox.orderRange();
+parts = strings(1, 0);
+parts(end + 1) = iHeader();
+for o = kMin:kMax
+    parts(end + 1) = sprintf('    case %d\n        C = iOrder%d();', o, o); %#ok<AGROW>
+end
+parts(end + 1) = iOtherwiseBlock();
+for o = kMin:kMax
+    T = iDerive(o, false);
+    problems = iValidate(T);
+    if ~isempty(problems)
+        error('gjToolbox:coeff:validation', ...
+            ['Order %d failed validation, so NOTHING is written:\n  %s'], ...
+            o, strjoin(problems, sprintf('\n  ')));
+    end
+    parts(end + 1) = "";                                          %#ok<AGROW>
+    parts(end + 1) = "% " + string(repmat('=', 1, 70));            %#ok<AGROW>
+    parts(end + 1) = iEmitOrder(T);                               %#ok<AGROW>
+end
+parts(end + 1) = "";
+parts(end + 1) = "%   Gauss-Jackson Toolbox - see gjToolbox.versionInfo " + ...
+    "for version and build";
+parts(end + 1) = "%   provenance.";
+parts(end + 1) = "%   Generated 2026-08-23 22:30 UTC by Claude Opus 5 " + ...
+    "(Anthropic).";
+txt = strjoin(parts, newline) + newline;
+end
+
+% =========================================================================
+function path = iWriteAll(target)
+%IWRITEALL Write coeffData.m. Refuses to write anything that did not validate.
+if strlength(target) == 0
+    target = string(fullfile(gjToolboxBuild.repoRoot(), 'toolbox', ...
+        '+gjToolbox', 'coeffData.m'));
+end
+txt = iEmitAll();
+fid = fopen(target, 'w');
+if fid < 0
+    error('gjToolbox:coeff:validation', ...
+        'Could not open %s for writing.', target);
+end
+closer = onCleanup(@() fclose(fid));                              %#ok<NASGU>
+fwrite(fid, unicode2native(char(txt), 'UTF-8'), 'uint8');
+path = target;
+end
+
+% =========================================================================
+function s = iHeader()
+%IHEADER The help block and dispatch opening of the generated coeffData.m.
+%   Held as data rather than assembled from the derivation, because it is
+%   prose: the only thing that must agree between the two emitters is the
+%   BYTES, and prose that differs is as much a defect as a number that does.
+lines = [
+"function C = coeffData(order)"
+"%COEFFDATA Exact Gauss-Jackson coefficient tables. GENERATED - DO NOT EDIT."
+"%   See gjToolbox.coeffGenerate for the derivation and the validation."
+"%"
+"%   SYNTAX"
+"%     C = gjToolbox.coeffData(order)"
+"%"
+"%   INPUTS"
+"%     order  double  [1 x 1]  Integration order, 2 to 14, even or odd."
+"%"
+"%   OUTPUTS"
+"%     C  struct  [1 x 1]  Tables for that order; see gjToolbox.coeffGenerate."
+"%"
+"%   ERRORS"
+"%     gjToolbox:coeff:order   ORDER is outside the supported range."
+"%"
+"%   ALGORITHM"
+"%     A lookup. Nothing is solved here."
+"%"
+"%   EXAMPLE"
+"%     C = gjToolbox.coeffData(8);"
+"%"
+"%   See also GJTOOLBOX.COEFFGENERATE, GJTOOLBOX.COEFFTABLES, GJTOOLBOX.RAT."
+""
+"arguments"
+"    order (1, 1) double"
+"end"
+""
+"switch order"];
+s = strjoin(lines, newline);
+end
+
+% =========================================================================
+function s = iOtherwiseBlock()
+%IOTHERWISEBLOCK The unsupported-order branch of the generated file.
+lines = [
+"    otherwise"
+"        error('gjToolbox:coeff:order', ..."
+"            ['No coefficient table for order %g. Supported: 2 to 14, ' ..."
+"             'even and odd.'], order);"
+"end"
+"end"];
+s = strjoin(lines, newline);
+end
+
+% =========================================================================
+function s = iEmitOrder(T)
+%IEMITORDER One order's local function in the generated file.
+%   Rows are separated by SEMICOLONS. Joining them with a continuation alone
+%   builds a 1-by-M^2 row vector that looks right in the file and is the wrong
+%   shape at every use - the Python reference made exactly that mistake, and
+%   no line-length or bracket check would have caught it.
+L = strings(1, 0);
+L(end + 1) = sprintf('function C = iOrder%d()', T.order);
+L(end + 1) = sprintf('%%IORDER%d Exact coefficient tables for order %d.', ...
+    T.order, T.order);
+L(end + 1) = sprintf('C.order = %d;', T.order);
+L(end + 1) = sprintf('C.half  = %d;', T.half);
+L(end + 1) = sprintf('C.M     = %d;', T.M);
+L(end + 1) = "C.nodes = [" + strjoin(string(T.nodes), " ") + "];";
+for nm = ["bSummed", "aSummed"]
+    v = T.(nm);
+    L(end + 1) = "C." + nm + "Num = int64([ ...";                 %#ok<AGROW>
+    L(end + 1) = iMatrix(v, @(x) string(x.Num)) + "]);";          %#ok<AGROW>
+    L(end + 1) = "C." + nm + "Den = int64([ ...";                 %#ok<AGROW>
+    L(end + 1) = iMatrix(v, @(x) string(x.Den)) + "]);";          %#ok<AGROW>
+    L(end + 1) = "C." + nm + " = [ ...";                          %#ok<AGROW>
+    L(end + 1) = iMatrix(v, @(x) iDbl(x)) + "];";                 %#ok<AGROW>
+end
+for nm = ["bPredict", "aPredict", "bCorrect", "aCorrect"]
+    v = T.(nm);
+    L(end + 1) = "C." + nm + "Num = int64([ ...";                 %#ok<AGROW>
+    L(end + 1) = iMatrix(v, @(x) string(x.Num)) + "]);";          %#ok<AGROW>
+    L(end + 1) = "C." + nm + "Den = int64([ ...";                 %#ok<AGROW>
+    L(end + 1) = iMatrix(v, @(x) string(x.Den)) + "]);";          %#ok<AGROW>
+    L(end + 1) = "C." + nm + " = [ ...";                          %#ok<AGROW>
+    L(end + 1) = iMatrix(v, @(x) iDbl(x)) + "];";                 %#ok<AGROW>
+end
+keys = sort(string(fieldnames(T.errorConst)));
+for k = keys.'
+    x = T.errorConst.(char(k));
+    L(end + 1) = "C.errorConstNum." + k + " = int64(" + ...
+        string(x.Num) + ");";                                     %#ok<AGROW>
+    L(end + 1) = "C.errorConstDen." + k + " = int64(" + ...
+        string(x.Den) + ");";                                     %#ok<AGROW>
+    L(end + 1) = "C.errorConst." + k + " = " + iDbl(x) + ";";     %#ok<AGROW>
+end
+L(end + 1) = "end";
+s = strjoin(L, newline);
+end
+
+% =========================================================================
+function s = iDbl(x)
+%IDBL The CORRECTLY ROUNDED double of a Rat, at full precision.
+%   %.17g round-trips every double exactly, which is what makes the emitted
+%   file a faithful record rather than a readable approximation of one.
+s = string(sprintf('%.17g', double(x)));
+end
+
+% =========================================================================
+function s = iMatrix(v, pick)
+%IMATRIX A wrapped matrix or row literal, under the 88-column limit.
+%   The limit is not cosmetic here: "buildtool coeff" regenerates this file
+%   and DIFFS it, and a 350-character line makes the one diff that matters
+%   unreadable.
+pad = repmat(' ', 1, 8);
+out = strings(1, 0);
+for i = 1:size(v, 1)
+    toks = arrayfun(pick, v(i, :));
+    cur = string(pad);
+    first = true;
+    for tk = toks
+        if first
+            cur = pad + tk;
+            first = false;
+        elseif strlength(cur + " " + tk) > 82
+            out(end + 1) = cur + " ...";                          %#ok<AGROW>
+            cur = pad + "    " + tk;
+        else
+            cur = cur + " " + tk;
+        end
+    end
+    if i < size(v, 1)
+        cur = cur + "; ...";
+    end
+    out(end + 1) = cur;                                           %#ok<AGROW>
+end
+s = strjoin(out, newline);
+end

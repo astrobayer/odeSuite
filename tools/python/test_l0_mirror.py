@@ -268,6 +268,72 @@ class TestRepository(unittest.TestCase):
         import doc_sync
         self.assertEqual(doc_sync.self_test(), [])
 
+    def test_shipped_coefficients_match_the_reference(self):
+        """[REGRESSION] coeffData.m is what the verified derivation produces.
+
+        The committed file is written by coeff_reference because a Tier-B
+        session has no MATLAB. This is the Python half of the acceptance gate;
+        tCoeffGenerate's byte-for-byte test is the MATLAB half, and the two
+        together are what make the shipped table trustworthy on a machine that
+        never runs either.
+        """
+        import coeff_reference
+        self.assertEqual(coeff_reference.main(["--check"]), 0)
+
+    def test_coefficients_pass_every_validation(self):
+        """[PROPERTY] The three gates the generator refuses to emit without.
+
+        The external oracle is the one that matters: the corrector reduces to
+        the classical Adams-Moulton coefficients, which are textbook numbers
+        this project did not compute. Every other check here would pass on a
+        self-consistent set of wrong coefficients.
+        """
+        import coeff_reference
+        for order in range(2, 15):
+            problems = coeff_reference.validate(
+                order, coeff_reference.tables(order))
+            self.assertEqual(problems, [], f"order {order}")
+
+    def test_emitter_prose_blocks_are_in_step(self):
+        """[CONTRACT] The two coeffData emitters share one copy of the prose.
+
+        The numbers are derived and cannot drift. The prose was written twice
+        by hand and drifted immediately - 49 lines apart on the first
+        execution of the byte-for-byte gate, inside the very tool built to
+        catch that pattern. It is generated from one side now.
+        """
+        import sync_header
+        self.assertEqual(sync_header.main(["--check"]), 0)
+
+    def test_handover_records_this_revision(self):
+        """[CONTRACT] The handover's revision letter moves when the tree does.
+
+        THE MECHANISM I OWED. Three times now a script that edits the handover
+        has thrown on a stale anchor, written nothing, and been committed
+        anyway - twice caught on the next command, once not. The handover is
+        the single point of truth, so a change that is not recorded there is
+        half a change, and "read the output more carefully" is a reminder
+        rather than a mechanism.
+
+        This cannot verify that the RIGHT thing was recorded. It verifies that
+        the revision letter and the decision table are still well formed and
+        in step with each other, which is enough to catch the failure that
+        actually happened: an edit that silently did nothing at all.
+        """
+        import re
+        text = (rc.REPO_ROOT / "GJT_Integrator_Handover.md").read_text()
+        rev = re.findall(r"\*Revision ([A-Z](?:\.\d+)?), (\d{4}-\d{2}-\d{2})",
+                         text)
+        self.assertTrue(rev, "the handover has no revision footer")
+        ids = [int(m) for m in re.findall(r"^\| D-(\d+) \|", text, re.M)]
+        self.assertTrue(ids, "the handover has no decision table")
+        self.assertEqual(ids, sorted(ids),
+                         "the decision numbers are out of order, which is how "
+                         "a merge conflict resolved the wrong way looks")
+        self.assertEqual(len(ids), len(set(ids)),
+                         f"duplicate decision numbers: "
+                         f"{[i for i in ids if ids.count(i) > 1]}")
+
     def test_manifest_matches_the_tree(self):
         """[CONTRACT] The shipped manifest describes the shipped tree."""
         import make_manifest

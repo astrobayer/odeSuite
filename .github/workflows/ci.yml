@@ -135,6 +135,17 @@ jobs:
         working-directory: tools/python
         run: python3 doc_sync.py --self-test
 
+      - name: Emitter prose blocks are in step
+        # coeffData.m is emitted twice - by the Python reference, which writes
+        # the committed file, and by gjToolbox.coeffGenerate, which must
+        # reproduce it byte for byte. The NUMBERS are derived and cannot
+        # drift; the PROSE was written twice by hand and drifted immediately,
+        # by 49 lines, the first time the byte-for-byte gate ever ran. It is
+        # generated from one side now, and this catches a drift here in
+        # milliseconds instead of in the MATLAB job minutes later.
+        working-directory: tools/python
+        run: python3 sync_header.py --check
+
       - name: Python mirror
         # The mirror is the pre-validation instrument, not a fallback
         # (VALIDATION_GUIDE Part 8). It carries the exact-rational derivation

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.coeffData</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.coeffData</h1>
+<p class="lead">Exact Gauss-Jackson coefficient tables. GENERATED - DO NOT EDIT.</p>
+<pre>COEFFDATA Exact Gauss-Jackson coefficient tables. GENERATED - DO NOT EDIT.
+  Constant tables for the doubly summed Gauss-Jackson method, derived once
+  offline in exact rational arithmetic and frozen here. Design rule R2: the
+  coefficients are constants, not something solved at run time. v1.8 solved
+  the monomial system in double precision on every call, at condition
+  numbers reaching 2.2e12 by order 14; nothing in this file was computed in
+  floating point.
+
+  THIS FILE IS GENERATED. Regenerate with "buildtool coeff", which rewrites
+  it and fails if the result differs from what is committed. Do not edit it
+  by hand: the next regeneration will silently discard the edit, and the
+  diff that would have shown it is exactly what the build task checks.
+
+  WHAT IS STORED, AND WHY BOTH FORMS
+    &lt;name&gt;Num, &lt;name&gt;Den   the exact rational, as int64 pairs
+    &lt;name&gt;                 the CORRECTLY ROUNDED double
+  The doubles are what the kernels use. The rationals are kept as DATA
+  rather than as comments, so that gjToolbox.coeffVerify can check the two
+  against each other mechanically - a comment cannot be tested, and the
+  whole point of exact generation is lost if the conversion to double is
+  taken on trust. Note that double(Num)/double(Den) is NOT the right answer:
+  the numerators reach 59 bits, past the 53 a double holds exactly, so that
+  expression rounds both operands before dividing. The stored doubles come
+  from gjToolbox.Rat's long division.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    C = gjToolbox.coeffData(order)
+</pre>
+<h2>INPUTS</h2>
+<pre>    order  double  [1 x 1]  Integration order, 2 to 14, even or odd.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    C  struct  [1 x 1]  Fields, with M = order+1 and half = floor(order/2):
+      .order       double  [1 x 1]  the order
+      .half        double  [1 x 1]  floor(order/2)
+      .M           double  [1 x 1]  stencil size, order+1
+      .nodes       double  [1 x M]  node offsets; odd orders TRAIL
+      .bSummed     double  [M x M]  velocity rows, n = nodes
+      .aSummed     double  [M x M]  position rows
+      .bPredict    double  [1 x M]  one-sided velocity predictor row
+      .aPredict    double  [1 x M]  one-sided position predictor row
+      .bCorrect    double  [1 x M]  velocity corrector row, n = +half
+      .aCorrect    double  [1 x M]  position corrector row
+      .errorConst  struct  [1 x 1]  leading error constants: vPredict,
+                                    vCorrect, rPredict, rCorrect
+      plus &lt;name&gt;Num and &lt;name&gt;Den for every one of the above.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:coeff:order   ORDER is outside the supported range.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    A lookup. Nothing is solved here; see gjToolbox.coeffGenerate for the
+    derivation and gjToolbox.coeffVerify for the self-check.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    C = gjToolbox.coeffData(8);
+    sum(C.bSummed, 2)      % exactly zero, to roundoff
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson
+    integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
+
+  See also GJTOOLBOX.COEFFGENERATE, GJTOOLBOX.COEFFTABLES, GJTOOLBOX.RAT.</pre>
+<p class="footer">Gauss-Jackson Toolbox 3.0.0 (2026-07-31)</p>
+</div>
+</body>
+</html>

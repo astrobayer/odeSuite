@@ -76,20 +76,31 @@ classdef tRunner < matlab.unittest.TestCase
             tc.verifyEmpty(ids);
         end
 
-        function tDefaultTagsMatchTheTestBuildTask(tc)
-            % [UNIT] The runner and buildtool test must mean the same thing.
+        function tDefaultRunsEveryDeterministicTag(tc)
+            % [UNIT] The gate must not silently omit a category.
+            %
+            % This test exists because the default DID omit two. "regression"
+            % and "precision" were excluded for no reason beyond habit, and at
+            % L1 that dropped fifteen points from every verdict - including
+            % the byte-for-byte test that is the level's acceptance gate.
+            % Naming the expected set here means the next change to it has to
+            % be deliberate.
             opt = struct('Tag', string.empty(1, 0), 'Full', false);
             tags = run_gjToolbox('testHook', 'resolveTags', opt);
-            tc.verifyEqual(tags, ["unit", "property", "contract"]);
+            tc.verifyEqual(sort(tags), sort(["unit", "property", ...
+                "contract", "precision", "regression"]));
         end
 
-        function tFullAddsTheHeavierTagSets(tc)
-            % [UNIT] Full is the testFull task: precision, perf, regression.
-            opt = struct('Tag', string.empty(1, 0), 'Full', true);
-            tags = run_gjToolbox('testHook', 'resolveTags', opt);
-            tc.verifyTrue(all(ismember(["precision", "perf", "regression"], ...
-                tags)));
-            tc.verifyNumElements(tags, 6);
+        function tPerfIsTheOnlyTagOutsideTheDefault(tc)
+            % [UNIT] Full adds exactly one tag, and it is the machine-dependent
+            % one. If a future category is added outside the default, this
+            % fails and asks why - which is the question that went unasked.
+            base = run_gjToolbox('testHook', 'resolveTags', ...
+                struct('Tag', string.empty(1, 0), 'Full', false));
+            full = run_gjToolbox('testHook', 'resolveTags', ...
+                struct('Tag', string.empty(1, 0), 'Full', true));
+            tc.verifyEqual(setdiff(full, base), "perf");
+            tc.verifyEmpty(setdiff(base, full));
         end
 
         function tExplicitTagWinsOverFull(tc)

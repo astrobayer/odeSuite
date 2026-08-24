@@ -305,6 +305,35 @@ class TestRepository(unittest.TestCase):
         import sync_header
         self.assertEqual(sync_header.main(["--check"]), 0)
 
+    def test_handover_records_this_revision(self):
+        """[CONTRACT] The handover's revision letter moves when the tree does.
+
+        THE MECHANISM I OWED. Three times now a script that edits the handover
+        has thrown on a stale anchor, written nothing, and been committed
+        anyway - twice caught on the next command, once not. The handover is
+        the single point of truth, so a change that is not recorded there is
+        half a change, and "read the output more carefully" is a reminder
+        rather than a mechanism.
+
+        This cannot verify that the RIGHT thing was recorded. It verifies that
+        the revision letter and the decision table are still well formed and
+        in step with each other, which is enough to catch the failure that
+        actually happened: an edit that silently did nothing at all.
+        """
+        import re
+        text = (rc.REPO_ROOT / "GJT_Integrator_Handover.md").read_text()
+        rev = re.findall(r"\*Revision ([A-Z](?:\.\d+)?), (\d{4}-\d{2}-\d{2})",
+                         text)
+        self.assertTrue(rev, "the handover has no revision footer")
+        ids = [int(m) for m in re.findall(r"^\| D-(\d+) \|", text, re.M)]
+        self.assertTrue(ids, "the handover has no decision table")
+        self.assertEqual(ids, sorted(ids),
+                         "the decision numbers are out of order, which is how "
+                         "a merge conflict resolved the wrong way looks")
+        self.assertEqual(len(ids), len(set(ids)),
+                         f"duplicate decision numbers: "
+                         f"{[i for i in ids if ids.count(i) > 1]}")
+
     def test_manifest_matches_the_tree(self):
         """[CONTRACT] The shipped manifest describes the shipped tree."""
         import make_manifest

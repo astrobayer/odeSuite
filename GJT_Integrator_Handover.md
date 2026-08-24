@@ -3354,6 +3354,8 @@ numbering. **Two are OPEN and need a ruling before L1 closes.**
 | D-32 | **The default tag set is every DETERMINISTIC tag, not the three it had been.** `run_gjToolbox` defaulted to unit, property and contract, inherited from the build task without anyone asking whether it was the right gate. It was not: `regression` and `precision` are deterministic and were excluded for no reason. At L1 that silently dropped **fifteen** points from every verdict - the external Adams-Moulton oracle, the comparison of every shipped table against the generator, and the byte-for-byte regeneration test that IS that level's acceptance gate. **Three green runs reported a gate that had not executed.** The default is now unit, property, contract, precision and regression; `Full` adds `perf` alone, which stays out for a measured reason - a budget is a ratio against a baseline on the same machine and a hosted runner is a different machine every run. Found by reconciling a missed prediction: 97 against 82, and the difference was not a counting error. | settled |
 | D-33 | **The two `coeffData` emitters share ONE copy of their prose, generated.** The file is emitted twice - by `coeff_reference.py`, which writes the committed file because a Tier-B session has no MATLAB, and by `coeffGenerate`, which must reproduce it byte for byte as the L1 acceptance gate. The numbers are derived and cannot drift. **The prose was written twice by hand and drifted immediately: 49 lines apart, found on the very first execution of the byte-for-byte gate** - the two-sources-of-truth pattern, inside the tool built to catch it. `tools/python/sync_header.py` now generates `iHeader` and `iOtherwiseBlock` from the Python constants; `--check` runs in the static CI job and in the mirror, so a drift fails in milliseconds rather than minutes later in MATLAB. | settled |
 
+**What the byte-for-byte gate found on its first three executions**, having sat outside the default tag set since the CI was built (D-32): a 49-line prose drift between the two emitters (D-33), and an error constant wrong in **every order**, because the omega contraction was fed the row's truncated moment vector and silently dropped its leading term. Both were in the tree through three green verdicts, and neither was reachable by any instrument a Tier-B session can run. That is what a category outside the gate costs.
+
 ### 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a
@@ -3430,7 +3432,7 @@ numbering. **Two are OPEN and need a ruling before L1 closes.**
 | Level | Name | Components | Status |
 |---|---|---|---|
 | **L0** | Foundation | 01, 02, 03, 04 | ☑ **DONE** · `run_gjToolbox` GREEN on R2026a/Linux, 2026-08-01: 101/101, 0 failed, 0 incomplete, 2.18 s, manifest and static checks clean, warning inventory empty · see §5a |
-| **L1** | Coefficients | 05, 06, 07 | ☐ |
+| **L1** | Coefficients | 05, 06, 07 | ◐ **L1.1 DONE** · `run_gjToolbox` GREEN on CI 2026-08-24: 226/226, 0 failed, 0 incomplete, byte-for-byte gate passing · **MCP debt open** · L1.2 `coeffTables` and L1.3 `coeffVerify` outstanding |
 | **L2** | Time | 08 | ☐ |
 | **L3** | The dynamics interface | 09, 10, 11, 24 | ☐ |
 | **L4** | Numerical kernels | 12, 13, 14, 15, 16, 17, 18 | ☐ |
@@ -3916,6 +3918,6 @@ no unmoved reference. These are therefore recorded and left:
 
 ---
 
-*Revision O, 2026-08-23 · Claude Opus 5 (Anthropic). §0–§7 verbatim from revision A, with the §6
-*Revision O, 2026-08-23 · Claude Opus 5 (Anthropic). §0–§7 verbatim from revision A, with the §6
+*Revision P, 2026-08-24 · Claude Opus 5 (Anthropic). §0–§7 verbatim from revision A, with the §6
+*Revision P, 2026-08-24 · Claude Opus 5 (Anthropic). §0–§7 verbatim from revision A, with the §6
 tracker updated for L0; §5a, §8 and §9 new.*

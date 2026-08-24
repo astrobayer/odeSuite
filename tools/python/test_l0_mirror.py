@@ -334,6 +334,31 @@ class TestRepository(unittest.TestCase):
                          f"duplicate decision numbers: "
                          f"{[i for i in ids if ids.count(i) > 1]}")
 
+    def test_dense_output_tables_are_exact(self):
+        """[PROPERTY] The interpolation tables satisfy three exact identities.
+
+        At sigma = 1 the single integral reproduces the interpolatory weights
+        over [0,1], computed independently; summing over the nodes gives
+        exactly sigma; the double integral gives exactly sigma^2/2. The last
+        two are polynomial identities, so they are asserted on the
+        COEFFICIENTS - a sampled check can miss a wrong coefficient that
+        happens to cancel where it was sampled.
+        """
+        from fractions import Fraction as F
+        import coeff_reference as cr
+        for order in range(2, 15):
+            T = cr.tables(order)
+            w = cr.quad_weights(T["nodes"], 0, 1)
+            for i, row in enumerate(T["interpB"]):
+                self.assertEqual(sum(row), w[i], f"order {order} row {i}")
+            nB = len(T["interpB"][0])
+            self.assertEqual([sum(r[d] for r in T["interpB"]) for d in range(nB)],
+                             [F(0), F(1)] + [F(0)] * (nB - 2), f"order {order}")
+            nA = len(T["interpA"][0])
+            self.assertEqual([sum(r[d] for r in T["interpA"]) for d in range(nA)],
+                             [F(0), F(0), F(1, 2)] + [F(0)] * (nA - 3),
+                             f"order {order}")
+
     def test_manifest_matches_the_tree(self):
         """[CONTRACT] The shipped manifest describes the shipped tree."""
         import make_manifest

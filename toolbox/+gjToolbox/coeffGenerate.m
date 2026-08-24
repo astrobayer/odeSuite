@@ -301,6 +301,7 @@ T.aPredict = iRow(nodes, mr, top + 1);
 % FULL moment vectors, not the truncated ones the rows use: see
 % iErrorConstants.
 T.errorConst = iErrorConstants(order, nodes, m, p);
+[T.interpB, T.interpA] = iInterpTables(nodes);
 
 if instrument
     T.bits = iPeakWidth(T);
@@ -748,6 +749,15 @@ for nm = ["bPredict", "aPredict", "bCorrect", "aCorrect"]
     L(end + 1) = "C." + nm + " = [ ...";                          %#ok<AGROW>
     L(end + 1) = iMatrix(v, @(x) iDbl(x)) + "];";                 %#ok<AGROW>
 end
+for nm = ["interpB", "interpA"]
+    v = T.(nm);
+    L(end + 1) = "C." + nm + "Num = int64([ ...";                 %#ok<AGROW>
+    L(end + 1) = iMatrix(v, @(x) iI64Literal(x.Num)) + "]);";     %#ok<AGROW>
+    L(end + 1) = "C." + nm + "Den = int64([ ...";                 %#ok<AGROW>
+    L(end + 1) = iMatrix(v, @(x) iI64Literal(x.Den)) + "]);";     %#ok<AGROW>
+    L(end + 1) = "C." + nm + " = [ ...";                          %#ok<AGROW>
+    L(end + 1) = iMatrix(v, @(x) iDbl(x)) + "];";                 %#ok<AGROW>
+end
 keys = sort(string(fieldnames(T.errorConst)));
 for k = keys.'
     x = T.errorConst.(char(k));
@@ -853,4 +863,38 @@ lines = [
 "end"
 ];
 s = strjoin(lines, newline);
+end
+
+% =========================================================================
+function [single, double_] = iInterpTables(nodes)
+%IINTERPTABLES Dense-output quadratures, exactly, in the ordinate basis.
+%   P interpolates the stencil ordinates, so P = sum_k a_k L_k and both
+%   int_0^sigma P and int_0^sigma int_0^u P are LINEAR IN THE ORDINATES. Row k
+%   is the polynomial in sigma, ascending, multiplying a_k. Both integrals
+%   start at 0, so the constant term vanishes by construction rather than by
+%   cancellation - which is why it is written as an explicit zero rather than
+%   computed.
+%
+%   These are generated into coeffData rather than computed on first call:
+%   P-06 says coeffTables solves nothing, and R2 says coefficients are
+%   constants. It also makes them the same kind of object as every other
+%   coefficient here - exact, and checkable against its own double.
+M = numel(nodes);
+single = repmat(gjToolbox.Rat(0), M, M + 1);
+double_ = repmat(gjToolbox.Rat(0), M, M + 2);
+for i = 1:M
+    k = nodes(i);
+    others = nodes(nodes ~= k);
+    c = iPolyFromRoots(others);
+    den = int64(1);
+    for j = others
+        den = den * int64(k - j);
+    end
+    for d = 1:numel(c)
+        if c(d) ~= 0
+            single(i, d + 1) = gjToolbox.Rat(c(d), int64(d) * den);
+            double_(i, d + 2) = gjToolbox.Rat(c(d), int64(d) * int64(d + 1) * den);
+        end
+    end
+end
 end

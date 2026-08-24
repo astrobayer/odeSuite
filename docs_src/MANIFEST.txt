@@ -15,10 +15,10 @@
 # anything is counted, so a zip round trip through a Windows tool does not
 # report the whole tree as altered.
 
-0eaa92f04fdd  02958-1801014427     250  .github/workflows/ci.yml
+51f82ae0e664  56573-0327526611     261  .github/workflows/ci.yml
 9b73e81aeb85  35348-1614472187     159  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-26dc05497cfc  60180-0666000362    3920  GJT_Integrator_Handover.md
+a2f40d7e6d83  01055-1152333059    3921  GJT_Integrator_Handover.md
 ab7230be091e  57907-1930446412     150  README.md
 b9838b6b15a3  47890-0030680999     337  buildfile.m
 7741e6704f7b  31187-1557746055     168  gjToolboxSetup.m
@@ -33,7 +33,7 @@ b732bbdeb188  29152-1381450474     295  tests/tValidators.m
 a8e14382ddda  15016-0299728913      75  toolbox/+gjToolbox/Phase.m
 f52ed15076bd  37806-1617059598     465  toolbox/+gjToolbox/Rat.m
 2960ff600388  63842-0294755757    2867  toolbox/+gjToolbox/coeffData.m
-84ba94217b8a  21847-1560162348     785  toolbox/+gjToolbox/coeffGenerate.m
+28190bc00414  15839-1210952999     841  toolbox/+gjToolbox/coeffGenerate.m
 6d844a328ab3  40529-0347441898      67  toolbox/+gjToolbox/mustBeDynamics.m
 f41c97ca7a3a  29937-0329988849      74  toolbox/+gjToolbox/mustBeFiniteHandle.m
 8a61f44b04a5  40404-0191164487      54  toolbox/+gjToolbox/mustBeMonotonicTime.m
@@ -80,4 +80,5 @@ aceaf1847573  23300-0328753172      74  tools/python/lagrange.py
 49f44636296a  03707-1185165313     365  tools/python/repo_checks.py
 1c57139f5883  60445-0020584177      14  tools/python/requirements.txt
 af43eadaa68f  51609-0100198210      48  tools/python/roundeddiv.py
-e12ed0b0655b  04166-0051387366     655  tools/python/test_l0_mirror.py
+6bf294ac306e  59653-0670526989     102  tools/python/sync_header.py
+e6f5433a60b2  46876-1338470023     666  tools/python/test_l0_mirror.py

@@ -294,6 +294,17 @@ class TestRepository(unittest.TestCase):
                 order, coeff_reference.tables(order))
             self.assertEqual(problems, [], f"order {order}")
 
+    def test_emitter_prose_blocks_are_in_step(self):
+        """[CONTRACT] The two coeffData emitters share one copy of the prose.
+
+        The numbers are derived and cannot drift. The prose was written twice
+        by hand and drifted immediately - 49 lines apart on the first
+        execution of the byte-for-byte gate, inside the very tool built to
+        catch that pattern. It is generated from one side now.
+        """
+        import sync_header
+        self.assertEqual(sync_header.main(["--check"]), 0)
+
     def test_manifest_matches_the_tree(self):
         """[CONTRACT] The shipped manifest describes the shipped tree."""
         import make_manifest

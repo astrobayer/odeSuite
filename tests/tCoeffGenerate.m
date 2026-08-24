@@ -160,11 +160,14 @@ classdef tCoeffGenerate < matlab.unittest.TestCase
             committed = fileread(fullfile(root, 'toolbox', '+gjToolbox', ...
                 'coeffData.m'));
             produced = char(gjToolbox.coeffGenerate("emit"));
+            % REPORT WHERE, NOT THAT. The first version of this test handed
+            % verifyEqual two whole files, and the framework dutifully printed
+            % both - fifty lines of identical header and no indication of the
+            % first difference. A diagnostic that cannot be acted on is not a
+            % diagnostic (R3), and this one had to survive a round trip
+            % through CI to be read at all.
             tc.verifyEqual(produced, committed, ...
-                ['gjToolbox.coeffGenerate("emit") does not reproduce the ' ...
-                 'committed coeffData.m. Run buildtool coeff and read the ' ...
-                 'diff: either the generator or the committed file is wrong ' ...
-                 'and the diff says which.']);
+                tc.firstDifference(produced, committed));
         end
     end
 
@@ -427,6 +430,30 @@ classdef tCoeffGenerate < matlab.unittest.TestCase
 
     % =====================================================================
     methods (Access = private)
+
+        function msg = firstDifference(~, produced, committed)
+            % The first line on which the two texts differ, with both
+            % versions and a little context. Everything a reader needs to
+            % decide whether the generator or the committed file is wrong.
+            a = splitlines(string(produced));
+            b = splitlines(string(committed));
+            n = min(numel(a), numel(b));
+            k = find(a(1:n) ~= b(1:n), 1);
+            if isempty(k)
+                msg = sprintf(['the texts agree for %d lines; the emitted ' ...
+                    'file has %d lines and the committed one %d'], ...
+                    n, numel(a), numel(b));
+                return
+            end
+            msg = sprintf([ ...
+                'gjToolbox.coeffGenerate("emit") and the committed ' ...
+                'coeffData.m first differ at LINE %d of %d:\n' ...
+                '  emitted  : <%s>\n' ...
+                '  committed: <%s>\n' ...
+                'lines: emitted %d, committed %d. Either the generator or ' ...
+                'the committed file is wrong, and this line says which.'], ...
+                k, n, a(k), b(k), numel(a), numel(b));
+        end
 
         function w = quadratureFromRows(tc, order)
             % The interpolatory quadrature recovered FROM the corrector rows,

@@ -33,7 +33,7 @@ b732bbdeb188  29152-1381450474     295  tests/tValidators.m
 a8e14382ddda  15016-0299728913      75  toolbox/+gjToolbox/Phase.m
 f52ed15076bd  37806-1617059598     465  toolbox/+gjToolbox/Rat.m
 2960ff600388  63842-0294755757    2867  toolbox/+gjToolbox/coeffData.m
-28190bc00414  15839-1210952999     841  toolbox/+gjToolbox/coeffGenerate.m
+74e678f7920f  18721-1470655863     856  toolbox/+gjToolbox/coeffGenerate.m
 6d844a328ab3  40529-0347441898      67  toolbox/+gjToolbox/mustBeDynamics.m
 f41c97ca7a3a  29937-0329988849      74  toolbox/+gjToolbox/mustBeFiniteHandle.m
 8a61f44b04a5  40404-0191164487      54  toolbox/+gjToolbox/mustBeMonotonicTime.m

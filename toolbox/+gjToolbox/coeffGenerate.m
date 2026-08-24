@@ -298,7 +298,9 @@ T.bCorrect = iRow(nodes, mv, top);
 T.aCorrect = iRow(nodes, mr, top);
 T.bPredict = iRow(nodes, mv, top + 1);
 T.aPredict = iRow(nodes, mr, top + 1);
-T.errorConst = iErrorConstants(order, nodes, mv, mr);
+% FULL moment vectors, not the truncated ones the rows use: see
+% iErrorConstants.
+T.errorConst = iErrorConstants(order, nodes, m, p);
 
 if instrument
     T.bits = iPeakWidth(T);
@@ -340,8 +342,21 @@ for t = 1:2
             n = top;
         end
         c = iPolyFromRoots(nodes - n);        % omega(u + n), integer, monic
+        % OMEGA HAS DEGREE M, SO IT NEEDS THE MOMENT OF DEGREE order+1 - the
+        % one the ROWS do not use. Truncating the moment vector to the row's
+        % length silently drops omega's leading term, which is the monic 1,
+        % and the constant comes out wrong by exactly that contribution. The
+        % byte-for-byte gate caught it at order 3: -1 emitted against -19/720
+        % committed. Hence the full moment vector here, and a loop over all of
+        % omega rather than over the shorter of the two.
+        if numel(mom) < numel(c)
+            error('gjToolbox:coeff:validation', ...
+                ['the moment vector has %d entries and omega needs %d; ' ...
+                 'the error constant would silently lose its leading ' ...
+                 'term'], numel(mom), numel(c));
+        end
         acc = gjToolbox.Rat(0);
-        for d = 1:min(numel(c), numel(mom))
+        for d = 1:numel(c)
             if c(d) ~= 0
                 acc = acc + mom(d) * gjToolbox.Rat(c(d));
             end

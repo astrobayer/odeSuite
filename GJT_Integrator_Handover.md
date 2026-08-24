@@ -3351,6 +3351,7 @@ numbering. **Two are OPEN and need a ruling before L1 closes.**
 | D-29 | **The exact rationals are stored as DATA, not as comments.** Requirement 5 asks for them beside the doubles "for auditability". A comment cannot be tested. Stored as `int64` numerator and denominator arrays they are auditable AND mechanically checkable, which is what lets a test assert that every shipped double is the correctly rounded conversion of its rational - the step where the whole value of exact generation would otherwise be taken on trust. | settled |
 | D-30 | **Integer literals past 2^53 are written as `iI64('...')`, not as plain digits.** MATLAB parses a numeric literal as a **double** before `int64()` sees it, so `int64(-12798434136323813)` yields `...812`: the literal is 54 bits and a double holds 53. The widest coefficient is 59 bits, so nine entries were being **silently corrupted on load** - into plausible integers that reduce to plausible rationals. `coeffData` carries an `iI64` helper that parses a decimal string digit by digit inside int64; only values past 2^53 use it. | settled |
 | D-31 | **The MATLAB exhaustive exactness check runs to order 10; above that the mirror carries it.** Evaluating a coefficient row against `k^d` forms intermediates that grow far faster than the coefficients: measured 59 bits at order 10 and **87 at order 14**, against the 63 an int64 holds. The answer is small - it is the products on the way that are not - so no reordering of that formulation rescues it. This is a **capability limit, not a loosened criterion**: `tools/python/coeff_reference` runs the identical check at every order in arbitrary precision and refuses to emit if it fails, `coeffGenerate("emit")` must reproduce that file byte for byte, and the Adams-Moulton oracle and the row sums run at every order in MATLAB. **The better fix is known and not taken:** testing exactness on the LAGRANGE basis collapses the row evaluation to a single coefficient, since `L_j(k)` is the Kronecker delta, which would keep all fourteen orders inside int64. It needs an exact double-integral helper that does not itself overflow. Recorded as open. | settled, with an open improvement |
+| D-32 | **The default tag set is every DETERMINISTIC tag, not the three it had been.** `run_gjToolbox` defaulted to unit, property and contract, inherited from the build task without anyone asking whether it was the right gate. It was not: `regression` and `precision` are deterministic and were excluded for no reason. At L1 that silently dropped **fifteen** points from every verdict - the external Adams-Moulton oracle, the comparison of every shipped table against the generator, and the byte-for-byte regeneration test that IS that level's acceptance gate. **Three green runs reported a gate that had not executed.** The default is now unit, property, contract, precision and regression; `Full` adds `perf` alone, which stays out for a measured reason - a budget is a ratio against a baseline on the same machine and a hosted runner is a different machine every run. Found by reconciling a missed prediction: 97 against 82, and the difference was not a counting error. | settled |
 
 ### 5a.4 Errata found while building L0
 
@@ -3529,6 +3530,7 @@ artefact a review reads. A level is judged from that file and nothing else.
   identical whichever invocation produced it, so the file could not answer "is this the build or a hand
   run?". It answers now, on an `invoked` line: the build tasks pass their own name, a direct call is
   derived from the stack. A run worth keeping goes to its own file with `LogFile`.
+* **The default tag set is every deterministic tag** - unit, property, contract, precision, regression - and `Full` adds only `perf` (D-32). The split is determinism, not weight. A category outside the default is a category outside the gate, and that has to be a decision rather than an inheritance.
 * The warning **baseline is empty**, and adding to it is a handover-level decision, not a way to quiet
   a noisy test. A test that raises a warning on purpose turns it off for the duration with an
   `onCleanup` restore.
@@ -3913,5 +3915,6 @@ no unmoved reference. These are therefore recorded and left:
 
 ---
 
-*Revision N, 2026-08-23 · Claude Opus 5 (Anthropic). §0–§7 verbatim from revision A, with the §6
+*Revision O, 2026-08-23 · Claude Opus 5 (Anthropic). §0–§7 verbatim from revision A, with the §6
+*Revision O, 2026-08-23 · Claude Opus 5 (Anthropic). §0–§7 verbatim from revision A, with the §6
 tracker updated for L0; §5a, §8 and §9 new.*

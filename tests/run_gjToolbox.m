@@ -28,10 +28,11 @@ function summary = run_gjToolbox(varargin)
 %                                       RUNTESTS, e.g. "*Exceeded*".
 %                                       Default "" (no filter).
 %     Tag              string  [1 x t]  Explicit tag selection, overriding the
-%                                       default. Default: unit, property and
-%                                       contract, matching the "test" build
-%                                       task; with Full=true also precision,
-%                                       perf and regression.
+%                                       default. Default: every DETERMINISTIC
+%                                       tag - unit, property, contract,
+%                                       precision and regression. Full adds
+%                                       "perf", the only machine-dependent
+%                                       one.
 %     Full             logical [1 x 1]  Shorthand for the testFull tag set.
 %                                       Ignored when Tag is given.
 %                                       Default false.
@@ -451,18 +452,36 @@ end
 % =========================================================================
 function tags = iResolveTags(opt)
 %IRESOLVETAGS The tag selection this run hands to RUNTESTS.
-%   The default set matches the "test" build task exactly, so the runner and
-%   the build cannot disagree about what the suite is. Full adds the three
-%   heavier sets of "testFull". An explicit Tag wins over both, because a
-%   caller who names tags has already made the decision.
+%   THE SPLIT IS DETERMINISM, AND IT USED TO BE HABIT. The default runs every
+%   tag whose verdict does not depend on the machine; Full adds the one that
+%   does. Only "perf" is machine-dependent, for a measured reason: a budget is
+%   a ratio against a recorded baseline ON THE SAME MACHINE, and a hosted
+%   runner is a different machine every run.
+%
+%   THIS IS A REPAIR, RECORDED AS SUCH. The default was unit, property and
+%   contract, inherited from the build task without anyone asking whether it
+%   was the right gate. It was not: "regression" and "precision" are
+%   deterministic and were being excluded for no reason at all. At L1 that
+%   silently dropped FIFTEEN test points from every verdict - the external
+%   Adams-Moulton oracle, the comparison of every shipped coefficient table
+%   against the generator, and the byte-for-byte regeneration test that IS the
+%   level's acceptance gate. Three green runs reported a gate that had not
+%   executed.
+%
+%   It was found by reconciling a missed prediction, which is exactly what
+%   VALIDATION_GUIDE Part 7 says predictions are for: 97 predicted, 82
+%   executed, and the difference was not a counting error.
+%
+%   An explicit Tag still wins over both, because a caller who names tags has
+%   already made the decision.
 %   INPUTS   opt   struct [1x1]  parsed options; fields .Tag and .Full
 %   OUTPUTS  tags  string [1xt]  tag names, never empty
 if ~isempty(opt.Tag)
     tags = opt.Tag;
 elseif opt.Full
-    tags = ["unit", "property", "contract", "precision", "perf", "regression"];
+    tags = ["unit", "property", "contract", "precision", "regression", "perf"];
 else
-    tags = ["unit", "property", "contract"];
+    tags = ["unit", "property", "contract", "precision", "regression"];
 end
 end
 

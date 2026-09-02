@@ -106,6 +106,32 @@ def quad_weights(nodes, lo, hi):
     return out
 
 
+def interp_tables(nodes):
+    """Dense output: int_0^s P(u) du and int_0^s int_0^u P(w) dw du.
+
+    P interpolates the stencil ordinates, so P = sum_k a_k L_k and both
+    quadratures are LINEAR IN THE ORDINATES: row k is the polynomial in sigma,
+    ascending, that multiplies a_k. Both start at 0, so the constant term
+    vanishes by construction rather than by cancellation.
+
+    These live in coeffData rather than being computed on first call, because
+    P-06 says coeffTables solves nothing and R2 says coefficients are
+    constants. It also means they are the SAME kind of object as every other
+    coefficient here - exact, and checkable against its double.
+    """
+    single, double = [], []
+    for k in nodes:
+        others = [j for j in nodes if j != k]
+        c = LG.poly_from_roots(others)
+        den = 1
+        for j in others:
+            den *= (k - j)
+        single.append([F(0)] + [F(c[d], (d + 1) * den) for d in range(len(c))])
+        double.append([F(0), F(0)] +
+                      [F(c[d], (d + 1) * (d + 2) * den) for d in range(len(c))])
+    return single, double
+
+
 def error_constants(order, moments_v, moments_r, nodes):
     """Leading error constants, for the predictor and corrector, v and r.
 
@@ -143,6 +169,8 @@ def tables(order):
         "bPredict": LG.row(nodes, m[:order + 1], top + 1),
         "aPredict": LG.row(nodes, p[:order + 1], top + 1),
         "errorConst": error_constants(order, m, p, nodes),
+        "interpB": interp_tables(nodes)[0],
+        "interpA": interp_tables(nodes)[1],
         "moments_v": m[:order + 1], "moments_r": p[:order + 1],
     }
 
@@ -194,6 +222,27 @@ def validate(order, T) -> list[str]:
                 problems.append(f"order {order} degree {d}: first sum")
             if S[n] - S[n - 1] != s[n - 1] + a[n - 1] / 2:
                 problems.append(f"order {order} degree {d}: second sum")
+
+    # 3b. THE DENSE-OUTPUT TABLES, three ways, none of them self-referential.
+    #     At sigma = 1 the single integral must reproduce the interpolatory
+    #     weights over [0,1], computed independently; summing over the nodes
+    #     must give exactly sigma, which is the P == 1 case; and the double
+    #     integral summed must give exactly sigma^2/2. The last two fail
+    #     loudly on a single wrong entry anywhere in the table.
+    w01 = quad_weights(nodes, 0, 1)
+    for i, row in enumerate(T["interpB"]):
+        if sum(row) != w01[i]:
+            problems.append(
+                f"order {order}: interpB row {i} at sigma=1 is {sum(row)}, "
+                f"not the quadrature weight {w01[i]}")
+    nB = len(T["interpB"][0])
+    totB = [sum(r[d] for r in T["interpB"]) for d in range(nB)]
+    if totB != [F(0), F(1)] + [F(0)] * (nB - 2):
+        problems.append(f"order {order}: interpB does not sum to sigma")
+    nA = len(T["interpA"][0])
+    totA = [sum(r[d] for r in T["interpA"]) for d in range(nA)]
+    if totA != [F(0), F(0), F(1, 2)] + [F(0)] * (nA - 3):
+        problems.append(f"order {order}: interpA does not sum to sigma^2/2")
 
     # 4. row-sum invariants
     for r in T["bSummed"]:
@@ -319,6 +368,14 @@ def emit_order(T) -> str:
         lines.append(_vec(r, _den) + "]);")
         lines.append(f"C.{name} = [ ...")
         lines.append(_vec(r, _dbl) + "];")
+    for name in ("interpB", "interpA"):
+        rows = T[name]
+        lines.append(f"C.{name}Num = int64([ ...")
+        lines.append(_mat(rows, _num) + "]);")
+        lines.append(f"C.{name}Den = int64([ ...")
+        lines.append(_mat(rows, _den) + "]);")
+        lines.append(f"C.{name} = [ ...")
+        lines.append(_mat(rows, _dbl) + "];")
     ec = T["errorConst"]
     for key in sorted(ec):
         x = ec[key]
@@ -437,7 +494,46 @@ end
     return "\n".join(parts) + "\n"
 
 
+def interp_check_fires() -> list[str]:
+    """Prove the dense-output check fires on a wrong table.
+
+    VALIDATION_GUIDE Part 3: no coverage claim from an instrument written in
+    the same session as the thing it checks, unless it has been shown to fail
+    on a known defect. This check WAS written in the same session, and its
+    silence was quoted as evidence before it had ever been made to fail. This
+    is the fixture that was owed.
+    """
+    problems = []
+    for order in (2, 8, 14):
+        T = tables(order)
+        clean = validate(order, T)
+        if clean:
+            problems.append(f"order {order}: baseline not clean")
+        # perturb ONE coefficient of ONE row by the smallest possible amount
+        spoilt = {k: (list(map(list, v)) if k in ("interpB", "interpA")
+                      else v) for k, v in T.items()}
+        spoilt["interpB"][0][1] = spoilt["interpB"][0][1] + F(1, 10 ** 9)
+        if not validate(order, spoilt):
+            problems.append(
+                f"order {order}: the dense-output check did NOT fire on a "
+                f"perturbed interpB row - its silence means nothing")
+        spoilt2 = {k: (list(map(list, v)) if k in ("interpB", "interpA")
+                       else v) for k, v in T.items()}
+        spoilt2["interpA"][0][2] = spoilt2["interpA"][0][2] + F(1, 10 ** 9)
+        if not validate(order, spoilt2):
+            problems.append(
+                f"order {order}: the check did NOT fire on a perturbed "
+                f"interpA row")
+    return problems
+
+
 def main(argv):
+    if "--self-test" in argv:
+        problems = interp_check_fires()
+        for p in problems:
+            print("SELF-TEST:", p)
+        print("coeff_reference self-test:", "OK" if not problems else "FAILED")
+        return 1 if problems else 0
     problems = []
     for o in range(2, 15):
         problems += validate(o, tables(o))

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.coeffTables</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.coeffTables</h1>
+<p class="lead">Cached, hot-path access to the constant coefficient tables.</p>
+<pre>COEFFTABLES Cached, hot-path access to the constant coefficient tables.
+  What the kernels call. A pure lookup and reshape over gjToolbox.coeffData,
+  memoised so that the cost of reaching a coefficient is not paid per step.
+
+  IT SOLVES NOTHING. Not on the first call, not ever. Every number it
+  returns was derived offline in exact rational arithmetic and frozen into
+  coeffData (design rule R2). v1.8 solved the monomial system at run time in
+  double precision, at condition numbers reaching 2.2e12 by order 14, and
+  the restriction to even orders 4-10 was the scar left by that decision.
+  The only work here is transposing and packing, done once per order.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    C = gjToolbox.coeffTables(order)
+</pre>
+<h2>INPUTS</h2>
+<pre>    order  double  [1 x 1]  Integration order, 2 to 14, even or odd.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    C  struct  [1 x 1]  Doubles, ready to use. M = order+1. Everything
+                        gjToolbox.coeffData carries, plus:
+      .bPredictT  double [M x 1]  pre-transposed predictor row, velocity
+      .aPredictT  double [M x 1]  pre-transposed predictor row, position
+      .bCorrectT  double [M x 1]  pre-transposed corrector row, velocity
+      .aCorrectT  double [M x 1]  pre-transposed corrector row, position
+      .interp     struct [1 x 1]  dense output, in the fractional step
+                                  variable sigma in [0,1]:
+        .b   double [M x (M+1)]  row k is int_0^sigma L_k(u) du as a
+                                 polynomial in sigma, ascending
+        .a   double [M x (M+2)]  row k is the double integral, likewise
+        .bT  double [(M+1) x M]  pre-transposed, so the interpolant is one
+        .aT  double [(M+2) x M]  matrix multiply and no transpose per call
+
+    THE PRE-TRANSPOSED COPIES EXIST BECAUSE OF WHERE THEY ARE USED. A
+    transpose is cheap; a transpose inside the step loop is paid once per
+    step for the length of an arc, and a 30-day arc at h = 5 s is 518,400
+    steps. Storing both orientations costs a few kilobytes once per order.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:coeff:order   ORDER is outside the supported range. The
+                            message lists it and says why the ceiling is
+                            where it is.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    A persistent containers.Map keyed by order. The first call for an order
+    reads gjToolbox.coeffData, builds the transposes and the interp struct,
+    and stores the result; every later call returns the stored value.
+
+    THE CACHE HOLDS A VALUE, AND MATLAB'S COPY-ON-WRITE MAKES THAT SAFE.
+    A caller who modifies the returned struct modifies their own copy; the
+    cache is untouched. That is asserted explicitly in tCoeffTables rather
+    than assumed, because the failure would be silent and would corrupt
+    every later call in the session.
+
+    CLEAR FUNCTIONS EMPTIES THE CACHE. Standard persistent behaviour,
+    documented because it is the one way a long session's timings change
+    without any code changing.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    C = gjToolbox.coeffTables(8);
+    v = h * (s + C.bCorrect * a);          % a is M-by-n
+    w = C.interp.bT(:, :)' * a;            % dense output at sigma
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson
+    integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
+
+  See also GJTOOLBOX.COEFFDATA, GJTOOLBOX.COEFFGENERATE, GJTOOLBOX.COEFFVERIFY.</pre>
+<p class="footer">Gauss-Jackson Toolbox 3.0.0 (2026-07-31)</p>
+</div>
+</body>
+</html>

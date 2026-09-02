@@ -133,22 +133,32 @@ classdef tCoeffTables < matlab.unittest.TestCase
                 'the double integral does not sum to sigma^2/2');
         end
 
-        function tDenseOutputAtSigmaOneIsTheStepQuadrature(tc, anyOrder)
+        function tDenseOutputAtSigmaOneMatchesTheSummedRows(tc, anyOrder)
             % [PROPERTY] At sigma = 1 the dense output must agree with the
             % one-step quadrature it interpolates, or the interpolant and the
             % stepper disagree at the node they share - which is exactly where
             % a dense-output defect hides.
             C = gjToolbox.coeffTables(anyOrder);
             atOne = sum(C.interp.b, 2).';     % evaluate the polynomial at 1
-            % The same weights, independently: the summed-form velocity
-            % increment over one step.
-            idx = find(C.nodes == C.nodes(end));
-            idxPrev = find(C.nodes == C.nodes(end) - 1);
+            % THE INTERVAL IS [0,1], NOT THE LAST STEP, and the first version
+            % of this test got that wrong. P-06 defines the dense output as
+            % int_0^sigma, so sigma spans the interval between stencil nodes
+            % 0 and 1. Comparing against the quadrature over [top-1, top]
+            % passed at order 2 - where top-1 IS 0 - and failed at every
+            % other order, which is what a wrong premise looks like when one
+            % case accidentally satisfies it.
+            %
+            % The independent route to the same weights: the summed-form
+            % velocity increment across [0,1] is f_1 - f_0 plus the trapezoid
+            % term, which comes from the ROWS and never touches the interp
+            % tables.
+            i1 = find(C.nodes == 1);
+            i0 = find(C.nodes == 0);
             trap = zeros(1, C.M);
-            trap(idx) = 0.5;
-            trap(idxPrev) = trap(idxPrev) + 0.5;
-            want = C.bCorrect - C.bSummed(idxPrev, :) + trap;
-            % Both are the interpolatory quadrature over one step, reached by
+            trap(i1) = 0.5;
+            trap(i0) = trap(i0) + 0.5;
+            want = C.bSummed(i1, :) - C.bSummed(i0, :) + trap;
+            % Both are the interpolatory quadrature over [0,1], reached by
             % completely different routes - one through the interpolation
             % polynomial, one through the summed rows.
             tc.verifyEqual(atOne, want, 'AbsTol', 1e-10, ...

@@ -359,6 +359,17 @@ class TestRepository(unittest.TestCase):
                              [F(0), F(0), F(1, 2)] + [F(0)] * (nA - 3),
                              f"order {order}")
 
+    def test_dense_output_check_fires_on_a_planted_defect(self):
+        """[CONTRACT] The dense-output validation is live, not merely silent.
+
+        It was written in the same session as the tables it guards and its
+        silence was quoted as evidence before it had ever been made to fail.
+        This is the fixture that was owed: perturb one coefficient of one row
+        by 1e-9 and the check must report it.
+        """
+        import coeff_reference
+        self.assertEqual(coeff_reference.interp_check_fires(), [])
+
     def test_manifest_matches_the_tree(self):
         """[CONTRACT] The shipped manifest describes the shipped tree."""
         import make_manifest

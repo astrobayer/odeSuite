@@ -494,7 +494,46 @@ end
     return "\n".join(parts) + "\n"
 
 
+def interp_check_fires() -> list[str]:
+    """Prove the dense-output check fires on a wrong table.
+
+    VALIDATION_GUIDE Part 3: no coverage claim from an instrument written in
+    the same session as the thing it checks, unless it has been shown to fail
+    on a known defect. This check WAS written in the same session, and its
+    silence was quoted as evidence before it had ever been made to fail. This
+    is the fixture that was owed.
+    """
+    problems = []
+    for order in (2, 8, 14):
+        T = tables(order)
+        clean = validate(order, T)
+        if clean:
+            problems.append(f"order {order}: baseline not clean")
+        # perturb ONE coefficient of ONE row by the smallest possible amount
+        spoilt = {k: (list(map(list, v)) if k in ("interpB", "interpA")
+                      else v) for k, v in T.items()}
+        spoilt["interpB"][0][1] = spoilt["interpB"][0][1] + F(1, 10 ** 9)
+        if not validate(order, spoilt):
+            problems.append(
+                f"order {order}: the dense-output check did NOT fire on a "
+                f"perturbed interpB row - its silence means nothing")
+        spoilt2 = {k: (list(map(list, v)) if k in ("interpB", "interpA")
+                       else v) for k, v in T.items()}
+        spoilt2["interpA"][0][2] = spoilt2["interpA"][0][2] + F(1, 10 ** 9)
+        if not validate(order, spoilt2):
+            problems.append(
+                f"order {order}: the check did NOT fire on a perturbed "
+                f"interpA row")
+    return problems
+
+
 def main(argv):
+    if "--self-test" in argv:
+        problems = interp_check_fires()
+        for p in problems:
+            print("SELF-TEST:", p)
+        print("coeff_reference self-test:", "OK" if not problems else "FAILED")
+        return 1 if problems else 0
     problems = []
     for o in range(2, 15):
         problems += validate(o, tables(o))

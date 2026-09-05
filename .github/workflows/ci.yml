@@ -199,40 +199,6 @@ jobs:
         with:
           command: >
             fprintf('MATLAB on self-hosted runner: %s\n', version);
-      # TEMPORARY DIAGNOSTIC - remove once the byte difference is known.
-      # tCoeffGenerate/tRegeneratingReproducesTheFileByteForByte fails on
-      # this runner and passed on ubuntu-latest at the same commit with
-      # the same pinned release, so the difference is the platform. The
-      # test's own diagnostic reports every line as equal, which rules
-      # out content and leaves bytes the line split discards: CR, or a
-      # trailing newline. Measure rather than infer.
-      - name: DIAGNOSTIC - byte comparison of committed vs emitted
-        timeout-minutes: 5
-        uses: matlab-actions/run-command@v3
-        with:
-          command: |
-            gjToolboxSetup(RegisterDocs = false);
-            f = fullfile('toolbox','+gjToolbox','coeffData.m');
-            committed = fileread(f);
-            produced  = char(gjToolbox.coeffGenerate("emit"));
-            fprintf('committed: %d chars, CR=%d, LF=%d, last=%d\n', ...
-                numel(committed), sum(committed==13), sum(committed==10), ...
-                double(committed(end)));
-            fprintf('produced : %d chars, CR=%d, LF=%d, last=%d\n', ...
-                numel(produced), sum(produced==13), sum(produced==10), ...
-                double(produced(end)));
-            n = min(numel(committed), numel(produced));
-            d = find(committed(1:n) ~= produced(1:n), 1);
-            if isempty(d)
-                fprintf('identical for the first %d chars; lengths differ by %d\n', ...
-                    n, numel(committed)-numel(produced));
-            else
-                fprintf('first difference at %d: committed=%d produced=%d\n', ...
-                    d, double(committed(d)), double(produced(d)));
-                fprintf('context committed: %s\n', ...
-                    strrep(committed(max(1,d-40):min(end,d+10)), char(13), '<CR>'));
-            end
-
       - name: Run the gate
         uses: matlab-actions/run-command@v3
         with:

@@ -39,7 +39,7 @@ function out = versionInfo(mode)
 %                                                    licensed (the ONLY
 %                                                    optional dependency)
 %           string  [1 x 1]  For mode "string", e.g.
-%                            "Gauss-Jackson Toolbox 3.0.0 (2026-07-31)".
+%                            "Gauss-Jackson Toolbox 0.1.0 (2026-09-06)".
 %           logical [1 x 1]  For mode "check", always true; the failure mode
 %                            is an error, not a false return.
 %
@@ -117,8 +117,8 @@ function v = iBuildMetadata()
 
 v = struct();
 v.Name        = "Gauss-Jackson Toolbox";
-v.Version     = "3.0.0";              % THE version literal. Nowhere else.
-v.ReleaseDate = datetime(2026, 7, 31, "TimeZone", "UTC");
+v.Version     = "0.1.0";              % THE version literal. Nowhere else.
+v.ReleaseDate = datetime(2026, 9, 6, "TimeZone", "UTC");
 v.BuildDate   = iReadBuildStamp();
 v.GeneratedBy = "Claude Opus 5 (Anthropic), 2026-07-31";
 v.MatlabMin   = "R2024b";             % arguments blocks, string, allfinite

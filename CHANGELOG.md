@@ -8,6 +8,21 @@ This file is the *only* narrative record of version history; the version
 number itself lives exclusively in `toolbox/+gjToolbox/versionInfo.m` (design decision
 D-10), and `buildtool check` fails if any source file hard-codes one.
 
+## [0.1.0] - 2026-09-06
+
+### Changed - version scheme
+
+- **Renumbered from 3.0.0 to 0.1.0.** The repository carries no tag and
+  no release, so nothing published is rewritten by moving the number.
+- `0.y.z` under `astrobayer/ci-actions/VERSIONING.md` states plainly
+  that the toolbox is not finished and that the documented interface
+  carries no stability promise yet. 3.0.0 claimed the opposite without
+  a rollout ever having happened.
+- The version literal stays where design decision D-10 puts it, in
+  `toolbox/+gjToolbox/versionInfo.m`, and nowhere else. Headings below
+  keep the numbers they were written with: they describe what was done
+  then.
+
 ## [Unreleased]
 
 ### Added - level L0, Foundation (2026-07-31)

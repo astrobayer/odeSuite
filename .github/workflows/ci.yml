@@ -178,27 +178,27 @@ jobs:
     # MATLAB provisioning on runs that were going to be red anyway; the
     # alternative cost is a branch nobody can unblock.
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Windows]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
-
-      - name: Set up MATLAB
-        uses: matlab-actions/setup-matlab@v3
-        # Explicit step-level cap. Nominal duration is a couple of minutes;
-        # the pathological case runs five to ten and looks like a slow success
-        # while it burns the queue. Eight minutes is not a round guess: in the
-        # shAnalysis project this step hung four times in one session against
-        # a nominal 1.2 minutes. A tight cap makes a retry cost eight minutes
-        # rather than the whole job budget.
-        timeout-minutes: 8
+      # Set up MATLAB is GONE, not disabled. This repository went
+      # private with the move to the organisation, and setup-matlab
+      # licenses base MATLAB by itself only on a PUBLIC repository -
+      # so the step could not have worked again, with or without a
+      # self-hosted runner. The batch-licensing token that covers
+      # private repositories comes from a MathWorks pilot closed to
+      # new requests.
+      #
+      # The probe replaces it: seconds, and a missing or
+      # misconfigured MATLAB fails by name here instead of as a
+      # confusing error inside the suite.
+      - name: Verify MATLAB on PATH (self-hosted)
+        timeout-minutes: 2
+        uses: matlab-actions/run-command@v3
         with:
-          # Pin the release the toolbox targets. If this release is not yet
-          # offered by the action, that is the FIRST thing to check when this
-          # step fails.
-          release: R2026a
-          cache: true
-
+          command: >
+            fprintf('MATLAB on self-hosted runner: %s\n', version);
       - name: Run the gate
         uses: matlab-actions/run-command@v3
         with:

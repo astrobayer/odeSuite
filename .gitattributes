@@ -1,0 +1,28 @@
+# LINE ENDINGS ARE PART OF THE CONTRACT IN THIS REPOSITORY.
+#
+# tCoeffGenerate/tRegeneratingReproducesTheFileByteForByte compares
+# fileread() of the committed coeffData.m against what
+# gjToolbox.coeffGenerate("emit") produces - byte for byte, deliberately,
+# because that comparison is the only thing proving the MATLAB generator
+# and the Python derivation that wrote the committed file agree.
+#
+# Without this file that test is platform-dependent. Git for Windows
+# defaults to core.autocrlf=true, so a checkout there rewrites LF to
+# CRLF in the working tree; fileread then returns 4338 CRs the generator
+# never emitted. Measured on the self-hosted runner, 2026-09-05:
+#
+#   committed: 278404 chars, CR=4338, LF=4338
+#   produced : 274066 chars, CR=0,    LF=4338
+#   first difference at 30 - the end of the very first line
+#
+# The failure hid well: MATLAB's line split treats CRLF as one break, so
+# the test's own diagnostic reported all 4339 lines equal, and the
+# framework's display normalised the CRs out of the log.
+#
+# eol=lf rather than core.autocrlf=false on the machine: a repository
+# setting travels with every clone and every new runner, machine
+# configuration does not.
+#
+# The repository contains no binary files. text=auto still guards the
+# case, so adding one later needs no change here.
+* text=auto eol=lf

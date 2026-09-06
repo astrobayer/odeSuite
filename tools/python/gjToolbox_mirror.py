@@ -99,8 +99,8 @@ def m(data, mclass: str = "double") -> MValue:
 
 VERSION_METADATA = {
     "Name": "Gauss-Jackson Toolbox",
-    "Version": "3.0.0",
-    "ReleaseDate": "2026-07-31",
+    "Version": "0.1.0",
+    "ReleaseDate": "2026-09-06",
     "GeneratedBy": "Claude Opus 5 (Anthropic), 2026-07-31",
     "MatlabMin": "R2024b",
     "Uuid": "a851ec74-4ed0-4ea6-bd88-300465f60d2d",

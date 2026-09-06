@@ -78,10 +78,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
 
@@ -181,7 +181,7 @@ jobs:
     runs-on: [self-hosted, Windows]
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       # The probe and the reasoning behind it live in
       # astrobayer/ci-actions. Six repositories carried this step
       # byte-for-byte identically, and a copied step is what let one
@@ -197,7 +197,7 @@ jobs:
         timeout-minutes: 2
 
       - name: Run the gate
-        uses: matlab-actions/run-command@v3
+        uses: matlab-actions/run-command@bfa857648f4895aa98a446fe41c85e0788421ed5 # v3
         with:
           # RegisterDocs is off: builddocsearchdb is the slowest part of the
           # setup and nothing except the Help browser depends on it, which no
@@ -222,7 +222,7 @@ jobs:
         # This is the same tests/last_run.txt a local run produces, so a CI
         # verdict and an MCP verdict are read the same way.
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: last_run
           path: tests/last_run.txt
@@ -242,7 +242,7 @@ jobs:
       # on a stale page: that is the run whose artefact unblocks the branch.
       - name: Regenerate the reference pages (artefact only - CI never commits)
         if: always()
-        uses: matlab-actions/run-command@v3
+        uses: matlab-actions/run-command@bfa857648f4895aa98a446fe41c85e0788421ed5 # v3
         with:
           command: |
             gjToolboxSetup(RegisterDocs = false);
@@ -251,7 +251,7 @@ jobs:
 
       - name: Upload the regenerated reference pages
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: doc-html
           path: toolbox/doc/html/

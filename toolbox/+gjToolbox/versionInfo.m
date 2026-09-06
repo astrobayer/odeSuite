@@ -39,7 +39,7 @@ function out = versionInfo(mode)
 %                                                    licensed (the ONLY
 %                                                    optional dependency)
 %           string  [1 x 1]  For mode "string", e.g.
-%                            "Gauss-Jackson Toolbox 3.0.0 (2026-07-31)".
+%                            "Gauss-Jackson Toolbox 0.1.0 (2026-09-06)".
 %           logical [1 x 1]  For mode "check", always true; the failure mode
 %                            is an error, not a false return.
 %

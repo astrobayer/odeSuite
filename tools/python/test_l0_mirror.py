@@ -20,8 +20,10 @@ import re
 import math
 import time
 import unittest
+from fractions import Fraction as F
 from pathlib import Path
 
+import gj_grid_mirror
 import numpy as np
 
 import repo_checks as rc
@@ -593,6 +595,93 @@ class TestCoeffVerify(unittest.TestCase):
             self.assertGreater(abs(st["vPred"] - st["vExact"]), 0.1,
                                f"order {order}: bPredict and bPredictStep "
                                f"are indistinguishable, which cannot be")
+
+
+# ===========================================================================
+# MIRROR - gjToolbox.Grid, numerical core (L2)
+# ===========================================================================
+class TestGrid(unittest.TestCase):
+    """The two-product and the index inversion, against exact rationals.
+
+    MATLAB cannot form the true product of two doubles; Python can. That is
+    the whole reason this class exists on this tier rather than only on the
+    MATLAB one, and it is why the corresponding MATLAB test carries a FROZEN
+    FIXTURE generated here instead of an assertion it could not make.
+    """
+
+    STEPS = (5.0, 0.1, 1 / 3, 2.5, 60.0, -5.0, 0.001, 86400.0)
+    INDICES = (0, 1, 7, 1000, 65536, 1000000, 10000000, 12345678)
+
+    def test_two_product_is_exact(self):
+        """[PROPERTY] Dekker's split reproduces the rational product."""
+        for h in self.STEPS:
+            for k in self.INDICES:
+                got = gj_grid_mirror.two_product(float(k), h)
+                want = gj_grid_mirror.exact_product(float(k), h)
+                self.assertEqual(got, want, f"h={h!r} k={k}")
+
+    def test_the_pair_reconstructs_the_true_product(self):
+        """[PROPERTY] t + tLo IS k*h, checked in rationals, not in double."""
+        for h in self.STEPS:
+            for k in self.INDICES:
+                t, lo = gj_grid_mirror.two_product(float(k), h)
+                self.assertEqual(F(t) + F(lo), F(k) * F(h), f"h={h!r} k={k}")
+
+    def test_a_zero_residual_stub_would_fail(self):
+        """[CONTRACT] The fixture has teeth: some residuals are nonzero.
+
+        A two-product that returned tLo = 0 is the obvious wrong
+        implementation, and the obvious test - t + tLo == k*h in double -
+        passes for it. This is what makes the exactness test above evidence.
+        """
+        nonzero = sum(1 for h in self.STEPS for k in self.INDICES
+                      if gj_grid_mirror.two_product(float(k), h)[1] != 0.0)
+        self.assertGreater(nonzero, 10)
+
+    def test_index_round_trip_is_exact_with_the_residual(self):
+        """[PRECISION] indexOf(offset(k)) == k exactly, for every step."""
+        for h in self.STEPS:
+            for k in self.INDICES:
+                t, lo = gj_grid_mirror.two_product(float(k), h)
+                self.assertEqual(gj_grid_mirror.index_of(t, lo, h), float(k),
+                                 f"h={h!r} k={k}")
+
+    def test_index_round_trip_without_the_residual_is_as_documented(self):
+        """[PRECISION] Single-double: exact to eps*|k|, and no better.
+
+        The help makes this claim instead of snapping, which is the F-01
+        defect. A claim only counts if something checks it.
+        """
+        eps = 2.220446049250313e-16
+        for h in self.STEPS:
+            for k in self.INDICES:
+                t, _ = gj_grid_mirror.two_product(float(k), h)
+                back = gj_grid_mirror.index_of(t, 0.0, h)
+                self.assertLessEqual(abs(back - k), eps * max(k, 1),
+                                     f"h={h!r} k={k}")
+
+    def test_incommensurate_span_names_two_workable_steps(self):
+        """[CONTRACT] The suggested step sizes must actually fit.
+
+        A message that names two numbers is only useful if using either one
+        works. This runs them back through the same rule.
+        """
+        n, why = gj_grid_mirror.steps_in_span(7.0, (0.0, 86400.0))
+        self.assertIsNone(n)
+        h_lo, n_lo, h_hi, n_hi = why
+        for h, expect in ((h_lo, n_lo), (h_hi, n_hi)):
+            got, err = gj_grid_mirror.steps_in_span(h, (0.0, 86400.0))
+            self.assertIsNone(err, f"suggested h={h!r} does not fit")
+            self.assertEqual(got, expect)
+
+    def test_commensurate_spans_are_accepted(self):
+        """[UNIT] The ordinary cases, forward and backward."""
+        self.assertEqual(gj_grid_mirror.steps_in_span(5.0, (0.0, 86400.0)),
+                         (17280, None))
+        self.assertEqual(gj_grid_mirror.steps_in_span(-5.0, (0.0, -3600.0)),
+                         (720, None))
+        self.assertIsNone(
+            gj_grid_mirror.steps_in_span(5.0, (0.0, -3600.0))[0])
 
 
 # ===========================================================================

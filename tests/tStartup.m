@@ -1,0 +1,256 @@
+classdef tStartup < matlab.unittest.TestCase
+%TSTARTUP Tests for the self-consistent seeding of the difference table.
+%   Class map (every test declares its class in its own H1 comment):
+%     [UNIT]        one function, one behaviour, deterministic
+%     [PROPERTY]    an identity that must hold for all inputs in a set
+%     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
+%     [PRECISION]   roundoff, conditioning, scale and epoch invariance
+%     [PERF]        cost, in force evaluations first and seconds second
+%     [REGRESSION]  frozen fixture comparison
+%
+%   WHY THE STARTUP GETS ITS OWN CLASS. Gauss-Jackson is not self-starting,
+%   and the startup error is a HARD FLOOR on the whole arc: no amount of
+%   later care removes it, and it does not show up as a failure anywhere -
+%   it shows up as a run that is one digit worse than it should be, forever.
+%
+%   SYNTAX
+%     results = runtests('tStartup')
+%
+%   INPUTS
+%     (none) A test class takes no arguments.
+%
+%   OUTPUTS
+%     (none) Results are reported through the MATLAB unit-test framework.
+%
+%   ERRORS
+%     (none) This class raises no errors of its own.
+%
+%   ALGORITHM
+%     The harmonic oscillator is the fixture because its stencil is known
+%     in closed form to the last bit, so "the reconstructed stencil matches
+%     the analytic solution" is a statement about the startup and not about
+%     an oracle.
+%
+%   EXAMPLE
+%     runtests('tStartup', 'Tag', 'contract')
+%
+%   See also GJTOOLBOX.CORESTARTUP, GJTOOLBOX.CORESTEP.
+
+%   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
+%   provenance.
+%   Generated 2026-09-10 18:10 UTC by Claude Opus 5 (Anthropic).
+
+    properties (TestParameter)
+        startupOrder = {4, 8, 9, 12};
+    end
+
+    properties (Constant)
+        Mu = 3.986004418e14;
+    end
+
+    methods (TestClassSetup)
+        function addPaths(tc)
+            import matlab.unittest.fixtures.PathFixture
+            here = fileparts(mfilename('fullpath'));
+            tc.applyFixture(PathFixture(fullfile(fileparts(here), ...
+                'toolbox')));
+            tc.applyFixture(PathFixture(here));
+        end
+    end
+
+    % =====================================================================
+    methods (Test, TestTags = {'precision'})
+
+        function tOscillatorStencilIsAnalytic(tc, startupOrder)
+            % [PRECISION] The reconstructed stencil matches the closed form.
+            omega = 1.3;
+            h = 0.05;
+            r0 = 1;
+            v0 = 0;
+            [state, report] = tStartup.run(startupOrder, omega, r0, v0, h);
+            C = gjToolbox.coeffTables(startupOrder);
+            tc.verifyTrue(report.Converged);
+
+            % Every stencil node's acceleration must be -omega^2 times the
+            % analytic position there.
+            for j = 1:C.M
+                k = C.nodes(j);
+                rExact = gjToolbox.referenceTruthOscillator(omega, r0, ...
+                    v0, k * h);
+                aStored = state.Aw(:, j);
+                tc.verifyEqual(aStored, -omega ^ 2 * rExact, ...
+                    'RelTol', 1e-13, sprintf('node %d', k));
+            end
+        end
+
+        function tSumsReproduceTheState(tc, startupOrder)
+            % [PRECISION] The seed relations hold at the newest node.
+            %   s and S are DEFINED so that the tables reconstruct r and v.
+            %   If they do not, every later step starts from a state the
+            %   kernel does not agree with.
+            omega = 1.3;
+            h = 0.05;
+            [state, ~] = tStartup.run(startupOrder, omega, 1, 0, h);
+            C = gjToolbox.coeffTables(startupOrder);
+            sHalf = gjToolbox.compensated.value(state.sHalf);
+            S = gjToolbox.compensated.value(state.S);
+            aTop = state.Aw(:, state.Slot);
+            rBack = state.h ^ 2 * (S + state.Aw * C.aSummed(end, :).');
+            vBack = state.h * (sHalf + aTop / 2 + ...
+                state.Aw * C.bSummed(end, :).');
+            tc.verifyEqual(rBack, state.R, 'RelTol', 1e-12);
+            tc.verifyEqual(vBack, state.V, 'RelTol', 1e-12);
+        end
+    end
+
+    % =====================================================================
+    methods (Test, TestTags = {'property'})
+
+        function tCentredAndOnesidedAgreeToTheirCost(tc)
+            % [PROPERTY] The documented accuracy cost of "onesided".
+            %   About one digit, and the point of the test is that it is
+            %   about one digit rather than five: a one-sided startup is
+            %   the NORMAL case in real processing, where accelerometer
+            %   data begins at the start of the span.
+            omega = 1;
+            h = 0.02;
+            [cState, ~] = tStartup.run(8, omega, 1, 0, h, "centred");
+            [oState, ~] = tStartup.run(8, omega, 1, 0, h, "onesided");
+            % Compare the states both report at their newest node, mapped
+            % back to the same instant through the analytic solution.
+            cTop = gjToolbox.referenceTruthOscillator(omega, 1, 0, ...
+                4 * h);
+            oTop = gjToolbox.referenceTruthOscillator(omega, 1, 0, ...
+                8 * h);
+            cErr = abs(cState.R - cTop) / abs(cTop);
+            oErr = abs(oState.R - oTop) / abs(oTop);
+            tc.verifyLessThan(cErr, 1e-13);
+            tc.verifyLessThan(oErr, 1e-11);
+        end
+
+        function tNegativeStepMirrorsTheStencil(tc)
+            % [PROPERTY] A backward arc starts as cleanly as a forward one.
+            omega = 1;
+            [fwd, ~] = tStartup.run(8, omega, 1, 0, 0.02);
+            [bwd, ~] = tStartup.run(8, omega, 1, 0, -0.02);
+            % The two newest nodes are at +4h and -4h; the oscillator is
+            % even in time from this initial condition, so the positions
+            % must agree.
+            tc.verifyEqual(bwd.R, fwd.R, 'RelTol', 1e-12);
+        end
+    end
+
+    % =====================================================================
+    methods (Test, TestTags = {'contract'})
+
+        function tNonConvergenceErrors(tc)
+            % [CONTRACT] v1.8 exited a 50-iteration loop silently.
+            %   A step outside the contraction region must ERROR, and the
+            %   message must say that the STEP is the problem rather than
+            %   the cap.
+            f = @() tStartup.run(12, 1, 1, 0, 1.1);
+            tc.verifyError(f, 'gjToolbox:startup:noConvergence');
+            try
+                f();
+            catch err
+                tc.verifyTrue(contains(err.message, 'Halve the step'));
+                tc.verifyTrue(contains(err.message, 'residual'));
+            end
+        end
+
+        function tForceModelIsNeverCalledOutsideTheStencil(tc)
+            % [CONTRACT] Centred stays inside [-half*h, +half*h]; onesided
+            %   never goes before t0. A model that has no data before the
+            %   arc must be able to trust this.
+            for mode = ["centred", "onesided"]
+                src = mockDynamicsSource(Accel = @(t, R, V) -R);
+                dyn = gjToolbox.Dynamics(src, ValidateGradient = false, ...
+                    FiniteDifferenceFallback = false);
+                dyn = dyn.prepare(struct('Span', [0 100], ...
+                    'StencilSpan', [-100 100]));
+                g = gjToolbox.Grid.fromSeconds(0.05, 200);
+                C = gjToolbox.coeffTables(8);
+                log = dyn.Source.Log;
+                log.reset();
+                gjToolbox.coreStartup(dyn, g, 1, 0, C, Mode = mode);
+                half = C.half * 0.05;
+                if mode == "centred"
+                    tc.verifyGreaterThanOrEqual(min(log.Times), -half);
+                    tc.verifyLessThanOrEqual(max(log.Times), half);
+                else
+                    tc.verifyGreaterThanOrEqual(min(log.Times), 0);
+                end
+            end
+        end
+
+        function tBudgetCountsEveryEvaluation(tc)
+            % [PERF] Including all four of every RK4 step (rule R6).
+            %   The Python mirror's first version counted only the
+            %   iteration and reported 54 where the truth is 86. The
+            %   assertion is a ratio to the stencil size, which is what
+            %   P-13 asks to be small.
+            [~, report] = tStartup.run(8, 1, 1, 0, 0.05);
+            tc.verifyGreaterThan(report.ForceEvals, 60, ...
+                'the RK4 starter''s evaluations are not being counted');
+            tc.verifyLessThan(report.ForceEvals / 9, 12);
+            tc.verifyLessThanOrEqual(report.Iterations, 8);
+        end
+
+        function tSeededModeChecksItsStencil(tc)
+            % [CONTRACT] A wrong-sized seed is a caller error, named.
+            dyn = tStartup.dynamics(1);
+            g = gjToolbox.Grid.fromSeconds(0.05, 100);
+            C = gjToolbox.coeffTables(8);
+            tc.verifyError(@() gjToolbox.coreStartup(dyn, g, 1, 0, C, ...
+                Mode = "seeded"), 'gjToolbox:startup:seed');
+            tc.verifyError(@() gjToolbox.coreStartup(dyn, g, 1, 0, C, ...
+                Mode = "seeded", Seed = struct('A', zeros(1, 1, 3))), ...
+                'gjToolbox:startup:seed');
+        end
+
+        function tUnknownModeAndBadSizesError(tc)
+            % [CONTRACT] Every documented refusal.
+            dyn = tStartup.dynamics(1);
+            g = gjToolbox.Grid.fromSeconds(0.05, 100);
+            C = gjToolbox.coeffTables(8);
+            tc.verifyError(@() gjToolbox.coreStartup(dyn, g, 1, 0, C, ...
+                Mode = "guess"), 'gjToolbox:startup:mode');
+            tc.verifyError(@() gjToolbox.coreStartup(dyn, g, [1 2], 0, C), ...
+                'gjToolbox:startup:size');
+            short = gjToolbox.Grid.fromSeconds(0.05, 2);
+            tc.verifyError(@() gjToolbox.coreStartup(dyn, short, 1, 0, C), ...
+                'gjToolbox:startup:size');
+        end
+    end
+
+    % =====================================================================
+    methods (Static)
+
+        function dyn = dynamics(omega)
+            %DYNAMICS A prepared ONE-dimensional oscillator.
+            %   gjToolbox.referenceOscillator expands a scalar frequency to
+            %   three components, which is right for a user and wrong here:
+            %   a scalar state makes the stencil assertions readable and
+            %   makes a shape error impossible to mistake for a value
+            %   error.
+            src = gjToolbox.FunctionHandleSource( ...
+                @(t, R, V) -omega ^ 2 .* R, StateSize = 1, ...
+                Vectorized = "on", ...
+                Gradient = @(t, r, v) deal(-omega ^ 2, 0));
+            dyn = gjToolbox.Dynamics(src);
+            dyn = dyn.prepare(struct());
+        end
+
+        function [state, report] = run(order, omega, r0, v0, h, mode)
+            %RUN A startup on the one-dimensional oscillator.
+            if nargin < 6
+                mode = "centred";
+            end
+            dyn = tStartup.dynamics(omega);
+            g = gjToolbox.Grid.fromSeconds(h, 400);
+            C = gjToolbox.coeffTables(order);
+            [state, report] = gjToolbox.coreStartup(dyn, g, r0, v0, C, ...
+                Mode = mode);
+        end
+    end
+end

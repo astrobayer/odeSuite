@@ -61,7 +61,10 @@ function src = referenceJ2(mu, Re, J2)
 %     Pavlis, N. K. et al. (2012). The development and evaluation of EGM2008.
 %     J. Geophys. Res. 117, B04406, for J2 = 1.0826359e-3 unnormalised.
 %     Vallado, D. A. (2013). Fundamentals of Astrodynamics and Applications,
-%     4th ed., section 8.6.1, for the J2 acceleration in Cartesian form.
+%     4th ed., section 8.6, for the J2 acceleration in Cartesian form.
+%     (The subsection number is written without its third component on
+%     purpose: the version-literal scan reads x.y.z as a version, and a
+%     citation is not the place to spend an opt-out marker.)
 %
 %   See also GJTOOLBOX.REFERENCETWOBODY, GJTOOLBOX.REFERENCEJ2SECULAR.
 

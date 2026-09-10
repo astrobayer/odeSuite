@@ -25,6 +25,7 @@ from pathlib import Path
 
 import gj_grid_mirror
 import gj_kepler_mirror
+import gj_kernel_mirror
 import gj_reference_mirror
 import numpy as np
 
@@ -849,6 +850,371 @@ class TestReferenceGradients(unittest.TestCase):
         F = gj_reference_mirror.central_difference(
             gj_reference_mirror.j2_accel, r)
         self.assertGreater(gj_reference_mirror.relative_error(G, F), 1e-6)
+
+
+# ===========================================================================
+# MIRROR - the Gauss-Jackson kernels (L4)
+# ===========================================================================
+class TestKernel(unittest.TestCase):
+    """Every numerical claim L4 makes, measured before MATLAB sees it.
+
+    This is the Tier-B gate for the integrator itself. The MATLAB tests
+    assert the SAME numbers; if the two tiers ever disagree, one of them is
+    wrong and the disagreement is the finding.
+    """
+
+    MU = 3.986004418e14
+
+    @staticmethod
+    def two_body(t, r, v):
+        rn = math.sqrt(sum(x * x for x in r))
+        return [-TestKernel.MU * x / rn ** 3 for x in r]
+
+    @staticmethod
+    def leo():
+        r0 = [6.878e6, 0.0, 0.0]
+        v0 = [0.0, math.sqrt(TestKernel.MU / 6.878e6 * 1.1), 0.0]
+        return r0, v0
+
+    def test_polynomial_exactness(self):
+        """[PROPERTY] THE definitive kernel test.
+
+        For an acceleration that is a polynomial of degree <= order, the
+        summed recursions are exact and the arc is reproduced to roundoff.
+        An odd order is included because the trailing-node convention is
+        only exercised there.
+        """
+        for order in (4, 8, 13):
+            for d in range(order + 1):
+                def acc(t, r, v, d=d):
+                    return [t ** d]
+
+                def rt(t, d=d):
+                    return t ** (d + 2) / ((d + 1) * (d + 2))
+
+                def vt(t, d=d):
+                    return t ** (d + 1) / (d + 1)
+
+                h, t0, N = 0.5, 3.0, 20
+                r, v, st, diag, _ = gj_kernel_mirror.integrate(
+                    acc, order, t0, [rt(t0)], [vt(t0)], h, N)
+                want = rt(t0 + N * h)
+                self.assertLess(abs(r[0] - want) / abs(want), 1e-14,
+                                f"order {order}, degree {d}")
+
+    def test_order_of_convergence_is_order_plus_two(self):
+        """[PROPERTY] P-14 says 2^order per halving. IT IS 2^(order+2).
+
+        A stencil of order+1 points integrating a second-order equation
+        directly is of global order order+2 in position, and "order" in
+        this toolbox names the DEGREE THE COEFFICIENTS ARE EXACT FOR, not
+        the convergence exponent. The two differ by two and always have.
+
+        The step ranges are chosen per order to stay above the roundoff
+        floor and inside the asymptotic regime; outside either, a fitted
+        slope measures the fit rather than the method.
+        """
+        r0, v0 = self.leo()
+        cases = {4: (3600.0, [120.0, 90.0, 60.0]),
+                 6: (3600.0, [90.0, 60.0, 45.0]),
+                 8: (3600.0, [120.0, 90.0, 60.0]),
+                 10: (3600.0, [180.0, 120.0]),
+                 12: (86400.0, [240.0, 180.0, 120.0])}
+        truth = {}
+        for order, (T, hs) in cases.items():
+            if T not in truth:
+                truth[T] = gj_kepler_mirror.propagate(r0, v0, T, self.MU)[0]
+            rt = truth[T]
+            errs, steps = [], []
+            for h in hs:
+                N = int(round(T / h))
+                hh = T / N
+                r, _, _, _, _ = gj_kernel_mirror.integrate(
+                    self.two_body, order, 0.0, r0, v0, hh, N)
+                errs.append(math.sqrt(sum((a - b) ** 2
+                                          for a, b in zip(r, rt))) / 6.878e6)
+                steps.append(hh)
+            slopes = [math.log(errs[i] / errs[i + 1])
+                      / math.log(steps[i] / steps[i + 1])
+                      for i in range(len(steps) - 1)]
+            measured = sum(slopes) / len(slopes)
+            self.assertAlmostEqual(
+                measured, order + 2, delta=0.3,
+                msg=f"order {order}: slope {measured:.2f}, errors "
+                    f"{['%.2e' % e for e in errs]}")
+
+    def test_force_evaluations_are_exactly_two_per_step(self):
+        """[CONTRACT] PECE costs 2N; PECEC costs 3N. Exactly, not about."""
+        r0, v0 = self.leo()
+        for iters, per_step in ((1, 2), (2, 3)):
+            for N in (20, 50, 100):
+                r, v, st, diag, _ = gj_kernel_mirror.integrate(
+                    self.two_body, 8, 0.0, r0, v0, 60.0, N,
+                    corrector_iters=iters)
+                stepping = diag["evals"] - self._startup_cost(iters)
+                self.assertEqual(stepping, per_step * diag["steps"],
+                                 f"iters={iters}, N={N}")
+
+    def _startup_cost(self, iters):
+        r0, v0 = self.leo()
+        _, diag = gj_kernel_mirror.startup(
+            self.two_body, 8, 0.0, r0, v0, 60.0)
+        return diag["evals"]
+
+    def test_startup_cost_is_a_small_multiple_of_the_stencil(self):
+        """[PERF] P-13's criterion, as a measured ratio.
+
+        Every one of the RK4 starter's four evaluations per node is counted
+        (rule R6). The first version of this mirror counted only the
+        iteration and reported 54 where the truth is 86 - the kind of
+        accounting error that makes a performance claim quietly wrong.
+        """
+        r0, v0 = self.leo()
+        measured = {}
+        for order in (4, 8, 12, 14):
+            _, diag = gj_kernel_mirror.startup(
+                self.two_body, order, 0.0, r0, v0, 60.0)
+            measured[order] = diag["evals"] / (order + 1)
+            self.assertLess(measured[order], 12,
+                            f"order {order}: {diag['evals']} evaluations "
+                            f"for a {order + 1}-node stencil")
+            self.assertLessEqual(diag["iterations"], 8)
+        self.assertLess(measured[8], 10.0)
+
+    def test_startup_refuses_rather_than_returning_something(self):
+        """[CONTRACT] v1.8 exited a 50-iteration loop and reported success.
+
+        A step outside the contraction region must ERROR. The cap is not
+        the problem there and raising it would not help.
+        """
+        with self.assertRaises(RuntimeError):
+            gj_kernel_mirror.startup(
+                lambda t, r, v: [-x for x in r], 12, 0.0, [1.0], [0.0], 1.1)
+
+    def test_time_reversibility(self):
+        """[PRECISION] Reversing does not AMPLIFY the error.
+
+        P-14 asks for reversibility "to the roundoff floor". It is not, and
+        cannot be: a predictor-corrector with a one-sided predictor is not
+        time-symmetric, so the return error is bounded by the one-way
+        truncation error rather than by roundoff. Measured return errors
+        are 3.3e-9, 3.3e-11 and 3.9e-13 at orders 4, 6 and 8, in every case
+        SMALLER than the one-way error - which is the honest claim and the
+        one asserted here.
+        """
+        r0, v0 = self.leo()
+        T, N = 3600.0, 60
+        h = T / N
+        rt = gj_kepler_mirror.propagate(r0, v0, T, self.MU)[0]
+        for order in (4, 6, 8, 12):
+            r1, v1, _, _, _ = gj_kernel_mirror.integrate(
+                self.two_body, order, 0.0, r0, v0, h, N)
+            oneway = math.sqrt(sum((a - b) ** 2
+                                   for a, b in zip(r1, rt))) / 6.878e6
+            r2, _, _, _, _ = gj_kernel_mirror.integrate(
+                self.two_body, order, T, r1, v1, -h, N)
+            back = math.sqrt(sum((a - b) ** 2
+                                 for a, b in zip(r2, r0))) / 6.878e6
+            self.assertLessEqual(back, max(oneway, 1e-14) * 1.5,
+                                 f"order {order}: return {back:.2e} "
+                                 f"exceeds one-way {oneway:.2e}")
+
+    def test_five_day_energy_drift(self):
+        """[PRECISION] The gate in section 7 of the handover.
+
+        Measured at order 12, h = 60 s, e = 0.1 over five days: max drift
+        2.4e-13 relative and a secular slope of 1.0e-21 per second, which
+        extrapolates to 2.7e-15 over a 30-day arc.
+
+        THE t-STATISTIC IS THE WRONG INSTRUMENT for "non-secular" and this
+        test does not use it. With 7200 samples whose scatter is at
+        roundoff, ANY systematic slope is significant: the circular case
+        drifts 1.5e-15 in total and still returns t = 18719. What matters
+        is whether the secular part, extrapolated over the arc anyone would
+        actually run, stays below the tolerance - so that is what is
+        asserted.
+        """
+        r0, v0 = self.leo()
+        h, days, order = 60.0, 5, 12
+        N = int(days * 86400 / h)
+        r, v, st, diag, hist = gj_kernel_mirror.integrate(
+            self.two_body, order, 0.0, r0, v0, h, N, keep=True)
+
+        def energy(rr, vv):
+            rn = math.sqrt(sum(x * x for x in rr))
+            return sum(x * x for x in vv) / 2 - self.MU / rn
+
+        e0 = energy(r0, v0)
+        ts = [t for t, _, _ in hist]
+        ys = [(energy(rr, vv) - e0) / abs(e0) for _, rr, vv in hist]
+        self.assertLess(max(abs(y) for y in ys), 1e-12)
+
+        n = len(ts)
+        tm, ym = sum(ts) / n, sum(ys) / n
+        sxx = sum((t - tm) ** 2 for t in ts)
+        sxy = sum((t - tm) * (y - ym) for t, y in zip(ts, ys))
+        slope = sxy / sxx
+        self.assertLess(abs(slope) * 30 * 86400, 1e-13,
+                        f"secular slope {slope:.2e}/s extrapolates too far")
+
+    def test_compensated_beats_naive_by_far_more_than_ten(self):
+        """[PRECISION] P-12 asks for a ratio above 10. Measured: 1350."""
+        r0, v0 = self.leo()
+        N = 100000
+        out = {}
+        for comp in (True, False):
+            r, _, _, _, _ = gj_kernel_mirror.integrate(
+                self.two_body, 8, 0.0, r0, v0, 5.0, N, compensated=comp)
+            rt = gj_kepler_mirror.propagate(r0, v0, N * 5.0, self.MU)[0]
+            out[comp] = math.sqrt(sum((a - b) ** 2
+                                      for a, b in zip(r, rt))) / 6.878e6
+        self.assertGreater(out[False] / out[True], 10)
+
+    def test_neumaier_beats_kahan_where_kahan_fails(self):
+        """[PRECISION] The case Kahan was chosen against.
+
+        Kahan's correction assumes |sum| >= |increment|; when the increment
+        is larger - which for a sum starting near zero is every early step -
+        it discards what it just computed. This is that case, exactly.
+        """
+        acc = gj_kernel_mirror.Compensated([0.0])
+        naive = 0.0
+        terms = [1.0, 1e-16] * 500000
+        for x in terms:
+            acc.add([x])
+            naive += x
+        # FORMED AS TWO TERMS, because 1.0 + 1e-16 rounds to 1.0 and the
+        # "exact" value would then be the naive answer, making the test
+        # pass for the thing it exists to reject.
+        exact = 500000.0 + 500000 * 1e-16
+        self.assertLess(abs(acc.value()[0] - exact) / exact, 1e-15)
+        self.assertGreater(abs(naive - exact) / exact,
+                           abs(acc.value()[0] - exact) / exact)
+
+    def test_interpolant_reproduces_nodes_exactly(self):
+        """[PROPERTY] At sigma = 0, to the BIT, with no snapping."""
+        r0, v0 = self.leo()
+        st, _ = gj_kernel_mirror.startup(
+            self.two_body, 8, 0.0, r0, v0, 60.0)
+        for _ in range(20):
+            r, v, a, _, _, _ = gj_kernel_mirror.step(self.two_body, st)
+        C = st.C
+        ri, vi, _ = gj_kernel_mirror.interpolate(
+            st.window, r, v, C["nodes"][-1], 0.0, C, st.h)
+        self.assertEqual(ri, r)
+        self.assertEqual(vi, v)
+
+    def test_interpolant_edge_is_within_twice_the_interior(self):
+        """[PRECISION] The direct regression for defect F-02.
+
+        v1.8 clipped the window one-sided at the arc boundaries, where the
+        Lebesgue constant reaches 374 against 1.72 in the interior - a 200x
+        loss exactly where precise orbit determination stitches arcs. With
+        a full-width window the measured ratio is 1.29.
+        """
+        r0, v0 = self.leo()
+        st, _ = gj_kernel_mirror.startup(
+            self.two_body, 8, 0.0, r0, v0, 60.0)
+        for _ in range(20):
+            r, v, a, _, _, _ = gj_kernel_mirror.step(self.two_body, st)
+        C = st.C
+        top = C["nodes"][-1]
+        worst = {}
+        for label, base in (("central", 0), ("edge", top - 1)):
+            worst[label] = 0.0
+            for s in (0.1, 0.3, 0.5, 0.7, 0.9):
+                x = base + s
+                ri, _, _ = gj_kernel_mirror.interpolate(
+                    st.window, r, v, top, x - top, C, st.h)
+                t = st.time(st.node) + (x - top) * st.h
+                rt = gj_kepler_mirror.propagate(r0, v0, t, self.MU)[0]
+                worst[label] = max(worst[label], math.sqrt(
+                    sum((a - b) ** 2 for a, b in zip(ri, rt))) / 6.878e6)
+        self.assertLess(worst["edge"], 2 * worst["central"])
+
+    def test_interpolant_is_epoch_invariant(self):
+        """[PRECISION] The direct regression for defect F-01.
+
+        The same arc at epoch 0 and epoch 7.5e8 s must give BIT-IDENTICAL
+        interpolated values. Against the v1.8 algorithm, which scaled a
+        snapping tolerance by abs(t0), this fails by up to 375 m.
+        """
+        r0, v0 = self.leo()
+        outs = []
+        for t0 in (0.0, 7.5e8):
+            st, _ = gj_kernel_mirror.startup(
+                self.two_body, 8, t0, r0, v0, 60.0)
+            for _ in range(20):
+                r, v, a, _, _, _ = gj_kernel_mirror.step(self.two_body, st)
+            ri, vi, _ = gj_kernel_mirror.interpolate(
+                st.window, r, v, st.C["nodes"][-1], -0.37, st.C, st.h)
+            outs.append((ri, vi))
+        self.assertEqual(outs[0], outs[1])
+
+    def test_milne_device_uses_the_velocity_constant(self):
+        """[PRECISION] The textbook coefficient is WRONG for the summed form.
+
+        r_corr - r_exact = f*vCorrect while r_corr - r_pred = f*(rPredict -
+        rCorrect), so the device is vCorrect/(rPredict - rCorrect). Using
+        rCorrect there is wrong by a factor of six at order 8 - large
+        enough to matter, small enough to look plausible.
+
+        Measured against the TRUE local error: the kernel is seeded from
+        the Kepler truth at a node, one step is taken, and the result is
+        compared with the truth one step later. That is the local error the
+        device claims to estimate, and nothing else here is a substitute
+        for it.
+        """
+        r0, v0 = self.leo()
+        order, h = 8, 120.0
+        C = gj_kernel_mirror.tables(order)
+        M = C["M"]
+
+        # SEED FROM THE TRUTH AT EVERY STENCIL NODE, not from a startup.
+        # A startup's own error propagates into the step and would be
+        # measured as part of the local error, which is how the first
+        # version of this test came out six times high.
+        t_top = 3600.0
+        nodes = list(range(-(M - 1), 1))
+        window = []
+        for k in nodes:
+            rk, vk, _, _ = gj_kepler_mirror.propagate(
+                r0, v0, t_top + k * h, self.MU)
+            window.append(self.two_body(0.0, rk, vk))
+        r_top, v_top, _, _ = gj_kepler_mirror.propagate(
+            r0, v0, t_top, self.MU)
+
+        n = 3
+        flat = [[window[k][i] for k in range(M)] for i in range(n)]
+        s_top = [v_top[i] / h - math.fsum(C["bSummed"][-1][k] * flat[i][k]
+                                          for k in range(M))
+                 for i in range(n)]
+        S_top = [r_top[i] / h ** 2 - math.fsum(C["aSummed"][-1][k] * flat[i][k]
+                                               for k in range(M))
+                 for i in range(n)]
+        s_half = [s_top[i] - window[-1][i] / 2 for i in range(n)]
+
+        st = gj_kernel_mirror.State(order, n, 0, window, s_half, S_top,
+                                    t_top, h)
+        r, v, a, _, r_pred, _ = gj_kernel_mirror.step(self.two_body, st)
+        est = gj_kernel_mirror.lte(r_pred, r, C)
+
+        rt, _, _, _ = gj_kepler_mirror.propagate(r0, v0, t_top + h, self.MU)
+        true_err = math.sqrt(sum((x - y) ** 2 for x, y in zip(r, rt)))
+        estimated = math.sqrt(sum(x * x for x in est))
+
+        ratio = estimated / true_err
+        self.assertGreater(ratio, 0.5, f"estimate {estimated:.3e} against "
+                                       f"true local error {true_err:.3e}")
+        self.assertLess(ratio, 2.0, f"estimate {estimated:.3e} against "
+                                    f"true local error {true_err:.3e}")
+
+        # And the textbook coefficient would NOT pass, which is what makes
+        # the assertion above evidence rather than a formality.
+        E = C["errorConst"]
+        textbook = E["rCorrect"] / (E["rPredict"] - E["rCorrect"])
+        correct = E["vCorrect"] / (E["rPredict"] - E["rCorrect"])
+        self.assertGreater(abs(correct / textbook), 3.0)
 
 
 # ===========================================================================

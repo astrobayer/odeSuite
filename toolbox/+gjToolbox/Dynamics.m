@@ -1,0 +1,533 @@
+classdef Dynamics
+%DYNAMICS The adapter between a DynamicsSource and the kernels.
+%   NOT A FORCE MODEL, and it contains no physics (design rule R9). It adds
+%   exactly four things the frozen interface deliberately leaves out.
+%
+%   1 BUDGET COUNTING (R6). Every force evaluation in this toolbox passes
+%     through a gjToolbox.Budget, counted by phase. Force evaluations are
+%     the currency of the project: they are the cost function the integrator
+%     exists to minimise and the only machine-independent performance
+%     metric, so they are counted exactly rather than timed.
+%
+%   2 BINDING RESOLUTION (project decision Q1). "scalar", "vectorized" or
+%     "mex", fused or unfused, resolved ONCE at construction into two stored
+%     handles - one accel-only, one accel-plus-gradient - so the stepper
+%     picks between two function handles and there is NO MODE BRANCH INSIDE
+%     THE STEPPING LOOP. matlab.mixin.Heterogeneous dispatch is deliberately
+%     nowhere near the hot path; it can cost tens of microseconds per call.
+%
+%   3 VALIDATION. Shape is checked on the FIRST call and then trusted, with
+%     gjToolbox:dynamics:shapeChanged if it later differs. NaN and Inf are
+%     checked on EVERY call: cheap against any real force model, and it
+%     turns a silent divergence into a diagnosable one that names the time
+%     and the offending column. The GRADIENT is validated EAGERLY at
+%     construction against central differences of the supplied acceleration:
+%     a sign error or a transpose in Gr yields a plausible state transition
+%     matrix, a slowly converging least squares and a biased answer, and the
+%     place to catch that is here, not in month three.
+%
+%   4 THE FINITE-DIFFERENCE FALLBACK, for sources whose hasGradient() is
+%     false. Step rule cbrt(eps)*scale, a one-time gjToolbox:dynamics:
+%     fdGradient warning, and its cost stated: about 1e-8 relative, which
+%     caps state-transition-matrix accuracy at the same figure. It is a
+%     FALLBACK. Analytic gradients are the primary path (decision Q2), and
+%     that is why the STM tolerances elsewhere are 1e-12 rather than 1e-6.
+%
+%   WHERE m > 1 ACTUALLY MATTERS, because it is routinely misunderstood:
+%   with analytic gradients the variational columns are advanced by Gr and
+%   Gv, NOT by the force model. So the n-by-m accel call serves ensembles,
+%   batch members and multi-satellite arcs - not the state transition
+%   matrix.
+%
+%   SYNTAX
+%     dyn = gjToolbox.Dynamics(fcn)
+%     dyn = gjToolbox.Dynamics(source)
+%     dyn = gjToolbox.Dynamics(source, Binding = "vectorized")
+%     dyn = gjToolbox.Dynamics(source, Budget = b)
+%     A = dyn.accel(t, R, V)
+%     [A, Gr, Gv, Gp] = dyn.accelAndGradient(t, R, V)
+%
+%   PROPERTIES
+%     Source        gjToolbox.DynamicsSource  The wrapped source.
+%     Binding       string  [1 x 1]  "scalar" | "vectorized" | "mex", as
+%                                    RESOLVED, never as requested.
+%     Budget        gjToolbox.Budget          The counter. Handle semantics,
+%                                    shared with the planner and the
+%                                    diagnostics.
+%     StateSize     double  [1 x 1]  n, cached from the source.
+%     HasGradient   logical [1 x 1]  Whether partials are available at all,
+%                                    analytic or by fallback.
+%     GradientMode  string  [1 x 1]  "analytic" | "finiteDifference" |
+%                                    "none".
+%     Fused         logical [1 x 1]  Whether the source's evaluate() is
+%                                    cheaper than two calls.
+%     CountMode     string  [1 x 1]  "columns" (one evaluation per column,
+%                                    the default and what a real force
+%                                    model costs), "single" (one per call)
+%                                    or "none" (something closer to the
+%                                    model is counting).
+%     Phase         double  [1 x 1]  The gjToolbox.Phase index counted
+%                                    against. Set with withPhase().
+%
+%   METHODS
+%     Dynamics      Constructor. INPUTS src (function_handle or
+%                   gjToolbox.DynamicsSource); Binding string ("auto" |
+%                   "scalar" | "vectorized" | "mex", default "auto");
+%                   Budget gjToolbox.Budget (optional, one is made);
+%                   ValidateGradient logical (default true);
+%                   GradientTolerance double (default 1e-6, relative);
+%                   FiniteDifferenceFallback logical (default true) - set
+%                   false to get NO gradient rather than a 1e-8 substitute;
+%                   CountMode ("columns" | "single" | "none", default
+%                   "columns") - how many evaluations one accel() call
+%                   charges to the budget. OUTPUT dyn.
+%     prepare       Prepare the source for one run. INPUT context struct
+%                   [1x1]. OUTPUT dyn, with a prepared source.
+%     accel         Counted acceleration. INPUTS t double [1x1], R double
+%                   [n x m], V double [n x m]. OUTPUT A double [n x m].
+%     accelAndGradient  Counted acceleration and partials at column 1.
+%                   INPUTS t, R, V. OUTPUTS A [n x m]; Gr, Gv [n x n]; Gp
+%                   [n x p].
+%     withPhase     A copy counting against another phase. INPUT phase
+%                   (string | gjToolbox.Phase | double). OUTPUT dyn.
+%     release       Tear the source down. INPUTS none. OUTPUT dyn.
+%     snapshot      A value copy with no budget handle, for storing in a
+%                   gjToolbox.Solution. INPUTS none. OUTPUT dyn.
+%
+%   ERRORS
+%     gjToolbox:dynamics:snapshot         A stored snapshot was called. It
+%                                         is a record of how a run was
+%                                         configured, not a callable model.
+%     gjToolbox:dynamics:source           SRC is neither a function handle
+%                                         nor a gjToolbox.DynamicsSource.
+%     gjToolbox:dynamics:binding          An unknown binding, or "mex"
+%                                         requested from a source that
+%                                         declares no MEX entry point.
+%     gjToolbox:dynamics:shapeChanged     The acceleration changed shape
+%                                         after the first call.
+%     gjToolbox:dynamics:nonFinite        The acceleration is NaN or Inf.
+%                                         The message names t and the
+%                                         offending column.
+%     gjToolbox:dynamics:gradientMismatch The supplied gradient disagrees
+%                                         with central differences of the
+%                                         supplied acceleration beyond
+%                                         GradientTolerance.
+%     gjToolbox:dynamics:notPrepared      Raised by the source.
+%
+%   WARNINGS
+%     gjToolbox:dynamics:fdGradient  Partials will be finite-differenced.
+%                                    Issued ONCE per construction, with the
+%                                    accuracy cost in the message.
+%
+%   ALGORITHM
+%     The finite-difference step is h_j = cbrt(eps) * max(|x_j|, scale),
+%     which balances the O(h^2) truncation of the central difference against
+%     the O(eps/h) cancellation and puts the total near eps^(2/3) = 6e-11
+%     relative in the best case, degrading to about 1e-8 for a force model
+%     whose own evaluation is not exact to the last bit. SCALE is not
+%     guessed: it is the norm of the column being differenced, so the step
+%     follows the state instead of assuming metres.
+%
+%     The eager gradient check compares the supplied Gr and Gv against the
+%     same central differences at ONE probe state, and compares them
+%     RELATIVELY, against the norm of the difference quotient. An absolute
+%     comparison would pass a wrong gradient wherever the accelerations
+%     happen to be small, which for an orbit is most of the time.
+%
+%   EXAMPLE
+%     mu = 3.986004418e14;
+%     dyn = gjToolbox.Dynamics(@(t, r, v) -mu .* r ./ vecnorm(r) .^ 3);
+%     dyn = dyn.prepare(struct('MaxColumns', 1));
+%     a = dyn.accel(0, [6878e3; 0; 0], [0; 7.6e3; 0]);
+%     dyn.Budget.summary();
+%
+%   REFERENCES
+%     Press, W. H. et al. (2007). Numerical Recipes, 3rd ed., section 5.7,
+%     for the cbrt(eps) central-difference step.
+%
+%   See also GJTOOLBOX.DYNAMICSSOURCE, GJTOOLBOX.BUDGET,
+%   GJTOOLBOX.MODELVARIATIONAL.
+
+%   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
+%   provenance.
+%   Generated 2026-09-10 14:10 UTC by Claude Opus 5 (Anthropic).
+
+    properties (SetAccess = private)
+        Source
+        Binding (1, 1) string = "scalar"
+        Budget
+        StateSize
+        HasGradient (1, 1) logical = false
+        GradientMode (1, 1) string = "none"
+        Fused (1, 1) logical = false
+        CountMode (1, 1) string = "columns"
+        Phase (1, 1) double = 2
+    end
+
+    properties (Access = private)
+        BoundAccel                 % @(t, R, V) -> A, no mode branch inside
+        BoundGradient              % @(t, r, v) -> [Gr, Gv, Gp]
+    end
+
+    methods
+        function obj = Dynamics(src, opt)
+            %DYNAMICS Wrap a source or a handle, and resolve the binding.
+            arguments
+                src
+                opt.Binding (1, 1) string {mustBeMember(opt.Binding, ...
+                    ["auto", "scalar", "vectorized", "mex"])} = "auto"
+                opt.Budget = []
+                opt.ValidateGradient (1, 1) logical = true
+                opt.GradientTolerance (1, 1) double ...
+                    {mustBePositive, mustBeFinite} = 1e-6
+                opt.FiniteDifferenceFallback (1, 1) logical = true
+                opt.CountMode (1, 1) string {mustBeMember(opt.CountMode, ...
+                    ["columns", "single", "none"])} = "columns"
+                opt.Phase = gjToolbox.Phase.Predictor
+            end
+            if isa(src, 'function_handle')
+                src = gjToolbox.FunctionHandleSource(src);
+            elseif ~isa(src, 'gjToolbox.DynamicsSource')
+                error('gjToolbox:dynamics:source', ...
+                    ['A dynamics must be built from a function handle ' ...
+                     '@(t, r, v) or a gjToolbox.DynamicsSource subclass; ' ...
+                     'got %s.'], gjToolbox.valueSummary(src));
+            end
+            obj.Source = src;
+            obj.StateSize = src.StateSize;
+            obj.Fused = src.isFused();
+            obj.Phase = gjToolbox.Budget.indexOf(opt.Phase);
+            obj.CountMode = opt.CountMode;
+            obj.Budget = opt.Budget;
+            if isempty(obj.Budget)
+                obj.Budget = gjToolbox.Budget();
+            end
+            obj.Binding = obj.resolveBinding(opt.Binding);
+            obj = obj.bind();
+            obj = obj.resolveGradient(opt.ValidateGradient, ...
+                opt.GradientTolerance, opt.FiniteDifferenceFallback);
+        end
+
+        function obj = prepare(obj, context)
+            %PREPARE Prepare the source. Exactly once per run.
+            arguments
+                obj (1, 1) gjToolbox.Dynamics
+                context struct = struct()
+            end
+            obj.Source = obj.Source.prepare(context);
+            if ~isempty(obj.Source.ParameterSpec)
+                gjToolbox.DynamicsSource.checkSpec(obj.Source.ParameterSpec);
+            end
+            obj = obj.bind();
+        end
+
+        function A = accel(obj, t, R, V)
+            %ACCEL Counted, validated acceleration.
+            A = obj.BoundAccel(t, R, V);
+            obj.countCall(size(R, 2));
+            obj.checkResult(A, R, t);
+        end
+
+        function [A, Gr, Gv, Gp] = accelAndGradient(obj, t, R, V)
+            %ACCELANDGRADIENT Both, from one bound handle where fused.
+            if obj.Fused
+                [A, Gr, Gv, Gp] = obj.Source.evaluate(t, R, V, "all");
+            else
+                A = obj.BoundAccel(t, R, V);
+                [Gr, Gv, Gp] = obj.BoundGradient(t, R(:, 1), V(:, 1));
+            end
+            obj.countCall(size(R, 2));
+            obj.checkResult(A, R, t);
+        end
+
+        function obj = withPhase(obj, phase)
+            %WITHPHASE A copy that counts against a different phase.
+            %   A COPY, not a setter: gjToolbox.Dynamics is a value class,
+            %   so a kernel that switches phase cannot accidentally change
+            %   the phase of the object its caller still holds. The Budget
+            %   is a handle and IS shared, which is the point - one counter
+            %   per run, many views of it.
+            arguments
+                obj (1, 1) gjToolbox.Dynamics
+                phase
+            end
+            obj.Phase = gjToolbox.Budget.indexOf(phase);
+        end
+
+        function obj = release(obj)
+            %RELEASE Tear the source down. Called under onCleanup.
+            obj.Source = obj.Source.release();
+        end
+
+        function obj = snapshot(obj)
+            %SNAPSHOT A value copy carrying no live counter, for a Solution.
+            %   gjToolbox.Solution stores the dynamics that produced it, and
+            %   a stored solution still pointing at a live Budget would keep
+            %   counting after the run that made it had finished.
+            %
+            %   The bound callers are replaced by refusals rather than
+            %   emptied, so calling one says what a snapshot is instead of
+            %   failing on an empty handle.
+            obj.Budget = gjToolbox.Budget();
+            obj.BoundAccel = @(t, R, V) iSnapshotRefusal();
+            obj.BoundGradient = @(t, r, v) iSnapshotRefusal();
+        end
+    end
+
+    methods (Access = private)
+
+        function countCall(obj, m)
+            %COUNTCALL Charge the budget for one evaluation of M columns.
+            %   THE VARIATIONAL COLUMNS ARE NOT FORCE EVALUATIONS. With
+            %   analytic gradients they are advanced by Gr and Gv, which is
+            %   a matrix multiply, so charging m of them against the force
+            %   budget would overstate a state-transition run by a factor
+            %   of seven and make the one number this toolbox exists to
+            %   report meaningless. gjToolbox.modelVariational therefore
+            %   builds its outer adapter with CountMode = "none" and lets
+            %   the inner one, which does call the model, do the counting.
+            switch obj.CountMode
+                case "columns"
+                    obj.Budget.count(obj.Phase, m);
+                case "single"
+                    obj.Budget.count(obj.Phase, 1);
+                otherwise
+                    % "none": something closer to the model is counting.
+            end
+        end
+
+        function binding = resolveBinding(obj, requested)
+            %RESOLVEBINDING Settle the calling convention once, at build time.
+            hasMex = isprop(obj.Source, 'MexEntry') && ...
+                ~isempty(obj.Source.MexEntry);
+            switch requested
+                case "mex"
+                    if ~hasMex
+                        error('gjToolbox:dynamics:binding', ...
+                            ['Binding = "mex" was requested but %s ' ...
+                             'declares no MexEntry property. The MEX path ' ...
+                             'is opt-in from the SOURCE side, because only ' ...
+                             'the source knows whether its entry point ' ...
+                             'takes n-by-m natively.'], class(obj.Source));
+                    end
+                    binding = "mex";
+                case "auto"
+                    if hasMex
+                        binding = "mex";
+                    elseif isprop(obj.Source, 'Vectorized') && ...
+                            obj.Source.Vectorized
+                        binding = "vectorized";
+                    else
+                        binding = "scalar";
+                    end
+                otherwise
+                    binding = requested;
+            end
+        end
+
+        function obj = bind(obj)
+            %BIND Build the two callers. The only place the mode is read.
+            src = obj.Source;
+            switch obj.Binding
+                case "mex"
+                    entry = src.MexEntry;
+                    obj.BoundAccel = @(t, R, V) entry(t, R, V);
+                case "vectorized"
+                    obj.BoundAccel = @(t, R, V) src.accel(t, R, V);
+                otherwise
+                    % THE SCALAR BINDING GENUINELY CALLS PER COLUMN. Making
+                    % it an alias of the vectorised one would leave the
+                    % "every binding agrees bit for bit" test comparing a
+                    % thing with itself, which is the shape of test that
+                    % passes forever and proves nothing.
+                    obj.BoundAccel = @(t, R, V) iByColumn(src, t, R, V);
+            end
+        end
+
+        function obj = resolveGradient(obj, validate, tol, fallback)
+            %RESOLVEGRADIENT Analytic, finite-differenced, or absent.
+            src = obj.Source;
+            if src.hasGradient()
+                obj.HasGradient = true;
+                obj.GradientMode = "analytic";
+                obj.BoundGradient = @(t, r, v) src.gradient(t, r, v);
+                if validate
+                    obj.validateGradient(tol);
+                end
+                return
+            end
+            if ~fallback
+                % OMISSION IS DISTINGUISHABLE FROM CHOICE (rule R5). A
+                % caller who turned the fallback off asked for no gradient
+                % at all, and gets exactly that rather than a silent
+                % 1e-8 substitute.
+                obj.HasGradient = false;
+                obj.GradientMode = "none";
+                obj.BoundGradient = @(t, r, v) iNoGradient(class(src));
+                return
+            end
+            obj.HasGradient = true;
+            obj.GradientMode = "finiteDifference";
+            obj.BoundGradient = @(t, r, v) obj.finiteDifference(t, r, v);
+            warning('gjToolbox:dynamics:fdGradient', ...
+                ['%s declares no analytic gradient, so partials will be ' ...
+                 'central differences. Expect about 1e-8 relative ' ...
+                 'accuracy, which caps the state transition matrix at the ' ...
+                 'same figure - analytic gradients reach 1e-12. This is ' ...
+                 'the FALLBACK path (decision Q2).'], class(src));
+        end
+
+        function validateGradient(obj, tol)
+            %VALIDATEGRADIENT Catch a sign error or a transpose NOW.
+            n = obj.StateSize;
+            % A probe state with no symmetry and no zeros: a wrong sign or a
+            % transposed block survives r = [1;1;1] and does not survive
+            % this.
+            r = 1e6 * [6.878; 1.234; -2.345];
+            v = 1e3 * [0.517; 7.216; -1.083];
+            r = r(1:min(n, 3));
+            v = v(1:min(n, 3));
+            if n > 3
+                r(n) = 0;
+                v(n) = 0;
+                r(4:n) = 1e5 * (1:(n - 3)).';
+                v(4:n) = 1e2 * (1:(n - 3)).';
+            end
+            try
+                [Gr, Gv] = obj.Source.gradient(0, r, v);
+            catch err
+                if strcmp(err.identifier, 'gjToolbox:dynamics:noGradient')
+                    rethrow(err);
+                end
+                error('gjToolbox:dynamics:gradientMismatch', ...
+                    ['%s declares hasGradient() = true but gradient() ' ...
+                     'failed at the probe state: %s'], ...
+                    class(obj.Source), err.message);
+            end
+            [Fr, Fv] = obj.centralDifference(0, r, v);
+            iCompare(Gr, Fr, tol, 'Gr = da/dr', class(obj.Source));
+            iCompare(Gv, Fv, tol, 'Gv = da/dv', class(obj.Source));
+        end
+
+        function [Gr, Gv, Gp] = finiteDifference(obj, t, r, v)
+            %FINITEDIFFERENCE The fallback partials.
+            [Gr, Gv] = obj.centralDifference(t, r, v);
+            Gp = zeros(numel(r), 0);
+        end
+
+        function [Gr, Gv] = centralDifference(obj, t, r, v)
+            %CENTRALDIFFERENCE Partials by central differences, batched.
+            %   ONE VECTORISED CALL PER SIDE where the binding allows it:
+            %   2n scalar calls per gradient would dominate the budget of
+            %   any run that used the fallback, which is exactly the run
+            %   that can least afford it.
+            n = numel(r);
+            step = nthroot(eps, 3);
+            hr = step * max(abs(r), norm(r) / max(n, 1));
+            hv = step * max(abs(v), norm(v) / max(n, 1));
+            hr(hr == 0) = step;
+            hv(hv == 0) = step;
+
+            Rp = repmat(r, 1, n) + diag(hr);
+            Rm = repmat(r, 1, n) - diag(hr);
+            Vc = repmat(v, 1, n);
+            Ap = obj.BoundAccel(t, Rp, Vc);
+            Am = obj.BoundAccel(t, Rm, Vc);
+            obj.Budget.count(obj.Phase, 2 * n);
+            Gr = (Ap - Am) ./ (2 * hr.');
+
+            Vp = repmat(v, 1, n) + diag(hv);
+            Vm = repmat(v, 1, n) - diag(hv);
+            Rc = repmat(r, 1, n);
+            Bp = obj.BoundAccel(t, Rc, Vp);
+            Bm = obj.BoundAccel(t, Rc, Vm);
+            obj.Budget.count(obj.Phase, 2 * n);
+            Gv = (Bp - Bm) ./ (2 * hv.');
+        end
+
+        function checkResult(~, A, R, t)
+            %CHECKRESULT Shape and finiteness, on every call.
+            %   P-09 says to check the shape once and then trust it, caching
+            %   n. THIS IS A VALUE CLASS and accel() returns only the
+            %   acceleration, so there is nowhere to cache it that the next
+            %   call would see - and the alternative, making Dynamics a
+            %   handle, would put shared mutable state exactly where rule 5
+            %   of the interface forbids it. The check is therefore repeated
+            %   and costs two integer comparisons, which is below the noise
+            %   of the multiply that produced A.
+            if size(A, 1) ~= size(R, 1) || size(A, 2) ~= size(R, 2)
+                error('gjToolbox:dynamics:shapeChanged', ...
+                    ['The acceleration is %s but the state is %s at ' ...
+                     't = %.17g. accel() must return exactly the shape it ' ...
+                     'was given: the kernel writes it straight into an ' ...
+                     'n-by-m ring buffer.'], mat2str(size(A)), ...
+                    mat2str(size(R)), t);
+            end
+            bad = find(any(~isfinite(A), 1), 1);
+            if ~isempty(bad)
+                error('gjToolbox:dynamics:nonFinite', ...
+                    ['The acceleration is not finite at t = %.17g, ' ...
+                     'column %d of %d. A NaN here becomes a NaN ' ...
+                     'trajectory that no later assertion attributes back ' ...
+                     'to the force model, so it is caught at the source.'], ...
+                    t, bad, size(A, 2));
+            end
+        end
+    end
+end
+
+% =========================================================================
+function iCompare(analytic, numeric, tol, name, srcName)
+%ICOMPARE Relative agreement, or a message that says which one is wrong.
+%   RELATIVE, against the norm of the difference quotient. An absolute
+%   comparison passes a wrong gradient wherever the accelerations happen to
+%   be small, which for an orbit is most of the time.
+scale = max(norm(numeric, 'fro'), realmin);
+err = norm(analytic - numeric, 'fro') / scale;
+if err <= tol
+    return
+end
+extra = '';
+if norm(analytic.' - numeric, 'fro') / scale <= tol
+    extra = ' The TRANSPOSE agrees, so the block is transposed.';
+elseif norm(analytic + numeric, 'fro') / scale <= tol
+    extra = ' The NEGATIVE agrees, so the sign is wrong.';
+end
+error('gjToolbox:dynamics:gradientMismatch', ...
+    ['%s: %s disagrees with central differences by %.3g relative, ' ...
+     'against a tolerance of %.3g.%s A wrong gradient yields a ' ...
+     'plausible state transition matrix and a biased least squares, ' ...
+     'which is why it is caught at construction.'], ...
+    srcName, name, err, tol, extra);
+end
+
+% =========================================================================
+function A = iByColumn(src, t, R, V)
+%IBYCOLUMN The scalar binding: one call per column, no vectorisation.
+A = zeros(size(R));
+for j = 1:size(R, 2)
+    A(:, j) = src.accel(t, R(:, j), V(:, j));
+end
+end
+
+% =========================================================================
+function varargout = iNoGradient(srcName)
+%INOGRADIENT The refusal a caller gets with the fallback switched off.
+error('gjToolbox:dynamics:noGradient', ...
+    ['%s supplies no analytic gradient and FiniteDifferenceFallback was ' ...
+     'set false, so no partials exist. Turn the fallback on to accept ' ...
+     'about 1e-8 relative accuracy, or give the source a gradient.'], ...
+    srcName);
+varargout = {};                                                   %#ok<UNRCH>
+end
+
+% =========================================================================
+function varargout = iSnapshotRefusal()
+%ISNAPSHOTREFUSAL A stored snapshot is a record, not a model.
+error('gjToolbox:dynamics:snapshot', ...
+    ['This gjToolbox.Dynamics is a SNAPSHOT stored in a ' ...
+     'gjToolbox.Solution: it records how a run was configured and ' ...
+     'carries no live budget or bound caller. Build a fresh ' ...
+     'gjToolbox.Dynamics from the same source to evaluate anything.']);
+varargout = {};                                                   %#ok<UNRCH>
+end

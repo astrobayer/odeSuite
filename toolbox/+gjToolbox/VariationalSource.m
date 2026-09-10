@@ -1,0 +1,232 @@
+classdef VariationalSource < gjToolbox.DynamicsSource
+%VARIATIONALSOURCE The extended second-order system: trajectory plus partials.
+%   Built by gjToolbox.modelVariational, which is the documented entry
+%   point; this class is the machinery behind it and is public only because
+%   the namespace is one flat level.
+%
+%   THE THEORY, IN THE FORM THE KERNEL NEEDS IT. With a = a(t, r, v, p),
+%   write Phi = d[r;v]/d[r0;v0] and S = d[r;v]/dp. The POSITION blocks obey
+%     Phi_r'' = Gr Phi_r + Gv Phi_r'
+%     S_r''   = Gr S_r   + Gv S_r'   + Gp
+%   which are SECOND ORDER IN THE SAME FORM as the trajectory. So they are
+%   integrated by the same Gauss-Jackson kernel, on the same grid, as extra
+%   columns of the n-by-m state matrix. No separate integrator, no
+%   first-order stacking, no second error budget. That is design rule R4,
+%   and it is the single most important capability v1.8 lacked.
+%
+%   ONE GRADIENT PER CALL, APPLIED TO EVERY COLUMN. Gr, Gv and Gp are
+%   evaluated once, at the TRAJECTORY column, and then applied to all the
+%   others with one matrix multiply. Calling the gradient per column would
+%   be both wrong (the variational equations are linearised about the
+%   trajectory, not about each column) and m times too expensive.
+%
+%   THE COLUMNS ARE LINEAR IN THE STATE, which the corrector can exploit:
+%   past the trajectory column there is nothing for it to iterate on. With
+%   PECE that saves nothing; with CorrectorIters = "auto" it stops the
+%   linear columns from driving extra sweeps.
+%
+%   SYNTAX
+%     src = gjToolbox.VariationalSource(dyn, mode, columnMap)
+%
+%   PROPERTIES
+%     StateSize      double  [1 x 1]  n, from the inner dynamics.
+%     ParameterRule  any     [1 x 1]  Carried through from the inner source.
+%     Inner          gjToolbox.Dynamics [1 x 1]  The base dynamics. It does
+%                                     the counting, because it is what calls
+%                                     the force model.
+%     Mode           string  [1 x 1]  "stm" | "params" | "stm+params".
+%     ColumnMap      struct  [1 x 1]  What each column is. Fields:
+%                       .Columns      double [1x1]  m
+%                       .StateSize    double [1x1]  n
+%                       .Trajectory   double [1x1]  always 1
+%                       .PhiR         double [1xn]  d/dr0 column indices
+%                       .PhiV         double [1xn]  d/dv0 column indices
+%                       .Parameter    double [1xq]  sensitivity columns
+%                       .ParameterId  double [1xq]  which parameter each is
+%                       .Mode         string [1x1]
+%     Windows        double  [q x 2]  ActiveFrom and ActiveTo per carried
+%                                     sensitivity column, s.
+%
+%   METHODS
+%     VariationalSource  Constructor. INPUTS dyn gjToolbox.Dynamics; mode
+%                   string [1x1]; columnMap struct [1x1]; windows double
+%                   [q x 2]. OUTPUT src.
+%     prepare       Prepare the inner dynamics. INPUT context struct [1x1].
+%                   OUTPUT src.
+%     accel         The extended right-hand side. INPUTS t double [1x1], R
+%                   double [n x m], V double [n x m]. OUTPUT A double
+%                   [n x m].
+%     hasGradient   INPUTS none. OUTPUT tf logical [1x1]; always false - the
+%                   extended system's own second derivative is not needed
+%                   and is not supplied.
+%     initialState  (Static) The initial n-by-m R and V for a column map.
+%                   INPUTS columnMap struct, r0 double [n x 1], v0 double
+%                   [n x 1]. OUTPUTS R, V double [n x m].
+%
+%   ERRORS
+%     gjToolbox:variational:noGradient  The inner dynamics has no gradient,
+%                                       so there is nothing to linearise.
+%     gjToolbox:variational:columns     R has a different column count from
+%                                       the ColumnMap it was built for.
+%
+%   ALGORITHM
+%     Column 1 is a(t, r, v). Every state-transition column j obeys
+%     Gr R(:,j) + Gv V(:,j). Every sensitivity column adds Gp(:, k) while
+%     its parameter's window is open and nothing once it has closed - after
+%     which the column obeys the HOMOGENEOUS equation and is simply
+%     transported by Phi, which is what makes the time-windowed scheme
+%     possible.
+%
+%   EXAMPLE
+%     vdyn = gjToolbox.modelVariational(dyn, "stm");
+%     [R0, V0] = gjToolbox.VariationalSource.initialState( ...
+%         vdyn.Source.ColumnMap, r0, v0);
+%
+%   REFERENCES
+%     Montenbruck, O. and Gill, E. (2000). Satellite Orbits, section 7.1,
+%     for the second-order variational equations.
+%
+%   See also GJTOOLBOX.MODELVARIATIONAL, GJTOOLBOX.DYNAMICS.
+
+%   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
+%   provenance.
+%   Generated 2026-09-10 14:10 UTC by Claude Opus 5 (Anthropic).
+
+    properties (SetAccess = protected)
+        StateSize
+        ParameterRule
+    end
+
+    properties (SetAccess = private)
+        Inner
+        Mode (1, 1) string = "stm"
+        ColumnMap
+        Windows = zeros(0, 2)
+    end
+
+    methods
+        function obj = VariationalSource(dyn, mode, columnMap, windows)
+            %VARIATIONALSOURCE Wrap a dynamics as its extended system.
+            arguments
+                dyn (1, 1) gjToolbox.Dynamics
+                mode (1, 1) string
+                columnMap (1, 1) struct
+                windows double = zeros(0, 2)
+            end
+            if ~dyn.HasGradient
+                error('gjToolbox:variational:noGradient', ...
+                    ['%s has no gradient, so there is nothing to ' ...
+                     'linearise about. Give the source an analytic ' ...
+                     'gradient (the primary path, decision Q2), or leave ' ...
+                     'FiniteDifferenceFallback on and accept about 1e-8 ' ...
+                     'relative on the state transition matrix.'], ...
+                    class(dyn.Source));
+            end
+            obj.Inner = dyn;
+            obj.Mode = mode;
+            obj.ColumnMap = columnMap;
+            obj.Windows = windows;
+            obj.StateSize = dyn.StateSize;
+            obj.ParameterRule = dyn.Source.ParameterRule;
+            obj.Breakpoints = dyn.Source.Breakpoints;
+        end
+
+        function obj = prepare(obj, context)
+            %PREPARE Prepare the inner dynamics; carry its spec upward.
+            arguments
+                obj (1, 1) gjToolbox.VariationalSource
+                context struct = struct()
+            end
+            obj.Inner = obj.Inner.prepare(context);
+            obj.ParameterSpec = obj.Inner.Source.ParameterSpec;
+            obj.Breakpoints = obj.Inner.Source.Breakpoints;
+            obj.IsPrepared = true;
+        end
+
+        function A = accel(obj, t, R, V)
+            %ACCEL The extended right-hand side, one gradient for all of it.
+            obj.requirePrepared();
+            map = obj.ColumnMap;
+            m = size(R, 2);
+            if m ~= map.Columns
+                error('gjToolbox:variational:columns', ...
+                    ['The state has %d columns and the column map ' ...
+                     'describes %d. The map is built once by the planner ' ...
+                     'and is what every consumer slices the answer with, ' ...
+                     'so a mismatch is a layout error rather than ' ...
+                     'something to reshape around.'], m, map.Columns);
+            end
+
+            r = R(:, 1);
+            v = V(:, 1);
+            [a1, Gr, Gv, Gp] = obj.Inner.accelAndGradient(t, r, v);
+
+            A = zeros(size(R));
+            A(:, 1) = a1;
+            linear = [map.PhiR, map.PhiV, map.Parameter];
+            if ~isempty(linear)
+                A(:, linear) = Gr * R(:, linear) + Gv * V(:, linear);
+            end
+
+            % THE INHOMOGENEOUS TERM, ONLY WHILE THE WINDOW IS OPEN. Outside
+            % it the column obeys the homogeneous equation and is simply
+            % transported by Phi - which is the whole basis of the
+            % time-windowed scheme, and the reason a 288-parameter arc
+            % carries about ten columns rather than 295.
+            for k = 1:numel(map.Parameter)
+                col = map.Parameter(k);
+                pid = map.ParameterId(k);
+                if pid <= size(Gp, 2) && obj.isOpen(k, t)
+                    A(:, col) = A(:, col) + Gp(:, pid);
+                end
+            end
+        end
+
+        function tf = hasGradient(~)
+            %HASGRADIENT The extended system supplies no second derivative.
+            tf = false;
+        end
+
+        function obj = release(obj)
+            %RELEASE Tear down the inner dynamics too.
+            obj.Inner = obj.Inner.release();
+            obj.IsPrepared = false;
+        end
+    end
+
+    methods (Access = private)
+        function tf = isOpen(obj, k, t)
+            %ISOPEN Is carried sensitivity column K forced at time T.
+            if isempty(obj.Windows)
+                tf = true;
+                return
+            end
+            tf = t >= obj.Windows(k, 1) && t <= obj.Windows(k, 2);
+        end
+    end
+
+    methods (Static)
+        function [R, V] = initialState(map, r0, v0)
+            %INITIALSTATE The n-by-m initial condition for a column map.
+            %   Phi_r(t0) = [I, 0], Phi_r'(t0) = [0, I], S_r(t0) = 0,
+            %   S_r'(t0) = 0. Written here rather than in the driver so
+            %   that the layout and its initial condition cannot disagree.
+            arguments
+                map (1, 1) struct
+                r0 (:, 1) double
+                v0 (:, 1) double
+            end
+            n = numel(r0);
+            R = zeros(n, map.Columns);
+            V = zeros(n, map.Columns);
+            R(:, 1) = r0;
+            V(:, 1) = v0;
+            if ~isempty(map.PhiR)
+                R(:, map.PhiR) = eye(n);
+            end
+            if ~isempty(map.PhiV)
+                V(:, map.PhiV) = eye(n);
+            end
+        end
+    end
+end

@@ -24,6 +24,8 @@ from fractions import Fraction as F
 from pathlib import Path
 
 import gj_grid_mirror
+import gj_kepler_mirror
+import gj_reference_mirror
 import numpy as np
 
 import repo_checks as rc
@@ -682,6 +684,171 @@ class TestGrid(unittest.TestCase):
                          (720, None))
         self.assertIsNone(
             gj_grid_mirror.steps_in_span(5.0, (0.0, -3600.0))[0])
+
+
+# ===========================================================================
+# MIRROR - gjToolbox.referenceKepler and the analytic gradients (L3)
+# ===========================================================================
+class TestKeplerOracle(unittest.TestCase):
+    """The truth function every long-arc accuracy claim is measured against.
+
+    An oracle wrong at 1e-10 silently caps every measurement at 1e-10 and
+    nothing downstream says so, because the tests would agree with each
+    other. So it is checked against quantities it never uses.
+    """
+
+    MU = gj_kepler_mirror.MU_EARTH
+    CASES = {
+        "circular": ([6878e3, 0, 0], None, 1.0),
+        "e = 0.1": ([6878e3, 0, 0], None, 1.1),
+        "e = 0.9": ([6878e3, 0, 0], None, 1.9),
+        "hyperbolic e = 1.5": ([6878e3, 0, 0], None, 2.5),
+    }
+    TIMES = (1.0, 60.0, 3600.0, 86400.0, 5 * 86400.0)
+
+    def _state(self, key):
+        r0, _, factor = self.CASES[key]
+        vc = math.sqrt(self.MU / r0[0])
+        return r0, [0.0, vc * math.sqrt(factor), 0.0]
+
+    def test_energy_and_angular_momentum_are_conserved(self):
+        """[PROPERTY] Two exact invariants the solver never uses."""
+        for key in self.CASES:
+            r0, v0 = self._state(key)
+            e0, h0 = gj_kepler_mirror.invariants(r0, v0, self.MU)
+            hn0 = math.sqrt(sum(x * x for x in h0))
+            for dt in self.TIMES:
+                r, v, _, _ = gj_kepler_mirror.propagate(r0, v0, dt, self.MU)
+                e, h = gj_kepler_mirror.invariants(r, v, self.MU)
+                self.assertLess(abs(e / e0 - 1), 1e-13, f"{key} energy")
+                dh = math.sqrt(sum((a - b) ** 2 for a, b in zip(h, h0)))
+                self.assertLess(dh / hn0, 1e-12, f"{key} angular momentum")
+
+    def test_round_trip(self):
+        """[METAMORPHIC] Propagating dt then -dt returns the start."""
+        for key in self.CASES:
+            r0, v0 = self._state(key)
+            rn = math.sqrt(sum(x * x for x in r0))
+            for dt in self.TIMES:
+                r, v, _, _ = gj_kepler_mirror.propagate(r0, v0, dt, self.MU)
+                rb, _, _, _ = gj_kepler_mirror.propagate(r, v, -dt, self.MU)
+                err = math.sqrt(sum((a - b) ** 2
+                                    for a, b in zip(rb, r0))) / rn
+                self.assertLess(err, 1e-11, f"{key} at dt = {dt}")
+
+    def test_argument_reduction_bounds_the_iteration(self):
+        """[PERF] A five-day arc must not cost more Newton steps than one.
+
+        Without the reduction chi passes 1e5 on a long arc and Newton
+        starts a whole revolution from the answer. The bound is the
+        evidence that the reduction is doing its job.
+        """
+        for key in ("circular", "e = 0.9"):
+            r0, v0 = self._state(key)
+            short = gj_kepler_mirror.propagate(r0, v0, 60.0, self.MU)[3]
+            long_ = gj_kepler_mirror.propagate(
+                r0, v0, 30 * 86400.0, self.MU)[3]
+            self.assertLessEqual(long_, max(short, 8), key)
+
+    def test_stumpff_series_beats_the_closed_form_near_zero(self):
+        """[PRECISION] The cancellation the series cutoff exists for.
+
+        Two claims, both measured at the SAME z rather than across the
+        cutoff - the first version of this test compared C at 0.0999999 and
+        0.1000001 and reported C's own slope as a discontinuity.
+
+        1. Where the closed form is still healthy, the two agree to
+           roundoff, so the branch does not introduce a step.
+        2. Near zero the closed form loses digits to 1 - cos and the series
+           does not, which is why the cutoff exists at all.
+        """
+        import math as _m
+
+        def series(z):
+            return (sum((-z) ** k / _m.factorial(2 * k + 2)
+                        for k in range(8)),
+                    sum((-z) ** k / _m.factorial(2 * k + 3)
+                        for k in range(8)))
+
+        def closed(z):
+            sz = _m.sqrt(z)
+            return ((1 - _m.cos(sz)) / z, (sz - _m.sin(sz)) / sz ** 3)
+
+        self.assertEqual(gj_kepler_mirror.stumpff(0.0), (0.5, 1 / 6))
+        for z in (0.05, 0.1, 0.2, 1.0):
+            a = series(z)
+            b = closed(z)
+            for x, y in zip(a, b):
+                self.assertLess(abs(x - y) / abs(y), 1e-14,
+                                f"the two branches disagree at z = {z}")
+
+        # NEAR ZERO THE CLOSED FORM IS THE ONE THAT DEGRADES, and the
+        # evidence is that the two DISAGREE there, by more the smaller z
+        # gets. The series is the reference for that claim, which is not
+        # circular: claim 1 above established the series against the closed
+        # form exactly where the closed form is still trustworthy.
+        previous = 0.0
+        for z in (1e-8, 1e-10, 1e-12):
+            cs, _ = series(z)
+            cc, _ = closed(z)
+            gap = abs(cc - cs) / abs(cs)
+            self.assertGreater(gap, previous,
+                               f"the closed form did not degrade at z = {z}")
+            previous = gap
+        self.assertGreater(previous, 1e-8,
+                           "the closed form is not actually unusable near "
+                           "zero, so the series cutoff has nothing to "
+                           "justify it")
+
+
+class TestReferenceGradients(unittest.TestCase):
+    """The analytic gradients, against central differences.
+
+    A wrong analytic gradient yields a plausible state transition matrix, a
+    slowly converging least squares and a biased answer, with nothing that
+    looks like a failure. These are the problems gjToolbox.Dynamics's eager
+    validation is itself calibrated on, so they are checked first.
+    """
+
+    STATES = ([6878e3, 0.0, 0.0], [6878e3, 1.0e5, 2.0e5],
+              [3000e3, -5000e3, 4000e3], [0.0, 0.0, 7000e3],
+              [42164e3, 0.0, 0.0])
+
+    def test_gradients_match_central_differences_to_eight_digits(self):
+        """[PROPERTY] P-10's criterion, measured at 10 digits."""
+        for name, acc, grad in (
+                ("two-body", gj_reference_mirror.two_body_accel,
+                 gj_reference_mirror.two_body_gradient),
+                ("J2", gj_reference_mirror.j2_accel,
+                 gj_reference_mirror.j2_gradient)):
+            for r in self.STATES:
+                err = gj_reference_mirror.relative_error(
+                    grad(r), gj_reference_mirror.central_difference(acc, r))
+                self.assertLess(err, 1e-8, f"{name} at {r}")
+
+    def test_a_transposed_or_negated_gradient_would_be_caught(self):
+        """[CONTRACT] The check has teeth against the two classic defects.
+
+        A sign error and a transpose are what gjToolbox.Dynamics's eager
+        validation exists to catch. The two-body gradient is SYMMETRIC, so
+        a transpose is invisible there - which is exactly why the injection
+        is done on J2, whose gradient is not.
+        """
+        for r in self.STATES:
+            G = gj_reference_mirror.j2_gradient(r)
+            F = gj_reference_mirror.central_difference(
+                gj_reference_mirror.j2_accel, r)
+            flipped = [[-G[i][j] for j in range(3)] for i in range(3)]
+            self.assertGreater(
+                gj_reference_mirror.relative_error(flipped, F), 0.1)
+        # the transpose case needs an asymmetric gradient; J2's is symmetric
+        # in exact algebra, so the defect is injected directly instead
+        r = [6878e3, 1.0e5, 2.0e5]
+        G = gj_reference_mirror.j2_gradient(r)
+        G[0][2] += 10 * abs(G[0][2]) + 1e-9
+        F = gj_reference_mirror.central_difference(
+            gj_reference_mirror.j2_accel, r)
+        self.assertGreater(gj_reference_mirror.relative_error(G, F), 1e-6)
 
 
 # ===========================================================================

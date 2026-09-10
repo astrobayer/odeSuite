@@ -1,0 +1,480 @@
+classdef tGjDynamics < matlab.unittest.TestCase
+%TGJDYNAMICS Tests for the dynamics interface and its adapter.
+%   Class map (every test declares its class in its own H1 comment):
+%     [UNIT]        one function, one behaviour, deterministic
+%     [PROPERTY]    an identity that must hold for all inputs in a set
+%     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
+%     [PRECISION]   roundoff, conditioning, scale and epoch invariance
+%     [PERF]        cost, in force evaluations first and seconds second
+%     [REGRESSION]  frozen fixture comparison
+%
+%   THE CONFORMANCE HARNESS IS EXPORTABLE, and that is deliberate. The
+%   force-model toolbox will be written against gjToolbox.DynamicsSource by
+%   someone who cannot see this repository, so tGjDynamics.conformance(src)
+%   is a static method they can call on their own subclass. If it passes,
+%   the integrator will accept the source; if it does not, the message says
+%   which rule was broken. Keeping it inside a test method would have made
+%   it unreachable and the interface unverifiable from the outside.
+%
+%   SYNTAX
+%     results = runtests('tGjDynamics')
+%     problems = tGjDynamics.conformance(mySource)
+%
+%   INPUTS
+%     (none) A test class takes no arguments.
+%
+%   OUTPUTS
+%     (none) Results are reported through the MATLAB unit-test framework.
+%
+%   ERRORS
+%     (none) This class raises no errors of its own.
+%
+%   ALGORITHM
+%     Lifecycle claims are asserted against a mock that RECORDS what
+%     happened, not against a reading of the documentation. The distinction
+%     matters: "prepare is called once" is a promise the integrator makes,
+%     and a promise nothing observes is a comment.
+%
+%   EXAMPLE
+%     runtests('tGjDynamics', 'Tag', 'contract')
+%
+%   See also GJTOOLBOX.DYNAMICSSOURCE, GJTOOLBOX.DYNAMICS,
+%   MOCKDYNAMICSSOURCE.
+
+%   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
+%   provenance.
+%   Generated 2026-09-10 15:30 UTC by Claude Opus 5 (Anthropic).
+
+    properties (TestParameter)
+        binding = {'scalar', 'vectorized'};
+    end
+
+    methods (TestClassSetup)
+        function addPaths(tc)
+            import matlab.unittest.fixtures.PathFixture
+            here = fileparts(mfilename('fullpath'));
+            root = fileparts(here);
+            tc.applyFixture(PathFixture(fullfile(root, 'toolbox')));
+            tc.applyFixture(PathFixture(here));
+        end
+    end
+
+    % =====================================================================
+    methods (Test, TestTags = {'contract'})
+
+        function tConformanceHarnessAcceptsTheShippedSources(tc)
+            % [CONTRACT] Every source this toolbox ships conforms.
+            sources = {mockDynamicsSource(), ...
+                gjToolbox.referenceOscillator(1), ...
+                gjToolbox.referenceTwoBody(), ...
+                gjToolbox.referenceJ2()};
+            for k = 1:numel(sources)
+                problems = tGjDynamics.conformance(sources{k});
+                tc.verifyEmpty(problems, sprintf('%s: %s', ...
+                    class(sources{k}), strjoin(problems, '; ')));
+            end
+        end
+
+        function tConformanceHarnessHasTeeth(tc)
+            % [CONTRACT] The other half: it must reject a broken source.
+            %   A harness that accepts everything is what a force-model
+            %   author would discover the hard way, in month three.
+            broken = mockDynamicsSource(ClaimsGradient = true);
+            problems = tGjDynamics.conformance(broken);
+            tc.verifyNotEmpty(problems, ...
+                'a source with a dishonest hasGradient() was accepted');
+        end
+
+        function tLifecycleIsObserved(tc)
+            % [CONTRACT] prepare exactly once, before any accel.
+            src = mockDynamicsSource();
+            log = src.Log;
+            tc.verifyError(@() src.accel(0, ones(3, 1), ones(3, 1)), ...
+                'gjToolbox:dynamics:notPrepared');
+            tc.verifyEqual(log.Accels, 0);
+
+            src = src.prepare(struct('Span', [0 100], ...
+                'StencilSpan', [0 100]));
+            tc.verifyEqual(log.Prepares, 1);
+            tc.verifyTrue(src.IsPrepared);
+            src.accel(0, ones(3, 1), ones(3, 1));
+            tc.verifyEqual(log.Accels, 1);
+            tc.verifyEqual(log.Prepares, 1, ...
+                'prepare ran more than once');
+        end
+
+        function tReleaseRunsEvenWhenTheRunThrows(tc)
+            % [CONTRACT] onCleanup tears the model down on a failed run.
+            src = mockDynamicsSource();
+            log = src.Log;
+            dyn = gjToolbox.Dynamics(src);
+            dyn = dyn.prepare(struct('Span', [0 1], 'StencilSpan', [0 1]));
+            tc.verifyError(@() iThrowingRun(dyn), 'gjToolbox:test:injected');
+            tc.verifyEqual(log.Releases, 1, ...
+                'release did not run when the run threw');
+
+            function iThrowingRun(dynamics)
+                closer = onCleanup(@() dynamics.release());          %#ok<NASGU>
+                error('gjToolbox:test:injected', 'injected failure');
+            end
+        end
+
+        function tSpanDependentParameterCount(tc)
+            % [CONTRACT] The SAME object gives 288 over a day, 8640 over 30.
+            %   This is why ParameterSpec is materialised by prepare and not
+            %   declared at construction: the count is a property of the
+            %   ARC, and a model that fixed it at construction would be
+            %   wrong for every arc but the first.
+            src = mockDynamicsSource(ParametersPerBucket = 3, ...
+                BucketSeconds = 900);
+            day = src.prepare(struct('Span', [0 86400], ...
+                'StencilSpan', [0 86400]));
+            month = src.prepare(struct('Span', [0 30 * 86400], ...
+                'StencilSpan', [0 30 * 86400]));
+            tc.verifyEqual(day.ParameterSpec.Count, 288);
+            tc.verifyEqual(month.ParameterSpec.Count, 8640);
+            gjToolbox.DynamicsSource.checkSpec(day.ParameterSpec);
+            gjToolbox.DynamicsSource.checkSpec(month.ParameterSpec);
+            tc.verifyNotEqual(day.ParameterSpec.Id, ...
+                month.ParameterSpec.Id, ...
+                'the two specs share an Id, so a mismatch would go unseen');
+        end
+
+        function tUnavailableStencilSpanFailsAtPrepareTime(tc)
+            % [CONTRACT] Not on the first step, and with a usable message.
+            %   A centred startup evaluates at t0 - (order/2)h, before the
+            %   arc begins - exactly where accelerometer and attitude data
+            %   do not exist in real processing. Failing there returns NaN
+            %   on the first step; failing here says what to do instead.
+            src = mockDynamicsSource(AvailableFrom = 0);
+            f = @() src.prepare(struct('Span', [0 100], ...
+                'StencilSpan', [-20 100]));
+            tc.verifyError(f, 'gjToolbox:dynamics:spanUnavailable');
+            try
+                f();
+            catch err
+                tc.verifyTrue(contains(err.message, 'onesided'), ...
+                    'the message does not point at the way out');
+            end
+        end
+
+        function tSpecValidationRejectsEveryMalformedShape(tc)
+            % [CONTRACT] The planner sizes columns from this. Guard it.
+            good = gjToolbox.DynamicsSource.emptySpec();
+            gjToolbox.DynamicsSource.checkSpec(good);
+
+            bad = good;
+            bad.Extra = 1;
+            tc.verifyError(@() gjToolbox.DynamicsSource.checkSpec(bad), ...
+                'gjToolbox:dynamics:spec');
+
+            bad = rmfield(good, 'Id');
+            tc.verifyError(@() gjToolbox.DynamicsSource.checkSpec(bad), ...
+                'gjToolbox:dynamics:spec');
+
+            bad = struct('Count', 2, 'ActiveFrom', 0, 'ActiveTo', [1 2], ...
+                'Id', "x");
+            tc.verifyError(@() gjToolbox.DynamicsSource.checkSpec(bad), ...
+                'gjToolbox:dynamics:spec');
+
+            bad = struct('Count', 1, 'ActiveFrom', 10, 'ActiveTo', 1, ...
+                'Id', "x");
+            tc.verifyError(@() gjToolbox.DynamicsSource.checkSpec(bad), ...
+                'gjToolbox:dynamics:spec');
+        end
+
+        function tEagerGradientValidationCatchesASignError(tc)
+            % [CONTRACT] The defect that costs three months, caught at
+            %   construction.
+            mu = 3.986004418e14;
+            accel = @(t, R, V) -mu .* R ./ vecnorm(R) .^ 3;
+            wrongSign = @(t, r, v) deal( ...
+                -iTwoBodyGr(mu, r), zeros(numel(r)));
+            src = gjToolbox.FunctionHandleSource(accel, ...
+                Vectorized = "on", Gradient = wrongSign);
+            f = @() gjToolbox.Dynamics(src);
+            tc.verifyError(f, 'gjToolbox:dynamics:gradientMismatch');
+            try
+                f();
+            catch err
+                tc.verifyTrue(contains(err.message, 'sign'), ...
+                    'the message does not name the defect it found');
+            end
+        end
+
+        function tEagerGradientValidationCatchesATranspose(tc)
+            % [CONTRACT] Same, for a transposed block.
+            %   A transpose needs an ASYMMETRIC gradient to be visible, and
+            %   two-body's is symmetric, so the injection is done on a
+            %   deliberately asymmetric perturbation of it.
+            mu = 3.986004418e14;
+            accel = @(t, R, V) -mu .* R ./ vecnorm(R) .^ 3;
+            skewed = @(t, r, v) deal(iSkew(iTwoBodyGr(mu, r)), ...
+                zeros(numel(r)));
+            src = gjToolbox.FunctionHandleSource(accel, ...
+                Vectorized = "on", Gradient = skewed);
+            tc.verifyError(@() gjToolbox.Dynamics(src), ...
+                'gjToolbox:dynamics:gradientMismatch');
+        end
+
+        function tDishonestHasGradientIsDetected(tc)
+            % [CONTRACT] Rule 3: zeros are not a gradient.
+            src = mockDynamicsSource(ClaimsGradient = true);
+            tc.verifyError(@() gjToolbox.Dynamics(src), ...
+                'gjToolbox:dynamics:gradientMismatch');
+        end
+
+        function tNonFiniteAccelerationIsNamed(tc)
+            % [CONTRACT] With the time and the offending column.
+            src = gjToolbox.FunctionHandleSource( ...
+                @(t, r, v) [NaN; 0; 0], StateSize = 3);
+            dyn = gjToolbox.Dynamics(src, ValidateGradient = false);
+            warning('off', 'gjToolbox:dynamics:fdGradient');
+            restore = onCleanup(@() warning('on', ...
+                'gjToolbox:dynamics:fdGradient'));                    %#ok<NASGU>
+            dyn = dyn.prepare(struct());
+            f = @() dyn.accel(12.5, ones(3, 2), ones(3, 2));
+            tc.verifyError(f, 'gjToolbox:dynamics:nonFinite');
+            try
+                f();
+            catch err
+                tc.verifyTrue(contains(err.message, '12.5'));
+            end
+        end
+
+        function tShapeChangeIsRefused(tc)
+            % [CONTRACT] The kernel writes the result into an n-by-m buffer.
+            src = gjToolbox.FunctionHandleSource( ...
+                @(t, r, v) [r; 0], StateSize = 3);
+            dyn = gjToolbox.Dynamics(src, ValidateGradient = false, ...
+                FiniteDifferenceFallback = false);
+            dyn = dyn.prepare(struct());
+            tc.verifyError(@() dyn.accel(0, ones(3, 1), ones(3, 1)), ...
+                'gjToolbox:dynamics:shapeChanged');
+        end
+
+        function tSnapshotRefusesToBeCalled(tc)
+            % [CONTRACT] A stored snapshot is a record, not a model.
+            dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
+            dyn = dyn.prepare(struct());
+            snap = dyn.snapshot();
+            tc.verifyError(@() snap.accel(0, [7e6; 0; 0], [0; 7e3; 0]), ...
+                'gjToolbox:dynamics:snapshot');
+        end
+
+        function tBudgetCountsEveryColumn(tc)
+            % [CONTRACT] R6: every evaluation is counted, by phase.
+            dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody(), ...
+                Phase = gjToolbox.Phase.Corrector);
+            dyn = dyn.prepare(struct());
+            R = repmat([7e6; 0; 0], 1, 5);
+            V = repmat([0; 7e3; 0], 1, 5);
+            dyn.accel(0, R, V);
+            dyn.accel(1, R, V);
+            tc.verifyEqual(dyn.Budget.total, 10);
+            tc.verifyEqual(dyn.Budget.byPhase.corrector, 10);
+            tc.verifyEqual(dyn.Budget.byPhase.predictor, 0);
+        end
+
+        function tCountModeNoneChargesNothing(tc)
+            % [CONTRACT] The variational columns must not distort the count.
+            b = gjToolbox.Budget();
+            dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody(), ...
+                Budget = b, CountMode = "none");
+            dyn = dyn.prepare(struct());
+            dyn.accel(0, repmat([7e6; 0; 0], 1, 7), ...
+                repmat([0; 7e3; 0], 1, 7));
+            tc.verifyEqual(b.total, 0);
+        end
+    end
+
+    % =====================================================================
+    methods (Test, TestTags = {'unit'})
+
+        function tBindingsAgreeBitForBit(tc, binding)
+            % [UNIT] Every binding gives the identical answer, to the bit.
+            %   The scalar binding genuinely loops over columns and the
+            %   vectorised one genuinely does not, so this compares two
+            %   different code paths rather than a thing with itself.
+            src = gjToolbox.referenceJ2();
+            reference = gjToolbox.Dynamics(src, Binding = "vectorized");
+            reference = reference.prepare(struct());
+            under = gjToolbox.Dynamics(src, Binding = string(binding));
+            under = under.prepare(struct());
+
+            R = 1e6 * [6.878 6.0 3.0; 0.1 -5.0 4.0; 0.2 4.0 -5.0];
+            V = 1e3 * [0.1 1.0 -2.0; 7.6 5.0 3.0; 0.3 -4.0 6.0];
+            tc.verifyEqual(under.accel(0, R, V), ...
+                reference.accel(0, R, V), 'AbsTol', 0);
+        end
+
+        function tVectorisationProbeIsHonest(tc)
+            % [UNIT] A scalar-only handle is not mistaken for a vectorised
+            %   one, and a vectorised one is recognised.
+            scalarOnly = gjToolbox.FunctionHandleSource( ...
+                @(t, r, v) -r(:) * (r(1) > -Inf), StateSize = 3);
+            tc.verifyFalse(scalarOnly.Vectorized);
+            vectorised = gjToolbox.FunctionHandleSource( ...
+                @(t, R, V) -R, StateSize = 3);
+            tc.verifyTrue(vectorised.Vectorized);
+        end
+
+        function tStateSizeIsProbedNotAssumed(tc)
+            % [UNIT] A non-three-dimensional model is supported.
+            src = gjToolbox.referenceOscillator([1; 2; 3; 4]);
+            tc.verifyEqual(src.StateSize, 4);
+        end
+    end
+
+    % =====================================================================
+    methods (Test, TestTags = {'property'})
+
+        function tFiniteDifferenceFallbackMatchesTheAnalyticGradient(tc)
+            % [PROPERTY] Six significant digits, which is the documented
+            %   cost of the fallback path.
+            mu = 3.986004418e14;
+            r = [6.878e6; 1e5; 2e5];
+            v = [1e2; 7.6e3; 3e2];
+
+            analytic = gjToolbox.Dynamics(gjToolbox.referenceTwoBody(mu));
+            analytic = analytic.prepare(struct());
+            [~, Ga] = analytic.accelAndGradient(0, r, v);
+
+            bare = gjToolbox.FunctionHandleSource( ...
+                @(t, R, V) -mu .* R ./ vecnorm(R) .^ 3, ...
+                StateSize = 3, Vectorized = "on");
+            warning('off', 'gjToolbox:dynamics:fdGradient');
+            restore = onCleanup(@() warning('on', ...
+                'gjToolbox:dynamics:fdGradient'));                    %#ok<NASGU>
+            fd = gjToolbox.Dynamics(bare);
+            fd = fd.prepare(struct());
+            [~, Gf] = fd.accelAndGradient(0, r, v);
+
+            relative = norm(Ga - Gf, 'fro') / norm(Ga, 'fro');
+            tc.verifyLessThan(relative, 1e-6);
+            tc.verifyEqual(fd.GradientMode, "finiteDifference");
+            tc.verifyEqual(analytic.GradientMode, "analytic");
+        end
+
+        function tFallbackWarnsExactlyOnce(tc)
+            % [PROPERTY] Once per construction, with the cost in the text.
+            bare = gjToolbox.FunctionHandleSource( ...
+                @(t, R, V) -R, StateSize = 3, Vectorized = "on");
+            tc.verifyWarning(@() gjToolbox.Dynamics(bare), ...
+                'gjToolbox:dynamics:fdGradient');
+        end
+    end
+
+    % =====================================================================
+    methods (Static)
+
+        function problems = conformance(src)
+            %CONFORMANCE Does SRC satisfy gjToolbox.DynamicsSource?
+            %   EXPORTABLE ON PURPOSE. The force-model toolbox is written
+            %   against this interface by someone who cannot see this
+            %   repository, so this is the check they run on their own
+            %   subclass. Returns a list of problems; empty means the
+            %   integrator will accept the source.
+            %
+            %   INPUTS   src  gjToolbox.DynamicsSource [1x1]
+            %   OUTPUTS  problems  string [1xP], empty when conformant
+            problems = strings(1, 0);
+            if ~isa(src, 'gjToolbox.DynamicsSource')
+                problems(end + 1) = "does not inherit from " + ...
+                    "gjToolbox.DynamicsSource";
+                return
+            end
+
+            n = src.StateSize;
+            if ~(isnumeric(n) && isscalar(n) && n >= 1 && n == fix(n))
+                problems(end + 1) = "StateSize is not a positive integer";
+                return
+            end
+
+            % Rule: accel before prepare must refuse.
+            try
+                src.accel(0, ones(n, 1), ones(n, 1));
+                problems(end + 1) = "accel() on an unprepared source did " + ...
+                    "not error gjToolbox:dynamics:notPrepared";
+            catch err
+                if ~strcmp(err.identifier, 'gjToolbox:dynamics:notPrepared')
+                    problems(end + 1) = "accel() on an unprepared source " + ...
+                        "raised " + err.identifier;
+                end
+            end
+
+            context = struct('Span', [0 1], 'StencilSpan', [0 1], ...
+                'MaxColumns', 3, 'WantGradient', true, ...
+                'WantParamPartials', false, 'CorrectorIters', 1);
+            prepared = src.prepare(context);
+            if ~prepared.IsPrepared
+                problems(end + 1) = "prepare() did not set IsPrepared";
+            end
+            try
+                gjToolbox.DynamicsSource.checkSpec(prepared.ParameterSpec);
+            catch err
+                problems(end + 1) = "ParameterSpec: " + err.message;
+            end
+
+            % Rule: the shape contract, on n-by-m.
+            R = repmat(linspace(1, 2, n).', 1, 3) * 1e6;
+            V = repmat(linspace(-1, 1, n).', 1, 3) * 1e3;
+            A = prepared.accel(0, R, V);
+            if ~isequal(size(A), size(R))
+                problems(end + 1) = "accel() returned " + ...
+                    string(mat2str(size(A))) + " for a " + ...
+                    string(mat2str(size(R))) + " state";
+            end
+
+            % Rule: columns are independent. Column 1 alone must give the
+            % same answer as column 1 of the batch.
+            single = prepared.accel(0, R(:, 1), V(:, 1));
+            if ~isequal(single, A(:, 1))
+                problems(end + 1) = "accel() is not column-wise: the " + ...
+                    "batch and the single call disagree";
+            end
+
+            % Rule 3: hasGradient() must be honest.
+            if prepared.hasGradient()
+                try
+                    [Gr, Gv] = prepared.gradient(0, R(:, 1), V(:, 1));
+                    if all(Gr(:) == 0) && all(Gv(:) == 0)
+                        problems(end + 1) = "hasGradient() is true but " + ...
+                            "gradient() returns all zeros, which is " + ...
+                            "indistinguishable from a forgotten " + ...
+                            "implementation (rule 3)";
+                    end
+                catch err
+                    problems(end + 1) = "hasGradient() is true but " + ...
+                        "gradient() raised " + err.identifier;
+                end
+            end
+
+            % Rule 5: value semantics. Preparing must not mutate the
+            % original.
+            if src.IsPrepared
+                problems(end + 1) = "prepare() mutated the ORIGINAL " + ...
+                    "object, so the source has handle semantics and is " + ...
+                    "not parfor-safe (rule 5)";
+            end
+
+            released = prepared.release();
+            if released.IsPrepared
+                problems(end + 1) = "release() left IsPrepared true";
+            end
+        end
+    end
+end
+
+% =========================================================================
+function Gr = iTwoBodyGr(mu, r)
+%ITWOBODYGR The correct two-body gradient, for injecting defects into.
+rn = norm(r);
+Gr = mu * (3 * (r * r.') / rn ^ 5 - eye(numel(r)) / rn ^ 3);
+end
+
+% =========================================================================
+function M = iSkew(M)
+%ISKEW Make a symmetric matrix asymmetric, so a transpose becomes visible.
+M(1, 3) = M(1, 3) + 0.5 * abs(M(1, 1)) + 1;
+end

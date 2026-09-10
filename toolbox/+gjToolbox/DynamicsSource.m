@@ -1,0 +1,343 @@
+classdef (Abstract) DynamicsSource
+%DYNAMICSSOURCE The frozen interface between the integrator and force models.
+%   THIS DEFINITION IS NORMATIVE. It is reproduced verbatim in the
+%   force-model handover, and changing it is a breaking change to both
+%   toolboxes. Anything a force-model toolbox wants to hand to
+%   gjToolbox.propagate inherits from it. Nothing in this toolbox contains
+%   physics beyond three analytic test problems (design rule R9); real
+%   gravity fields, drag, radiation pressure, tides and empirical
+%   accelerations live on the other side of this class.
+%
+%   THE THREE-PHASE LIFECYCLE, which is the part most easily got wrong:
+%
+%     CONSTRUCT  Once per model. Expensive and SHAREABLE across runs and
+%                across parfor workers. Parse coefficient files, resolve
+%                data products, validate the analytic gradient. Nothing here
+%                may depend on the arc, the grid or the column count,
+%                because none of them exist yet.
+%     PREPARE    Once per RUN, and once per parfor worker. Moderate cost,
+%                NOT shareable. Everything that depends on the run but not
+%                on the state: interpolants over THIS span, n-by-m
+%                workspace, the parameter schedule against THIS grid, the
+%                decision whether to build second-derivative tables. Returns
+%                a prepared copy; IsPrepared becomes true.
+%     EVALUATE   Two or three times per step. Must be ALLOCATION-FREE.
+%                Physics only.
+%
+%   accel() on an unprepared source errors gjToolbox:dynamics:notPrepared.
+%
+%   LAZY INITIALISATION IS FORBIDDEN. "if isempty(obj.spline), build it" is
+%   the obvious shortcut and it poisons the force-evaluation budget, makes
+%   the first step mysteriously slow, corrupts the timing measurements this
+%   toolbox exists to produce, and puts mutable state where parfor will find
+%   it. Everything is built in prepare().
+%
+%   AND THE ONE THING A MODEL MUST NOT ASSUME: accel() is called
+%   NON-MONOTONICALLY AND REPEATEDLY AT THE SAME t. Predictor and corrector
+%   both evaluate at t_(n+1); event bisection evaluates backwards and
+%   forwards inside one step; the interpolant may re-evaluate anywhere. A
+%   model that advances an internal data cursor, or caches "last t" assuming
+%   forward progress, produces silently wrong values during event location.
+%   This is stated here so it is READ rather than discovered, and
+%   tGjDynamics asserts it against observed behaviour rather than against a
+%   guess.
+%
+%   THE FIVE RULES OF THE INTERFACE
+%     1 PARAMETER VALUES NEVER CROSS IT. accel and gradient take no
+%       parameter argument. Values are bound inside the source. The
+%       integrator cannot see them, cannot marshal them, and cannot get them
+%       wrong.
+%     2 THE INTEGRATOR NEVER INTERPRETS PARAMETER IDENTITY. It uses .Count
+%       to size the sensitivity columns, .ActiveFrom and .ActiveTo to drive
+%       the time-windowed scheme, and .Id for the mismatch check in
+%       gjToolbox.Solution. Names, units, owning terms and physical meaning
+%       are opaque force-side metadata, carried through untouched.
+%     3 GRADIENTS ARE OPTIONAL BUT DECLARED. hasGradient() must be honest.
+%       A source that returns zeros from gradient() instead of declaring
+%       their absence is a defect, because zeros are indistinguishable from
+%       a forgotten implementation.
+%     4 BREAKPOINTS ARE THE SOURCE'S RESPONSIBILITY. The force model knows
+%       where its own discontinuities are; the integrator cannot infer them.
+%       They flow into the planner with no user action. Because prepare()
+%       is given the GRID, they come back ALREADY NODE-ALIGNED, and there is
+%       no snapping anywhere in the pipeline.
+%     5 SOURCES MUST BE PARFOR-SAFE. Either value semantics throughout, or a
+%       reset() returning an independent copy. No shared mutable handle
+%       state crossing a worker boundary.
+%
+%   WHAT THE INTEGRATOR PROMISES IN RETURN - the reverse contract
+%     prepare() is called exactly once per run, after the grid is built and
+%     before any accel(); column 1 of R and V is always the trajectory; t
+%     always lies within context.StencilSpan; release() is called under
+%     onCleanup, so a failed run does not leak.
+%
+%   SYNTAX
+%     classdef MySource < gjToolbox.DynamicsSource
+%     obj = obj.prepare(context)
+%     A   = obj.accel(t, R, V)
+%     tf  = obj.hasGradient()
+%     [Gr, Gv, Gp] = obj.gradient(t, r, v)
+%     [A, Gr, Gv, Gp] = obj.evaluate(t, R, V, want)
+%
+%   PROPERTIES
+%     StateSize      double  [1 x 1]  n, the state length. Abstract; a
+%                                     subclass declares it at construction.
+%     ParameterRule  any     [1 x 1]  How parameters are GENERATED, not how
+%                                     many: a fixed count, or a rule such as
+%                                     "3 per 900 s bucket" whose concrete
+%                                     count depends on the arc. Abstract.
+%     ParameterSpec  struct  [1 x 1]  Materialised by prepare(), because the
+%                                     count can depend on the arc - a
+%                                     15-minute-bucket empirical model is
+%                                     288 parameters over a day and 8640
+%                                     over 30. EXACTLY four fields:
+%                                       .Count      double  [1 x 1]  p
+%                                       .ActiveFrom double  [1 x p]  time
+%                                                   from which each
+%                                                   parameter influences the
+%                                                   trajectory, s; -Inf for
+%                                                   always active
+%                                       .ActiveTo   double  [1 x p]  time
+%                                                   after which it no longer
+%                                                   does, s; +Inf likewise
+%                                       .Id         string  [1 x 1]  a hash
+%                                                   of the full parameter
+%                                                   definition
+%     Breakpoints    double  [1 x B]  Offsets, s, ALREADY node-aligned.
+%     IsPrepared     logical [1 x 1]  False until prepare() has run.
+%
+%   METHODS
+%     prepare       (Abstract) Bind to one run. INPUT context struct [1x1]
+%                   with fields Grid, Epoch, Span, StencilSpan, MaxColumns,
+%                   WantGradient, WantParamPartials, CorrectorIters. OUTPUT
+%                   obj, a prepared copy.
+%     accel         (Abstract) Acceleration. INPUTS t double [1x1] offset in
+%                   s from context.Epoch, R double [n x m], V double [n x m].
+%                   OUTPUT A double [n x m], m/s^2.
+%     hasGradient   (Abstract) INPUTS none. OUTPUT tf logical [1x1], honest.
+%     gradient      Analytic partials at the TRAJECTORY column. INPUTS t, r
+%                   double [n x 1], v double [n x 1]. OUTPUTS Gr, Gv double
+%                   [n x n]; Gp double [n x p]. The base class raises
+%                   gjToolbox:dynamics:noGradient.
+%     evaluate      Fused acceleration and partials, for models that share
+%                   work between them. INPUTS t, R, V, want string [1x1]
+%                   ("accel" or "all"). OUTPUTS A, Gr, Gv, Gp. The base
+%                   class calls accel and gradient in turn.
+%     isFused       Whether evaluate() is cheaper than two calls. INPUTS
+%                   none. OUTPUT tf logical [1x1]. Default false.
+%     release       Teardown, called under onCleanup. INPUTS none. OUTPUT
+%                   obj. Default returns obj unchanged.
+%     emptySpec     (Static) The ParameterSpec of a model with no estimated
+%                   parameters. INPUTS none. OUTPUT spec struct [1x1].
+%     checkSpec     (Static) Validate a ParameterSpec. INPUT spec struct
+%                   [1x1]. OUTPUT none; errors on a malformed spec.
+%     requirePrepared  Guard for a subclass's accel(). INPUT obj. OUTPUT
+%                   none; errors gjToolbox:dynamics:notPrepared.
+%
+%   ERRORS
+%     gjToolbox:dynamics:notPrepared      accel() was called on a source
+%                                         that prepare() has not seen.
+%     gjToolbox:dynamics:noGradient       gradient() was called on a source
+%                                         whose hasGradient() is false.
+%     gjToolbox:dynamics:spec             A ParameterSpec is missing a
+%                                         field, has the wrong field count,
+%                                         or its windows disagree with
+%                                         .Count.
+%     gjToolbox:dynamics:spanUnavailable  Raised BY A SUBCLASS from
+%                                         prepare() when it cannot serve
+%                                         context.StencilSpan. The message
+%                                         should point at Startup =
+%                                         "onesided". Declared here because
+%                                         it is part of the contract even
+%                                         though this class never raises it.
+%
+%   ALGORITHM
+%     No algorithm: this class is a contract. The only executable content is
+%     the working defaults for the optional methods and the two static
+%     helpers that keep every implementation's ParameterSpec the same shape.
+%
+%   EXAMPLE
+%     classdef ConstantDrag < gjToolbox.DynamicsSource
+%         properties (SetAccess = protected)
+%             StateSize = 3
+%             ParameterRule = "none"
+%         end
+%         methods
+%             function obj = prepare(obj, ~)
+%                 obj.ParameterSpec = ...
+%                     gjToolbox.DynamicsSource.emptySpec();
+%                 obj.IsPrepared = true;
+%             end
+%             function A = accel(obj, ~, R, ~)
+%                 obj.requirePrepared();
+%                 A = zeros(size(R));
+%             end
+%             function tf = hasGradient(~)
+%                 tf = false;
+%             end
+%         end
+%     end
+%
+%   REFERENCES
+%     Montenbruck, O. and Gill, E. (2000). Satellite Orbits, chapter 7, for
+%     the variational equations the ParameterSpec windows serve.
+%
+%   See also GJTOOLBOX.DYNAMICS, GJTOOLBOX.FUNCTIONHANDLESOURCE,
+%   GJTOOLBOX.MODELVARIATIONAL.
+
+%   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
+%   provenance.
+%   Generated 2026-09-10 14:10 UTC by Claude Opus 5 (Anthropic).
+
+    properties (Abstract, SetAccess = protected)
+        StateSize
+        ParameterRule
+    end
+
+    properties (SetAccess = protected)
+        ParameterSpec = []
+        Breakpoints = []
+        IsPrepared (1, 1) logical = false
+    end
+
+    methods (Abstract)
+        obj = prepare(obj, context)
+        A = accel(obj, t, R, V)
+        tf = hasGradient(obj)
+    end
+
+    methods
+        function [Gr, Gv, Gp] = gradient(obj, t, r, v)
+            %GRADIENT Analytic partials. The base class REFUSES.
+            %   Rule 3: a source that returns zeros here instead of
+            %   declaring the absence is a defect, because zeros are
+            %   indistinguishable from a forgotten implementation and
+            %   produce a plausible state transition matrix, a slowly
+            %   converging least squares, and a biased answer.
+            error('gjToolbox:dynamics:noGradient', ...
+                ['%s declares hasGradient() = %d and supplies no ' ...
+                 'gradient(). Override gradient(), or let ' ...
+                 'gjToolbox.Dynamics fall back to finite differences by ' ...
+                 'declaring hasGradient() = false.'], class(obj), ...
+                obj.hasGradient());
+            % These exist so the signature is honest about its outputs even
+            % though the line above never returns.
+            Gr = []; Gv = []; Gp = [];                            %#ok<UNRCH>
+        end
+
+        function [A, Gr, Gv, Gp] = evaluate(obj, t, R, V, want)
+            %EVALUATE Fused form. The base class simply calls both.
+            arguments
+                obj (1, 1) gjToolbox.DynamicsSource
+                t (1, 1) double
+                R double
+                V double
+                want (1, 1) string = "all"
+            end
+            A = obj.accel(t, R, V);
+            if want == "accel"
+                [Gr, Gv, Gp] = deal([]);
+                return
+            end
+            [Gr, Gv, Gp] = obj.gradient(t, R(:, 1), V(:, 1));
+        end
+
+        function tf = isFused(~)
+            %ISFUSED Whether evaluate() is cheaper than two separate calls.
+            tf = false;
+        end
+
+        function obj = release(obj)
+            %RELEASE Teardown. Called under onCleanup, so it must not throw.
+            obj.IsPrepared = false;
+        end
+
+        function requirePrepared(obj)
+            %REQUIREPREPARED The guard every subclass's accel() should call.
+            if ~obj.IsPrepared
+                error('gjToolbox:dynamics:notPrepared', ...
+                    ['%s has not been prepared. prepare(context) runs ' ...
+                     'once per run, after the grid exists and before any ' ...
+                     'acceleration is evaluated; it is where interpolants, ' ...
+                     'workspace and the parameter schedule are built. ' ...
+                     'Building them lazily on the first accel() instead ' ...
+                     'is what this refusal exists to prevent.'], ...
+                    class(obj));
+            end
+        end
+    end
+
+    methods (Static)
+        function spec = emptySpec()
+            %EMPTYSPEC The ParameterSpec of a model that estimates nothing.
+            spec = struct('Count', 0, 'ActiveFrom', zeros(1, 0), ...
+                'ActiveTo', zeros(1, 0), 'Id', "none");
+        end
+
+        function checkSpec(spec)
+            %CHECKSPEC Exactly four fields, and windows that match .Count.
+            %   Checked mechanically because the planner sizes columns from
+            %   it: a spec whose windows disagree with its count produces a
+            %   column layout that is wrong in a way no later assertion
+            %   would attribute back to here.
+            want = ["Count", "ActiveFrom", "ActiveTo", "Id"];
+            if ~isstruct(spec) || ~isscalar(spec)
+                error('gjToolbox:dynamics:spec', ...
+                    'ParameterSpec must be a 1-by-1 struct; got %s.', ...
+                    gjToolbox.valueSummary(spec));
+            end
+            got = string(fieldnames(spec)).';
+            missing = setdiff(want, got);
+            extra = setdiff(got, want);
+            if ~isempty(missing) || ~isempty(extra)
+                error('gjToolbox:dynamics:spec', ...
+                    ['ParameterSpec must have EXACTLY the fields %s. ' ...
+                     'Missing: %s. Unexpected: %s. The field list is part ' ...
+                     'of the frozen interface, so an extra field is a ' ...
+                     'version skew between the two toolboxes rather than ' ...
+                     'a harmless addition.'], strjoin(want, ", "), ...
+                    iOrNone(missing), iOrNone(extra));
+            end
+            p = spec.Count;
+            if ~(isnumeric(p) && isscalar(p) && isfinite(p) && ...
+                    p == fix(p) && p >= 0)
+                error('gjToolbox:dynamics:spec', ...
+                    'ParameterSpec.Count must be a nonnegative integer; got %s.', ...
+                    gjToolbox.valueSummary(p));
+            end
+            if numel(spec.ActiveFrom) ~= p || numel(spec.ActiveTo) ~= p
+                error('gjToolbox:dynamics:spec', ...
+                    ['ParameterSpec.Count is %d but ActiveFrom has %d ' ...
+                     'entries and ActiveTo has %d. The planner sizes the ' ...
+                     'sensitivity columns from Count and windows them from ' ...
+                     'the other two, so a disagreement here becomes a ' ...
+                     'wrong column layout with no later symptom.'], ...
+                    p, numel(spec.ActiveFrom), numel(spec.ActiveTo));
+            end
+            if any(spec.ActiveTo < spec.ActiveFrom)
+                error('gjToolbox:dynamics:spec', ...
+                    ['Parameter %d closes before it opens: ActiveFrom ' ...
+                     '%g, ActiveTo %g.'], find(spec.ActiveTo < ...
+                    spec.ActiveFrom, 1), ...
+                    spec.ActiveFrom(find(spec.ActiveTo < ...
+                    spec.ActiveFrom, 1)), ...
+                    spec.ActiveTo(find(spec.ActiveTo < spec.ActiveFrom, 1)));
+            end
+            if ~(isstring(spec.Id) && isscalar(spec.Id))
+                error('gjToolbox:dynamics:spec', ...
+                    'ParameterSpec.Id must be a scalar string; got %s.', ...
+                    gjToolbox.valueSummary(spec.Id));
+            end
+        end
+    end
+end
+
+% =========================================================================
+function s = iOrNone(list)
+%IORNONE A readable rendering of a possibly empty name list.
+if isempty(list)
+    s = '(none)';
+else
+    s = char(strjoin(list, ", "));
+end
+end

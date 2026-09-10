@@ -464,6 +464,138 @@ class TestRepository(unittest.TestCase):
 
 
 # ===========================================================================
+# MIRROR - gjToolbox.coeffVerify (L1.3)
+# ===========================================================================
+class TestCoeffVerify(unittest.TestCase):
+    """The L1.3 verifier's numbers, pre-validated before MATLAB sees them.
+
+    THIS IS THE TIER-B GATE FOR coeffVerify. Every tolerance in that function
+    is computed, not tabulated, so the only way to know it is neither too
+    tight (a correct table reported broken) nor too loose (a broken one
+    reported correct) is to run both halves here.
+    """
+
+    def test_every_shipped_order_passes(self):
+        """[PROPERTY] All six properties hold at every supported order."""
+        import gj_verify_mirror as V
+        for order in range(2, 15):
+            for name, res, tol, ok in V.verify(order):
+                self.assertTrue(ok, f"order {order}: {name} "
+                                    f"residual {res:.4e} > {tol:.4e}")
+
+    def test_margins_are_not_marginal(self):
+        """[PRECISION] A passing margin, not a passing verdict.
+
+        A residual that squeaks under its tolerance means the tolerance is
+        doing the work. The MATLAB test asserts the same 10x band, so a drift
+        shows up on both tiers rather than on whichever ran first.
+        """
+        import math
+
+        import gj_verify_mirror as V
+        for order in range(2, 15):
+            for name, res, tol, ok in V.verify(order):
+                # "exact and ulp" is excluded on purpose: its tolerance is
+                # the smallest representable one, not a modelled allowance,
+                # so a margin rule that means something for a roundoff model
+                # means nothing for it.
+                if math.isnan(res) or tol == 0 or "exact and ulp" in name:
+                    continue
+                self.assertGreater(tol / max(res, 5e-324), 10,
+                                   f"order {order}: {name} margin is thin")
+
+    def test_every_entry_of_every_table_has_teeth(self):
+        """[CONTRACT] Fault injection over EVERY coefficient, EVERY order.
+
+        A verifier that passes everything is indistinguishable from one that
+        checks nothing. The perturbation is 1e-12 RELATIVE to the largest
+        entry of the affected table: absolute 1e-12 is the right number for
+        the summed rows and the wrong one for the predictor rows, which reach
+        1.6e3 at order 14. This test is what found the two gaps that shaped
+        the function - a corrector-row perturbation that hid behind a small
+        stencil value, and bPredict, which nothing looked at until the row
+        identities were added.
+        """
+        import copy
+
+        import gj_verify_mirror as V
+        for order in range(2, 15):
+            base = V.shipped(order)
+            M = base["M"]
+            for field in ("bSummed", "aSummed", "bPredict", "bPredictStep",
+                          "aPredict", "bCorrect", "aCorrect"):
+                square = field in ("bSummed", "aSummed")
+                flat = ([v for r in base[field] for v in r] if square
+                        else base[field])
+                delta = 1e-12 * max(abs(v) for v in flat)
+                idxs = ([(i, k) for i in range(M) for k in range(M)]
+                        if square else list(range(M)))
+                for idx in idxs:
+                    C = copy.deepcopy(base)
+                    if square:
+                        C[field][idx[0]][idx[1]] += delta
+                        # Keep the corrector rows consistent with the last
+                        # summed row, or the test injects two faults and
+                        # proves nothing about either.
+                        if idx[0] == M - 1:
+                            twin = ("bCorrect" if field == "bSummed"
+                                    else "aCorrect")
+                            C[twin][idx[1]] = C[field][idx[0]][idx[1]]
+                    else:
+                        C[field][idx] += delta
+                    self.assertFalse(
+                        all(ok for _, _, _, ok in V.verify_tables(C)),
+                        f"order {order}: perturbing {field}{idx} by "
+                        f"{delta:.3e} was NOT detected")
+
+    def test_error_constants_have_teeth(self):
+        """[CONTRACT] The four constants are graded, at their own scale.
+
+        1e-9 relative, because a constant is only reachable through the
+        defect it predicts and that contraction cancels ten digits at order
+        14. Bisected worst threshold: 4.2e-10 relative.
+        """
+        import copy
+
+        import gj_verify_mirror as V
+        for order in range(2, 15):
+            base = V.shipped(order)
+            for key in base["errorConst"]:
+                C = copy.deepcopy(base)
+                C["errorConst"][key] += 1e-9 * abs(C["errorConst"][key])
+                self.assertFalse(
+                    all(ok for _, _, _, ok in V.verify_tables(C)),
+                    f"order {order}: errorConst.{key} was not graded")
+
+    def test_a_healthy_table_is_never_flagged(self):
+        """[CONTRACT] The other half: silence on an unbroken tree."""
+        import gj_verify_mirror as V
+        for order in range(2, 15):
+            C = V.shipped(order)
+            self.assertTrue(all(ok for _, _, _, ok in V.verify_tables(C)))
+
+    def test_the_step_predictor_is_the_row_the_stepper_needs(self):
+        """[PROPERTY] bPredictStep, against the arrangement that uses it.
+
+        The summed relation puts a_(n+1)/2 inside s_(n+1), which the
+        predictor does not have. Using bPredict where bPredictStep belongs
+        loses a whole order and produces a trajectory that looks plausible,
+        so the difference is asserted rather than trusted: bPredict must FAIL
+        the exactness the step row passes.
+        """
+        import gj_verify_mirror as V
+        for order in range(2, 15):
+            C = V.shipped(order)
+            st = V.index_step(C, 0)
+            self.assertLess(abs(st["vPred"] - st["vExact"]), 1e-12)
+            wrong = dict(C, bPredictStep=list(C["bPredict"]))
+            st = V.index_step(wrong, 0)
+            self.assertGreater(abs(st["vPred"] - st["vExact"]), 0.1,
+                               f"order {order}: bPredict and bPredictStep "
+                               f"are indistinguishable, which cannot be")
+
+
+# ===========================================================================
 # MIRROR - gjToolbox.versionInfo
 # ===========================================================================
 class TestVersion(unittest.TestCase):

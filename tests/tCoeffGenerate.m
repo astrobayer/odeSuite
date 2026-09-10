@@ -130,8 +130,8 @@ classdef tCoeffGenerate < matlab.unittest.TestCase
             tc.verifyEqual(C.order, anyOrder);
             tc.verifyEqual(C.M, T.M);
             tc.verifyEqual(C.nodes, T.nodes);
-            for nm = ["bSummed", "aSummed", "bPredict", "aPredict", ...
-                      "bCorrect", "aCorrect"]
+            for nm = ["bSummed", "aSummed", "bPredict", ...
+                      "bPredictStep", "aPredict", "bCorrect", "aCorrect"]
                 exact = T.(nm);
                 num = C.(nm + "Num");
                 den = C.(nm + "Den");
@@ -267,8 +267,8 @@ classdef tCoeffGenerate < matlab.unittest.TestCase
             % would round both operands before dividing and give a different
             % answer about six per cent of the time.
             C = gjToolbox.coeffData(anyOrder);
-            for nm = ["bSummed", "aSummed", "bPredict", "aPredict", ...
-                      "bCorrect", "aCorrect"]
+            for nm = ["bSummed", "aSummed", "bPredict", ...
+                      "bPredictStep", "aPredict", "bCorrect", "aCorrect"]
                 num = C.(nm + "Num");
                 den = C.(nm + "Den");
                 val = C.(nm);

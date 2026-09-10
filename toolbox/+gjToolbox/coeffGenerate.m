@@ -272,6 +272,27 @@ end
 end
 
 % =========================================================================
+function w = iExtrapolation(nodes)
+%IEXTRAPOLATION L_k one step past the stencil: a_(top+1) = sum_k w_k a_k.
+%   Exact small integers for an equally spaced stencil - the alternating
+%   binomials - but taken from the Lagrange basis rather than asserted, so an
+%   odd-order stencil gets the same treatment as an even one.
+M = numel(nodes);
+x = nodes(end) + 1;
+w = repmat(gjToolbox.Rat(0), 1, M);
+for i = 1:M
+    k = nodes(i);
+    num = int64(1);
+    den = int64(1);
+    for j = nodes(nodes ~= k)
+        num = num * int64(x - j);
+        den = den * int64(k - j);
+    end
+    w(i) = gjToolbox.Rat(num, den);
+end
+end
+
+% =========================================================================
 function T = iDerive(order, instrument)
 %IDERIVE Every table for one order, exactly.
 nodes = iStencil(order);
@@ -298,6 +319,18 @@ T.bCorrect = iRow(nodes, mv, top);
 T.aCorrect = iRow(nodes, mr, top);
 T.bPredict = iRow(nodes, mv, top + 1);
 T.aPredict = iRow(nodes, mr, top + 1);
+% THE ROW THE STEPPER MULTIPLIES. v_n = h(s_n + f_n(a)) with
+% s_(n+1) = s_n + (a_n + a_(n+1))/2, so the summed velocity at the predicted
+% node carries a_(n+1)/2 - a value the predictor does not have. It
+% extrapolates it off the stencil, exactly for every polynomial the method
+% integrates, and the extrapolation folds into the row. The POSITION
+% predictor needs no twin: S_(n+1) = S_n + s_n + a_n/2 closes one node
+% earlier.
+ext = iExtrapolation(nodes);
+T.bPredictStep = repmat(gjToolbox.Rat(0), 1, T.M);
+for i = 1:T.M
+    T.bPredictStep(i) = T.bPredict(i) + ext(i) / gjToolbox.Rat(2);
+end
 % FULL moment vectors, not the truncated ones the rows use: see
 % iErrorConstants.
 T.errorConst = iErrorConstants(order, nodes, m, p);
@@ -371,7 +404,8 @@ end
 function n = iPeakWidth(T)
 %IPEAKWIDTH Widest int64 in the derived tables, in bits. Instrumentation.
 n = 0;
-fields = ["bSummed", "aSummed", "bPredict", "aPredict", "bCorrect", "aCorrect"];
+fields = ["bSummed", "aSummed", "bPredict", "bPredictStep", "aPredict", ...
+    "bCorrect", "aCorrect"];
 for f = fields
     v = T.(f);
     for k = 1:numel(v)
@@ -483,6 +517,47 @@ for d = 0:T.order
             problems(end + 1) = sprintf(...
                 'second sum fails at degree %d, node %d', d, all_n(j)); %#ok<AGROW>
         end
+    end
+end
+
+% 2b. THE STEP PREDICTOR, asserted as EXACTNESS of the predicted velocity
+% rather than as an identity between two expressions - a wrong extrapolation
+% weight can cancel in an identity and cannot in an exactness test. Same
+% ceiling as check 2, and for the same reason: evaluating a row against k^d
+% is what overflows, not the answer.
+for d = 0:T.order
+    if isempty(all_n)
+        break
+    end
+    aStencil = repmat(gjToolbox.Rat(0), 1, T.M);
+    for i = 1:T.M
+        aStencil(i) = gjToolbox.Rat(int64(nodes(i))^d);
+    end
+    fv = gjToolbox.Rat(0);
+    qv = gjToolbox.Rat(0);
+    stepV = gjToolbox.Rat(0);
+    predR = gjToolbox.Rat(0);
+    rowV = iRow(nodes, T.momentsV, top);
+    rowR = iRow(nodes, T.momentsR, top);
+    for i = 1:T.M
+        fv = fv + rowV(i) * aStencil(i);
+        qv = qv + rowR(i) * aStencil(i);
+        stepV = stepV + T.bPredictStep(i) * aStencil(i);
+        predR = predR + T.aPredict(i) * aStencil(i);
+    end
+    sTop = gjToolbox.Rat(int64(top)^(d + 1), int64(d + 1)) - fv;
+    sHalf = sTop + gjToolbox.Rat(int64(top)^d, int64(2));
+    sTop2 = gjToolbox.Rat(int64(top)^(d + 2), int64((d + 1) * (d + 2))) - qv;
+    wantV = gjToolbox.Rat(int64(top + 1)^(d + 1), int64(d + 1));
+    wantR = gjToolbox.Rat(int64(top + 1)^(d + 2), ...
+        int64((d + 1) * (d + 2)));
+    if sHalf + stepV ~= wantV
+        problems(end + 1) = sprintf(...
+            'step predictor is not exact at degree %d', d);          %#ok<AGROW>
+    end
+    if sTop2 + sHalf + predR ~= wantR
+        problems(end + 1) = sprintf(...
+            'position predictor is not exact at degree %d', d);      %#ok<AGROW>
     end
 end
 
@@ -657,7 +732,17 @@ lines = [
 "%       .bSummed     double  [M x M]  velocity rows, n = nodes"
 "%       .aSummed     double  [M x M]  position rows"
 "%       .bPredict    double  [1 x M]  one-sided velocity predictor row"
-"%       .aPredict    double  [1 x M]  one-sided position predictor row"
+"%       .bPredictStep double [1 x M]  the velocity predictor row the STEPPER"
+"%                                     uses: bPredict plus half the Lagrange"
+"%                                     weights that extrapolate a to node"
+"%                                     top+1. The summed relation puts"
+"%                                     a_(n+1)/2 inside s_(n+1) and the"
+"%                                     predictor does not have a_(n+1), so it"
+"%                                     extrapolates it - exactly, for every"
+"%                                     polynomial the method integrates."
+"%       .aPredict    double  [1 x M]  one-sided position predictor row. No"
+"%                                     step twin is needed: S_(n+1) closes"
+"%                                     before a_(n+1) exists."
 "%       .bCorrect    double  [1 x M]  velocity corrector row, n = +half"
 "%       .aCorrect    double  [1 x M]  position corrector row"
 "%       .errorConst  struct  [1 x 1]  leading error constants: vPredict,"
@@ -740,7 +825,7 @@ for nm = ["bSummed", "aSummed"]
     L(end + 1) = "C." + nm + " = [ ...";                          %#ok<AGROW>
     L(end + 1) = iMatrix(v, @(x) iDbl(x)) + "];";                 %#ok<AGROW>
 end
-for nm = ["bPredict", "aPredict", "bCorrect", "aCorrect"]
+for nm = ["bPredict", "bPredictStep", "aPredict", "bCorrect", "aCorrect"]
     v = T.(nm);
     L(end + 1) = "C." + nm + "Num = int64([ ...";                 %#ok<AGROW>
     L(end + 1) = iMatrix(v, @(x) iI64Literal(x.Num)) + "]);";          %#ok<AGROW>

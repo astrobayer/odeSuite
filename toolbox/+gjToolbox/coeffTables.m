@@ -20,7 +20,18 @@ function C = coeffTables(order)
 %     C  struct  [1 x 1]  Doubles, ready to use. M = order+1. Everything
 %                         gjToolbox.coeffData carries, plus:
 %       .bPredictT  double [M x 1]  pre-transposed predictor row, velocity
-%       .aPredictT  double [M x 1]  pre-transposed predictor row, position
+%       .bPredictStepT double [M x 1]  pre-transposed STEP predictor row,
+%                                   velocity. THIS IS THE ONE THE STEPPER
+%                                   MULTIPLIES: the summed relation puts
+%                                   a_(n+1)/2 inside s_(n+1), and the
+%                                   predictor extrapolates it. Using
+%                                   .bPredictT in the stepping loop loses a
+%                                   whole order and looks plausible while
+%                                   doing it, which is why both are carried
+%                                   under names that cannot be confused.
+%       .aPredictT  double [M x 1]  pre-transposed predictor row, position.
+%                                   No step twin exists, because S_(n+1)
+%                                   closes before a_(n+1) does.
 %       .bCorrectT  double [M x 1]  pre-transposed corrector row, velocity
 %       .aCorrectT  double [M x 1]  pre-transposed corrector row, position
 %       .interp     struct [1 x 1]  dense output, in the fractional step
@@ -109,6 +120,7 @@ C = gjToolbox.coeffData(order);
 
 % Pre-transposed rows, so the stepper never transposes inside its loop.
 C.bPredictT = C.bPredict.';
+C.bPredictStepT = C.bPredictStep.';
 C.aPredictT = C.aPredict.';
 C.bCorrectT = C.bCorrect.';
 C.aCorrectT = C.aCorrect.';

@@ -154,20 +154,43 @@ def error_constants(order, moments_v, moments_r, nodes):
     return out
 
 
+def extrapolation_weights(nodes):
+    """L_k evaluated one step past the stencil: a_(top+1) = sum_k w_k a_k.
+
+    Exact small integers for an equally spaced stencil - the alternating
+    binomials - but derived here from the Lagrange basis rather than asserted,
+    so the odd-order stencil gets the same treatment as the even one.
+    """
+    x = nodes[-1] + 1
+    out = []
+    for k in nodes:
+        num, den = F(1), F(1)
+        for j in nodes:
+            if j != k:
+                num *= (x - j)
+                den *= (k - j)
+        out.append(num / den)
+    return out
+
+
 def tables(order):
     """Everything coeffData ships for one order, in exact rationals."""
     nodes, half = D.stencil(order)
     m = D.velocity_moments(order + 4)
     p = D.position_moments(order + 2, m)
     top = nodes[-1]
+    ext = extrapolation_weights(nodes)
+    b_predict = LG.row(nodes, m[:order + 1], top + 1)
     return {
         "order": order, "half": half, "M": len(nodes), "nodes": nodes,
         "bSummed": [LG.row(nodes, m[:order + 1], n) for n in nodes],
         "aSummed": [LG.row(nodes, p[:order + 1], n) for n in nodes],
         "bCorrect": LG.row(nodes, m[:order + 1], top),
         "aCorrect": LG.row(nodes, p[:order + 1], top),
-        "bPredict": LG.row(nodes, m[:order + 1], top + 1),
+        "bPredict": b_predict,
         "aPredict": LG.row(nodes, p[:order + 1], top + 1),
+        # THE ROW THE STEPPER ACTUALLY USES FOR VELOCITY. See the header.
+        "bPredictStep": [b_predict[i] + ext[i] / 2 for i in range(len(nodes))],
         "errorConst": error_constants(order, m, p, nodes),
         "interpB": interp_tables(nodes)[0],
         "interpA": interp_tables(nodes)[1],
@@ -243,6 +266,41 @@ def validate(order, T) -> list[str]:
     totA = [sum(r[d] for r in T["interpA"]) for d in range(nA)]
     if totA != [F(0), F(0), F(1, 2)] + [F(0)] * (nA - 3):
         problems.append(f"order {order}: interpA does not sum to sigma^2/2")
+
+    # 3c. THE STEP PREDICTOR, which is the row the kernel multiplies and
+    #     therefore the one whose defect would show up as a wrong trajectory
+    #     rather than as a wrong table. The summed velocity relation is
+    #     v_n = h(s_n + bSummed(n) . a) and s_(n+1) = s_n + (a_n + a_(n+1))/2
+    #     carries a_(n+1), which the predictor does not have. Extrapolating it
+    #     off the stencil - exact for every polynomial the method claims -
+    #     folds into the row as bPredictStep = bPredict + ext/2. Asserted here
+    #     as EXACTNESS of the predicted velocity, not as an identity between
+    #     two expressions, so a wrong extrapolation weight cannot cancel.
+    for d in range(order + 1):
+        a = [F(k) ** d for k in nodes]
+        fr = LG.row(nodes, T["moments_v"], top)
+        s_top = F(top) ** (d + 1) / F(d + 1) - sum(
+            fr[i] * a[i] for i in range(len(nodes)))
+        s_half = s_top + F(top) ** d / 2          # = s_(top+1) - a_(top+1)/2
+        got = s_half + sum(T["bPredictStep"][i] * a[i]
+                           for i in range(len(nodes)))
+        want = F(top + 1) ** (d + 1) / F(d + 1)
+        if got != want:
+            problems.append(
+                f"order {order} degree {d}: the step predictor gives {got}, "
+                f"not the exact velocity {want}")
+        # and the position predictor, which needs no extrapolation because
+        # S_(n+1) closes before a_(n+1) is known
+        qr = LG.row(nodes, T["moments_r"], top)
+        S_top = F(top) ** (d + 2) / F((d + 1) * (d + 2)) - sum(
+            qr[i] * a[i] for i in range(len(nodes)))
+        gotR = S_top + s_half + sum(T["aPredict"][i] * a[i]
+                                    for i in range(len(nodes)))
+        wantR = F(top + 1) ** (d + 2) / F((d + 1) * (d + 2))
+        if gotR != wantR:
+            problems.append(
+                f"order {order} degree {d}: the position predictor gives "
+                f"{gotR}, not the exact position {wantR}")
 
     # 4. row-sum invariants
     for r in T["bSummed"]:
@@ -360,7 +418,8 @@ def emit_order(T) -> str:
         lines.append(_mat(rows, _den) + "]);")
         lines.append(f"C.{name} = [ ...")
         lines.append(_mat(rows, _dbl) + "];")
-    for name in ("bPredict", "aPredict", "bCorrect", "aCorrect"):
+    for name in ("bPredict", "bPredictStep", "aPredict", "bCorrect",
+                 "aCorrect"):
         r = T[name]
         lines.append(f"C.{name}Num = int64([ ...")
         lines.append(_vec(r, _num) + "]);")
@@ -427,7 +486,17 @@ HEADER = '''function C = coeffData(order)
 %       .bSummed     double  [M x M]  velocity rows, n = nodes
 %       .aSummed     double  [M x M]  position rows
 %       .bPredict    double  [1 x M]  one-sided velocity predictor row
-%       .aPredict    double  [1 x M]  one-sided position predictor row
+%       .bPredictStep double [1 x M]  the velocity predictor row the STEPPER
+%                                     uses: bPredict plus half the Lagrange
+%                                     weights that extrapolate a to node
+%                                     top+1. The summed relation puts
+%                                     a_(n+1)/2 inside s_(n+1) and the
+%                                     predictor does not have a_(n+1), so it
+%                                     extrapolates it - exactly, for every
+%                                     polynomial the method integrates.
+%       .aPredict    double  [1 x M]  one-sided position predictor row. No
+%                                     step twin is needed: S_(n+1) closes
+%                                     before a_(n+1) exists.
 %       .bCorrect    double  [1 x M]  velocity corrector row, n = +half
 %       .aCorrect    double  [1 x M]  position corrector row
 %       .errorConst  struct  [1 x 1]  leading error constants: vPredict,

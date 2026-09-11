@@ -51,6 +51,15 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      dump_doc_html:
+        description: >-
+          Also print the regenerated reference pages into the job log, as a
+          base64 tar. Off by default because it is ~140 kB of log per run.
+          Turn it on when a session has to COMMIT the pages and the artefact
+          store is out of reach - see the step's own comment.
+        type: boolean
+        default: false
 
 concurrency:
   # Cancel superseded runs on a branch, never on main.
@@ -217,6 +226,34 @@ jobs:
             gjToolboxSetup(RegisterDocs = false);
             run_gjToolbox("Strict", true, "Label", "CI");
 
+      - name: Print the run log
+        # THE ARTEFACT IS NOT ALWAYS REACHABLE, AND THE VERDICT ALWAYS MUST BE.
+        # tests/last_run.txt is the only artefact a review reads (rule S1), and
+        # until now the only way to read it was to download it. Artefacts are
+        # served from a blob host that is NOT github.com, and a session behind
+        # an egress policy that allows the GitHub API can still be refused that
+        # host - which leaves a red run whose per-test diagnostics nobody in
+        # the session can see. The console summary names WHICH classes failed;
+        # only this file says WHY.
+        #
+        # So the same bytes go out through the channel that is reachable
+        # wherever the API is. The artefact upload below is unchanged and is
+        # still the primary route: this is a second transport of one file, not
+        # a second log (rule S1 is about which file is authoritative, and there
+        # is still exactly one).
+        #
+        # if: always() - it is wanted only when the run is red.
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path tests/last_run.txt) {
+            Write-Host "===== BEGIN tests/last_run.txt ====="
+            Get-Content tests/last_run.txt
+            Write-Host "===== END tests/last_run.txt ====="
+          } else {
+            Write-Host "tests/last_run.txt was not written - the gate died before the log."
+          }
+
       - name: Upload the run log
         # if: always() because the log is wanted MOST when the run is red.
         # This is the same tests/last_run.txt a local run produces, so a CI
@@ -256,3 +293,31 @@ jobs:
           name: doc-html
           path: toolbox/doc/html/
           if-no-files-found: error
+
+      - name: Print the regenerated reference pages (opt-in, workflow_dispatch)
+        # THE SAME UNREACHABLE-ARTEFACT PROBLEM, ONE STEP WORSE. The pages are
+        # generated and CI never commits them (decision D-25), so the artefact
+        # is the ONLY route by which a Tier-B session can repair a stale or
+        # missing reference page. When the artefact host is refused by an
+        # egress policy, that route is closed and the branch cannot be
+        # unblocked by anybody in the session - exactly the failure the
+        # "if: always()" comment on this job was written to prevent, arriving
+        # through a door that comment did not cover.
+        #
+        # These are the generator's own bytes, tarred and base64'd. It is a
+        # transport, not a second renderer: gjToolboxBuild.exportHelpHtml
+        # remains the only thing in this repository that WRITES a page, which
+        # is the part D-25 actually protects.
+        #
+        # OPT-IN, and deliberately not "if: always()". It costs about 140 kB of
+        # log, which is noise on every run that does not need it. A session
+        # that needs the pages dispatches the workflow with dump_doc_html.
+        if: github.event_name == 'workflow_dispatch' && inputs.dump_doc_html
+        shell: pwsh
+        run: |
+          tar -czf doc-html.tgz -C toolbox/doc/html .
+          Write-Host "===== BEGIN doc-html.tgz base64 ====="
+          [Convert]::ToBase64String([IO.File]::ReadAllBytes("doc-html.tgz")) -split '(.{120})' |
+            Where-Object { $_ } | ForEach-Object { Write-Host $_ }
+          Write-Host "===== END doc-html.tgz base64 ====="
+          Remove-Item doc-html.tgz

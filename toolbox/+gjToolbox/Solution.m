@@ -41,8 +41,13 @@ classdef Solution
 %                                       back out.
 %     Sums          struct [1 x 1]      Final sHalf and S with their
 %                                       compensation terms, and the
-%                                       acceleration window: everything
-%                                       restart() needs.
+%                                       acceleration window, and the final
+%                                       state in the coordinates the kernel
+%                                       carried it in - which for an Encke
+%                                       run is the DEVIATION, so that
+%                                       restart() does not have to recover
+%                                       it from the total it was reported
+%                                       as: everything restart() needs.
 %     Coefficients  struct [1 x 1]      Order, stencil and provenance.
 %     Options       gjToolbox.Options [1 x 1]
 %     Plan          gjToolbox.Plan [1 x 1]
@@ -51,8 +56,13 @@ classdef Solution
 %     Diagnostics   struct [1 x 1]      .ForceEvals (by phase), .LteMax,
 %                                       .LteMean, .Contraction,
 %                                       .StartupIterations, .StartupNodes,
-%                                       .WallTime,
+%                                       .Rectifications, .WallTime,
 %                                       .DiscontinuitiesFlagged, .Warnings.
+%                                       .Rectifications is how many times an
+%                                       Encke run re-osculated its conic; it
+%                                       is zero for every other formulation
+%                                       and costs no force evaluation when
+%                                       it is not.
 %                                       .StartupNodes is how many leading
 %                                       rows of T came from the startup
 %                                       stencil rather than from a step,
@@ -90,6 +100,10 @@ classdef Solution
 %     gjToolbox:solution:discontinuous  append() was given an arc that does
 %                                    not continue this one.
 %     gjToolbox:solution:export      An unsupported file extension.
+%     gjToolbox:encke:resume         restart() was given a dynamics whose
+%                                    Encke reference does not match the one
+%                                    that produced this solution - one has a
+%                                    reference conic and the other does not.
 %
 %   ALGORITHM
 %     eval() groups queries by their bracketing node and calls
@@ -264,6 +278,11 @@ classdef Solution
                 "   WEAK - the step is large for this order", ""));
             lines(end + 1) = sprintf("  startup      %d iterations", ...
                 d.StartupIterations);
+            if d.Rectifications > 0
+                lines(end + 1) = sprintf( ...
+                    "  rectified    %d time(s), analytically", ...
+                    d.Rectifications);
+            end
             if d.DiscontinuitiesFlagged > 0
                 lines(end + 1) = sprintf( ...
                     "  SMOOTHNESS   %d undeclared discontinuity flag(s)", ...
@@ -344,6 +363,36 @@ classdef Solution
                 obj (1, 1) gjToolbox.Solution
                 dyn (1, 1) gjToolbox.Dynamics
                 tspan (1, 2) double
+            end
+            % AN ENCKE SOLUTION'S CONIC TRAVELS WITH ITS SUMS. The stored
+            % sums are expressed in the conic that was in force when the arc
+            % ended - which, after a rectification, is not the one the
+            % caller constructed. Putting that conic onto the supplied
+            % dynamics is the only reading under which the resumed arc means
+            % anything; re-osculating instead would make restart() agree
+            % with a single long run to a few metres rather than to the last
+            % bit, and the bit is the whole claim.
+            stored = gjToolbox.EnckeSource.locate(obj.Dynamics);
+            live = gjToolbox.EnckeSource.locate(dyn);
+            if xor(isempty(stored), isempty(live))
+                error('gjToolbox:encke:resume', ...
+                    ['This solution was produced %s an Encke reference ' ...
+                     'and DYN %s one. The stored sums are expressed in ' ...
+                     'the coordinates the kernel carried - deviations for ' ...
+                     'an Encke run, the trajectory otherwise - so ' ...
+                     'resuming across that change would continue from ' ...
+                     'sums that mean something else, silently and by a ' ...
+                     'whole orbit radius.'], ...
+                    iTernary(isempty(stored), "without", "with"), ...
+                    iTernary(isempty(live), "has none", "has"));
+            end
+            if ~isempty(stored)
+                % ONLY THE CONIC TRAVELS. The caller's dynamics keeps its
+                % own budget and its own inner model; what it cannot know
+                % is which conic the stored sums belong to, which after a
+                % rectification is not the one it was constructed with.
+                dyn = gjToolbox.EnckeSource.rebind(dyn, ...
+                    live.withConic(stored, obj.T(end)));
             end
             opts = gjToolbox.Options(obj.Options, Startup = "seeded");
             sol = gjToolbox.propagate(dyn, tspan, obj.R(end, :).', ...
@@ -464,6 +513,7 @@ d.LteMean = (a.LteMean + b.LteMean) / 2;
 d.Contraction = max(a.Contraction, b.Contraction);
 d.StartupIterations = a.StartupIterations + b.StartupIterations;
 d.StartupNodes = a.StartupNodes + b.StartupNodes;
+d.Rectifications = a.Rectifications + b.Rectifications;
 d.WallTime = a.WallTime + b.WallTime;
 d.DiscontinuitiesFlagged = a.DiscontinuitiesFlagged + ...
     b.DiscontinuitiesFlagged;

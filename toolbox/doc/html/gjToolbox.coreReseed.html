@@ -63,6 +63,15 @@
     NewGrid gjToolbox.Grid [1 x 1]  The grid to continue on. Required for
                            "interpolate"; defaults to GRID otherwise.
     MaxIter double [1 x 1]  Passed to the startup for "restart".
+    Floor   double [1 x 1]  Passed to the startup for "restart" as its
+                            convergence FLOOR. Default 0, which is what
+                            every formulation but Encke wants: a
+                            right-hand side that is a DIFFERENCE cannot
+                            resolve a residual below the roundoff of the
+                            terms it was differenced from, and a
+                            tolerance relative to the small result asks
+                            for digits that were already spent. See
+                            gjToolbox.EnckeSource.roundoffFloor.
 </pre>
 <h2>OUTPUTS</h2>
 <pre>    state   struct [1 x 1]  Reseeded, on the new grid.

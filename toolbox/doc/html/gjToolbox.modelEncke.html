@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.modelEncke</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.modelEncke</h1>
+<p class="lead">Integrate the deviation from an osculating conic, not the orbit.</p>
+<pre>MODELENCKE Integrate the deviation from an osculating conic, not the orbit.
+  The best accuracy-per-line item in the toolbox when the arc is
+  near-Keplerian AND the integrator's own error is the thing that limits
+  it: the same force-evaluation count buys a smaller truncation error,
+  because what the kernel carries is the small deviation d = r - r_ref(t)
+  rather than the trajectory itself. gjToolbox.EnckeSource carries the
+  theory and the cancellation-free form.
+
+  MEASURED, AND NOT THE HEADLINE THE LITERATURE PROMISES. On a one-day
+  LEO arc with gjToolbox.referenceJ2, against a converged run of the same
+  integrator, the position-error ratio Cowell/Encke measured on the
+  Python mirror is
+
+      order  4, h = 60 s   3.3        order  8, h = 120 s   4.8
+      order  2, h = 60 s   1.4        order  8, h =  60 s   0.3
+      order  8, h = 240 s  0.1        order 10, h =  60 s   0.9
+
+  The gain is real where the METHOD's truncation error dominates - low
+  order, or a step large for the order - and it is absent, or inverted, at
+  order 8 and above on a short step. THE REASON IS STRUCTURAL and is
+  stated here rather than left to be rediscovered: the answer returned is
+  r_ref(t) + d, so the analytic conic's own evaluation error enters the
+  total at FULL magnitude. Measured on the mirror, the
+  universal-variable conic reproduces itself to 5.2e-9 m over 600 s and
+  3.2e-6 m over a day, and a Gauss-Jackson run at order 8 with h = 60 s is
+  already below that. Encke cannot be more accurate than the reference it
+  is measured from, and at high order it is the reference that binds.
+
+  SO THE RULE FOR CHOOSING IT: Encke pays when the step is long for the
+  order, when the order is low, or when the perturbation is small against
+  the central term and the arc is long; Cowell at order 8-14 on a short
+  step is already at the conic's own floor and has nothing to gain.
+  Decision D-64 records this against the original specification, which
+  asked for a factor of ten and did not survive measurement.
+
+  THE RESULT IS TRANSPARENT. gjToolbox.propagate converts the initial
+  state to a deviation on entry and adds the conic back to every reported
+  node, so r0 and v0 are given, and the Solution returns, the TOTAL state.
+  Nothing downstream - eval, events, restart, the report - sees a
+  deviation.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    edyn = gjToolbox.modelEncke(dyn, mu, R0 = r0, V0 = v0)
+    edyn = gjToolbox.modelEncke(dyn, mu, R0 = r0, V0 = v0, Epoch = t0)
+    edyn = gjToolbox.modelEncke(dyn, mu, R0 = r0, V0 = v0, ...
+               Tolerance = 1e-3, Perturbation = "direct")
+</pre>
+<h2>INPUTS</h2>
+<pre>    dyn   gjToolbox.Dynamics | gjToolbox.DynamicsSource | function_handle
+          The model. A bare @(t, r, v) is wrapped with no ceremony.
+    mu    double [1 x 1]  Gravitational parameter of the reference conic,
+                          m^3/s^2. Default 3.986004418e14.
+    R0    double [3 x 1]  Position the conic osculates, m. REQUIRED; it
+                          defaults to empty rather than to r0 so that
+                          omitting it is refused instead of guessed.
+    V0    double [3 x 1]  Velocity the conic osculates, m/s. REQUIRED.
+    Epoch double [1 x 1]  Offset, s, at which R0 and V0 hold, measured
+                          from the START OF THE ARC rather than from
+                          opts.Epoch: gjToolbox.Grid re-bases every run
+                          onto its own tspan(1), and this is the same
+                          clock the model's accel() is given. Default 0,
+                          the arc's own beginning, which is what the
+                          usual call wants.
+    Tolerance double [1 x 1]  Rectification threshold on |d|/|r_ref|.
+                          Default 1e-3. Rectification is analytic and
+                          costs no force evaluation (decision D-63).
+    Perturbation string [1 x 1]  "derived" (default) - DYN returns the
+                          TOTAL acceleration and the point-mass term is
+                          removed inside; "direct" - DYN returns the
+                          perturbing acceleration alone, which is exact
+                          and is what a force-model toolbox able to split
+                          the central term should use.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    edyn  gjToolbox.Dynamics [1 x 1]  The deviation system. Hand it to
+          gjToolbox.propagate exactly as the original.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:encke:osculating  R0 or V0 was omitted, or is not a
+                                3-vector. There is no sensible default:
+                                a conic through a guessed state is a
+                                conic the deviation is large against, and
+                                the method would silently lose the
+                                accuracy it exists for.
+    gjToolbox:encke:dimension   Raised by gjToolbox.EnckeSource when the
+                                dynamics is not three-dimensional.
+    gjToolbox:dynamics:source   DYN is neither a handle, a source nor a
+                                dynamics.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    Wrap DYN in gjToolbox.EnckeSource and that in a gjToolbox.Dynamics
+    with CountMode = "none", so the INNER adapter does the counting: the
+    conic is analytic and evaluating it is not a force evaluation. The
+    binding is vectorised because the Encke right-hand side is written for
+    an n-by-m block.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    mu = 3.986004418e14;
+    r0 = [6878e3; 0; 0];
+    v0 = [0; sqrt(mu / 6878e3); 0];
+    edyn = gjToolbox.modelEncke(gjToolbox.referenceJ2(), mu, ...
+        R0 = r0, V0 = v0);
+    sol = gjToolbox.propagate(edyn, [0 86400], r0, v0, ...
+        gjToolbox.Options(Order = 8, Step = 120));
+    sol.report();
+</pre>
+<h2>LIMITATIONS</h2>
+<pre>    The conic costs one Kepler solve per acceleration evaluation. Against
+    a spherical-harmonic field that is invisible; against
+    gjToolbox.referenceJ2 it roughly doubles the wall time per step, which
+    is why the accuracy gain above is quoted per STEP and not per second.
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Battin, R. H. (1999). An Introduction to the Mathematics and Methods
+    of Astrodynamics, revised ed., section 11.4.
+    Montenbruck, O. and Gill, E. (2000). Satellite Orbits, section 4.2.
+
+  See also GJTOOLBOX.ENCKESOURCE, GJTOOLBOX.PROPAGATE,
+  GJTOOLBOX.MODELVARIATIONAL, GJTOOLBOX.REFERENCEKEPLER.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

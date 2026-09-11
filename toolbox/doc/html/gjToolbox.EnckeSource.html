@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.EnckeSource</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.EnckeSource</h1>
+<p class="lead">The deviation from an osculating conic, as a dynamics source.</p>
+<pre>ENCKESOURCE The deviation from an osculating conic, as a dynamics source.
+  Built by gjToolbox.modelEncke, which is the documented entry point; this
+  class is the machinery behind it and is public only because the
+  namespace is one flat level.
+
+  THE VARIABLE THAT IS INTEGRATED IS d = r - r_ref(t), not r. The
+  reference conic r_ref(t) is propagated ANALYTICALLY by
+  gjToolbox.referenceKepler, so it costs no force evaluation, and what the
+  kernel carries is a quantity three to five orders of magnitude smaller
+  than the trajectory. A multistep truncation error proportional to the
+  high derivatives of the carried variable is therefore proportional to
+  the high derivatives of d, which for a near-Keplerian arc are dominated
+  by the perturbation rather than by the central term.
+
+  THE FORM THAT DOES NOT CANCEL. Subtracting the two central terms
+  directly,
+      -mu (r/|r|^3 - r_ref/|r_ref|^3),
+  subtracts two nearly equal vectors of magnitude 8 m/s^2 to get a
+  difference of order 1e-5 m/s^2 and throws away eleven digits doing it.
+  With
+      q = (d . (d - 2 r)) / |r|^2,   so that |r_ref|^2 = |r|^2 (1 + q),
+      F(q) = (1 + q)^(3/2) - 1 = q (3 + 3q + q^2) / (1 + (1 + q)^(3/2)),
+  the identity
+      r/|r|^3 - r_ref/|r_ref|^3 = (d + F(q) r) / |r_ref|^3
+  is exact and evaluates without cancellation, because F is formed from q
+  and q is formed from d. Measured on the Python mirror at q = 1e-12:
+  the series gives 1.5000000000003749e-12 against 1.5001333508735115e-12
+  for the naive (1+q)^(3/2) - 1, four digits recovered, and the gap widens
+  as q shrinks.
+
+  WHAT THE GRADIENT IS. r_ref(t) does not depend on the state, so
+  d'' = r'' - r_ref''(t) has the SAME partial derivatives as r'': the
+  Encke system's gradient is the underlying model's gradient evaluated at
+  the TOTAL state. For Perturbation = "direct", where the model supplies
+  only the perturbing acceleration, the point-mass Jacobian
+  mu (3 r r'/|r|^5 - I/|r|^3) is added back. Nothing here is a new
+  derivation that could drift from the model's own.
+
+  RECTIFICATION IS ANALYTIC AND COSTS NOTHING (decision D-63). When
+  |d|/|r_ref| passes Tolerance the conic is re-osculated at the CURRENT
+  node, and the stored window is rebuilt in closed form:
+      A_new(t_j) = A_old(t_j) + a_refOld(t_j) - a_refNew(t_j)
+  with the two running sums re-seeded from the exact startup relations at
+  zero deviation. The node does not move, no force model is called, and
+  the TOTAL trajectory is continuous across it - so a rectification is
+  not a breakpoint and needs no restart. Measured on the mirror: identical
+  force-evaluation counts with rectification on and off, 2958 against
+  2958.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    src = gjToolbox.EnckeSource(dyn, mu, epoch, r0, v0, tol, mode)
+</pre>
+<h2>PROPERTIES</h2>
+<pre>    StateSize      double  [1 x 1]  n, from the inner dynamics; 3.
+    ParameterRule  any     [1 x 1]  Carried through from the inner source.
+    Inner          gjToolbox.Dynamics [1 x 1]  The wrapped model. It does
+                                    the counting, because it is what calls
+                                    the force model.
+    Mu             double  [1 x 1]  Gravitational parameter of the conic,
+                                    m^3/s^2.
+    Perturbation   string  [1 x 1]  "derived" - INNER returns the total
+                                    acceleration and the point-mass term
+                                    is removed here; "direct" - INNER
+                                    returns the perturbation alone.
+    Epoch          double  [1 x 1]  Offset from the START OF THE ARC, s,
+                                    at which the conic osculates - the
+                                    same clock accel() is given. Moves on
+                                    rectification.
+    ConicR         double  [3 x 1]  Conic position at Epoch, m.
+    ConicV         double  [3 x 1]  Conic velocity at Epoch, m/s.
+    Tolerance      double  [1 x 1]  Rectification threshold on
+                                    |d|/|r_ref|, dimensionless.
+    Rectifications double  [1 x 1]  How many have happened so far.
+</pre>
+<h2>METHODS</h2>
+<pre>    prepare      Prepare the inner dynamics; carry its spec upward.
+    accel        The Encke right-hand side. INPUTS t double [1x1], D
+                 double [n x m] deviations, DV double [n x m]. OUTPUT A
+                 double [n x m], m/s^2. EVERY column is a deviation from
+                 the SAME conic.
+    hasGradient  True when the inner dynamics has an ANALYTIC gradient.
+    gradient     The inner gradient at the total state. INPUTS t, d, dv.
+                 OUTPUTS Gr, Gv, Gp.
+    reference    The conic. INPUT t double [1 x K] offsets, s. OUTPUTS
+                 rRef, vRef, aRef double [3 x K].
+    toTotal      Add the conic back to column 1. INPUTS R, V, A double
+                 [n x m x K], t double [1 x K]. OUTPUTS the same, total.
+    toDeviation  Remove the conic from column 1. INPUTS R, V double
+                 [n x m], t double [1x1]. OUTPUTS the same, deviations.
+    roundoffFloor  The scale the right-hand side is differenced at, for
+                 the startup's convergence test. INPUTS none. OUTPUT
+                 floor double [1x1], m/s^2.
+    triggered    Is |d|/|r_ref| past Tolerance. INPUTS t double [1x1], R
+                 double [n x m]. OUTPUT tf logical [1x1].
+    rectify      Re-osculate and rebuild the table analytically. INPUTS
+                 state struct [1x1], grid gjToolbox.Grid, C struct [1x1].
+                 OUTPUTS obj, state.
+    release      Tear down the inner dynamics too.
+    locate       (Static) The EnckeSource inside a possibly wrapped
+                 dynamics. INPUT dyn. OUTPUT src, empty when there is none.
+    outputHook   (Static) The kernel's per-step hook: it asks for a
+                 rectification and hands the caller's own OutputFcn the
+                 TOTAL state. INPUTS src (may be empty), userFcn. OUTPUT
+                 fcn, the caller's own when SRC is empty.
+    eventHook    (Static) The event function in total coordinates. INPUTS
+                 src (may be empty), userFcn. OUTPUT fcn.
+    rebind       (Static) Put a re-osculated source back into a dynamics,
+                 through any wrapper. INPUTS dyn, src. OUTPUT dyn.
+    withConic    This source carrying another's conic, and nothing else
+                 of it, with its epoch moved SHIFT seconds earlier.
+                 INPUTS other gjToolbox.EnckeSource [1x1], shift double
+                 [1x1] s. OUTPUT obj.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:encke:dimension    The inner dynamics is not
+                                 three-dimensional. A conic is a
+                                 three-dimensional object and there is no
+                                 useful two-dimensional reduction that the
+                                 universal-variable solver would accept.
+    gjToolbox:encke:degenerate   The total position passed through the
+                                 centre of attraction, so |r| is zero and
+                                 q is not defined. Refused rather than
+                                 returned as Inf, because an Inf here
+                                 propagates into the sums and the arc
+                                 fails several steps later with no
+                                 attribution back to the cause.
+    gjToolbox:dynamics:notPrepared  accel() before prepare().
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    d'' = a_pert(t, r_ref + d, v_ref + dv) - (mu/|r_ref|^3) (d + F(q) r),
+    with q and F as above and r = r_ref + d. One Kepler solve per
+    evaluation, which is NOT charged to the force budget because it calls
+    no force model; the budget is this toolbox's machine-independent count
+    of force evaluations per step and a conic evaluation is neither.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    mu = 3.986004418e14;
+    r0 = [6878e3; 0; 0];
+    v0 = [0; sqrt(mu / 6878e3); 0];
+    edyn = gjToolbox.modelEncke(gjToolbox.referenceJ2(), mu, ...
+        R0 = r0, V0 = v0);
+    sol = gjToolbox.propagate(edyn, [0 86400], r0, v0, ...
+        gjToolbox.Options(Order = 8, Step = 60));
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Battin, R. H. (1999). An Introduction to the Mathematics and Methods
+    of Astrodynamics, revised ed., section 11.4, for the f(q) form.
+    Montenbruck, O. and Gill, E. (2000). Satellite Orbits, section 4.2.
+
+  See also GJTOOLBOX.MODELENCKE, GJTOOLBOX.REFERENCEKEPLER,
+  GJTOOLBOX.DYNAMICS.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

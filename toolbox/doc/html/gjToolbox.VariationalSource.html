@@ -70,6 +70,9 @@
     hasGradient   INPUTS none. OUTPUT tf logical [1x1]; always false - the
                   extended system's own second derivative is not needed
                   and is not supplied.
+    withInner     A copy wrapping a replacement inner dynamics, for a
+                  wrapper below that changes during a run. INPUT dyn
+                  gjToolbox.Dynamics [1x1]. OUTPUT src.
     initialState  (Static) The initial n-by-m R and V for a column map.
                   INPUTS columnMap struct, r0 double [n x 1], v0 double
                   [n x 1]. OUTPUTS R, V double [n x m].

@@ -114,6 +114,9 @@ classdef Dynamics
 %                   [n x p].
 %     withPhase     A copy counting against another phase. INPUT phase
 %                   (string | gjToolbox.Phase | double). OUTPUT dyn.
+%     withSource    A copy bound to a replacement source, rebound.
+%                   INPUT src gjToolbox.DynamicsSource [1x1]. OUTPUT
+%                   obj.
 %     release       Tear the source down. INPUTS none. OUTPUT dyn.
 %     snapshot      A value copy with no budget handle, for storing in a
 %                   gjToolbox.Solution. INPUTS none. OUTPUT dyn.
@@ -287,6 +290,24 @@ classdef Dynamics
                 phase
             end
             obj.Phase = gjToolbox.Budget.indexOf(phase);
+        end
+
+        function obj = withSource(obj, src)
+            %WITHSOURCE A copy bound to a REPLACEMENT source.
+            %   For a wrapper whose own state changes DURING a run and
+            %   whose value semantics therefore hand back a new copy -
+            %   gjToolbox.EnckeSource re-osculating its conic is the case
+            %   this exists for. The two bound callers capture the source by
+            %   value, so replacing it without rebinding would leave the
+            %   kernel calling the copy from before the change; rebinding
+            %   here is what makes that impossible rather than merely
+            %   unlikely.
+            arguments
+                obj (1, 1) gjToolbox.Dynamics
+                src (1, 1) gjToolbox.DynamicsSource
+            end
+            obj.Source = src;
+            obj = obj.bind();
         end
 
         function obj = release(obj)

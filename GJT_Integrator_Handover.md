@@ -3799,6 +3799,48 @@ later round would wrap if the force-model toolbox ever offers a native entry
 point. Nothing about the interface has to change when it does - that is the
 whole point of Q1, and it is already true.
 
+**D-75 L7 IS GREEN, 2026-09-11: 657 / 657 passed, 0 failed, 0 incomplete,
+`gate : GREEN`.** Run 34637504871 on commit `7d93e75`, both jobs. Twenty-nine
+of twenty-nine classes loaded, the manifest verified over 185 files, the static
+checks clean, the failure digest empty and the warning inventory empty. The
+count was predicted at **657 = 626 + 31** in writing before the first run and
+came back 657. Tier: CI only.
+
+Four defects, all in this round's own code, none of them a flake:
+  1. `iDrift` fell over on the case it exists for. With ONE column whose first
+     sample is zero, `relative` is the logical scalar false: `drift(:, false)`
+     is N-by-0 while `c0(false)` is 0-by-0, and dividing them raises
+     `MATLAB:sizeDimensionsMustMatch` rather than doing nothing.
+  2. `compare` assumed `Solution.eval` returns 3-by-K. It returns K-by-n and
+     says so in its own help.
+  3. The ragged-user-function fixture varied its width with `numel(t)`, which
+     under `Vectorized = false` is always 1 - so it returned the same width
+     every call and asserted nothing.
+  4. `tNonOverlappingArcsAreRefused` could not fail, and why is the finding.
+
+**D-76 EVERY SOLUTION'S T STARTS AT ZERO, and `compare` had to be taught it.**
+`Grid.fromSpan` re-bases each run onto its own `tspan(1)`, so an arc over
+[0 1800] and an arc over [3600 5400] BOTH report T = 0 .. 1800. Nothing in T
+distinguishes them; the span check in `compare` can never fire between two real
+solutions; and the function would have differenced two different hours of the
+orbit and reported the result as an integration error. The epoch is the only
+thing left that can tell them apart, so `compare` refuses when both arcs carry
+one and they differ (`gjToolbox:compare:epoch`), and the span check is
+documented as the invariant it is rather than as something a caller can reach.
+
+THIS IS THE SAME ROOT CAUSE AS D-65, surfacing in a second place. It is a
+general property of the time convention rather than a quirk of either
+component, and the next thing that compares or joins two arcs will meet it too.
+
+**ERRATUM, recorded because the record is the thing that must be right.** The
+commit message for `7d93e75` states the red run was "631 of 657 with 26
+failures". That number was never read from any log: it was inferred by counting
+entries in the failure digest and should not have been written as an
+observation. What was actually observed is fourteen distinct failures, nine in
+`tGjCompare` and five in `tInvariants`. The grand total of that red run is not
+known and does not matter; the green run's 657 / 657 above is read from the
+verdict block and is what stands.
+
 ---
 
 ## 5a.4 Errata found while building L0
@@ -3893,7 +3935,7 @@ whole point of Q1, and it is already true.
 | **L4** | Numerical kernels | 12, 13, 14, 15, 16, 17, 18 | ☑ **BUILT and GREEN on CI 2026-09-11** · tCompensated 6/6, tStartup 16/16, tStep 18/18, tInterpolant 20/20, tLte 8/8, tEvents 6/6, tReseed 6/6 |
 | **L5** | Planning | 46 | ☑ **BUILT and GREEN on CI 2026-09-11** · tPlan 14/14, tGjOptions 9/9 |
 | **L6** | Driver and results | 19, 20, 21, 22 | ☑ **BUILT and GREEN on CI 2026-09-11** · tGjPropagate 20/20, tSolution 9/9, tGjSelectStep 5/5, tExamples 10/10 |
-| **L7** | Diagnostics | 27, 28, 29 | ◐ **BUILT 2026-09-11, MATLAB verdict OWED** · tInvariants 11, tFrames 9, tGjCompare 11 predicted · decisions D-67 to D-74 · the C prototype in `csrc/` is measured and NOT shipped |
+| **L7** | Diagnostics | 27, 28, 29 | ☑ **BUILT and GREEN on CI 2026-09-11** · tInvariants 11/11, tFrames 9/9, tGjCompare 11/11 · decisions D-67 to D-75 · the C prototype in `csrc/` is measured and NOT shipped |
 | **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ☐ |
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ☐ |
 | **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |

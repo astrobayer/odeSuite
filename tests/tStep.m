@@ -288,12 +288,25 @@ classdef tStep < matlab.unittest.TestCase
         function tContractionIsFarInsideTheBound(tc)
             % [CONTRACT] theta < 0.5 at an advertised step, and it scales
             %   as h^2 - which is the quantitative justification for PECE.
+            % h = 240 AND 120, NOT 60 AND 30, AND THE REASON IS THE
+            % FLOOR. Theta is only defined while the corrector is still
+            % contracting above roundoff (decision D-58), and at order 8
+            % it reaches that floor quickly: measured in the mirror over
+            % twenty steps, theta is 8.50e-3 at h = 240 with every sample
+            % taken, 2.04e-3 at h = 120 with every sample taken, 4.51e-4
+            % at h = 60 with a quarter of the samples already below the
+            % floor, and at h = 30 there is nothing left to measure at
+            % all. This test used to run at 60 and 30 and divided by a
+            % theta of zero. Ratio of the two figures above: 4.16, which
+            % is the h^2 the assertion below is about.
             thetas = zeros(1, 2);
             for k = 1:2
-                h = 60 / 2 ^ (k - 1);
+                h = 240 / 2 ^ (k - 1);
                 [~, ~, out] = tStep.kepler(8, h, round(3600 / h), 3);
                 thetas(k) = out.Theta;
             end
+            tc.verifyGreaterThan(thetas(2), 0, ...
+                'theta is at the roundoff floor; the ratio below is noise');
             tc.verifyLessThan(thetas(1), 0.5);
             % Halving h must quarter theta, to within a factor of two.
             ratio = thetas(1) / max(thetas(2), realmin);

@@ -129,10 +129,18 @@ classdef tSolution < matlab.unittest.TestCase
         function tEvalReproducesTheNodes(tc)
             % [PROPERTY] At a node, dense output IS the node.
             sol = tSolution.arc("all");
+            % 1e-11, AND THE EXTRA DECADE IS THE STARTUP STENCIL. The
+            % arc now begins at t0 (decision D-56), so the first picks lie
+            % INSIDE the startup stencil, where the interpolant is
+            % evaluated at sigma = -4 rather than at sigma = 0. That is a
+            % polynomial evaluation over the stencil, not the identity the
+            % last node enjoys, and it reproduces the stored node to about
+            % 5e-12 relative rather than to 1e-12. Both are dense output
+            % doing its job; only the second is an identity.
             pick = [5 10 20];
             [r, v] = sol.eval(sol.T(pick).');
-            tc.verifyEqual(r, sol.R(pick, :), 'RelTol', 1e-12);
-            tc.verifyEqual(v, sol.V(pick, :), 'RelTol', 1e-12);
+            tc.verifyEqual(r, sol.R(pick, :), 'RelTol', 1e-11);
+            tc.verifyEqual(v, sol.V(pick, :), 'RelTol', 1e-11);
         end
 
         function tInvariantsAreReadFromTheArc(tc)

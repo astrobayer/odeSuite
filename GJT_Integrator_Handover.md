@@ -3450,6 +3450,87 @@ which is an L8 item (`altRkn1210`), not a tolerance to loosen.
 
 ---
 
+## 5a.3c Decisions forced by the second MATLAB verdict, D-55 to D-61
+
+Every one of these was found by RUNNING. None is visible to the static gates,
+the Python mirror caught two of them only after being asked the right
+question, and three were defects in the TESTS rather than in the toolbox —
+which is the reason the level prompts insist that a measured number and an
+asserted one are different things.
+
+**D-55 The gradient-validation probe is not billed to the Budget.** Moving
+validation into `prepare()` (D-41) made its `4n` central differences land on
+the counter — so the toolbox's one machine-independent number moved depending
+on whether validation was switched on, and `CountMode = "none"`, which
+promises to charge nothing, charged twelve. The Budget reports the cost of
+INTEGRATING an arc; a one-off probe at preparation time, bounded and
+independent of arc length, is not that. It is reported instead as
+`Dynamics.GradientProbeEvals`, because a cost excluded from a number has to be
+readable somewhere or the exclusion is a silent one. Both counting sites now
+go through `countCall`, so `CountMode` is honoured in one place (rule R1).
+
+**D-56 The startup's own nodes are part of the arc.** The stepper reports what
+IT produced, which begins one node past the top of the stencil, and the
+solution was assembled from that alone: a user who asked for `[0 3600]` at
+order 8 got an arc whose first node was 300 s, `eval()` refused everywhere
+inside it, and the arc reported its own span as `[300 3600]`. The startup
+CONVERGES the state at every one of its nodes. `coreStartup` returns them as a
+trajectory and `propagate` prepends those at or after `t0`.
+`Diagnostics.StartupNodes` distinguishes "nodes on the arc" from "steps
+taken", which are now different numbers — one test had been relying on their
+being the same. This also repaired the state transition matrix without being
+aimed at it: `stm(0, T)` was computing `Phi(T)/Phi(240)` because node 0 was
+not in the history.
+
+**D-57 A restart hangs a BACKWARD stencil from an explicit base node.**
+`coreReseed`'s "restart" asked `coreStartup` for a forward stencil based at
+node 0, which is wrong twice over: the accelerations were evaluated at the
+start of the arc rather than at the breakpoint, and the state handed back was
+the top of that stencil — `M-1` steps into the future of a state that was
+supposed to come through unchanged. The seeded resume had the same shape of
+error in the other direction: the stored window's NEWEST entry is the boundary
+node and it was being read as the oldest. `coreStartup` gains `BaseNode` and a
+`"onesidedBack"` mode; `"seeded"` uses the same offsets. A resume now uses the
+compensated sums it was handed rather than re-deriving them from `r` and `v`,
+which is what makes "bit for bit" a statement about the summed form instead of
+a statement about rounding.
+
+**D-58 Corrector contraction is sampled only above the roundoff floor.** Once
+the corrector has converged, successive deltas are differences of numbers that
+agree to the last bit, and their ratio measures rounding. With three fixed
+iterations on a well-resolved step the reported theta was `8.6e304` — a normal
+number over a denormal. Below the floor there is no rate to report, so no
+sample is taken.
+
+**D-59 The conic is classified on a dimensionless number, and stagnation
+counts as convergence.** `alpha` carries units of 1/length, so `alpha > 0` is a
+comparison against a scale the problem never supplied. A parabola reaches the
+solver as `alpha ~ 1e-24`, took the closed branch, and got a period of `1e30`
+s and a starting guess of nothing: it round-tripped `4e5` relative out,
+undetected, because `e = 1` was the one case the test's parameter list omitted.
+It is in the list now. Separately, the iteration refused answers it already
+had — on a hyperbolic arc run backwards the Newton step settles about three
+ulp of chi above the requested `1e-14` and stops improving — so a stagnating
+step below a relative floor is accepted. Measured after both changes, every
+eccentricity from 0 to 3 round-trips below `5e-12` over five days.
+
+**D-60 A duration is not a number of seconds.** MATLAB's `leapseconds()`
+returns `CumulativeAdjustment` as a DURATION, and `seconds()` on a duration
+returns a bare double — which a datetime then adds as DAYS. A 2026 UTC epoch
+came out twenty-seven days and ten seconds late instead of thirty-seven
+seconds late. The type is checked rather than assumed, because which of the two
+it is belongs to MathWorks and not to this project (rule R3).
+
+**D-61 `coreStep` gains `Compensated`, so the control for the compensation
+claim is a real control.** The test built its naive accumulator by flushing the
+correction every hundred steps, which leaves the correction working inside
+each chunk: it kept ninety-nine hundredths of what it was controlling for and
+measured an advantage of 6.5, where the mirror against a sum that never
+compensates measures 394. The option exists only for that measurement and is
+never what a run wants.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

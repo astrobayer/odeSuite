@@ -261,19 +261,22 @@ jobs:
             # all of it once cost more than it was worth, and printing it
             # compressed made it unreadable to a human reading CI.
             Write-Host "===== FAILURE DIGEST (full file is the last_run artefact) ====="
-            $keep = 'Verification failed in|Error occurred in|Error ID:|' +
-                    'Test Diagnostic:|Actual Value|Expected Value|' +
-                    'Actual Exception|Expected Exception|Maximum Value|' +
-                    'Minimum Value|Actual Number|Expected Number|' +
-                    'CLASSES WITH FAILURES|Failure Summary'
-            $drop = '^\s*$|helpPopup|errorDocCallback|opentoline|<a href|</a>'
-            $prev = $false
+            # A HEADER OPENS A WINDOW. The numbers that say what went
+            # wrong are in the failure TABLE under each header, several
+            # lines down and in no fixed shape, so matching line patterns
+            # one at a time loses exactly the rows worth reading.
+            $head = 'Verification failed in|Error occurred in|' +
+                    'CLASSES WITH FAILURES'
+            $drop = '^\s*$|^\s*-+\s*$|^\s*_+\s*$|helpPopup|' +
+                    'errorDocCallback|opentoline|Stack Information'
+            $left = 0
             Get-Content tests/last_run.txt | ForEach-Object {
               $line = $_ -replace '<[^>]*>', ''
+              if ($line -match $head) { $left = 18; Write-Host $line; return }
+              if ($left -le 0) { return }
               if ($line -match $drop) { return }
-              if ($line -match $keep) { $prev = $true; Write-Host $line; return }
-              # one payload line after a header, which is where the number is
-              if ($prev) { Write-Host $line; $prev = $false }
+              Write-Host $line
+              $left = $left - 1
             }
             Write-Host "===== END FAILURE DIGEST ====="
           } else {

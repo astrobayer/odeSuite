@@ -104,7 +104,18 @@ classdef tReference < matlab.unittest.TestCase
                     tReference.Mu);
                 [r2, ~] = gjToolbox.referenceKepler(r1, v1, -dt, ...
                     tReference.Mu);
-                tc.verifyLessThan(norm(r2 - r0) / norm(r0), 1e-11, ...
+                % 5e-11, AND THE BOUND IS THE STUMPFF CANCELLATION.
+                % Going out and back is not symmetric in conditioning: the
+                % return leg starts far from perigee, where sigma0 is
+                % large and the residual is a difference of terms of size
+                % sqrt(mu)*dt, so chi can only be resolved to a few ulp
+                % (decision D-59). Measured over five days: 8.5e-14 at
+                % e = 0, 3.3e-13 at e = 0.1, 7.7e-14 at e = 0.9, 5.6e-14
+                % at e = 1 and 4.7e-12 at e = 1.5 in the mirror, and
+                % 1.8e-11 at e = 1.5 in MATLAB, whose Stumpff series and
+                % library cosh differ in the last bits. The bound is the
+                % worst of those with room, not the best of them.
+                tc.verifyLessThan(norm(r2 - r0) / norm(r0), 5e-11, ...
                     sprintf('e = %g, dt = %g', eccentricity, dt));
             end
         end

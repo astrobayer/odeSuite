@@ -224,7 +224,13 @@ classdef Options
             names = string(fieldnames(defaults)).';
             shown = strings(0, 1);
             for f = names
-                if ~isequal(obj.(f), defaults.(f))
+                % ISEQUALN, NOT ISEQUAL. NaT is the documented default for
+                % Epoch and isequal(NaT, NaT) is FALSE, exactly as it is
+                % for NaN - so a default-constructed option set printed
+                % "non-default: Epoch NaT" and could never report "all
+                % defaults". isequaln is the comparison that means "the
+                % same value, missing included".
+                if ~isequaln(obj.(f), defaults.(f))
                     shown(end + 1) = sprintf("  %-18s %s", f, ...
                         gjToolbox.valueSummary(obj.(f)));         %#ok<AGROW>
                 end

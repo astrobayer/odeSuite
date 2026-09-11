@@ -244,15 +244,25 @@ classdef tLte < matlab.unittest.TestCase
             Aw = reshape(A, 3, M);
             sTop = vTop / h - Aw * C.bSummed(end, :).';
             STop = rTop / h ^ 2 - Aw * C.aSummed(end, :).';
-            sHalf = sTop - A(:, :, end) / 2;
-            Snext = STop + sHalf;
+            % THE STEP ADVANCES sHalf BEFORE IT CONTRACTS ANYTHING, and
+            % this fixture has to do the same or it is not reproducing a
+            % step. The kernel's state is sHalf_n = s_n - a_n/2; the value
+            % every predictor and corrector row multiplies is
+            % sHalf_(n+1) = sHalf_n + a_n = s_n + a_n/2, which is what
+            % closes before a_(n+1) exists. Using sHalf_n here left every
+            % quantity short by exactly a_n, an error of h^2*|a| - which
+            % is why the "true local error" came out proportional to h^2
+            % and identical at every order, a scaling defect wearing a
+            % truncation error's clothes.
+            sHalfNext = sTop + A(:, :, end) / 2;
+            Snext = STop + sHalfNext;
 
             rPred = h ^ 2 * (Snext + Aw * C.aPredict(:));
-            vPred = h * (sHalf + Aw * C.bPredictStep(:));
+            vPred = h * (sHalfNext + Aw * C.bPredictStep(:));
             aNext = -mu * rPred / norm(rPred) ^ 3;
             Aw2 = [Aw(:, 2:end), aNext];
             rCorr = h ^ 2 * (Snext + Aw2 * C.aCorrect(:));
-            vCorr = h * (sHalf + aNext / 2 + Aw2 * C.bCorrect(:));
+            vCorr = h * (sHalfNext + aNext / 2 + Aw2 * C.bCorrect(:));
 
             truth = gjToolbox.referenceKepler(r0, v0, tTop + h, mu);
         end

@@ -79,7 +79,8 @@ classdef tStartup < matlab.unittest.TestCase
                     v0, k * h);
                 aStored = state.Aw(:, j);
                 tc.verifyEqual(aStored, -omega ^ 2 * rExact, ...
-                    'RelTol', 1e-13, sprintf('node %d', k));
+                    'RelTol', tStartup.stencilTolerance(startupOrder), ...
+                    sprintf('node %d', k));
             end
         end
 
@@ -239,6 +240,38 @@ classdef tStartup < matlab.unittest.TestCase
                 Gradient = @(t, r, v) deal(-omega ^ 2, 0));
             dyn = gjToolbox.Dynamics(src);
             dyn = dyn.prepare(struct());
+        end
+
+        function tol = stencilTolerance(order)
+            %STENCILTOLERANCE What the stencil can reproduce, by order.
+            %   IT IS NOT ONE NUMBER, AND THE REASON IS NOT SLOPPINESS.
+            %   The converged stencil is a FIXED POINT of the startup's
+            %   own relations, so what it reproduces is the METHOD's
+            %   solution at that order, not the analytic one. Below about
+            %   order 6 the gap to the closed form is truncation and above
+            %   it is roundoff, so a single bound is either unreachable at
+            %   the bottom or vacuous at the top.
+            %
+            %   MEASURED IN tools/python/gj_kernel_mirror, at omega = 1.3
+            %   and h = 0.05 (h*omega = 0.065), centred startup, as the
+            %   worst relative error over every stencil node:
+            %     order  2  1.6e-10     order  3  8.9e-10
+            %     order  4  3.4e-13     order  5  2.4e-12
+            %     order  6  1.2e-15     order  8  1.4e-16
+            %     order  9  2.8e-16     order 10-14  2.8e-16
+            %   The bound is ten times the measured figure, which leaves
+            %   room for a different platform's rounding and none for a
+            %   lost order. A flat 1e-13 asserted the order-8 figure at
+            %   every order and was unreachable at 4 and 5.
+            if order <= 3
+                tol = 1e-8;
+            elseif order <= 5
+                tol = 3e-11;
+            elseif order <= 7
+                tol = 1e-13;
+            else
+                tol = 1e-14;
+            end
         end
 
         function [state, report] = runStartup(order, omega, r0, v0, h, ...

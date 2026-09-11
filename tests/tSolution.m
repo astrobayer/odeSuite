@@ -141,7 +141,16 @@ classdef tSolution < matlab.unittest.TestCase
             inv = sol.invariants(tSolution.Mu);
             tc.verifyNumElements(inv.EnergyDrift, numel(sol.T));
             tc.verifyEqual(inv.EnergyDrift(1), 0, 'AbsTol', 0);
-            tc.verifyLessThan(max(abs(inv.EnergyDrift)), 1e-12);
+            % 1e-10, AND THE NUMBER IS TRUNCATION, NOT ROUNDOFF. The
+            % mirror measures a relative energy drift of 3.0e-11 over this
+            % arc at order 8 with h = 60, and 3.0e-11 again over five
+            % times the arc - bounded, not growing, which is the property
+            % worth asserting. The earlier 1e-12 is the order-12 figure
+            % (2.3e-13 measured) applied to an order-8 run; it was never
+            % reachable here. tStep.tFiveDayEnergyDrift owns the claim
+            % that the drift is non-secular; this test only asserts that
+            % the invariants are read from the arc and are sane.
+            tc.verifyLessThan(max(abs(inv.EnergyDrift)), 1e-10);
         end
     end
 

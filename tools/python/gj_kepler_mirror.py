@@ -43,6 +43,13 @@ def stumpff(z: float) -> tuple[float, float]:
     return (math.cosh(sz) - 1) / (-z), (math.sinh(sz) - sz) / sz ** 3
 
 
+# The dimensionless |alpha * r0n| below which an orbit is treated as
+# parabolic, and the relative Newton step below which stagnation counts as
+# convergence. Both are documented where they are used.
+NEAR_PARABOLIC = 1e-8
+STALL = 1e-10
+
+
 def propagate(r0, v0, dt, mu=MU_EARTH, tol=1e-14, max_iter=60):
     """Universal-variable Kepler propagation. Returns (r, v, chi, iters)."""
     r0n = math.sqrt(sum(x * x for x in r0))
@@ -54,21 +61,37 @@ def propagate(r0, v0, dt, mu=MU_EARTH, tol=1e-14, max_iter=60):
     if dt == 0.0:
         return list(r0), list(v0), 0.0, 0
 
+    # WHICH CONIC THIS IS, DECIDED ON A DIMENSIONLESS NUMBER. alpha has
+    # units of 1/length, so "alpha > 0" is a test against a scale the
+    # problem never supplied; alpha * r0n is the shape itself. A parabola
+    # has alpha = 0 in algebra and something near 1e-24 in a double, and
+    # the closed branch then computes a period of 1e30 s and an initial
+    # guess of essentially zero - which is how a parabolic round trip came
+    # back 4e5 relative out while every other eccentricity was at 1e-13.
+    shape = alpha * r0n
+    closed = shape > NEAR_PARABOLIC
+    parabolic = abs(shape) <= NEAR_PARABOLIC
+
     # ARGUMENT REDUCTION for a closed orbit. Without it a 30-day arc drives
     # chi to 1e5 and Newton needs a hundred iterations from a guess that is
     # a whole revolution out; with it chi never leaves one revolution.
     revs = 0
-    if alpha > 0:
+    dt_red = dt
+    if closed:
         period = 2 * math.pi / (sqmu * alpha ** 1.5)
         revs = math.floor(dt / period)
         dt_red = dt - revs * period
-    else:
-        dt_red = dt
 
-    chi = sqmu * abs(alpha) * dt_red if alpha > 0 else _hyperbolic_guess(
-        r0n, sigma0, alpha, dt_red, sqmu)
+    if closed:
+        chi = sqmu * abs(alpha) * dt_red
+    elif parabolic:
+        chi = sqmu * dt_red / r0n
+    else:
+        chi = _hyperbolic_guess(r0n, sigma0, alpha, dt_red, sqmu)
 
     iters = 0
+    prev = math.inf
+    converged = False
     for iters in range(1, max_iter + 1):
         z = alpha * chi * chi
         c, s = stumpff(z)
@@ -78,8 +101,26 @@ def propagate(r0, v0, dt, mu=MU_EARTH, tol=1e-14, max_iter=60):
               + r0n * (1 - z * c))
         step = f / fp
         chi -= step
-        if abs(step) <= tol * max(1.0, abs(chi)):
+        rel = abs(step) / max(1.0, abs(chi))
+        if rel <= tol:
+            converged = True
             break
+        # STAGNATION IS CONVERGENCE, ONCE THE STEP IS ALREADY SMALL. The
+        # residual is a difference of terms of size sqrt(mu)*dt, so how
+        # finely chi can be resolved depends on the conditioning of that
+        # cancellation - and on a hyperbolic arc run backwards it settles
+        # about three ulp of chi above the requested 1e-14, where Newton
+        # stops making progress. Demanding more is demanding what the
+        # arithmetic does not have. The STALL guard keeps this from
+        # accepting a transient non-monotone step far from the root.
+        if iters >= 3 and abs(step) >= prev and rel <= STALL:
+            converged = True
+            break
+        prev = abs(step)
+    if not converged:
+        raise RuntimeError(
+            f"universal anomaly did not converge at dt = {dt}: "
+            f"last relative Newton step {rel:.3g}")
 
     z = alpha * chi * chi
     c, s = stumpff(z)

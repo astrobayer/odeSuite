@@ -61,6 +61,18 @@ function [state, out] = coreStep(dyn, grid, state, C, opt)
 %              .Collect           logical Keep the history. Default true.
 %              .OutputFcn         handle  Called per step as
 %                                 stop = f(t, R, V, A); [] for none.
+%              .Compensated       logical Default true. False throws the
+%                                 compensation away on EVERY step, giving
+%                                 the naive accumulator the summed form is
+%                                 measured against. It exists so that the
+%                                 control for that measurement is a real
+%                                 control and not a partly compensated one
+%                                 (decision D-61). Never what a run wants.
+%
+%   THETA IS SAMPLED ONLY WHILE THE CORRECTOR IS STILL CONTRACTING ABOVE
+%   ROUNDOFF. Once it has converged, successive deltas are differences of
+%   numbers that agree to the last bit and their ratio measures rounding,
+%   not contraction (decision D-58).
 %
 %   OUTPUTS
 %     state  struct [1 x 1]  Advanced to opts.LastNode.
@@ -139,6 +151,7 @@ arguments
     opt.EstimateError (1, 1) logical = true
     opt.Collect (1, 1) logical = true
     opt.OutputFcn = []
+    opt.Compensated (1, 1) logical = true
 end
 
 lastNode = opt.LastNode;
@@ -183,6 +196,23 @@ outputFcn = opt.OutputFcn;
 hasOutput = ~isempty(outputFcn);
 estimate = opt.EstimateError;
 collect = opt.Collect;
+% THE CONTROL FOR THE COMPENSATION CLAIM, AND IT HAS TO BE A REAL CONTROL.
+% "Compensated = false" throws the correction away on EVERY step, which is
+% what a naive accumulator does. The test used to build its control by
+% flushing the compensation terms every hundred steps, which leaves the
+% correction working inside each chunk and measures a hundredth of the
+% effect: it reported an advantage of 6.5 where the mirror, comparing
+% against a genuinely naive sum, measures 394. Decision D-61.
+compensate = opt.Compensated;
+if ~compensate
+    % Fold the correction the startup left in, once, and then carry none:
+    % a control that kept a frozen residual would not be a naive sum, it
+    % would be a naive sum with one free correction in it.
+    sSum = sSum + sComp;
+    sComp = zeros(size(sComp));
+    SSum = SSum + SComp;
+    SComp = zeros(size(SComp));
+end
 
 steps = lastNode - node;
 startEvals = dyn.Budget.total;
@@ -207,16 +237,20 @@ for k = 1:steps
     % ---- the compensated sums advance, both before a_(n+1) exists ----
     aNow = reshape(Aw(:, slot), n, m);
     t1 = sSum + aNow;
-    big = abs(sSum) >= abs(aNow);
-    sComp = sComp + (big .* ((sSum - t1) + aNow) + ...
-        ~big .* ((aNow - t1) + sSum));
+    if compensate
+        big = abs(sSum) >= abs(aNow);
+        sComp = sComp + (big .* ((sSum - t1) + aNow) + ...
+            ~big .* ((aNow - t1) + sSum));
+    end
     sSum = t1;
     sHalf = sSum + sComp;
 
     t2 = SSum + sHalf;
-    big = abs(SSum) >= abs(sHalf);
-    SComp = SComp + (big .* ((SSum - t2) + sHalf) + ...
-        ~big .* ((sHalf - t2) + SSum));
+    if compensate
+        big = abs(SSum) >= abs(sHalf);
+        SComp = SComp + (big .* ((SSum - t2) + sHalf) + ...
+            ~big .* ((sHalf - t2) + SSum));
+    end
     SSum = t2;
     Snext = SSum + SComp;
 
@@ -248,7 +282,17 @@ for k = 1:steps
         Rnew = h2 * (Snext + reshape(contrib2(:, 1), n, m));
         Vnew = h * (sFull + reshape(contrib2(:, 2), n, m));
         delta = max(abs(Rnew - Rc), [], 'all');
-        if c > 1 && prev > 0
+        % THETA IS ONLY DEFINED WHILE THE ITERATION IS STILL CONTRACTING
+        % ABOVE ROUNDOFF. Once the corrector has converged, successive
+        % deltas are differences of numbers that agree to the last bit,
+        % and delta/prev is the ratio of one rounding to another: with
+        % three fixed iterations on a well-resolved step the reported
+        % contraction came out as 8.6e304, a normal number over a
+        % denormal. Below the floor the iteration has nothing left to
+        % contract, so there is no rate to report and the sample is not
+        % taken. Decision D-58.
+        floorR = 8 * eps * max(max(abs(Rnew), [], 'all'), realmin);
+        if c > 1 && prev > floorR
             worstTheta = max(worstTheta, delta / prev);
         end
         prev = delta;

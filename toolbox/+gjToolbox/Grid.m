@@ -419,12 +419,25 @@ classdef Grid
             end
             ls = leapseconds();
             past = ls.Date <= plain;
-            adjustment = 0;
+            adjustment = seconds(0);
             if any(past)
                 adjustment = ls.CumulativeAdjustment(find(past, 1, 'last'));
             end
+            % IT IS ALREADY A DURATION, AND seconds() ON A DURATION
+            % RETURNS A BARE NUMBER. The column MATLAB's leapseconds()
+            % hands back is a duration, so "seconds(adjustment)" turned
+            % 27 seconds into the double 27 - and a double added to a
+            % datetime is added in DAYS. A 2026 UTC epoch came out 27
+            % days and 10 seconds late instead of 37 seconds late, which
+            % is a unit error wearing the shape of a correct expression.
+            % The type is checked rather than assumed, because which of
+            % the two it is belongs to MathWorks and not to this project
+            % (rule R3). Decision D-60.
+            if ~isduration(adjustment)
+                adjustment = seconds(adjustment);
+            end
             % 10 s is TAI - UTC on 1972-01-01 by definition (IERS TN36).
-            tai = plain + seconds(10) + seconds(adjustment);
+            tai = plain + seconds(10) + adjustment;
         end
     end
 

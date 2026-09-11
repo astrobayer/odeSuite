@@ -213,6 +213,13 @@ classdef tStep < matlab.unittest.TestCase
             bad = tStep.keplerUncompensated(order, h, N);
             eGood = norm(good - truth) / norm(tStep.R0);
             eBad = norm(bad - truth) / norm(tStep.R0);
+            % 394 IN THE MIRROR, AND THE BAR IS 10. The mirror measures
+            % 1.03e-14 compensated against 4.05e-12 naive at order 8,
+            % h = 5, 1e5 steps. The bar stays at P-12's factor of ten
+            % because the CLAIM is "compensation is worth its cost", not
+            % "the ratio is 394" - a ratio that moves with the platform's
+            % rounding is a measurement to report, not a threshold to
+            % assert.
             tc.verifyGreaterThan(eBad / max(eGood, realmin), 10, ...
                 sprintf('compensated %.3e, naive %.3e', eGood, eBad));
         end
@@ -338,19 +345,17 @@ classdef tStep < matlab.unittest.TestCase
 
         function r = keplerUncompensated(order, h, N)
             %KEPLERUNCOMPENSATED The control: the same arithmetic, no
-            %   correction. The compensation terms are zeroed between
-            %   chunks, which is exactly what a naive accumulator does.
+            %   correction, on EVERY step.
+            %   IT USED TO FLUSH EVERY HUNDRED STEPS and call that naive.
+            %   It is not: inside each chunk the compensation was still
+            %   running, so the control kept ninety-nine hundredths of the
+            %   benefit and the measured advantage came out 6.5 where the
+            %   mirror, against a sum that never compensates, measures
+            %   394. A control that does most of what it is controlling
+            %   for measures almost nothing.
             [dyn, g, C, state] = tStep.setup(order, h, N);
-            chunk = 100;
-            while state.Node < N
-                target = min(state.Node + chunk, N);
-                state = gjToolbox.coreStep(dyn, g, state, C, ...
-                    LastNode = target, Collect = false);
-                state.sHalf.sum = state.sHalf.sum + state.sHalf.comp;
-                state.sHalf.comp = zeros(size(state.sHalf.comp));
-                state.S.sum = state.S.sum + state.S.comp;
-                state.S.comp = zeros(size(state.S.comp));
-            end
+            state = gjToolbox.coreStep(dyn, g, state, C, ...
+                Collect = false, Compensated = false);
             r = state.R;
         end
 

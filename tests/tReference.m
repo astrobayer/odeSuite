@@ -51,7 +51,12 @@ classdef tReference < matlab.unittest.TestCase
     end
 
     properties (TestParameter)
-        eccentricity = {0, 0.1, 0.9, 1.5};
+        % e = 1 IS IN THE LIST BECAUSE IT WAS NOT. The parabolic case is
+        % the one the universal formulation exists to make ordinary, and
+        % it was the one case never exercised - it round-tripped 4e5
+        % relative out, undetected, until the conic classification was
+        % put on a dimensionless number (decision D-59).
+        eccentricity = {0, 0.1, 0.9, 1, 1.5};
     end
 
     methods (TestClassSetup)
@@ -73,8 +78,16 @@ classdef tReference < matlab.unittest.TestCase
             [r, v] = gjToolbox.referenceKepler(r0, v0, [0 times], ...
                 tReference.Mu);
             inv = gjToolbox.referenceInvariants(r, v, tReference.Mu);
-            tc.verifyLessThan(max(abs(inv.EnergyDrift)), 1e-13, ...
-                sprintf('e = %g: energy', eccentricity));
+            % ENERGY IS JUDGED AGAINST ITS OWN SCALE, NOT AGAINST ITSELF.
+            % EnergyDrift divides by |E(1)|, and a PARABOLA has E = 0 - it
+            % arrives as 7e-9 J/kg, the roundoff of a difference of two
+            % numbers near 5.8e7, so the relative drift is 1.0 and means
+            % nothing. The scale that is actually available is mu/rp, the
+            % size of the two terms E is the difference of, and the claim
+            % "energy is conserved" is a claim about that.
+            scale = tReference.Mu / 6.878e6;
+            tc.verifyLessThan(max(abs(inv.Energy - inv.Energy(1))), ...
+                1e-13 * scale, sprintf('e = %g: energy', eccentricity));
             tc.verifyLessThan(max(inv.MomentumDrift), 1e-12, ...
                 sprintf('e = %g: angular momentum', eccentricity));
         end
@@ -272,7 +285,17 @@ classdef tReference < matlab.unittest.TestCase
                 30 * 86400, tReference.Mu);
             tc.verifyLessThanOrEqual(long.Iterations, ...
                 max(short.Iterations, 8));
-            tc.verifyGreaterThan(long.Revolutions, 100);
+            % THE COUNT IS DERIVED, NOT GUESSED. It used to demand more
+            % than 100 revolutions, which is simply the wrong arithmetic:
+            % e = 0.9 from a 6878 km perigee has a = 68.78 Mm and a period
+            % of 1.79e5 s, so thirty days is fourteen revolutions and not
+            % a hundred. The claim worth making is that the reduction
+            % removed exactly the whole revolutions that are there.
+            a = 6.878e6 / (1 - 0.9);
+            period = 2 * pi * sqrt(a ^ 3 / tReference.Mu);
+            tc.verifyEqual(long.Revolutions, floor(30 * 86400 / period));
+            tc.verifyGreaterThan(long.Revolutions, 1, ...
+                'the reduction never fired, so this proves nothing');
         end
 
         function tKeplerZeroTimeIsTheIdentity(tc)

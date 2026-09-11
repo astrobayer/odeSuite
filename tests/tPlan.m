@@ -92,12 +92,21 @@ classdef tPlan < matlab.unittest.TestCase
             %   arc begins. The model is told so at preparation time, and
             %   this verifies the promise by comparing the declared span
             %   against every time the model was actually called.
+            % THE MOCK IS a = -r, SO ITS FREQUENCY IS 1 rad/s AND THE
+            % STEP HAS TO RESPECT IT. This used to ask for h = 60 on that
+            % model - h*omega = 60, four orders of magnitude outside the
+            % method's contraction region - and the run died in the
+            % startup with gjToolbox:startup:noConvergence before it could
+            % record a single evaluation time. The claim under test is
+            % about WHERE the model is called, not about accuracy, but a
+            % run that does not finish calls it nowhere.
             [dyn, log] = tPlan.mockDynamics();
-            opts = gjToolbox.Options(Order = 8, Step = 60);
-            [~, ctx] = gjToolbox.corePlanGrid([0 3600], opts, 3);
+            span = [0 5];
+            opts = gjToolbox.Options(Order = 8, Step = 0.05);
+            [~, ctx] = gjToolbox.corePlanGrid(span, opts, 3);
             declared = ctx.StencilSpan;
             log.reset();
-            sol = gjToolbox.propagate(dyn, [0 3600], [1; 0; 0], ...
+            sol = gjToolbox.propagate(dyn, span, [1; 0; 0], ...
                 [0; 0; 0], opts);                                 %#ok<NASGU>
             tc.verifyGreaterThanOrEqual(min(log.Times), declared(1));
             tc.verifyLessThanOrEqual(max(log.Times), declared(2));

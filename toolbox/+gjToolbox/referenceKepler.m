@@ -136,9 +136,20 @@ iterations = zeros(1, K);
 chiOut = zeros(1, K);
 revolutions = zeros(1, K);
 
+% WHICH CONIC THIS IS, DECIDED ON A DIMENSIONLESS NUMBER. alpha carries
+% units of 1/length, so "alpha > 0" is a comparison against a scale the
+% problem never supplied; alpha*r0n is the shape itself. A parabola has
+% alpha = 0 in the algebra and something near 1e-24 in a double, and the
+% closed branch then computes a period of 1e30 s and an initial guess of
+% essentially zero - which is how a parabolic round trip came back 4e5
+% relative out while every other eccentricity sat at 1e-13. Decision D-59.
+%
 % ONE PERIOD, COMPUTED ONCE. alpha is a constant of the motion, so the
 % reduction below costs nothing per query.
-closed = alpha > 0;
+nearParabolic = 1e-8;
+shape = alpha * r0n;
+closed = shape > nearParabolic;
+parabolic = abs(shape) <= nearParabolic;
 if closed
     period = 2 * pi / (sqmu * alpha ^ 1.5);
 end
@@ -157,8 +168,11 @@ for q = 1:K
         tRed = tq;
     end
 
-    chi = iInitialGuess(r0n, sigma0, alpha, tRed, sqmu, closed);
+    chi = iInitialGuess(r0n, sigma0, alpha, tRed, sqmu, closed, ...
+        parabolic);
     converged = false;
+    prev = Inf;
+    rel = Inf;
     for it = 1:opt.MaxIter
         z = alpha * chi * chi;
         [c, s] = iStumpff(z);
@@ -169,18 +183,35 @@ for q = 1:K
         step = f / fp;
         chi = chi - step;
         iterations(q) = it;
-        if abs(step) <= opt.Tol * max(1, abs(chi))
+        rel = abs(step) / max(1, abs(chi));
+        if rel <= opt.Tol
             converged = true;
             break
         end
+        % STAGNATION IS CONVERGENCE, ONCE THE STEP IS ALREADY SMALL. The
+        % residual is a difference of terms of size sqrt(mu)*dt, so how
+        % finely chi can be resolved depends on the conditioning of that
+        % cancellation - and on a hyperbolic arc run backwards it settles
+        % about three ulp of chi above the requested 1e-14, where Newton
+        % stops making progress and the iteration ran to the cap and
+        % refused an answer it already had. Demanding more is demanding
+        % what the arithmetic does not hold. The stall floor keeps this
+        % from accepting a transient non-monotone step far from the root,
+        % which Newton does take on a near-parabolic orbit. Decision D-59.
+        stall = 1e-10;
+        if it >= 3 && abs(step) >= prev && rel <= stall
+            converged = true;
+            break
+        end
+        prev = abs(step);
     end
     if ~converged
         error('gjToolbox:reference:noConvergence', ...
             ['The universal anomaly did not converge at dt = %.17g s: ' ...
-             'last Newton step %.3g against a tolerance of %.3g after ' ...
-             '%d iterations. An oracle that returned an unconverged ' ...
-             'answer would corrupt every measurement taken against it, ' ...
-             'so it refuses instead.'], tq, abs(step), opt.Tol, ...
+             'last RELATIVE Newton step %.3g against a tolerance of ' ...
+             '%.3g after %d iterations. An oracle that returned an ' ...
+             'unconverged answer would corrupt every measurement taken ' ...
+             'against it, so it refuses instead.'], tq, rel, opt.Tol, ...
             opt.MaxIter);
     end
 
@@ -235,14 +266,20 @@ end
 end
 
 % =========================================================================
-function chi = iInitialGuess(r0n, sigma0, alpha, tRed, sqmu, closed)
+function chi = iInitialGuess(r0n, sigma0, alpha, tRed, sqmu, closed, ...
+    parabolic)
 %IINITIALGUESS A starter good enough that Newton never wanders.
 if closed
     chi = sqmu * alpha * tRed;
     return
 end
-if alpha == 0
-    % Parabolic: no scale to work with but the radius itself.
+if parabolic
+    % Parabolic: no scale to work with but the radius itself. The test is
+    % PARABOLIC, not "alpha == 0", because a parabola reaches the caller
+    % as alpha near 1e-24 and never as alpha exactly zero - and Battin's
+    % starter below divides by sqrt(-1/alpha), which at that magnitude is
+    % 1e12 and sends Newton somewhere it takes thirty iterations to come
+    % back from, if it comes back (decision D-59).
     chi = sqmu * tRed / r0n;
     return
 end

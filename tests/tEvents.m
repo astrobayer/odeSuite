@@ -134,14 +134,34 @@ classdef tEvents < matlab.unittest.TestCase
         end
 
         function tSeveralEventsAtOnce(tc)
-            % [CONTRACT] A vector event function, with independent flags.
+            % [CONTRACT] A vector event function: BOTH components are
+            %   located, both are reported, and coincident roots do not
+            %   collapse into one.
+            %
+            %   THE TWO ROOTS ARE THE SAME INSTANT, AND THAT IS THE CASE
+            %   WORTH TESTING. The orbit starts at perigee on the +x axis
+            %   and stays in the xy-plane, so at apogee r.v = 0 and r(2)
+            %   = 0 together. An earlier version of this test asserted ONE
+            %   event here, which asserted the algebra wrongly: the second
+            %   component really does cross, and a locator that reported
+            %   only one would be dropping an event a user asked for.
+            %
+            %   The ORDER of two coincident roots is not asserted. They
+            %   are sorted by the located sigma and the two sigmas differ
+            %   in the last bits, so which comes first is a property of
+            %   Brent's last iteration, not of the toolbox.
             a = tEvents.Rp / (1 - tEvents.Ecc);
             period = 2 * pi * sqrt(a ^ 3 / tEvents.Mu);
+            tApogee = period / 2;
             h = 20;
             both = @(t, r, v) deal([dot(r, v); r(2)], [0; 0], [0; 0]);
-            [te, ~, ie] = tEvents.locate(both, h, period / 2);
-            tc.verifyNumElements(te, 1);
-            tc.verifyEqual(ie, 1);
+            [te, ~, ie] = tEvents.locate(both, h, tApogee);
+            tc.verifyNumElements(te, 2);
+            tc.verifyEqual(sort(ie(:).'), [1 2]);
+            tc.verifyEqual(te, tApogee * [1 1], 'AbsTol', 1e-6, ...
+                'a coincident pair is not at the analytic apogee');
+            tc.verifyGreaterThanOrEqual(diff(te), 0, ...
+                'events are not reported earliest first');
         end
     end
 

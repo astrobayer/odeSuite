@@ -3764,7 +3764,7 @@ changes.
 | **L0** | Foundation | 01, 02, 03, 04 | ☑ **DONE** · `run_gjToolbox` GREEN on R2026a/Linux, 2026-08-01: 101/101, 0 failed, 0 incomplete, 2.18 s, manifest and static checks clean, warning inventory empty · see §5a |
 | **L1** | Coefficients | 05, 06, 07 | ☑ **BUILT and GREEN on CI 2026-09-11** · tCoeffGenerate 97/97, tCoeffTables 108/108, tCoeffVerify 41/41, tRat 26/26 |
 | **L2** | Time | 08 | ☑ **BUILT and GREEN on CI 2026-09-11** · tGrid 34/34 · the open failure was a leap-second adjustment added in days (D-60) |
-| **L3** | The dynamics interface | 09, 10, 11, 24 | ◐ **BUILT, and green on CI for 09/10/11 on 2026-09-11; L3.4 `modelEncke` is built and its MATLAB verdict is OWED** · tGjDynamics 21/21, tReference 23/23, tVariational 12/12, tEncke 14 predicted · the critical path is now complete in code · decisions D-63 to D-66 |
+| **L3** | The dynamics interface | 09, 10, 11, 24 | ☑ **BUILT and GREEN on CI 2026-09-11, L3.4 included** · tGjDynamics 21/21, tReference 23/23, tVariational 12/12, tEncke 14/14 · the critical path is complete · decisions D-63 to D-66 |
 | **L4** | Numerical kernels | 12, 13, 14, 15, 16, 17, 18 | ☑ **BUILT and GREEN on CI 2026-09-11** · tCompensated 6/6, tStartup 16/16, tStep 18/18, tInterpolant 20/20, tLte 8/8, tEvents 6/6, tReseed 6/6 |
 | **L5** | Planning | 46 | ☑ **BUILT and GREEN on CI 2026-09-11** · tPlan 14/14, tGjOptions 9/9 |
 | **L6** | Driver and results | 19, 20, 21, 22 | ☑ **BUILT and GREEN on CI 2026-09-11** · tGjPropagate 20/20, tSolution 9/9, tGjSelectStep 5/5, tExamples 10/10 |
@@ -3809,9 +3809,26 @@ estimate matches the true local error to between 0.78 and 1.02 over three decade
 fixture advances `sHalf` by the node it had been missing; and the compensated sum beats a
 genuinely naive one by 394, not by the 6.5 a control that flushed every hundred steps reported.
 
-**L3.4 `modelEncke` was built on 2026-09-11 and its MATLAB verdict is owed.** The count is
-predicted at **626 = 612 + 14** in writing, before the run. What the next session could be wrong
-for not reading, all of it in §5a.3c: rectification is ANALYTIC and is not a breakpoint (D-63), so
+**L3.4 `modelEncke` IS GREEN, 2026-09-11: 626 / 626 passed, 0 failed, 0 incomplete, `gate :
+GREEN`.** Run 34570648164 on commit `e5cf537`, both jobs. All twenty-six classes loaded, the
+manifest verified over 173 files, the static checks clean, the failure digest empty and the warning
+inventory empty. The count was predicted at **626 = 612 + 14** in writing before the run and came
+back 626. Tier: CI only — this session had no MATLAB and could not run the gate locally, so the
+claim rests on the CI verdict and on `tools/python`.
+
+Three rounds, and each cost one defect that no static check could see:
+  - `tEncke` declared a static helper `run()`. matlab.unittest SEALS a method of that name, so the
+    whole class failed to LOAD - and the runner reported 612 of 612 passed, zero failed, zero
+    incomplete, `gate : NOT GREEN`. That is the sentence CLAUDE.md rule 3 exists for, and the
+    load check is the only instrument that produced it.
+  - `tEventsSeeTheTotalState` asked for a crossing the DRIVER never looks for. See the L6 finding
+    below; the test's span now puts the crossing in the last step and says why.
+  - The zero-perturbation fixture leaked `gjToolbox:dynamics:fdGradient` six times, twice per
+    construction - once for the bare handle and once for the Encke wrapper above it. It declares
+    its (zero) gradient now, which also turns the outer gradient validation on and so buys a check
+    of the point-mass Jacobian on the "direct" path rather than merely silencing a warning.
+
+What the next session could be wrong for not reading, all of it in §5a.3c: rectification is ANALYTIC and is not a breakpoint (D-63), so
 nothing should be added to the planner for it; the 10x gain holds at order 4 with h = 120 s and
 nowhere near order 7 (D-64), and the reason is that the answer is `r_ref + d`, which puts the
 conic's own 3.2e-6 m per day into the total at full magnitude; the conic's epoch is ARC-relative

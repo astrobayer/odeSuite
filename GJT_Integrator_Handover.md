@@ -4424,13 +4424,18 @@ One defect, and it is the kind only a contract test can see: `iRunCustom`'s cont
 swallowed by `iRun`'s try/catch, which made a documented identifier unreachable and let a broken
 handed-in runner be filed as a failed configuration. D-82.
 
-**PREDICTION FOR THE ORDINATE-COEFFICIENT ROUND, written before the run.** One new test point:
-`tCoeffGenerate.tOrdinateRowsAreTheClassicalAdamsRows`, unparameterised, in the `unit` tag.
-`scripts/count_tests.py` confirms the declared total moving 417 -> 418 and `unit` 127 -> 128, with
-nothing else touched. Every other change here extends an existing loop or list rather than adding a
-test. **Predicted default total: 677 + 1 = 678**, and the `perf` total 690 + 1 = 691. The four new
-coefficient rows are covered by the byte-for-byte regeneration test, which already ran over them the
-moment they were emitted.
+**THE ORDINATE-COEFFICIENT ROUND IS GREEN, 2026-09-11: 678 / 678 passed, 0 failed, 0 incomplete,
+`gate : GREEN`, 85.32 s.** Run 34651293503 on commit `3f63ee1`, both jobs. Empty failure digest,
+empty warning inventory. Tier: CI only.
+
+**The prediction reconciles exactly.** Written before the run: one new test point,
+`tCoeffGenerate.tOrdinateRowsAreTheClassicalAdamsRows`, unparameterised, in the `unit` tag, with
+`scripts/count_tests.py` confirming the declared total moving 417 -> 418 and `unit` 127 -> 128 and
+nothing else touched. **Predicted 677 + 1 = 678; executed 678.** The `perf` total is therefore
+expected at 691 and has not been dispatched for this round - nothing here touches a `perf` test.
+
+**It took two rounds, and the first failure was in the CHECK rather than the coefficients** - the
+int64 ceiling of D-85, which this repository had already measured and recorded for the summed rows.
 
 **And the `perf` tag is green too, 2026-09-11: 690 / 690, `gate : GREEN`.** Run 34643068646, a
 `Full` dispatch on the same commit, tags `unit property contract precision regression perf`. It

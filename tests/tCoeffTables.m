@@ -75,7 +75,8 @@ classdef tCoeffTables < matlab.unittest.TestCase
             tc.verifySize(C.nodes, [1 M]);
             tc.verifySize(C.bSummed, [M M]);
             tc.verifySize(C.aSummed, [M M]);
-            for f = ["bPredictT", "aPredictT", "bCorrectT", "aCorrectT"]
+            for f = ["bPredictT", "bPredictStepT", "aPredictT", ...
+                    "bCorrectT", "aCorrectT"]
                 tc.verifySize(C.(f), [M 1], sprintf('%s', f));
             end
             tc.verifySize(C.interp.b,  [M, M + 1]);
@@ -90,6 +91,7 @@ classdef tCoeffTables < matlab.unittest.TestCase
             % a second version of the data.
             C = gjToolbox.coeffTables(anyOrder);
             tc.verifyEqual(C.bPredictT, C.bPredict.', 'AbsTol', 0);
+            tc.verifyEqual(C.bPredictStepT, C.bPredictStep.', 'AbsTol', 0);
             tc.verifyEqual(C.aCorrectT, C.aCorrect.', 'AbsTol', 0);
             tc.verifyEqual(C.interp.bT, C.interp.b.', 'AbsTol', 0);
             tc.verifyEqual(C.interp.aT, C.interp.a.', 'AbsTol', 0);

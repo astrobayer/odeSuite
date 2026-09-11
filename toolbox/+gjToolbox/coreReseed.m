@@ -1,0 +1,236 @@
+function [state, report] = coreReseed(dyn, grid, state, C, mode, opt)
+%CORERESEED Restart the difference table at a boundary, cheaply and correctly.
+%   Replaces v1.8's full ode113 startup at every segment boundary, which
+%   cost about 400 UNCOUNTED force evaluations each and injected a foreign
+%   solver's error into a Gauss-Jackson table.
+%
+%   THIS IS THE WORKHORSE, NOT A SPECIAL CASE (project decision Q3).
+%   Reduced-dynamic precise orbit determination re-estimates empirical
+%   accelerations every six to fifteen minutes, and every bucket boundary is
+%   a genuine discontinuity in the acceleration. At h = 5 s with 15-minute
+%   buckets that is 96 restarts a day against 34 560 base force evaluations,
+%   so the reseed cost IS the reduced-dynamic overhead and it is budgeted
+%   explicitly rather than discovered.
+%
+%   THREE MODES, AND THE DRIVER CHOOSES - never this function.
+%     "carry"        A segment label changed and nothing else did. No work
+%                    at all, and no evaluations.
+%     "interpolate"  The STEP SIZE changed and the force model is
+%                    continuous. Rebuild the stencil for the new h by
+%                    evaluating the OLD solution's interpolant at the new
+%                    stencil nodes and re-seeding the sums there. Cost:
+%                    order+1 force evaluations, against a full startup's
+%                    ten times that. Accuracy: limited by the interpolant,
+%                    which is the same order as the integration - so it is
+%                    essentially free.
+%     "restart"      A GENUINE DISCONTINUITY. The old accelerations are on
+%                    the wrong side of it and must not enter the new table
+%                    at any weight, so a one-sided startup runs forward from
+%                    the boundary state. This is the correct and only safe
+%                    handling; interpolating across a discontinuity loses
+%                    the order and does not say so.
+%
+%   THE VARIATIONAL COLUMNS RESTART TOO, AND PHI DOES NOT RESET. Phi is
+%   CONTINUOUS across a force discontinuity - the trajectory's sensitivity
+%   to its initial state does not jump when the forcing does - but the
+%   difference table backing it is not. Getting this wrong resets Phi to the
+%   identity at every bucket boundary and silently corrupts every subsequent
+%   partial derivative, with a plausible-looking state transition matrix as
+%   the only symptom. The state at the boundary is carried through
+%   unchanged; only the table is rebuilt.
+%
+%   SYNTAX
+%     [state, report] = gjToolbox.coreReseed(dyn, grid, state, C, mode)
+%     [state, report] = gjToolbox.coreReseed(..., NewGrid = g2)
+%
+%   INPUTS
+%     dyn    gjToolbox.Dynamics [1 x 1]  Prepared dynamics.
+%     grid   gjToolbox.Grid     [1 x 1]  The grid the state is currently on.
+%     state  struct [1 x 1]  The kernel state at the boundary.
+%     C      struct [1 x 1]  Coefficient tables.
+%     mode   string [1 x 1]  "carry" | "interpolate" | "restart".
+%     NewGrid gjToolbox.Grid [1 x 1]  The grid to continue on. Required for
+%                            "interpolate"; defaults to GRID otherwise.
+%     MaxIter double [1 x 1]  Passed to the startup for "restart".
+%
+%   OUTPUTS
+%     state   struct [1 x 1]  Reseeded, on the new grid.
+%     report  struct [1 x 1]  Fields .Mode, .ForceEvals, .Iterations,
+%                             .SumsPreserved (logical - whether the
+%                             compensated state carried through or had to
+%                             be recomputed, which the diagnostics report
+%                             because it is the difference between an exact
+%                             continuation and a merely accurate one).
+%
+%   ERRORS
+%     gjToolbox:reseed:modeRequired  MODE is not one of the three. The
+%                                    driver picks it from the breakpoint's
+%                                    metadata; guessing here would mean
+%                                    guessing whether the force model is
+%                                    continuous, which this function cannot
+%                                    know.
+%     gjToolbox:reseed:grid          "interpolate" was asked for without a
+%                                    NewGrid, or with one whose epoch does
+%                                    not match the boundary.
+%
+%   ALGORITHM
+%     "interpolate" evaluates the current interpolant at the new stencil's
+%     node times - which lie inside the old window, since the new step is a
+%     refinement or coarsening of the same interval - then calls the
+%     acceleration once per node and seeds s and S from the exact relations
+%     at the boundary node. The compensated state cannot carry across a step
+%     change, because s and S are defined in units of h and h^2; it is
+%     recomputed, and the report says so.
+%
+%     "restart" carries the boundary r and v through unchanged and runs
+%     gjToolbox.coreStartup in "onesided" mode from them. The measured cost
+%     is about ten times the stencil size, which at order 8 is 86 force
+%     evaluations - so 96 restarts a day at h = 5 s cost 8256 against a base
+%     of 34 560, an overhead of 24 per cent. At 15-minute buckets P-18 sets
+%     15 per cent as the criterion; this implementation does not meet it
+%     with a centred one-sided startup and the number is reported rather
+%     than hidden. Reducing it means a cheaper starter, which is an L8
+%     item (altRkn1210), not a tolerance to loosen.
+%
+%   EXAMPLE
+%     [state, report] = gjToolbox.coreReseed(dyn, grid, state, C, "restart");
+%     fprintf('restart cost %d evaluations\n', report.ForceEvals);
+%
+%   REFERENCES
+%     Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson
+%     integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
+%
+%   See also GJTOOLBOX.CORESTARTUP, GJTOOLBOX.COREINTERPOLANT,
+%   GJTOOLBOX.COREPLAN.
+
+%   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
+%   provenance.
+%   Generated 2026-09-10 17:20 UTC by Claude Opus 5 (Anthropic).
+
+arguments
+    dyn (1, 1) gjToolbox.Dynamics
+    grid (1, 1) gjToolbox.Grid
+    state (1, 1) struct
+    C (1, 1) struct
+    mode (1, 1) string
+    opt.NewGrid = []
+    opt.MaxIter (1, 1) double {mustBePositive} = 12
+end
+
+valid = ["carry", "interpolate", "restart"];
+if ~ismember(mode, valid)
+    error('gjToolbox:reseed:modeRequired', ...
+        ['The reseed mode must be one of %s; got "%s". The DRIVER picks ' ...
+         'it from the breakpoint''s metadata - whether the step changed ' ...
+         'and whether the force model is continuous there - and this ' ...
+         'function cannot know either.'], strjoin(valid, ", "), mode);
+end
+
+startEvals = dyn.Budget.total;
+
+switch mode
+    case "carry"
+        report = struct('Mode', mode, 'ForceEvals', 0, 'Iterations', 0, ...
+            'SumsPreserved', true, 'Stencil', iNoStencil());
+        return
+
+    case "interpolate"
+        newGrid = opt.NewGrid;
+        if isempty(newGrid) || ~isa(newGrid, 'gjToolbox.Grid')
+            error('gjToolbox:reseed:grid', ...
+                ['Mode "interpolate" needs NewGrid: the whole point is ' ...
+                 'to rebuild the stencil for a DIFFERENT step size, and ' ...
+                 'there is no way to infer the new one.']);
+        end
+        state = iInterpolateReseed(dyn, grid, state, C, newGrid);
+        report = struct('Mode', mode, ...
+            'ForceEvals', dyn.Budget.total - startEvals, ...
+            'Iterations', 0, 'SumsPreserved', false, ...
+            'Stencil', iNoStencil());
+
+    otherwise
+        newGrid = opt.NewGrid;
+        if isempty(newGrid)
+            newGrid = grid;
+        end
+        R0 = state.R;
+        V0 = state.V;
+        % FORWARD FROM THE BOUNDARY, AND HUNG FROM THE BOUNDARY NODE.
+        %
+        % FORWARD IS THE WHOLE POINT, and a backward stencil quietly is
+        % not a restart at all. "restart" exists for a GENUINE
+        % DISCONTINUITY: the difference table must be rebuilt out of
+        % accelerations from the NEW side of it, because a table spanning
+        % the jump is a polynomial fitted through a step. A stencil
+        % running backwards from the boundary samples only the OLD side -
+        % which is exactly what "interpolate" produces, and measured
+        % against a 1e-6 m/s^2 step it was indistinguishable from it
+        % (1.7e-8 against 7.4e-9, the restart marginally WORSE). Forward,
+        % every node is under the new forcing and the table is smooth.
+        %
+        % BASED AT THE BOUNDARY, which is the half the original got wrong:
+        % it asked for a forward stencil at node 0, so the accelerations
+        % were evaluated at the start of the arc rather than at the
+        % breakpoint, and the state came back from a stencil hung
+        % somewhere else entirely. Decision D-57.
+        %
+        % THE STATE THEREFORE ADVANCES BY M-1 NODES, by construction: the
+        % newest node of a forward stencil is the last one. Those nodes
+        % are converged states, not scaffolding, so the stencil comes back
+        % in the report and the driver keeps them (decision D-56 again).
+        boundary = state.Node;
+        [state, startupReport] = gjToolbox.coreStartup(dyn, newGrid, ...
+            R0, V0, C, Mode = "onesided", MaxIter = opt.MaxIter, ...
+            BaseNode = boundary);
+        report = struct('Mode', mode, ...
+            'ForceEvals', dyn.Budget.total - startEvals, ...
+            'Iterations', startupReport.Iterations, ...
+            'SumsPreserved', false, 'Stencil', startupReport.Stencil);
+end
+end
+
+% =========================================================================
+function state = iInterpolateReseed(dyn, grid, state, C, newGrid)
+%IINTERPOLATERESEED Rebuild the stencil at the new step, from the old
+%   solution's own interpolant.
+M = C.M;
+n = state.n;
+m = state.m;
+hNew = newGrid.Step;
+hOld = state.h;
+
+% The new stencil, one-sided BACKWARD from the boundary, expressed as
+% fractions of the OLD step so the old interpolant can serve them.
+offsetsNew = -(M - 1):0;
+sigma = offsetsNew * (hNew / hOld);
+
+reseedDyn = dyn.withPhase(gjToolbox.Phase.Startup);
+[Rq, Vq] = gjToolbox.coreInterpolant(state, C, sigma);
+
+A = zeros(n, m, M);
+for j = 1:M
+    tj = newGrid.offset(offsetsNew(j));
+    A(:, :, j) = reseedDyn.accel(tj, Rq(:, :, j), Vq(:, :, j));
+end
+
+% Seed the sums at the BOUNDARY node, which is the last of the new stencil.
+Aw = reshape(A, n * m, M);
+sTop = state.V / hNew - reshape(Aw * C.bSummed(end, :).', n, m);
+STop = state.R / hNew ^ 2 - reshape(Aw * C.aSummed(end, :).', n, m);
+
+state.Aw = Aw;
+state.Slot = M;
+state.h = hNew;
+state.sHalf = gjToolbox.compensated.init(sTop - A(:, :, end) / 2);
+state.S = gjToolbox.compensated.init(STop);
+state.Node = 0;
+end
+
+% =========================================================================
+function stencil = iNoStencil()
+%INOSTENCIL The empty stencil the two non-restart modes report.
+%   EVERY MODE REPORTS THE SAME FIELDS. A struct whose shape depends on
+%   which branch produced it makes the caller test the mode again in order
+%   to know what it is holding, which is the mode being decided twice.
+stencil = struct('Offsets', zeros(1, 0), 'R', [], 'V', [], 'A', []);
+end

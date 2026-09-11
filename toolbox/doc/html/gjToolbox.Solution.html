@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.Solution</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.Solution</h1>
+<p class="lead">The immutable result of a propagation, and everything about it.</p>
+<pre>SOLUTION The immutable result of a propagation, and everything about it.
+  Returned by every propagator in this toolbox, so that alternatives are
+  drop-in substitutable. It carries not only the trajectory but the PLAN
+  that produced it, the options, a snapshot of the dynamics and the
+  diagnostics - because a number without its provenance is not a result,
+  it is a number.
+
+  THE SUMS ARE STORED, AND THAT IS WHAT MAKES restart() EXACT. The
+  compensated s and S at the final node are kept, so continuing an arc is
+  not a new startup with a new startup error: it is the same integration,
+  resumed. restart() reproducing a single long run BIT FOR BIT is the
+  strongest available statement that the stored sums are right, and
+  tSolution asserts exactly that.
+
+  MEMORY IS A POLICY, NOT AN ACCIDENT. .Y may be empty because
+  OutputSelection said so - a 30-day 5 s arc with m = 13 is 174 MB - and
+  every method that needs it degrades with a clear error rather than an
+  index failure.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    sol = gjToolbox.Solution(fields)
+    [r, v, a] = sol.eval(tq)
+    Phi = sol.stm(t1, t2)
+    rep = sol.report()
+</pre>
+<h2>PROPERTIES</h2>
+<pre>    Grid          gjToolbox.Grid [1 x 1]
+    T             double [N x 1]      Node offsets, s.
+    R, V, A       double [N x n]      Trajectory history, column 1 of the
+                                      state.
+    Y             double [n x m x N]  POSITION for every column, or empty
+                                      if the output policy reduced it.
+    Yv            double [n x m x N]  VELOCITY for every column, likewise.
+                                      Two arrays and not one: the state
+                                      transition matrix needs both halves
+                                      and the kernel carries them
+                                      separately, so combining them here
+                                      would be a reshape at every use.
+    Columns       struct [1 x 1]      The ColumnMap, so Phi can be sliced
+                                      back out.
+    Sums          struct [1 x 1]      Final sHalf and S with their
+                                      compensation terms, and the
+                                      acceleration window: everything
+                                      restart() needs.
+    Coefficients  struct [1 x 1]      Order, stencil and provenance.
+    Options       gjToolbox.Options [1 x 1]
+    Plan          gjToolbox.Plan [1 x 1]
+    Dynamics      gjToolbox.Dynamics [1 x 1]  A snapshot with no live
+                                      budget.
+    Diagnostics   struct [1 x 1]      .ForceEvals (by phase), .LteMax,
+                                      .LteMean, .Contraction,
+                                      .StartupIterations, .StartupNodes,
+                                      .WallTime,
+                                      .DiscontinuitiesFlagged, .Warnings.
+                                      .StartupNodes is how many leading
+                                      rows of T came from the startup
+                                      stencil rather than from a step,
+                                      which is what separates "nodes on
+                                      the arc" from "steps taken".
+    Events        struct [1 x 1]      .T, .R, .V, .Index.
+</pre>
+<h2>METHODS</h2>
+<pre>    Solution     Constructor. INPUT fields struct [1x1]. OUTPUT sol.
+    eval         Dense output on the native interpolant. INPUT tq double
+                 [1 x K] offsets, s. OUTPUTS r, v, a double [K x n].
+                 CONSISTENT: v is exactly dr/dt.
+    stm          The state transition matrix. INPUTS t1, t2 double [1x1]
+                 offsets, s. OUTPUT Phi double [2n x 2n].
+    sensitivity  Parameter sensitivities. INPUT t double [1x1]. OUTPUT S
+                 double [2n x p].
+    invariants   Two-body invariants along the arc. INPUT mu double [1x1],
+                 optional. OUTPUT inv struct [1x1].
+    report       A formatted numerical health report. INPUTS none. OUTPUT
+                 rep string [1x1] when requested, otherwise printed. ONE
+                 call that tells a user whether to trust the run.
+    append       Concatenate contiguous arcs. INPUT other
+                 gjToolbox.Solution [1x1]. OUTPUT sol.
+    restart      Continue from the stored sums. INPUTS dyn
+                 gjToolbox.Dynamics [1x1], tspan double [1x2]. OUTPUT sol.
+    export       Write to .mat or .csv. INPUT filename string [1x1].
+                 OUTPUT none.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:solution:fields      A required field is missing.
+    gjToolbox:solution:noStm       stm() on a run without Variational.
+    gjToolbox:solution:noHistory   A method needs .Y and the output
+                                   policy discarded it.
+    gjToolbox:solution:outside     A query time is outside the arc.
+    gjToolbox:solution:discontinuous  append() was given an arc that does
+                                   not continue this one.
+    gjToolbox:solution:export      An unsupported file extension.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    eval() groups queries by their bracketing node and calls
+    gjToolbox.coreInterpolant once per group, which is one matrix multiply
+    per group rather than one per query.
+
+    stm(t1, t2) composes Phi(t2,t0) Phi(t1,t0)^-1. THE INVERSE IS THE
+    DELICATE STEP over a long arc, so .Diagnostics records cond(Phi) and
+    report() prints it: a user must be able to SEE the conditioning
+    degrading rather than infer it from a bad answer.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    sol = gjToolbox.propagate(dyn, [0 86400], r0, v0);
+    sol.report();
+    [r, v] = sol.eval(0:10:86400);
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Montenbruck, O. and Gill, E. (2000). Satellite Orbits, section 7.1.
+
+  See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.PLAN, GJTOOLBOX.COREINTERPOLANT.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

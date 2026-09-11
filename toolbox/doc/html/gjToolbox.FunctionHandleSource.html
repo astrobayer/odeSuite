@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.FunctionHandleSource</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.FunctionHandleSource</h1>
+<p class="lead">Wrap a plain @(t,r,v) acceleration in the interface.</p>
+<pre>FUNCTIONHANDLESOURCE Wrap a plain @(t,r,v) acceleration in the interface.
+  The zero-ceremony path (project decision Q1) and the reference example
+  for force-model authors: it is the shortest complete implementation of
+  gjToolbox.DynamicsSource, so read it before writing one.
+
+  It contains no physics. The handle supplies all of it; this class
+  supplies the lifecycle, the shape contract and the honest
+  hasGradient().
+
+  VECTORISED OR NOT, DECIDED ONCE. A handle that already accepts n-by-m
+  arrays is called once per evaluation; one that does not is called m
+  times in a loop. Which it is is settled at CONSTRUCTION by probing it,
+  not guessed per call and not branched on inside the stepping loop.
+  Vectorized = "auto" runs the probe; passing "on" or "off" skips it, for
+  a handle whose probe would be expensive or would have side effects.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    src = gjToolbox.FunctionHandleSource(fcn)
+    src = gjToolbox.FunctionHandleSource(fcn, StateSize = 3)
+    src = gjToolbox.FunctionHandleSource(fcn, Gradient = gfcn)
+    src = gjToolbox.FunctionHandleSource(fcn, Vectorized = "on")
+    src = gjToolbox.FunctionHandleSource(fcn, Breakpoints = bp)
+</pre>
+<h2>PROPERTIES</h2>
+<pre>    StateSize      double  [1 x 1]  n. Probed from the handle unless given.
+    ParameterRule  string  [1 x 1]  Always "none": a bare handle carries no
+                                    estimated parameters, because there is
+                                    no way for it to declare any.
+    Accel          function_handle  The wrapped @(t, r, v).
+    Gradient       function_handle  The optional @(t, r, v) returning
+                                    [Gr, Gv], or [] if none was supplied.
+    Vectorized     logical [1 x 1]  Whether Accel takes n-by-m natively.
+    (inherited: ParameterSpec, Breakpoints, IsPrepared)
+</pre>
+<h2>METHODS</h2>
+<pre>    FunctionHandleSource  Constructor. INPUTS fcn function_handle taking
+                  (t, r, v); StateSize double [1x1] (optional, probed);
+                  Gradient function_handle (optional); Vectorized
+                  ("auto" | "on" | "off", default "auto"); Breakpoints
+                  double [1xB] offsets in s (optional). OUTPUT src.
+    prepare       Bind to one run. INPUT context struct [1x1]. OUTPUT src.
+    accel         Acceleration. INPUTS t double [1x1], R double [n x m],
+                  V double [n x m]. OUTPUT A double [n x m].
+    hasGradient   INPUTS none. OUTPUT tf logical [1x1].
+    gradient      INPUTS t, r, v. OUTPUTS Gr, Gv double [n x n]; Gp
+                  double [n x 0], because a handle declares no parameters.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:dynamics:handle       FCN is not a function handle, or does
+                                    not accept three arguments.
+    gjToolbox:dynamics:stateSize    The handle returned an acceleration
+                                    whose length is not the state size.
+    gjToolbox:dynamics:notPrepared  accel() before prepare().
+    gjToolbox:dynamics:noGradient   gradient() with no Gradient supplied.
+    gjToolbox:dynamics:shapeChanged The handle returned columns of
+                                    differing height within one call. It
+                                    is raised here rather than left to
+                                    MATLAB's assignment error so that
+                                    the message names the rule and not a
+                                    line number inside this toolbox.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    The vectorisation probe calls the handle once with an n-by-2 argument
+    whose two columns are IDENTICAL. A vectorised handle returns an n-by-2
+    with identical columns; a scalar-only one either errors or returns
+    something of the wrong size. Identical columns are what makes the
+    probe safe: any handle that survives it agrees with itself, so a
+    false positive would need a handle that is wrong in exactly the way
+    that is invisible.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    mu = 3.986004418e14;
+    src = gjToolbox.FunctionHandleSource( ...
+        @(t, r, v) -mu .* r ./ vecnorm(r) .^ 3);
+    src = src.prepare(struct('MaxColumns', 1));
+    a = src.accel(0, [6878e3; 0; 0], [0; 7.6e3; 0]);
+</pre>
+<h2>REFERENCES</h2>
+<pre>    (none) This class implements gjToolbox.DynamicsSource and adds no
+    algorithm of its own.
+
+  See also GJTOOLBOX.DYNAMICSSOURCE, GJTOOLBOX.DYNAMICS.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.referenceJ2Secular</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.referenceJ2Secular</h1>
+<p class="lead">First-order secular rates of the J2 problem.</p>
+<pre>REFERENCEJ2SECULAR First-order secular rates of the J2 problem.
+  A WEAK TRUTH, and it says so. The J2 problem has no closed-form
+  solution, so the long-arc property tests need something to compare a
+  trajectory's mean elements against. These first-order rates are it: they
+  are correct to about 1e-3 relative over a day for a LEO orbit, which is
+  enough to catch a wrong sign, a wrong factor or a wrong frame, and
+  nowhere near enough to serve as an accuracy tolerance. Using them as one
+  would be the mistake this paragraph exists to prevent.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    rates = gjToolbox.referenceJ2Secular(a, e, inc)
+    rates = gjToolbox.referenceJ2Secular(a, e, inc, mu, Re, J2)
+</pre>
+<h2>INPUTS</h2>
+<pre>    a    double  [1 x 1]  Semi-major axis, m.
+    e    double  [1 x 1]  Eccentricity, dimensionless, 0 &lt;= e &lt; 1.
+    inc  double  [1 x 1]  Inclination, rad.
+    mu   double  [1 x 1]  Gravitational parameter, m^3/s^2. Default
+                          3.986004418e14.
+    Re   double  [1 x 1]  Reference radius, m. Default 6378136.3.
+    J2   double  [1 x 1]  Unnormalised J2. Default 1.0826359e-3.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    rates  struct  [1 x 1]  Fields, all rad/s:
+      .RaanDot        double [1x1]  nodal regression, negative for a
+                                    prograde orbit
+      .ArgPerigeeDot  double [1x1]  apsidal rotation, zero at the critical
+                                    inclination 63.4349 deg
+      .MeanAnomalyDot double [1x1]  the J2 correction to the mean motion,
+                                    NOT including the Keplerian n
+      .MeanMotion     double [1x1]  the Keplerian n = sqrt(mu/a^3)
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:reference:elements  A is not positive, or E is outside
+                                  [0, 1).
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    With n = sqrt(mu/a^3) and p = a(1 - e^2),
+      dRAAN/dt = -1.5 n J2 (Re/p)^2 cos(i)
+      dw/dt    =  0.75 n J2 (Re/p)^2 (5 cos^2 i - 1)
+      dM/dt    =  0.75 n J2 (Re/p)^2 sqrt(1 - e^2) (3 cos^2 i - 1)
+    first order in J2, mean elements. Second-order terms are O(J2^2) =
+    1e-6 relative, which is why the stated accuracy is 1e-3 and not
+    better: the dominant neglected effect is the short-period variation,
+    not the second-order secular one.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    rates = gjToolbox.referenceJ2Secular(6878e3, 0.001, deg2rad(89));
+    rad2deg(rates.RaanDot) * 86400        % degrees per day
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Vallado, D. A. (2013). Fundamentals of Astrodynamics and Applications,
+    4th ed., section 9.4, equations 9-38 to 9-40.
+
+  See also GJTOOLBOX.REFERENCEJ2, GJTOOLBOX.REFERENCEINVARIANTS.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.Options</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.Options</h1>
+<p class="lead">The validated, immutable option set. An odeset analogue, typed.</p>
+<pre>OPTIONS The validated, immutable option set. An odeset analogue, typed.
+  Project decision Q9: a VALUE CLASS, not a struct, and the reasons in
+  order of weight are
+    1 TYPED VALIDATION AT THE BOUNDARY. An arguments block gives
+      per-property validators and error identifiers for free; a struct
+      needs fifty lines of isfield and error, which is exactly the v1.8
+      pattern being removed.
+    2 TAB COMPLETION AND doc INTEGRATION. gjToolbox.Options( then Tab
+      lists the options with their types. A struct offers nothing.
+    3 ENFORCEABLE IMMUTABILITY. SetAccess = immutable makes "an option set
+      cannot change under a running propagation" a language guarantee
+      rather than a convention, which matters because gjToolbox.Solution
+      stores the options that produced it.
+    4 A REAL disp METHOD showing only non-defaults.
+    5 TYPE DISPATCH: another function can declare opts (1,1)
+      gjToolbox.Options in its own arguments block and get validation for
+      nothing.
+  The cost is a classdef file instead of a struct, paid once per run
+  rather than per step, so it is invisible in the force-evaluation budget.
+  NOT a handle class: options must copy by value, so that
+  opts2 = gjToolbox.Options(opts, Order = 12) cannot mutate opts.
+
+  WHAT IS VALIDATED HERE AND WHAT IS NOT. Only what is SELF-CONTAINED.
+  Whether Variational is compatible with the dynamics depends on the
+  dynamics, so it is checked in gjToolbox.corePlanLayout; whether the
+  output times lie in the span depends on the span, so likewise. Checking
+  them here would need this class to know about objects it must not.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    opt = gjToolbox.Options()
+    opt = gjToolbox.Options(Order = 10, Step = 5)
+    opt = gjToolbox.Options(existingOpt, Order = 12)
+</pre>
+<h2>PROPERTIES</h2>
+<pre>    Order              double  (8)   2..14, even or odd (decision Q6).</pre>
+<h2>NAMES THE DEGREE THE COEFFICIENTS ARE</h2>
+<pre>                                     EXACT FOR; the global convergence
+                                     order is Order+2. See
+                                     gjToolbox.coreStep.
+    Step               double  (60)  h in seconds, or an [S x 2] array of
+                                     [h, segmentEndTime]. May be negative.
+    Epoch              (NaT)         datetime (unzoned TAI), a scalar or
+                                     two-part TAI MJD, or NaT for an arc
+                                     with no absolute epoch.
+    Startup            string  ("centred")  "centred" | "onesided" |
+                                     "seeded". Onesided is the normal case
+                                     in real processing and costs about
+                                     one digit.
+    CorrectorIters     (1)           1 = PECE, 2 = PECEC, or "auto".</pre>
+<h2>WITH ANALYTIC GRADIENTS THE</h2>
+<pre>                                     CONTRACTION CAN BE PREDICTED rather
+                                     than measured: theta ~ h^2 |gamma*|
+                                     rho(Gr), and for LEO rho(Gr) =
+                                     2 mu/r^3 = 2.45e-6 s^-2 at r = 6878
+                                     km, so theta is about 6e-6 at h = 5 s
+                                     and 1e-3 at h = 60 s - three orders
+                                     inside the contraction bound. PECE is
+                                     safe with enormous margin for LEO,
+                                     which is why 1 and not 3 is the
+                                     default.
+    MaxCorrectorIters  double  (4)
+    CorrectorTol       double  (8*eps)  Relative.
+    Variational        string  ("none")  "none" | "stm" | "params" |
+                                     "stm+params".
+    EstimateError      logical (true)  Run the Milne device.
+    SmoothnessMonitor  logical (true)
+    Events             ([])           Function handle, ODE convention.
+    OutputTimes        double  ([])   Evaluate the solution at these
+                                     offsets, s.
+    OutputSelection    ("all")        "all" | "final" | "nodes" | an index
+                                     vector. THE MEMORY POLICY: a 30-day
+                                     5 s arc with m = 13 is 174 MB if you
+                                     keep everything.
+    OutputFcn          ([])           stop = f(t, R, V, A), called per
+                                     step. Lets a precise-orbit-
+                                     determination run accumulate normal
+                                     equations without materialising the
+                                     trajectory.
+    MaxForceEvals      double  (Inf)
+    Parallel           string  ("off")  "off" | "batch". NEVER inside a
+                                     single arc: the running sums are
+                                     sequential by construction.
+    Verbose            logical (false)
+</pre>
+<h2>METHODS</h2>
+<pre>    Options           Constructor. INPUTS an optional gjToolbox.Options to
+                      copy from, then name-value pairs. OUTPUT opt.
+    firstStep         The scalar h of the first segment. INPUTS none.
+                      OUTPUT h double [1x1].
+    segmentTable      The step schedule as an [S x 2] array. INPUTS none.
+                      OUTPUT t double [S x 2].
+    epochDatetime     The epoch as an unzoned TAI datetime. INPUTS none.
+                      OUTPUT dt datetime [1x1], NaT when there is none.
+    correctorEstimate The expected corrector evaluations per step, for the
+                      budget. INPUTS none. OUTPUT k double [1x1].
+    disp              Print only the non-defaults. INPUTS none.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:options:order      Order is outside 2..14 or not an integer.
+    gjToolbox:options:step       Step is zero, non-finite, or a badly
+                                 shaped segment table.
+    gjToolbox:options:value      A string-valued option is not one of its
+                                 documented values.
+    gjToolbox:options:epoch      Epoch is neither a datetime, a TAI MJD,
+                                 nor NaT.
+    gjToolbox:options:handle     Events or OutputFcn is not a function
+                                 handle of the documented arity.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    None. This class validates and stores.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    opt = gjToolbox.Options(Order = 10, Step = 5, Variational = "stm");
+    tighter = gjToolbox.Options(opt, Step = 1);
+    disp(tighter)
+</pre>
+<h2>REFERENCES</h2>
+<pre>    (none) This class implements no published algorithm.
+
+  See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.COREPLAN, GJTOOLBOX.SOLUTION.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.referenceTruthOscillator</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.referenceTruthOscillator</h1>
+<p class="lead">The exact solution of the harmonic oscillator.</p>
+<pre>REFERENCETRUTHOSCILLATOR The exact solution of the harmonic oscillator.
+  The oracle for every convergence and exactness test that uses
+  gjToolbox.referenceOscillator. Closed form, so the only error in it is
+  the roundoff of a cosine.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    [r, v, a] = gjToolbox.referenceTruthOscillator(omega, r0, v0, t)
+</pre>
+<h2>INPUTS</h2>
+<pre>    omega  double  [n x 1] or [1 x 1]  Angular frequency, rad/s.
+    r0     double  [n x 1]             Position at t = 0.
+    v0     double  [n x 1]             Velocity at t = 0.
+    t      double  [1 x K]             Times, s.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    r  double  [n x K]  Position at each time.
+    v  double  [n x K]  Velocity.
+    a  double  [n x K]  Acceleration, -omega.^2 .* r.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:reference:size  R0 and V0 are not the same length, or do
+                              not match OMEGA.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    r = r0 cos(wt) + (v0/w) sin(wt), v = -r0 w sin(wt) + v0 cos(wt). A
+    zero frequency is handled by its limit, r = r0 + v0 t, rather than by
+    dividing by zero - the free particle is a legitimate member of this
+    family and a useful degenerate case for the robustness tests.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    [r, v] = gjToolbox.referenceTruthOscillator(1, [1;0;0], [0;1;0], ...
+        linspace(0, 10, 101));
+</pre>
+<h2>REFERENCES</h2>
+<pre>    (none) Closed form.
+
+  See also GJTOOLBOX.REFERENCEOSCILLATOR.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

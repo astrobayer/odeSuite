@@ -1,0 +1,532 @@
+% Gauss-Jackson Toolbox - the theory document.
+%
+% THIS IS THE SOURCE, AND THE PDF IS GENERATED FROM IT. Build with
+%     buildtool theory
+% which runs pdflatex twice (for the table of contents) and writes
+% doc/theory.pdf. The PDF is NOT committed, for the same reason the
+% reference pages were once committed twice and drifted: a generated file
+% in the tree is a second copy of something, and the copy nobody rebuilds
+% is the one that rots.
+%
+% Every number in this document is MEASURED. Where a figure appears without
+% a measurement behind it, it says so.
+%
+%   Generated 2026-09-11 10:00 UTC by Claude Opus 5 (Anthropic).
+
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=25mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage[hidelinks]{hyperref}
+\usepackage{parskip}
+
+\title{The Gauss--Jackson Toolbox\\[2mm]
+  \large Theory, practice and interface}
+\author{Gauss--Jackson Toolbox}
+\date{See \texttt{gjToolbox.versionInfo} for version and build provenance}
+
+\newcommand{\vecr}{\mathbf{r}}
+\newcommand{\vecv}{\mathbf{v}}
+\newcommand{\veca}{\mathbf{a}}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\clearpage
+
+\section{What this toolbox is for}
+
+Precise orbit determination for a GRACE-class mission needs a propagator
+that is simultaneously fast and accurate, and the two requirements pull in
+opposite directions. The data volume is large and the force models are
+expensive, so the number of force-model evaluations is the cost that
+matters; the instrumentation is accurate to micrometres, so the integration
+must not be the error budget's largest term.
+
+The doubly summed Gauss--Jackson method is the classical answer. It is a
+fixed-step predictor--corrector multistep method for the second-order
+system $\ddot{\vecr} = \veca(t,\vecr,\dot{\vecr})$ that integrates the
+acceleration \emph{directly} rather than reducing it to first order, and
+that costs two force evaluations per step at any order.
+
+This toolbox contains \textbf{no force modelling}. Its only dynamics are
+three analytic test problems that exist as fixtures and documentation
+examples. Real gravity fields, drag, radiation pressure, tides and
+empirical accelerations live in a separate toolbox that implements the
+frozen interface of section~\ref{sec:interface}.
+
+\section{The method}
+
+\subsection{The summed form, and why not the closed one}
+
+Write $h$ for the step, $\veca_n$ for the acceleration at node $n$, and
+maintain two running sums
+\begin{align}
+  s_n &= s_{n-1} + \tfrac{1}{2}\left(\veca_{n-1} + \veca_n\right),
+  \label{eq:sfirst}\\
+  S_n &= S_{n-1} + s_{n-1} + \tfrac{1}{2}\veca_{n-1}.
+  \label{eq:ssecond}
+\end{align}
+The state is then reconstructed from the sums and a fixed set of
+coefficients:
+\begin{align}
+  \vecv_n &= h\left(s_n + \textstyle\sum_k b_{n,k}\,\veca_k\right),
+  \label{eq:vrecon}\\
+  \vecr_n &= h^2\left(S_n + \textstyle\sum_k A_{n,k}\,\veca_k\right),
+  \label{eq:rrecon}
+\end{align}
+where $k$ runs over the stencil. The alternative --- the ``closed'' or
+non-summed form, which reconstructs from differences alone --- is
+$930\times$ worse on long arcs, because the summed form's error does not
+accumulate through the difference table. The closed form exists in the
+literature and in this project only as a test oracle.
+
+\subsection{The coefficients are exact constants}
+
+The rows $b_{n,k}$ and $A_{n,k}$ are determined by requiring that
+\eqref{eq:vrecon} and \eqref{eq:rrecon} reproduce polynomial motion
+exactly, for every monomial in the local index up to degree $p$, where $p$
+is what this toolbox calls the \textbf{order}. Differencing consecutive
+rows eliminates the unknown summation constants; what fixes the rows
+themselves is \emph{shift invariance} --- $s$ and $S$ are global sequences,
+so a node's correction may not depend on which window it currently sits in.
+
+That condition makes the system determined, with no free anchor row. The
+first sign that the derivation is right is that the moments come out as the
+Euler--Maclaurin constants,
+$m = [0, -\tfrac{1}{12}, 0, \tfrac{1}{120}, 0, -\tfrac{1}{252},\dots]$.
+
+\paragraph{They are derived in exact rational arithmetic, offline.}
+The previous version of this code solved these systems \emph{at run time}
+in double precision in the monomial basis. Measured condition numbers were
+$2.0\times10^{5}$ at order 8, $7.0\times10^{9}$ at order 12 and
+$2.2\times10^{12}$ at order 14, giving relative errors in the coefficients
+of $1.5\times10^{-13}$, $7.4\times10^{-11}$ and $5.1\times10^{-9}$. In
+exact arithmetic the conditioning is irrelevant and the answer is the true
+coefficient.
+
+\paragraph{The order ceiling is measured, not chosen.}
+Exact generation uses a rational on a pair of \texttt{int64}. The widest
+exact coefficient is 59 bits at order 14 and 65 at order 15, against the 63
+an \texttt{int64} holds. The supported range is therefore 2 to 14, even and
+odd, and order 15 \emph{errors} rather than falling back to double. No
+different basis or pivoting raises the ceiling: the width is a property of
+the answer.
+
+\subsection{What the stepper actually computes}
+\label{sec:stepper}
+
+Carrying $s$ directly is not possible, because \eqref{eq:sfirst} puts
+$\veca_{n+1}$ inside $s_{n+1}$ and the predictor does not have it. The
+compensated state is therefore
+\begin{equation}
+  \hat{s}_n = s_n - \tfrac{1}{2}\veca_n,
+  \qquad\text{so that}\qquad
+  \hat{s}_{n+1} = \hat{s}_n + \veca_n,
+  \qquad
+  S_{n+1} = S_n + \hat{s}_{n+1},
+\end{equation}
+both of which close \emph{before} $\veca_{n+1}$ exists. One step is then
+\begin{align*}
+  \vecr^{\,p}_{n+1} &= h^2\left(S_{n+1} + A^{\text{pred}}\cdot \veca_{\text{win}}\right), &
+  \vecv^{\,p}_{n+1} &= h\left(\hat{s}_{n+1} + b^{\text{pred}*}\cdot \veca_{\text{win}}\right), &
+  &\text{[P, E]}\\
+  \vecr^{\,c}_{n+1} &= h^2\left(S_{n+1} + A^{\text{corr}}\cdot \veca_{\text{win}2}\right), &
+  \vecv^{\,c}_{n+1} &= h\left(s_{n+1} + b^{\text{corr}}\cdot \veca_{\text{win}2}\right), &
+  &\text{[C, E]}
+\end{align*}
+with $s_{n+1} = \hat{s}_{n+1} + \tfrac{1}{2}\veca_{n+1}$ once the new
+acceleration exists.
+
+\paragraph{$b^{\text{pred}*}$ is not $b^{\text{pred}}$.} The stored
+predictor row is the functional alone. The stepper also needs the
+$\tfrac{1}{2}\veca_{n+1}$ that sits inside $s_{n+1}$, which it obtains by
+extrapolating off the stencil --- exactly, for every polynomial the method
+integrates. The two rows are shipped under names that cannot be confused
+(\texttt{bPredict} and \texttt{bPredictStep}) because substituting one for
+the other loses a whole order and produces a trajectory that looks entirely
+plausible. The \emph{position} predictor needs no such twin: $S_{n+1}$
+closes one node earlier.
+
+\section{Accuracy, measured}
+
+\subsection{The order of convergence is $p+2$}
+
+\textbf{The \texttt{Order} option does not name the convergence exponent.}
+It names the degree the coefficients are exact for. A stencil of $p+1$
+points integrating a second-order equation directly is of global order
+$p+2$ in position. Fitted slopes on a two-body arc:
+
+\begin{center}
+\begin{tabular}{rrr}
+\toprule
+Order $p$ & measured slope & $p+2$ \\
+\midrule
+ 4 &  6.04 &  6 \\
+ 6 &  7.90 &  8 \\
+ 8 & 10.16 & 10 \\
+10 & 12.12 & 12 \\
+12 & 14.05 & 14 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The step ranges for each row were chosen to stay above the roundoff floor
+and inside the asymptotic regime; outside either, a fitted slope measures
+the fit rather than the method.
+
+The \emph{local} position error is one power higher, $O(h^{p+3})$, and its
+coefficient is the shipped velocity error constant --- see
+section~\ref{sec:lte}.
+
+\subsection{Invariants over a long arc}
+
+Energy is an exact constant of two-body motion and the integrator never
+uses it, so its drift is independent evidence. Over five days at $e=0.1$:
+
+\begin{center}
+\begin{tabular}{rrrr}
+\toprule
+Order & $h$ (s) & $\max|\Delta E/E|$ & secular slope (s$^{-1}$) \\
+\midrule
+ 8 & 60 & $3.0\times10^{-11}$ & $8.0\times10^{-18}$ \\
+ 8 & 30 & $3.1\times10^{-14}$ & $4.7\times10^{-21}$ \\
+10 & 60 & $2.3\times10^{-12}$ & $-1.6\times10^{-19}$ \\
+12 & 60 & $2.4\times10^{-13}$ & $1.0\times10^{-21}$ \\
+14 & 60 & $3.6\times10^{-14}$ & $1.2\times10^{-21}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{A warning about ``statistically non-secular''.} With 7200
+samples whose scatter is at roundoff, \emph{any} systematic slope is
+statistically significant: the circular case drifts $1.5\times10^{-15}$ in
+total and still returns $t = 18719$. The question worth asking is whether
+the secular part, extrapolated over the arc you actually intend to run,
+stays inside your tolerance. At order 12 and $h = 60$~s that extrapolation
+over 30 days is $2.7\times10^{-15}$.
+
+\subsection{Compensated summation}
+
+The running sums are accumulated with Neumaier compensation, not Kahan:
+Kahan's correction assumes $|{\rm sum}| \ge |{\rm increment}|$ and silently
+discards it otherwise, which for a sum that starts near zero is every early
+step. Over $10^5$ steps of a two-body arc the measured relative position
+errors are $3.2\times10^{-14}$ compensated and $4.4\times10^{-11}$ naive, a
+ratio of 1350.
+
+\subsection{Time reversibility}
+
+Reversibility is \emph{not} to the roundoff floor, and cannot be: a
+predictor--corrector with a one-sided predictor is not time-symmetric. What
+holds, and what the tests assert, is that reversing does not amplify:
+measured return errors after an out-and-back hour are $3.3\times10^{-9}$,
+$3.3\times10^{-11}$ and $3.9\times10^{-13}$ at orders 4, 6 and 8, in every
+case smaller than the one-way truncation error.
+
+\section{Practical considerations}
+
+\subsection{Time}
+
+Time is two-part: an epoch and an integer node index. Absolute time never
+enters an arithmetic expression with a step. At a real epoch --- $7.5\times
+10^{8}$~s past J2000 --- $\varepsilon(t_0) = 1.2\times10^{-7}$~s, which at
+7.6~km/s is 0.9~mm of along-track quantisation in the \emph{time tags}
+alone. Everything internal is TAI; the one place a leap second is applied
+is \texttt{gjToolbox.Grid.fromUTC}.
+
+MATLAB has no TAI time zone, so the epoch is an \emph{unzoned}
+\texttt{datetime} carrying a constant \texttt{TimeScale} property that says
+\texttt{"TAI"}. A zoned datetime is refused rather than reinterpreted.
+
+\subsection{Startup}
+
+Gauss--Jackson is not self-starting, and the startup error is a hard floor
+on the whole arc. The stencil values are a fixed point: the accelerations
+at the stencil nodes must be the accelerations of the states the
+coefficient tables reconstruct from those same accelerations. A fixed-step
+RK4 supplies a first guess and is then thrown away.
+
+Measured cost, centred, two-body at $h = 60$~s:
+
+\begin{center}
+\begin{tabular}{rrrr}
+\toprule
+Order & evaluations & $\times$ stencil & iterations \\
+\midrule
+ 4 &  41 &  8.2 & 4 \\
+ 8 &  86 &  9.6 & 5 \\
+12 & 126 &  9.7 & 5 \\
+14 & 161 & 10.7 & 6 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Centred or one-sided.} A centred startup evaluates at
+$t_0 - (p/2)h$, before the arc begins --- exactly where accelerometer and
+attitude data do not exist in real processing. \texttt{Startup =
+"onesided"} never reaches before $t_0$ and costs about one digit. Because
+the force model is told the stencil span at preparation time, a model that
+cannot serve it fails loudly \emph{then}, rather than returning NaN on the
+first step.
+
+\subsection{Dense output}
+\label{sec:dense}
+
+Dense output comes from the integrator's own interpolating polynomial, so
+the interpolated velocity is exactly the derivative of the interpolated
+position. Any observable built from both --- range-rate, KBR --- is
+therefore consistent by construction rather than by agreement.
+
+Measured against Kepler truth at order 8, $h = 60$~s: $6.7\times10^{-13}$
+relative in the window's central interval and $8.7\times10^{-13}$ in its
+last, a ratio of 1.29. The previous version fitted a separate 16-point
+polynomial and clipped the window one-sided at the arc boundaries, where
+its Lebesgue constant reaches 374 against 1.72 in the interior --- a
+$200\times$ loss exactly where precise orbit determination stitches arcs.
+
+\subsection{The local error estimate}
+\label{sec:lte}
+
+The step is fixed --- adapting it inside a segment would corrupt the
+running sums --- so the error is measured and reported rather than acted
+on. The Milne device is
+\begin{equation}
+  \text{lte} =
+  \frac{c_{v,\text{corr}}}{c_{r,\text{pred}} - c_{r,\text{corr}}}
+  \left(\vecr^{\,c} - \vecr^{\,p}\right).
+\end{equation}
+
+\textbf{This is not the textbook coefficient.} The usual device uses
+$c_c/(c_p - c_c)$ with the constants of the quantity being estimated. In
+the summed form that is wrong for position: the seed carries its own
+\emph{velocity} defect into $S$ through $s$, so the position corrector's
+defect is governed by the velocity constant. Derived in closed form and
+verified exactly in \texttt{gjToolbox.coeffVerify}, on an acceleration of
+degree $p+1$:
+\begin{align*}
+  \vecr^{\,c} - \vecr^{\,\text{exact}} &= f\,c_{v,\text{corr}}, &
+  \vecr^{\,p} - \vecr^{\,\text{exact}} &=
+    f\left(c_{r,\text{corr}} + c_{v,\text{corr}} - c_{r,\text{pred}}\right), \\
+  \vecv^{\,c} - \vecv^{\,\text{exact}} &= 0, &
+  \vecv^{\,p} - \vecv^{\,\text{exact}} &=
+    f\left(c_{v,\text{corr}} - c_{v,\text{pred}}\right)
+    - \tfrac{1}{2}\omega(p{+}1)/\sigma^{q},
+\end{align*}
+with $q = p+1$, $f = q!/\sigma^{q}$ and $\omega$ the node polynomial. The
+textbook coefficient is wrong by a factor of six at order 8: large enough
+to matter, small enough to look plausible.
+
+\subsection{Discontinuities}
+
+A multistep method assumes the acceleration is smooth over the whole
+stencil and says nothing at all when it is not. It does not fail; it
+quietly loses its order. Two mechanisms guard against that.
+
+The force model \emph{declares} its own discontinuities as breakpoints, and
+because \texttt{prepare} is given the grid they come back already
+node-aligned --- there is no snapping anywhere in the pipeline. At a
+declared breakpoint the difference table is rebuilt by a one-sided startup
+(\texttt{"restart"}), because the old accelerations are on the wrong side
+of the discontinuity and must not enter the new table at any weight.
+
+For \emph{undeclared} discontinuities, the smoothness monitor watches the
+highest backward difference of the acceleration history. Over a smooth LEO
+arc it varies by about a factor of 1.5 per orbit; a genuine step
+discontinuity produces $2^{p}$, which is 256 at order 8. The threshold sits
+in that gap, at 10.
+
+\paragraph{The reduced-dynamic cost.} Re-estimating empirical accelerations
+every 15 minutes at $h = 5$~s means 96 restarts a day against 34\,560 base
+evaluations. At order 8 a restart costs 86 evaluations, so the overhead is
+24\,\%. The specification set 15\,\% as the criterion; this implementation
+does not meet it with a one-sided startup, and the number is reported
+rather than hidden. Reducing it means a cheaper starter.
+
+\section{The state transition matrix}
+
+With $\veca = \veca(t,\vecr,\vecv,p)$ and $\Phi = \partial[\vecr;\vecv] /
+\partial[\vecr_0;\vecv_0]$, the position blocks obey
+\begin{equation}
+  \Phi_r'' = G_r \Phi_r + G_v \Phi_r',
+  \qquad
+  S_r'' = G_r S_r + G_v S_r' + G_p ,
+\end{equation}
+which are second order \emph{in the same form as the trajectory}. They are
+therefore integrated by the same kernel on the same grid, as extra columns
+of an $n\times m$ state matrix. The gradient is evaluated once per step at
+the trajectory column and applied to every other column with one matrix
+multiply, so the extra columns cost no force evaluations at all.
+
+\subsection{Time-windowed sensitivities}
+
+A one-day reduced-dynamic arc with 15-minute buckets and three components
+declares $96\times3 = 288$ parameters, which naively is $m = 1+6+288 = 295$
+columns. Do not carry them. Exploit the block-triangular structure in time:
+
+\begin{itemize}
+  \item $\partial\vecr/\partial p_j$ is identically zero before bucket $j$
+    opens, so it is not propagated;
+  \item while the bucket is open the column obeys the inhomogeneous
+    equation from zero initial conditions, forced by $G_p$ --- three or six
+    active columns, never more;
+  \item when the bucket closes, $G_p$ vanishes, the column obeys the
+    homogeneous equation, and it is simply transported by $\Phi$. Store the
+    $2n$-vector and the boundary $\Phi$, and reconstruct any later value as
+    $\Phi(t,t_0)\,\Phi(t_j,t_0)^{-1}\,\partial[\vecr;\vecv]/\partial p_j(t_j)$.
+\end{itemize}
+
+Net: about $1 + 2n + 3 = 10$ carried columns instead of 295. The delicate
+step is the inverse over a long arc, so the diagnostics report
+$\operatorname{cond}\Phi$ and a user can watch it degrade rather than infer
+it from a bad answer.
+
+\section{The force-model interface}
+\label{sec:interface}
+
+Anything a force-model toolbox hands to the integrator inherits from
+\texttt{gjToolbox.DynamicsSource}. The definition is normative: changing it
+is a breaking change to both toolboxes.
+
+\paragraph{Three phases.} \textsc{Construct} once per model, shareable
+across runs and workers; \textsc{prepare} once per run, where everything
+that depends on the arc is built; \textsc{evaluate} two or three times per
+step, physics only and allocation-free. Lazy initialisation on the first
+\texttt{accel} is forbidden: it poisons the force-evaluation budget, makes
+the first step mysteriously slow, corrupts the timing measurements this
+toolbox exists to produce, and puts mutable state where \texttt{parfor}
+will find it.
+
+\paragraph{One thing a model must not assume.} \texttt{accel} is called
+non-monotonically and repeatedly at the same $t$. Predictor and corrector
+both evaluate at $t_{n+1}$; event bisection evaluates backwards and
+forwards inside one step; the interpolant may re-evaluate anywhere. A model
+that advances an internal data cursor will produce silently wrong values
+during event location.
+
+\paragraph{Five rules.} Parameter values never cross the interface; the
+integrator never interprets parameter identity; gradients are optional but
+\texttt{hasGradient} must be honest, because zeros are indistinguishable
+from a forgotten implementation; breakpoints are the source's
+responsibility; and sources must be \texttt{parfor}-safe.
+
+\section{Using it}
+
+\subsection{The shortest complete call}
+
+\begin{verbatim}
+mu = 3.986004418e14;
+r0 = [6878e3; 0; 0];
+v0 = [0; sqrt(mu / 6878e3); 0];
+sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(mu), ...
+    [0 5520], r0, v0, gjToolbox.Options(Order = 8, Step = 60));
+sol.report();
+\end{verbatim}
+
+\subsection{Choosing the step}
+
+\texttt{gjToolbox.selectStep} probes a short piece of the arc, reads the
+local error and extrapolates. The amplification model is stated rather than
+hidden: a per-step error $e$ accumulates over $N = T/h$ steps, and an
+energy error additionally shows up in-track growing as $t^2$, so
+\begin{equation}
+  \text{global} \approx \frac{T}{h}\,e\left(1 + \frac{(T/P)^2}{2}\right)
+\end{equation}
+with $P$ the orbital period. It is an estimate; a long-arc validation run
+is still the final word.
+
+\subsection{Inspecting a run before paying for it}
+
+A \texttt{gjToolbox.Plan} is pure --- it evaluates no forces --- and
+\texttt{plan.summary()} prints the node count, the breakpoints by origin,
+the columns carried against the parameters declared, the predicted force
+evaluations and the predicted peak memory. A 30-day 5~s arc with $m=13$ is
+174~MB if you keep everything, and finding that out from a plan is better
+than finding it out from the operating system.
+
+\subsection{Reading a result}
+
+\texttt{sol.report()} is one call that says whether to trust a run: order,
+step, force evaluations by phase, the local error, the corrector
+contraction factor, the startup iteration count, any smoothness flags and
+any warnings. A contraction factor above 0.5 means the step is large for
+the order; the factor scales as $h^2$, so halving the step quarters it.
+
+\section{Worked examples}
+
+Nine runnable scripts ship in \texttt{examples/}, and every one of them is
+executed on every gate run --- an example that no longer runs is worse than
+no example, because it is the first thing a new user tries and the failure
+looks like their mistake.
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Script & What it shows \\
+\midrule
+\texttt{gjExample01QuickStart}       & the smallest complete call \\
+\texttt{gjExample02Accuracy}         & convergence order and energy drift \\
+\texttt{gjExample03DenseOutput}      & consistent dense output \\
+\texttt{gjExample04StateTransition}  & $\Phi$, composition, symplecticity \\
+\texttt{gjExample05Events}           & apogee location, terminal events \\
+\texttt{gjExample06StepSelection}    & \texttt{selectStep} and \texttt{Plan} \\
+\texttt{gjExample07J2}               & a J2 arc against secular rates \\
+\texttt{gjExample08Restart}          & exact continuation \\
+\texttt{gjExample09CustomForceModel} & writing your own source \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{The public surface}
+
+\begin{longtable}{ll}
+\toprule
+Function & Role \\
+\midrule
+\endhead
+\texttt{gjToolbox.propagate}      & the single point of access \\
+\texttt{gjToolbox.Options}        & the validated, immutable option set \\
+\texttt{gjToolbox.Solution}       & the immutable result \\
+\texttt{gjToolbox.Plan}           & what was decided before the first force call \\
+\texttt{gjToolbox.selectStep}     & pre-flight step and order selection \\
+\texttt{gjToolbox.Grid}           & the two-part time base \\
+\texttt{gjToolbox.Dynamics}       & the adapter: budget, binding, validation \\
+\texttt{gjToolbox.DynamicsSource} & the frozen force-model interface \\
+\texttt{gjToolbox.modelVariational} & the extended second-order system \\
+\texttt{gjToolbox.coeffVerify}    & self-check on the shipped coefficients \\
+\texttt{gjToolbox.versionInfo}    & version and build provenance \\
+\bottomrule
+\end{longtable}
+
+Every function's own help text is the primary documentation and carries its
+syntax, its inputs and outputs with units, its error identifiers, its
+algorithm and a runnable example. \texttt{doc gjToolbox.propagate} opens the
+generated reference page for any of them.
+
+\section{References}
+
+\begin{itemize}
+  \item Berry, M.~M. and Healy, L.~M. (2004). Implementation of
+    Gauss--Jackson integration for orbit propagation.
+    \emph{J. Astronaut. Sci.} 52(3), 331--357.
+  \item Montenbruck, O. and Gill, E. (2000). \emph{Satellite Orbits}.
+    Springer.
+  \item Hairer, E., N{\o}rsett, S.~P. and Wanner, G. (1993). \emph{Solving
+    Ordinary Differential Equations I}, 2nd ed. Springer.
+  \item Bate, R.~R., Mueller, D.~D. and White, J.~E. (1971).
+    \emph{Fundamentals of Astrodynamics}. Dover.
+  \item Vallado, D.~A. (2013). \emph{Fundamentals of Astrodynamics and
+    Applications}, 4th ed. Microcosm.
+  \item Neumaier, A. (1974). Rundungsfehleranalyse einiger Verfahren zur
+    Summation endlicher Summen. \emph{Z. Angew. Math. Mech.} 54, 39--51.
+  \item Dekker, T.~J. (1971). A floating-point technique for extending the
+    available precision. \emph{Numer. Math.} 18, 224--242.
+  \item Petit, G. and Luzum, B., eds. (2010). \emph{IERS Conventions
+    (2010)}, IERS Technical Note 36.
+  \item J{\"a}ggi, A., Hugentobler, U. and Beutler, G. (2006).
+    Pseudo-stochastic orbit modeling techniques for low-Earth orbiters.
+    \emph{J. Geod.} 80, 47--60.
+\end{itemize}
+
+\end{document}

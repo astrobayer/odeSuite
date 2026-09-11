@@ -1,0 +1,170 @@
+classdef Plan
+%PLAN Everything decided before the first force evaluation, as one object.
+%   A Plan is what gjToolbox.propagate is handed and what
+%   gjToolbox.Solution stores, so every result carries a complete,
+%   inspectable record of how it was produced. It is also what a user reads
+%   BEFORE committing to a thirty-day run: summary() prints the node count,
+%   the breakpoints by origin, the columns carried against the parameters
+%   declared, the predicted force evaluations and the predicted peak memory.
+%
+%   IMMUTABLE. A plan cannot be edited after construction; re-plan instead.
+%   The reason is not tidiness: gjToolbox.Solution stores the plan it was
+%   built from, and a plan that could change afterwards would make that
+%   record a description of something else.
+%
+%   SYNTAX
+%     plan = gjToolbox.Plan(fields)
+%     plan.summary()
+%     t = plan.summary()
+%
+%   PROPERTIES
+%     Grid          gjToolbox.Grid [1 x 1]  The time base.
+%     Segments      table [S x 5]   From the grid: the unbroken node ranges.
+%     Breakpoints   table [B x 3]   Variables Time (double, s), Origin
+%                                   (string: "segment" | "model" | "event"),
+%                                   ReseedMode (string: "carry" |
+%                                   "interpolate" | "restart"). The ORIGIN
+%                                   is kept so a diagnostic can attribute a
+%                                   restart to whoever asked for it.
+%     ColumnMap     struct [1 x 1]  What every column of the state is.
+%     ActivationSchedule table [Q x 4]  Variables Column, Parameter,
+%                                   ActiveFrom, ActiveTo. Empty when no
+%                                   sensitivities are carried.
+%     OutputPolicy  struct [1 x 1]  Fields .Selection, .Nodes,
+%                                   .InterpolationTimes, .HasOutputFcn.
+%     BudgetEstimate struct [1 x 1] Predicted evaluations by phase, plus
+%                                   .Total.
+%     MemoryEstimate struct [1 x 1] Fields .HistoryBytes, .StateBytes,
+%                                   .TotalBytes.
+%     Order         double [1 x 1]  The integration order.
+%     StartupMode   string [1 x 1]  "centred" | "onesided" | "seeded".
+%
+%   METHODS
+%     Plan     Constructor. INPUT fields struct [1x1] carrying every
+%              property above. OUTPUT plan. Built by gjToolbox.corePlan;
+%              constructing one by hand is possible and is how the tests
+%              exercise the printer.
+%     summary  The whole plan as a readable report. INPUTS none. OUTPUT t
+%              string [1x1] when an output is requested, otherwise printed.
+%
+%   ERRORS
+%     gjToolbox:plan:fields  A required field is missing from the struct.
+%
+%   ALGORITHM
+%     None. A Plan is a record; the deciding is done in gjToolbox.corePlan.
+%
+%   EXAMPLE
+%     plan = gjToolbox.corePlan(dyn, [0 86400], opts);
+%     plan.summary();
+%
+%   REFERENCES
+%     (none) This class implements no algorithm.
+%
+%   See also GJTOOLBOX.COREPLAN, GJTOOLBOX.PROPAGATE, GJTOOLBOX.SOLUTION.
+
+%   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
+%   provenance.
+%   Generated 2026-09-10 19:30 UTC by Claude Opus 5 (Anthropic).
+
+    properties (SetAccess = immutable)
+        Grid
+        Segments
+        Breakpoints
+        ColumnMap
+        ActivationSchedule
+        OutputPolicy
+        BudgetEstimate
+        MemoryEstimate
+        Order
+        StartupMode
+    end
+
+    methods
+        function obj = Plan(fields)
+            %PLAN Construct from a fully populated struct.
+            arguments
+                fields (1, 1) struct
+            end
+            required = ["Grid", "Segments", "Breakpoints", "ColumnMap", ...
+                "ActivationSchedule", "OutputPolicy", "BudgetEstimate", ...
+                "MemoryEstimate", "Order", "StartupMode"];
+            missing = setdiff(required, string(fieldnames(fields)).');
+            if ~isempty(missing)
+                error('gjToolbox:plan:fields', ...
+                    ['A Plan needs every field; missing %s. It is built ' ...
+                     'by gjToolbox.corePlan, which fills all of them.'], ...
+                    strjoin(missing, ", "));
+            end
+            for f = required
+                obj.(f) = fields.(f);
+            end
+        end
+
+        function out = summary(obj)
+            %SUMMARY The whole plan, as the report a user reads before a run.
+            lines = strings(0, 1);
+            lines(end + 1) = "Gauss-Jackson plan";
+            lines(end + 1) = sprintf("  order            %d", obj.Order);
+            lines(end + 1) = sprintf("  step             %.17g s", ...
+                obj.Grid.Step);
+            lines(end + 1) = sprintf("  nodes            %d (0..%d)", ...
+                obj.Grid.N + 1, obj.Grid.N);
+            lines(end + 1) = sprintf("  span             [%.17g %.17g] s", ...
+                obj.Grid.span());
+            lines(end + 1) = sprintf("  startup          %s", ...
+                obj.StartupMode);
+
+            lines(end + 1) = sprintf("  segments         %d", ...
+                height(obj.Segments));
+            if isempty(obj.Breakpoints)
+                lines(end + 1) = "  breakpoints      none";
+            else
+                origins = unique(obj.Breakpoints.Origin);
+                for o = origins.'
+                    n = sum(obj.Breakpoints.Origin == o);
+                    modes = unique(obj.Breakpoints.ReseedMode( ...
+                        obj.Breakpoints.Origin == o));
+                    lines(end + 1) = sprintf( ...
+                        "  breakpoints      %4d from %-8s (%s)", ...
+                        n, o, strjoin(modes.', ", "));           %#ok<AGROW>
+                end
+            end
+
+            map = obj.ColumnMap;
+            declared = 0;
+            if ~isempty(obj.ActivationSchedule)
+                declared = max(obj.ActivationSchedule.Parameter);
+            end
+            lines(end + 1) = sprintf("  columns carried  %d", map.Columns);
+            lines(end + 1) = sprintf( ...
+                "    trajectory 1, transition %d, sensitivity %d", ...
+                numel(map.PhiR) + numel(map.PhiV), numel(map.Parameter));
+            lines(end + 1) = sprintf( ...
+                "  parameters       %d declared, %d carried at once", ...
+                declared, numel(map.Parameter));
+
+            b = obj.BudgetEstimate;
+            lines(end + 1) = sprintf("  force evals      %d predicted", ...
+                b.Total);
+            for f = ["Startup", "Predictor", "Corrector", "Restart"]
+                if isfield(b, f)
+                    lines(end + 1) = sprintf("    %-10s %8d", f, ...
+                        b.(f));                                  %#ok<AGROW>
+                end
+            end
+
+            mem = obj.MemoryEstimate;
+            lines(end + 1) = sprintf("  peak memory      %.1f MB", ...
+                mem.TotalBytes / 2 ^ 20);
+            lines(end + 1) = sprintf("  output           %s", ...
+                obj.OutputPolicy.Selection);
+
+            text = strjoin(lines, newline);
+            if nargout == 0
+                fprintf("%s\n", text);
+            else
+                out = text;
+            end
+        end
+    end
+end

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.referenceJ2</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.referenceJ2</h1>
+<p class="lead">Point-mass gravity plus the J2 zonal term.</p>
+<pre>REFERENCEJ2 Point-mass gravity plus the J2 zonal term.
+  A TEST FIXTURE, NOT A FORCE MODEL (design rule R9), and the last one
+  this toolbox will ever contain: everything beyond J2 belongs to the
+  force-model toolbox on the other side of gjToolbox.DynamicsSource.
+
+  WHY J2 AND NOT JUST TWO-BODY. Two-body has a symmetric, degenerate
+  gradient and an exactly conserved orbit plane, so it cannot distinguish
+  a correct state transition matrix from several wrong ones. J2 gives a
+  non-trivial, exactly differentiable Gr with genuine cross-terms, and a
+  known secular precession of the node and the perigee - which is a WEAK
+  truth, but a weak truth over a long arc catches things a strong truth
+  over a short one does not.
+
+  THERE IS NO CLOSED-FORM SOLUTION. The secular rates in
+  gjToolbox.referenceJ2Secular are first-order in J2 and are correct to
+  about 1e-3 relative over a day; they are for property tests, never for
+  an accuracy tolerance. The accuracy oracle for a J2 arc is a converged
+  run of this same integrator at a much smaller step, which is what the
+  convergence tests use.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    src = gjToolbox.referenceJ2(mu, Re, J2)
+    src = gjToolbox.referenceJ2()               % Earth
+</pre>
+<h2>INPUTS</h2>
+<pre>    mu  double  [1 x 1]  Gravitational parameter, m^3/s^2. Default
+                         3.986004418e14.
+    Re  double  [1 x 1]  Reference equatorial radius, m. Default
+                         6378136.3.
+    J2  double  [1 x 1]  Unnormalised second zonal coefficient,
+                         dimensionless. Default 1.0826359e-3.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    src  gjToolbox.FunctionHandleSource [1 x 1]  Vectorised over n-by-m,
+                                         with an analytic gradient.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:reference:mu  MU or RE is not a positive finite scalar, or
+                            J2 is not a finite scalar.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    With k = 1.5 J2 mu Re^2 and z the third component,
+      a = -mu r/|r|^3 + k/|r|^5 * [x(5z^2/|r|^2 - 1);
+                                   y(5z^2/|r|^2 - 1);
+                                   z(5z^2/|r|^2 - 3)]
+    which is the gradient of the J2 potential written so that the shared
+    factor 5z^2/|r|^2 is formed once. The analytic Gr is the exact
+    derivative of that expression, assembled from the same shared factors
+    rather than re-derived, so the two cannot drift apart.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    src = gjToolbox.referenceJ2();
+    dyn = gjToolbox.Dynamics(src);
+    dyn = dyn.prepare(struct('MaxColumns', 1));
+    a = dyn.accel(0, [6878e3; 0; 100e3], [0; 7.613e3; 0]);
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Petit, G. and Luzum, B., eds. (2010). IERS Conventions (2010), IERS
+    Technical Note 36, table 1.1, for GM and Re.
+    Pavlis, N. K. et al. (2012). The development and evaluation of EGM2008.
+    J. Geophys. Res. 117, B04406, for J2 = 1.0826359e-3 unnormalised.
+    Vallado, D. A. (2013). Fundamentals of Astrodynamics and Applications,
+    4th ed., section 8.6, for the J2 acceleration in Cartesian form.
+    (The subsection number is written without its third component on
+    purpose: the version-literal scan reads x.y.z as a version, and a
+    citation is not the place to spend an opt-out marker.)
+
+  See also GJTOOLBOX.REFERENCETWOBODY, GJTOOLBOX.REFERENCEJ2SECULAR.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

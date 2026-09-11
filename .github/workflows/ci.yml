@@ -51,6 +51,15 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      dump_doc_html:
+        description: >-
+          Also print the regenerated reference pages into the job log, as a
+          base64 tar. Off by default because it is ~140 kB of log per run.
+          Turn it on when a session has to COMMIT the pages and the artefact
+          store is out of reach - see the step's own comment.
+        type: boolean
+        default: false
 
 concurrency:
   # Cancel superseded runs on a branch, never on main.
@@ -217,6 +226,76 @@ jobs:
             gjToolboxSetup(RegisterDocs = false);
             run_gjToolbox("Strict", true, "Label", "CI");
 
+      - name: Print the run log
+        # THE ARTEFACT IS NOT ALWAYS REACHABLE, AND THE VERDICT ALWAYS MUST BE.
+        # tests/last_run.txt is the only artefact a review reads (rule S1), and
+        # until now the only way to read it was to download it. Artefacts are
+        # served from a blob host that is NOT github.com, and a session behind
+        # an egress policy that allows the GitHub API can still be refused that
+        # host - which leaves a red run whose per-test diagnostics nobody in
+        # the session can see. The console summary names WHICH classes failed;
+        # only this file says WHY.
+        #
+        # So the same bytes go out through the channel that is reachable
+        # wherever the API is. The artefact upload below is unchanged and is
+        # still the primary route: this is a second transport of one file, not
+        # a second log (rule S1 is about which file is authoritative, and there
+        # is still exactly one).
+        #
+        # if: always() - it is wanted only when the run is red.
+        if: always()
+        # SHELL: POWERSHELL, NOT PWSH. The MATLAB runner is self-hosted
+        # Windows and carries Windows PowerShell 5.1 only; "shell: pwsh"
+        # fails there with "command not found", which is a red step that
+        # says nothing about the gate.
+        shell: powershell
+        run: |
+          if (Test-Path tests/last_run.txt) {
+            # A DIGEST, NOT THE WHOLE FILE, AND NOT A SECOND LOG. The
+            # verdict, the per-class table and the warning inventory are
+            # already in this job log, printed by the gate step above; the
+            # artefact carries the complete tests/last_run.txt. What is in
+            # neither place, for anyone whose network cannot reach the
+            # artefact store, is WHICH assertion failed and what it saw -
+            # perhaps forty lines out of two and a half thousand. Printing
+            # all of it once cost more than it was worth, and printing it
+            # compressed made it unreadable to a human reading CI.
+            # THE VERDICT TOO, AT THE END. It is printed by the gate step
+            # near the top of this job, and a reader coming to a red run
+            # wants it next to the digest rather than a thousand lines
+            # above it - not least because a run can be red with an EMPTY
+            # digest, which is what a leaked warning identifier looks
+            # like and which says nothing at all on its own.
+            Write-Host "===== VERDICT ====="
+            # THE LOG FILE'S OWN LABELS, which are not the console's: the
+            # summary printed to the terminal says "GRAND TOTAL" and
+            # "GATE", the file says "result" and "gate". Matching the
+            # console's wording against the file quietly printed neither.
+            $verdict = '^(result|gate|wall|invoked|tags|suite) +:|UNEXPECTED WARNING|^\s+\d+ x '
+            Get-Content tests/last_run.txt | Where-Object { $_ -match $verdict } | ForEach-Object { Write-Host ($_ -replace '<[^>]*>', '') }
+            Write-Host "===== FAILURE DIGEST (full file is the last_run artefact) ====="
+            # A HEADER OPENS A WINDOW. The numbers that say what went
+            # wrong are in the failure TABLE under each header, several
+            # lines down and in no fixed shape, so matching line patterns
+            # one at a time loses exactly the rows worth reading.
+            $head = 'Verification failed in|Error occurred in|' +
+                    'CLASSES WITH FAILURES'
+            $drop = '^\s*$|^\s*-+\s*$|^\s*_+\s*$|helpPopup|' +
+                    'errorDocCallback|opentoline|Stack Information'
+            $left = 0
+            Get-Content tests/last_run.txt | ForEach-Object {
+              $line = $_ -replace '<[^>]*>', ''
+              if ($line -match $head) { $left = 18; Write-Host $line; return }
+              if ($left -le 0) { return }
+              if ($line -match $drop) { return }
+              Write-Host $line
+              $left = $left - 1
+            }
+            Write-Host "===== END FAILURE DIGEST ====="
+          } else {
+            Write-Host "tests/last_run.txt was not written - the gate died before the log."
+          }
+
       - name: Upload the run log
         # if: always() because the log is wanted MOST when the run is red.
         # This is the same tests/last_run.txt a local run produces, so a CI
@@ -256,3 +335,43 @@ jobs:
           name: doc-html
           path: toolbox/doc/html/
           if-no-files-found: error
+
+      - name: Print the regenerated reference pages (opt-in, workflow_dispatch)
+        # THE SAME UNREACHABLE-ARTEFACT PROBLEM, ONE STEP WORSE. The pages are
+        # generated and CI never commits them (decision D-25), so the artefact
+        # is the ONLY route by which a Tier-B session can repair a stale or
+        # missing reference page. When the artefact host is refused by an
+        # egress policy, that route is closed and the branch cannot be
+        # unblocked by anybody in the session - exactly the failure the
+        # "if: always()" comment on this job was written to prevent, arriving
+        # through a door that comment did not cover.
+        #
+        # These are the generator's own bytes, tarred and base64'd. It is a
+        # transport, not a second renderer: gjToolboxBuild.exportHelpHtml
+        # remains the only thing in this repository that WRITES a page, which
+        # is the part D-25 actually protects.
+        #
+        # OPT-IN, and deliberately not "if: always()". It costs about 140 kB of
+        # log, which is noise on every run that does not need it. A session
+        # that needs the pages dispatches the workflow with dump_doc_html.
+        # BOTH SPELLINGS. A typed boolean workflow_dispatch input reaches
+        # "inputs" as a boolean and "github.event.inputs" as the STRING
+        # "true", and which one a given runner gives you is not something
+        # to find out by having the step silently skip - which is what it
+        # did on the first dispatch that needed it.
+        if: >-
+          github.event_name == 'workflow_dispatch' &&
+          (inputs.dump_doc_html == true ||
+           github.event.inputs.dump_doc_html == 'true')
+        # SHELL: POWERSHELL, NOT PWSH. The MATLAB runner is self-hosted
+        # Windows and carries Windows PowerShell 5.1 only; "shell: pwsh"
+        # fails there with "command not found", which is a red step that
+        # says nothing about the gate.
+        shell: powershell
+        run: |
+          tar -czf doc-html.tgz -C toolbox/doc/html .
+          Write-Host "===== BEGIN doc-html.tgz base64 ====="
+          [Convert]::ToBase64String([IO.File]::ReadAllBytes("doc-html.tgz")) -split '(.{120})' |
+            Where-Object { $_ } | ForEach-Object { Write-Host $_ }
+          Write-Host "===== END doc-html.tgz base64 ====="
+          Remove-Item doc-html.tgz

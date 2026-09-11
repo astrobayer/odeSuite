@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.corePlan</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.corePlan</h1>
+<p class="lead">Decide everything that must be settled before the first force call.</p>
+<pre>COREPLAN Decide everything that must be settled before the first force call.
+  PURE. Neither stage evaluates the force model. That is not a style
+  preference: it is what makes "an invalid run errors before anything is
+  paid for" a testable property rather than an aspiration, and
+  tPlan asserts it with a mock that counts calls.
+
+  TWO STAGES, WITH THE MODEL'S prepare() BETWEEN THEM, because there is a
+  genuine circularity:
+      the layout needs ParameterSpec, to size columns and the schedule;
+      ParameterSpec needs the grid, because a 15-minute-bucket empirical
+        model is 288 parameters over a day and 8640 over 30;
+      the grid needs only tspan and the options.
+  So the grid is built first, the model is prepared against it, and only
+  then is the layout decided. gjToolbox.corePlanGrid and
+  gjToolbox.corePlanLayout are the two stages and are callable separately,
+  because gjToolbox.propagateBatch prepares once per worker against a
+  shared grid.
+
+  WHY THREE FUNCTIONS AND NOT ONE WITH TWO METHODS. P-46 writes them as
+  gjToolbox.corePlan.grid and .layout. MATLAB has no such thing: a name
+  with static methods is a classdef, and gjToolbox.corePlan(dyn, tspan,
+  opts) would then be a CONSTRUCTOR returning a corePlan rather than a
+  Plan. Three functions in the flat namespace is the closest honest
+  rendering, and it matches the project's one-function-one-job rule.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    plan = gjToolbox.corePlan(dyn, tspan, opts)
+    [plan, dyn] = gjToolbox.corePlan(dyn, tspan, opts)
+</pre>
+<h2>INPUTS</h2>
+<pre>    dyn    gjToolbox.Dynamics [1 x 1]  UNPREPARED. This function prepares
+                                       it, because the context prepare()
+                                       needs - including the stencil span
+                                       - is computed here.
+    tspan  double [1 x 2]  Offsets in seconds from the epoch.
+    opts   gjToolbox.Options [1 x 1]  The validated option set.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    plan  gjToolbox.Plan [1 x 1]      The decisions.
+    dyn   gjToolbox.Dynamics [1 x 1]  The PREPARED dynamics. Returned
+                                      because prepare() returns a copy and
+                                      the caller must use that copy, not
+                                      the one it passed in.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:grid:incommensurate     The span is not a whole number of
+                                      steps. Raised here, before any force
+                                      evaluation - v1.8 silently truncated
+                                      the arc and then threw from the
+                                      dense-output routine after the whole
+                                      integration had been paid for.
+    gjToolbox:plan:sourceNotPrepared  Stage 2 was called with an
+                                      unprepared source. That single check
+                                      makes the lifecycle unskippable
+                                      rather than merely documented.
+    gjToolbox:plan:breakpointOffNode  A prepared source returned a
+                                      breakpoint that is not on a node.
+                                      It was shown the grid, so this is a
+                                      defect in the source rather than
+                                      something to snap.
+    gjToolbox:plan:gradient           Variational is not "none" and the
+                                      dynamics has no gradient.
+    gjToolbox:plan:outputTimes        An output time lies outside the span.
+    gjToolbox:plan:budget             The predicted force-evaluation count
+                                      exceeds opts.MaxForceEvals. The
+                                      message carries the breakdown by
+                                      phase, because the useful question
+                                      after a budget blow-up is always
+                                      which phase ate it.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    Stage 1 builds the grid and the context. StencilSpan is computed here
+    and not guessed by the model: it depends on the startup mode and the
+    order, which the model does not know. A centred startup evaluates at
+    t0 - (order/2)h, BEFORE the arc begins - exactly where accelerometer
+    and attitude data do not exist in real processing - so handing the
+    model that span lets it fail at preparation time with a message
+    pointing at Startup = "onesided", instead of returning NaN on the
+    first step.
+
+    Stage 2 merges breakpoints from three sources, keeps each one's
+    origin, chooses a reseed mode per boundary, lays out the columns and
+    the activation schedule, resolves the output policy and predicts the
+    budget.
+
+    THE COLUMN LAYOUT IS WHERE 288 DECLARED PARAMETERS BECOME ABOUT THREE
+    CARRIED ONES. A sensitivity column is zero before its bucket opens and
+    is transported by the state transition matrix after it closes, so only
+    the OPEN ones need carrying. The schedule records which, and when each
+    closes, so gjToolbox.Solution can reconstruct the rest.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    opts = gjToolbox.Options(Order = 8, Step = 60);
+    dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
+    [plan, dyn] = gjToolbox.corePlan(dyn, [0 86400], opts);
+    plan.summary();
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Jaggi, A., Hugentobler, U. and Beutler, G. (2006). Pseudo-stochastic
+    orbit modeling techniques for low-Earth orbiters. J. Geod. 80, 47-60.
+
+  See also GJTOOLBOX.COREPLANGRID, GJTOOLBOX.COREPLANLAYOUT,
+  GJTOOLBOX.PLAN, GJTOOLBOX.PROPAGATE.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

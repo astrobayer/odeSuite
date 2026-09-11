@@ -3358,7 +3358,211 @@ numbering. **Two are OPEN and need a ruling before L1 closes.**
 
 **What the byte-for-byte gate found on its first three executions**, having sat outside the default tag set since the CI was built (D-32): a 49-line prose drift between the two emitters (D-33), and an error constant wrong in **every order**, because the omega contraction was fed the row's truncated moment vector and silently dropped its leading term. Both were in the tree through three green verdicts, and neither was reachable by any instrument a Tier-B session can run. That is what a category outside the gate costs.
 
-### 5a.4 Errata found while building L0
+#### 5a.3b DECISIONS TAKEN WHILE BUILDING L1.3 TO L6 *(2026-09-10/11)*
+
+These were not specified by §1 or by the level prompts, and several contradict
+them. Each is recorded with what settled it.
+
+**D-41 The eager gradient check runs at PREPARE, not at construction.** P-09
+asks for it at construction. The check must EVALUATE the acceleration in order
+to difference it, and the frozen interface forbids `accel()` before
+`prepare()` - rightly, because a source that allowed it would be one doing
+lazy initialisation, which the same prompt forbids. The two requirements
+cannot both hold and the lifecycle is the normative one, so the check moved
+into `prepare()`, which still runs once per run before any stepping. *Settled
+by running*: this was most of the 43 first-run failures, a constructor raising
+`gjToolbox:dynamics:notPrepared`.
+
+**D-42 A static test-class method may not be called `run`.** `matlab.unittest`
+seals a method of that name, and a class that defines one does not LOAD - which
+the runner reports as "nothing in this file ran" rather than as a failure. No
+static check sees it. *Settled by running.*
+
+**D-43 A warning raised inside a constructor must be suppressed BEFORE the
+constructor.** Two `gjToolbox:dynamics:fdGradient` firings turned a whole run
+not-green because the suppression came after the construction that raised
+them. *Settled by running.*
+
+**D-44 `bPredictStep` is a new shipped coefficient row.** The summed relation
+is `v_n = h(s_n + b(n).a)` with `s_(n+1) = s_n + (a_n + a_(n+1))/2`, so the
+summed velocity at the predicted node carries `a_(n+1)/2`, which the predictor
+does not have. Extrapolating it off the stencil is exact for every polynomial
+the method integrates and folds into one row. Without it a stepper written
+from P-14's pseudocode loses a whole order while looking plausible. The
+position predictor needs no twin: `S_(n+1)` closes one node earlier. Peak
+exact width is unchanged at 59 bits, so the order ceiling stands.
+
+**D-45 The order of convergence is order+2, not order.** P-14 states 2^order
+per halving. Fitted slopes on a two-body arc are 6.04, 7.90, 10.16, 12.12 and
+14.05 at orders 4, 6, 8, 10 and 12. `Order` names the DEGREE THE COEFFICIENTS
+ARE EXACT FOR; a stencil of order+1 points integrating a second-order equation
+directly is of global order order+2 in position. The two differ by two and
+always have. Corrected in the help, the tests, the README and the theory
+document.
+
+**D-46 The Milne coefficient is vCorrect/(rPredict - rCorrect).** Not the
+textbook `c_c/(c_p - c_c)`. In the summed form the seed carries its own
+VELOCITY defect into S through s, so the position corrector's defect is
+governed by the velocity constant. Derived in closed form and verified exactly
+in `gjToolbox.coeffVerify` property 5. The textbook coefficient is wrong by a
+factor of six at order 8.
+
+**D-47 Time reversibility is not to the roundoff floor, and cannot be.** P-14
+asks for it. A predictor-corrector with a one-sided predictor is not
+time-symmetric. The measured return errors are 3.3e-9, 3.3e-11 and 3.9e-13 at
+orders 4, 6 and 8, in every case SMALLER than the one-way truncation error,
+and that is what the test asserts.
+
+**D-48 The t-statistic is the wrong instrument for "non-secular" drift.** With
+7200 samples whose scatter is at roundoff, any systematic slope is
+significant: the circular case drifts 1.5e-15 in total and returns t = 18719.
+The criterion used instead is the secular part extrapolated over a 30-day arc,
+which at order 12 and h = 60 s is 2.7e-15.
+
+**D-49 TAI is stored as an UNZONED datetime with a TimeScale property.** L2
+specifies `TimeZone "TAI"`. MATLAB has no such zone - TimeZone takes an IANA
+name, "UTC", "UTCLeapSeconds", "local" or a fixed offset, and TAI is a time
+SCALE. Labelling TAI as UTC is wrong by 37 s in every printout; a fixed offset
+is wrong after the next leap second. A zoned datetime is refused rather than
+reinterpreted, and `Grid.fromUTC` reads MATLAB's leapseconds table.
+
+**D-50 The reference problems are flat-namespace.** The L3 file manifest
+implies `+gjToolbox/+reference/`; CLAUDE.md's layout rule says one flat level
+and the L3 prose uses `gjToolbox.referenceOscillator`. The rule and the prose
+agree, so the manifest line is the outlier.
+
+**D-51 `corePlan` is three functions, not one with two methods.** P-46 writes
+`gjToolbox.corePlan.grid` and `.layout`. MATLAB has no such thing: a name with
+static methods is a classdef, and `gjToolbox.corePlan(dyn, tspan, opts)` would
+then be a constructor returning a `corePlan` rather than a `Plan`.
+
+**D-52 `coreLte.smoothness` is `gjToolbox.coreSmoothness`.** Same reason, plus
+the project's one-function-one-job rule.
+
+**D-53 The startup's RK4 evaluations ARE counted.** Rule R6 says every force
+evaluation is counted; the mirror's first version counted only the iteration
+and reported 54 where the truth is 86. Measured startup cost is 8.2 to 10.7
+times the stencil size.
+
+**D-54 The restart overhead is 24 per cent at 15-minute buckets, against
+P-18's 15.** Reported rather than hidden. Reducing it means a cheaper starter,
+which is an L8 item (`altRkn1210`), not a tolerance to loosen.
+
+---
+
+## 5a.3c Decisions forced by the second MATLAB verdict, D-55 to D-61
+
+Every one of these was found by RUNNING. None is visible to the static gates,
+the Python mirror caught two of them only after being asked the right
+question, and three were defects in the TESTS rather than in the toolbox —
+which is the reason the level prompts insist that a measured number and an
+asserted one are different things.
+
+**D-55 The gradient-validation probe is not billed to the Budget.** Moving
+validation into `prepare()` (D-41) made its `4n` central differences land on
+the counter — so the toolbox's one machine-independent number moved depending
+on whether validation was switched on, and `CountMode = "none"`, which
+promises to charge nothing, charged twelve. The Budget reports the cost of
+INTEGRATING an arc; a one-off probe at preparation time, bounded and
+independent of arc length, is not that. It is reported instead as
+`Dynamics.GradientProbeEvals`, because a cost excluded from a number has to be
+readable somewhere or the exclusion is a silent one. Both counting sites now
+go through `countCall`, so `CountMode` is honoured in one place (rule R1).
+
+**D-56 The startup's own nodes are part of the arc.** The stepper reports what
+IT produced, which begins one node past the top of the stencil, and the
+solution was assembled from that alone: a user who asked for `[0 3600]` at
+order 8 got an arc whose first node was 300 s, `eval()` refused everywhere
+inside it, and the arc reported its own span as `[300 3600]`. The startup
+CONVERGES the state at every one of its nodes. `coreStartup` returns them as a
+trajectory and `propagate` prepends those at or after `t0`.
+`Diagnostics.StartupNodes` distinguishes "nodes on the arc" from "steps
+taken", which are now different numbers — one test had been relying on their
+being the same. This also repaired the state transition matrix without being
+aimed at it: `stm(0, T)` was computing `Phi(T)/Phi(240)` because node 0 was
+not in the history.
+
+**D-57 A restart hangs a FORWARD stencil from an explicit base node, and the
+state advances by `M-1`.** Two separate errors, found one after the other.
+
+The first: `coreReseed`'s "restart" asked `coreStartup` for a stencil based at
+node 0 rather than at the breakpoint, so the accelerations were evaluated at
+the START OF THE ARC and the state handed back came from a stencil hung
+somewhere else entirely. The trajectory jumped. `coreStartup` gains a
+`BaseNode` option, which is the fix, and the seeded resume needed the mirror
+image of it: the stored window's NEWEST entry is the boundary node and it was
+being read as the oldest.
+
+The second was found by fixing the first the wrong way. A backward stencil at
+the boundary returns the boundary state unchanged, which looks right and is
+not: "restart" exists for a GENUINE DISCONTINUITY, and the table has to be
+rebuilt out of accelerations from the NEW side of it, because a table spanning
+the jump is a polynomial fitted through a step. Every node of a backward
+stencil is on the OLD side — which is precisely what "interpolate" produces,
+and measured against a 1e-6 m/s² step the two were indistinguishable, the
+restart marginally the worse (1.7e-8 against 7.4e-9). Forward from the
+boundary, every node is under the new forcing.
+
+The state therefore advances by `M-1` nodes by construction, because the
+newest node of a forward stencil is its last. Those are converged states, so
+the reseed reports its stencil and the driver keeps them, exactly as it keeps
+the initial startup's (D-56). The test that asserted `after.R == R` was
+asserting the symptom of the wrong fix; what must hold, and now does, is that
+on a smooth problem the restart's state at its own node equals what continuing
+the old table would have reached there — the trajectory does not jump.
+
+A resume separately uses the compensated sums it was handed and the state it
+was handed, rather than re-deriving either, which is what makes "bit for bit"
+a statement about the summed form instead of a statement about rounding.
+
+**D-58 Corrector contraction is sampled only above the roundoff floor.** Once
+the corrector has converged, successive deltas are differences of numbers that
+agree to the last bit, and their ratio measures rounding. With three fixed
+iterations on a well-resolved step the reported theta was `8.6e304` — a normal
+number over a denormal. Below the floor there is no rate to report, so no
+sample is taken.
+
+**D-59 The conic is classified on a dimensionless number, and stagnation
+counts as convergence.** `alpha` carries units of 1/length, so `alpha > 0` is a
+comparison against a scale the problem never supplied. A parabola reaches the
+solver as `alpha ~ 1e-24`, took the closed branch, and got a period of `1e30`
+s and a starting guess of nothing: it round-tripped `4e5` relative out,
+undetected, because `e = 1` was the one case the test's parameter list omitted.
+It is in the list now. Separately, the iteration refused answers it already
+had — on a hyperbolic arc run backwards the Newton step settles about three
+ulp of chi above the requested `1e-14` and stops improving — so a stagnating
+step below a relative floor is accepted. Measured after both changes, every
+eccentricity from 0 to 3 round-trips below `5e-12` over five days.
+
+**D-60 A duration is not a number of seconds.** MATLAB's `leapseconds()`
+returns `CumulativeAdjustment` as a DURATION, and `seconds()` on a duration
+returns a bare double — which a datetime then adds as DAYS. A 2026 UTC epoch
+came out twenty-seven days and ten seconds late instead of thirty-seven
+seconds late. The type is checked rather than assumed, because which of the two
+it is belongs to MathWorks and not to this project (rule R3).
+
+**D-62 Dense output brackets each query from ABOVE.** The interpolant is
+built on the M nodes up to and including its base node, so a query must sit
+at or before it — sigma in `[-(M-1), 0]`. `Solution.eval` bracketed from
+below, so every time not exactly on a node came out at sigma in `(0, 1)`:
+one step of FORWARD EXTRAPOLATION off the end of the stencil, which
+`coreInterpolant` permits for event refinement and warns about. Dense output
+was quietly extrapolating everywhere, and the only sign of it was a single
+leaked warning identifier in a run whose failure digest was empty. The
+warning was the symptom; the silent loss of accuracy on every interpolated
+query was the defect.
+
+**D-61 `coreStep` gains `Compensated`, so the control for the compensation
+claim is a real control.** The test built its naive accumulator by flushing the
+correction every hundred steps, which leaves the correction working inside
+each chunk: it kept ninety-nine hundredths of what it was controlling for and
+measured an advantage of 6.5, where the mirror against a sum that never
+compensates measures 394. The option exists only for that measurement and is
+never what a run wants.
+
+---
+
+## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a
    quote after `)` as a transpose even when separated by a space, swallowed the rest of the line and
@@ -3444,19 +3648,52 @@ numbering. **Two are OPEN and need a ruling before L1 closes.**
 | Level | Name | Components | Status |
 |---|---|---|---|
 | **L0** | Foundation | 01, 02, 03, 04 | ☑ **DONE** · `run_gjToolbox` GREEN on R2026a/Linux, 2026-08-01: 101/101, 0 failed, 0 incomplete, 2.18 s, manifest and static checks clean, warning inventory empty · see §5a |
-| **L1** | Coefficients | 05, 06, 07 | ◐ **L1.1 and L1.2 DONE** · L1.1 GREEN on CI 2026-08-24: 226/226 with the byte-for-byte gate passing · L1.2 pending its first run · **MCP debt open** · L1.3 `coeffVerify` outstanding |
-| **L2** | Time | 08 | ☐ |
-| **L3** | The dynamics interface | 09, 10, 11, 24 | ☐ |
-| **L4** | Numerical kernels | 12, 13, 14, 15, 16, 17, 18 | ☐ |
-| **L5** | Planning | 46 | ☐ |
-| **L6** | Driver and results | 19, 20, 21, 22 | ☐ |
+| **L1** | Coefficients | 05, 06, 07 | ☑ **BUILT and GREEN on CI 2026-09-11** · tCoeffGenerate 97/97, tCoeffTables 108/108, tCoeffVerify 41/41, tRat 26/26 |
+| **L2** | Time | 08 | ☑ **BUILT and GREEN on CI 2026-09-11** · tGrid 34/34 · the open failure was a leap-second adjustment added in days (D-60) |
+| **L3** | The dynamics interface | 09, 10, 11, 24 | ◐ **BUILT except L3.4 `modelEncke`, and GREEN on CI 2026-09-11** · tGjDynamics 21/21, tReference 23/23, tVariational 12/12 · `modelEncke` is the one deliverable of the critical path not built |
+| **L4** | Numerical kernels | 12, 13, 14, 15, 16, 17, 18 | ☑ **BUILT and GREEN on CI 2026-09-11** · tCompensated 6/6, tStartup 16/16, tStep 18/18, tInterpolant 20/20, tLte 8/8, tEvents 6/6, tReseed 6/6 |
+| **L5** | Planning | 46 | ☑ **BUILT and GREEN on CI 2026-09-11** · tPlan 14/14, tGjOptions 9/9 |
+| **L6** | Driver and results | 19, 20, 21, 22 | ☑ **BUILT and GREEN on CI 2026-09-11** · tGjPropagate 20/20, tSolution 9/9, tGjSelectStep 5/5, tExamples 10/10 |
 | **L7** | Diagnostics | 27, 28, 29 | ☐ |
 | **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ☐ |
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ☐ |
 | **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |
 
 **A level is ticked only when `run_gjToolbox` reports GREEN on the user's MATLAB** (§8 rule S1). Built-and-
-self-consistent is not done: L0 sat in that state for a full round.
+self-consistent is not done: L0 sat in that state for a full round. Every ◐ above means exactly that -
+the code exists, the Python mirror validates its numerics, and the MATLAB verdict is still owed.
+
+**The first MATLAB verdict on the L1.3-L6 branch, 2026-09-10: 484 / 527 passed, 43 failed, 32
+incomplete, one file did not load.** Three findings came out of it that no static check could have
+produced; they are D-41, D-42 and D-43 in §5a.3b and they are why running is not optional.
+
+**THE BRANCH IS GREEN, 2026-09-11: 612 / 612 passed, 0 failed, 0 incomplete, `gate : GREEN`.**
+Run 34552356310 on commit `475e640`, both jobs — the static gate with the mirror, and the MATLAB
+gate — after run 34551996700 on `0394009` first turned both green. All twenty-five classes loaded,
+the manifest verified over 166 files, the static checks clean and the warning inventory empty.
+The count was predicted at 612 in writing before the run and came back 612. Tier: CI only. This session had no MATLAB and could not run the gate locally, so
+every claim below rests on the CI verdict and on `tools/python`, never on a local run.
+
+Getting there took seven rounds and cost twenty-one defects, recorded as D-55 to D-62 in §5a.3c.
+The two worth naming here, because neither is a tolerance and neither was visible to any static
+check:
+
+- **Dense output was extrapolating on every query that was not exactly on a node.** `eval`
+  bracketed from below, so every time strictly between two nodes was read one step off the end of
+  the stencil. The only symptom was a single leaked warning identifier in a run whose failure
+  digest was empty — a run with nothing else wrong with it. D-62.
+- **The startup iterated at the start of the arc while seeding from the breakpoint.** `coreStartup`
+  evaluates the model in three places and only the fixed-point iteration had lost its base node,
+  which was invisible for as long as every startup began at node 0. A restart at a discontinuity
+  therefore rebuilt its table out of the OLD side of the jump: the one thing a restart exists not
+  to do, costing a factor of 1e9 in the one test that measures it. D-57.
+
+Three numbers that were asserted and are now measured, each reproduced in `tools/python` before
+being trusted: symplecticity is the variational columns' TRUNCATION error and is `2.550e-08` at
+order 8 and h = 60 against `1.931e-11` at h = 30, so the test asserts the ratio; the local-error
+estimate matches the true local error to between 0.78 and 1.02 over three decades of h once the
+fixture advances `sHalf` by the node it had been missing; and the compensated sum beats a
+genuinely naive one by 394, not by the 6.5 a control that flushed every hundred steps reported.
 
 **Critical path to v3.0-minimal:** L0 → L1 → L2 → L3 → L4 → L5 → L6, with `stormerCowell` and
 `rkn1210` pulled forward from L8 into L4. That is seven prompts to a correct, epoch-exact,

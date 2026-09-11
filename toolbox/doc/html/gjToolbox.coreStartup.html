@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.coreStartup</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.coreStartup</h1>
+<p class="lead">Seed the difference table and the running sums, self-consistently.</p>
+<pre>CORESTARTUP Seed the difference table and the running sums, self-consistently.
+  Gauss-Jackson is not self-starting, and this is where the accuracy of a
+  whole arc is won or lost: the startup error is a hard floor on every
+  later step, and no amount of subsequent care removes it.
+
+  WHAT IS ACTUALLY BEING SOLVED. The stencil values are a FIXED POINT: the
+  accelerations at the stencil nodes must be the accelerations of the
+  states the coefficient tables reconstruct from those same accelerations.
+  A fixed-step RK4 supplies a first guess and is then thrown away - at
+  order 8 its own error is O(h^5) against the tables' O(h^11), so what
+  makes the stencil accurate is the ITERATION, not the starter. That is
+  also why a foreign adaptive solver is the wrong tool here and why P-13
+  forbids ode113: its error is not compatible with the interpolant, and
+  its cost is unbounded and uncounted.
+
+  MEASURED COST, on the Python mirror, centred, two-body at h = 60 s:
+    order  4   41 evaluations,  8.2x the stencil,  4 iterations
+    order  8   86 evaluations,  9.6x the stencil,  5 iterations
+    order 12  126 evaluations,  9.7x the stencil,  5 iterations
+    order 14  161 evaluations, 10.7x the stencil,  6 iterations
+  All four of the RK4 evaluations per seeded node are counted (rule R6).
+  The first version of the mirror counted only the iteration and reported
+  54 where the truth is 86, which is exactly the accounting error that
+  makes a performance claim quietly wrong.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    [state, report] = gjToolbox.coreStartup(dyn, grid, R0, V0, C)
+    [state, report] = gjToolbox.coreStartup(dyn, grid, R0, V0, C, opts)
+</pre>
+<h2>INPUTS</h2>
+<pre>    dyn   gjToolbox.Dynamics [1 x 1]  Prepared dynamics.
+    grid  gjToolbox.Grid     [1 x 1]  The time base. Only its Step and its
+                                      node indexing are used; absolute
+                                      time never enters an expression with
+                                      a step (rule R3).
+    R0    double [n x m]  Position at the BASE NODE (node 0 unless
+                          BaseNode says otherwise), m. Column 1 is the
+                          trajectory; further columns are variational.
+    V0    double [n x m]  Velocity at the base node, m/s.
+    C     struct [1 x 1]  Coefficient tables from gjToolbox.coeffTables.
+    opts  struct [1 x 1]  Optional. Fields, with defaults:
+            .Mode    string  "centred" | "onesided" | "onesidedBack" |
+                             "seeded". Default "centred". "onesidedBack"
+                             puts the base node at the NEWEST end of the
+                             stencil instead of the oldest, which is what
+                             a restart at a breakpoint needs: the state
+                             there must come back unchanged and the run
+                             continue forward from it (decision D-57).
+            .BaseNode double The absolute grid node the stencil is hung
+                             from, and the node R0 and V0 belong to.
+                             Default 0. state.Node comes back as
+                             BaseNode + max(offset), so a mid-arc
+                             restart keeps its place on the grid.
+            .MaxIter double  Iteration cap. Default 12.
+            .Tol     double  Relative convergence tolerance. Default
+                             8*eps.
+            .Floor   double  Absolute floor on the acceleration scale,
+                             m/s^2. Default 0, meaning "use the measured
+                             scale". A nonzero floor is for a model that
+                             is legitimately zero somewhere.
+            .Seed    struct  For "seeded": .R, .V, .A, each [n x m x M],
+                             the caller's own stencil.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    state   struct [1 x 1]  The kernel's working state. Fields:
+      .Aw      double [n*m x M]  the acceleration ring buffer
+      .Slot    double [1 x 1]    column of Aw holding the NEWEST node
+      .Node    double [1 x 1]    absolute index of the newest node
+      .sHalf   struct [1 x 1]    compensated accumulator, s_n - a_n/2
+      .S       struct [1 x 1]    compensated accumulator, the second sum
+      .n .m .h .Order .M         sizes and the step
+      .R .V                      state at the newest node
+    report  struct [1 x 1]  Diagnostics. Fields .Iterations, .Residual,
+                            .ForceEvals, .Mode, .Converged, and .Stencil.
+      .Stencil struct [1 x 1]  The converged stencil AS A TRAJECTORY, for
+                            the nodes at or after t0. Fields .Offsets
+                            [1 x K], .R .V .A [n x m x K]. The caller
+                            prepends these to its history, or the arc
+                            starts at the top of the stencil instead of
+                            at t0 and dense output cannot answer inside
+                            the startup at all (decision D-56).
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:startup:mode           MODE is not one of the three.
+    gjToolbox:startup:noConvergence  The iteration did not reach Tol
+                                     within MaxIter. Reports the achieved
+                                     residual, the iteration count and the
+                                     force-evaluation cost, and suggests a
+                                     smaller step - because failing here
+                                     means the step is too large for the
+                                     order, not that the cap is too low.
+    gjToolbox:startup:seed           MODE is "seeded" and the supplied
+                                     stencil is missing or the wrong size.
+    gjToolbox:startup:size           R0 and V0 disagree, or the grid is
+                                     too short for the stencil.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    1. Guess the stencil states with a fixed-step RK4, outward from node 0
+       in both directions for "centred", forward only for "onesided" and
+       backward only for "onesidedBack".
+    2. Seed the sums from the EXACT relations at node 0,
+         s_0 = v_0/h   - b(0).A,      S_0 = r_0/h^2 - a(0).A
+       and propagate them to the other stencil nodes with the trapezoidal
+       recurrences.
+    3. Reconstruct r and v at every stencil node from the tables,
+       re-evaluate the accelerations there, and repeat.
+
+    THE CONVERGENCE TEST IS RELATIVE AND DIMENSIONLESS:
+         max|a_new - a_old| &lt;= Tol * max(|a|, Floor)
+    v1.8 used an absolute 1e-14*max(1, max|a|), which is scale-dependent -
+    it means something different for an acceleration in m/s^2 and the same
+    acceleration in km/s^2. NOT converging is an ERROR. v1.8 exited a
+    fifty-iteration loop silently and reported success.
+
+    WHY MaxIter = 12 AND NOT MORE. Measured contraction on the mirror: at
+    a realistic LEO step the residual falls by a factor of about 50 per
+    iteration and reaches roundoff in four to six. Twelve is therefore
+    generous for any step a POD run would use, and a case that needs
+    twenty - order 12 at h*omega = 1.1, at the edge of the stability
+    region - is a case whose step is wrong, which is what the error says.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    C = gjToolbox.coeffTables(8);
+    g = gjToolbox.Grid.fromSeconds(60, 100);
+    dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
+    dyn = dyn.prepare(struct());
+    [state, report] = gjToolbox.coreStartup(dyn, g, ...
+        [6878e3; 0; 0], [0; 7613; 0], C);
+    report.ForceEvals
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson
+    integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357,
+    section 3, for the startup iteration.
+
+  See also GJTOOLBOX.CORESTEP, GJTOOLBOX.CORERESEED,
+  GJTOOLBOX.COEFFTABLES.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

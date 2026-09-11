@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.corePlanLayout</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.corePlanLayout</h1>
+<p class="lead">Stage 2 of planning: columns, breakpoints, output, budget.</p>
+<pre>COREPLANLAYOUT Stage 2 of planning: columns, breakpoints, output, budget.
+  Runs AFTER the force model has been prepared, because the parameter
+  count is a property of the arc and does not exist until then.
+
+  IT REFUSES AN UNPREPARED SOURCE, and that single check is what makes the
+  three-phase lifecycle unskippable rather than merely documented. A model
+  that built its interpolants lazily on the first accel() would otherwise
+  work, slowly, wrongly budgeted, and unnoticed.
+
+  WHERE 288 DECLARED PARAMETERS BECOME ABOUT THREE CARRIED ONES. A
+  sensitivity column is identically zero before its bucket opens and is
+  transported by the state transition matrix after it closes, so only the
+  OPEN ones are carried. The activation schedule records which column
+  serves which parameter and over what window, so gjToolbox.Solution can
+  reconstruct the closed ones. For a one-day arc with 15-minute buckets
+  and three components that is 1 + 6 + 3 = 10 columns instead of 295.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    plan = gjToolbox.corePlanLayout(dyn, grid, opts)
+</pre>
+<h2>INPUTS</h2>
+<pre>    dyn   gjToolbox.Dynamics [1 x 1]  PREPARED.
+    grid  gjToolbox.Grid [1 x 1]      From stage 1.
+    opts  gjToolbox.Options [1 x 1]
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    plan  gjToolbox.Plan [1 x 1]
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:plan:sourceNotPrepared  DYN's source has not been prepared.
+    gjToolbox:plan:breakpointOffNode  A prepared source returned an
+                                      off-node breakpoint.
+    gjToolbox:plan:gradient           Variational without a gradient.
+    gjToolbox:plan:outputTimes        An output time is outside the span.
+    gjToolbox:plan:budget             The prediction exceeds
+                                      opts.MaxForceEvals, with the
+                                      breakdown by phase.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    The reseed mode per boundary is chosen HERE, from the breakpoint's
+    origin: a model-declared boundary is a genuine discontinuity and gets
+    "restart"; a step-size change with a continuous model gets
+    "interpolate"; a label change gets "carry". gjToolbox.coreReseed must
+    never guess, because guessing means guessing whether the force model
+    is continuous, which only the model knows.
+
+    THE BUDGET PREDICTION IS AN ARITHMETIC IDENTITY, not a fit: startup
+    plus (1 + correctorIters) per step plus one startup per restart. It
+    is checked against the measured count in tPlan, where P-46 asks for
+    five per cent.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    plan = gjToolbox.corePlanLayout(dyn, grid, opts);
+    plan.BudgetEstimate.Total
+</pre>
+<h2>REFERENCES</h2>
+<pre>    (none) This function implements no published algorithm.
+
+  See also GJTOOLBOX.COREPLAN, GJTOOLBOX.PLAN, GJTOOLBOX.CORERESEED.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

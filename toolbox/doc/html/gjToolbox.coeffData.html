@@ -50,7 +50,17 @@
       .bSummed     double  [M x M]  velocity rows, n = nodes
       .aSummed     double  [M x M]  position rows
       .bPredict    double  [1 x M]  one-sided velocity predictor row
-      .aPredict    double  [1 x M]  one-sided position predictor row
+      .bPredictStep double [1 x M]  the velocity predictor row the STEPPER
+                                    uses: bPredict plus half the Lagrange
+                                    weights that extrapolate a to node
+                                    top+1. The summed relation puts
+                                    a_(n+1)/2 inside s_(n+1) and the
+                                    predictor does not have a_(n+1), so it
+                                    extrapolates it - exactly, for every
+                                    polynomial the method integrates.
+      .aPredict    double  [1 x M]  one-sided position predictor row. No
+                                    step twin is needed: S_(n+1) closes
+                                    before a_(n+1) exists.
       .bCorrect    double  [1 x M]  velocity corrector row, n = +half
       .aCorrect    double  [1 x M]  position corrector row
       .errorConst  struct  [1 x 1]  leading error constants: vPredict,

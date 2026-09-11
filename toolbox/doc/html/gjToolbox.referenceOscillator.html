@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.referenceOscillator</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.referenceOscillator</h1>
+<p class="lead">The harmonic oscillator, exactly solvable.</p>
+<pre>REFERENCEOSCILLATOR The harmonic oscillator, exactly solvable.
+  A TEST FIXTURE, NOT A FORCE MODEL (design rule R9). It exists because
+  coefficient exactness, order of convergence and startup accuracy all
+  need a problem whose answer is known to the last bit, and because a
+  cheap dynamics is what makes an interpreter-overhead measurement mean
+  anything: with a 30 microsecond force model the stepping loop's own cost
+  is invisible.
+
+  The truth is closed form: r(t) = r0 cos(wt) + (v0/w) sin(wt), and each
+  component may carry its own frequency, which turns one scalar problem
+  into an n-dimensional one with n independent exact solutions.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    src = gjToolbox.referenceOscillator(omega)
+    [r, v, a] = gjToolbox.referenceOscillator.truth(omega, r0, v0, t)
+</pre>
+<h2>INPUTS</h2>
+<pre>    omega  double  [n x 1] or [1 x 1]  Angular frequency per component,
+                                       rad/s. A scalar is expanded to
+                                       three components.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    src  gjToolbox.FunctionHandleSource [1 x 1]  A prepared-capable source
+                                       with an ANALYTIC gradient:
+                                       Gr = -diag(omega.^2), Gv = 0.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:reference:omega  OMEGA is empty, non-finite, or not real.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    a = -omega.^2 .* r, applied column-wise, so the source is vectorised
+    over n-by-m by construction rather than by a loop. That also makes it
+    the pattern a force-model author should copy for Binding =
+    "vectorized".
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    src = gjToolbox.referenceOscillator(1);
+    dyn = gjToolbox.Dynamics(src);
+    [r, v] = gjToolbox.referenceTruthOscillator(1, [1;0;0], ...
+        [0;1;0], 2.5);
+</pre>
+<h2>REFERENCES</h2>
+<pre>    (none) The harmonic oscillator needs no citation; the closed form is
+    the definition.
+
+  See also GJTOOLBOX.REFERENCETWOBODY, GJTOOLBOX.REFERENCEJ2,
+  GJTOOLBOX.REFERENCETRUTHOSCILLATOR.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

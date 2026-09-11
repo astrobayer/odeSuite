@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.referenceKepler</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.referenceKepler</h1>
+<p class="lead">Exact two-body motion by universal variables. THE ORACLE.</p>
+<pre>REFERENCEKEPLER Exact two-body motion by universal variables. THE ORACLE.
+  The truth function every long-arc accuracy claim in this toolbox is
+  measured against. An oracle wrong at 1e-10 silently caps every
+  measurement at 1e-10 and nothing downstream says so, because the tests
+  would simply agree with each other - so this one is checked against
+  quantities it never uses: the specific energy and the angular momentum
+  are exact constants of the motion and the solver touches neither.
+
+  MEASURED ACCURACY, on the Python mirror of this same algorithm and
+  confirmed by a second, independent classical-elements propagation:
+    energy conserved to 5e-15 relative, angular momentum to 1.5e-15,
+    round trip (dt then -dt) to 5e-13 of the radius for e &lt;= 0.9, and
+    agreement with the classical-elements form to 1.3e-13. The hyperbolic
+    case is a decade looser at 5e-12, which is the argument reduction
+    being unavailable there rather than the iteration failing.
+
+  UNIVERSAL VARIABLES, NOT KEPLER'S EQUATION, and the reason is coverage
+  rather than elegance: one formulation serves circular, elliptic,
+  parabolic and hyperbolic motion, so the degenerate cases the robustness
+  tests need are not special cases of the code.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    [r, v] = gjToolbox.referenceKepler(r0, v0, dt)
+    [r, v] = gjToolbox.referenceKepler(r0, v0, dt, mu)
+    [r, v, info] = gjToolbox.referenceKepler(r0, v0, dt, mu, Tol = 1e-14)
+</pre>
+<h2>INPUTS</h2>
+<pre>    r0   double  [3 x 1]  Position at t = 0, m, in any inertial frame.
+    v0   double  [3 x 1]  Velocity at t = 0, m/s, same frame.
+    dt   double  [1 x K]  Elapsed times, s. May be negative.
+    mu   double  [1 x 1]  Gravitational parameter, m^3/s^2. Default
+                          3.986004418e14.
+    Tol  double  [1 x 1]  Relative convergence tolerance on the universal
+                          anomaly. Default 1e-14.
+    MaxIter double [1x1]  Iteration cap. Default 60.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    r     double  [3 x K]  Position at each time, m.
+    v     double  [3 x K]  Velocity, m/s.
+    info  struct  [1 x 1]  Fields:
+            .Iterations double [1 x K]  Newton steps used per time
+            .Chi        double [1 x K]  the converged universal anomaly
+            .Alpha      double [1 x 1]  1/a, negative for a hyperbola
+            .Revolutions double [1 x K] whole revolutions removed by the
+                                        argument reduction
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:reference:size          R0 or V0 is not 3-by-1.
+    gjToolbox:reference:degenerate    |r0| is zero, or the state is not
+                                      finite. There is no orbit through
+                                      the centre of attraction.
+    gjToolbox:reference:noConvergence The Newton iteration did not reach
+                                      Tol within MaxIter. Reports the
+                                      achieved residual - an oracle that
+                                      returned an unconverged answer
+                                      would corrupt every measurement
+                                      taken against it.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    Solve sqrt(mu) dt = chi^2 C(z) sigma0 + (1 - alpha r0n) chi^3 S(z)
+    + r0n chi for chi, with z = alpha chi^2, alpha = 2/r0n - v0^2/mu and
+    sigma0 = r0.v0/sqrt(mu), then form the Lagrange coefficients
+      f  = 1 - chi^2 C/r0n,              g  = dt - chi^3 S/sqrt(mu)
+      fd = sqrt(mu) chi (z S - 1)/(r0n |r|),  gd = 1 - chi^2 C/|r|
+
+    TWO THINGS MAKE IT ACCURATE RATHER THAN MERELY CORRECT.
+
+    The Stumpff functions C(z) = (1 - cos sqrt z)/z and
+    S(z) = (sqrt z - sin sqrt z)/z^1.5 both cancel catastrophically near
+    z = 0: at z = 1e-8 the closed form for C has already lost eight
+    digits to 1 - cos. Below |z| = 0.1 they are evaluated by their series,
+    eight terms, which is 1e-19 relative there - below the roundoff of
+    everything they feed.
+
+    ARGUMENT REDUCTION on a closed orbit. Without it a 5-day arc drives
+    chi past 1e5 and Newton starts a whole revolution from the answer; a
+    whole number of periods is removed first, so chi never leaves one
+    revolution and the iteration converges in at most seven steps for
+    e = 0.9. The reduction is exact in the sense that matters: the
+    period is a function of alpha alone, and alpha is a constant of the
+    motion computed once.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    mu = 3.986004418e14;
+    r0 = [6878e3; 0; 0];
+    v0 = [0; sqrt(mu / 6878e3); 0];
+    [r, v] = gjToolbox.referenceKepler(r0, v0, 0:60:86400);
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Bate, R. R., Mueller, D. D. and White, J. E. (1971). Fundamentals of
+    Astrodynamics, chapter 4, for the universal formulation.
+    Vallado, D. A. (2013). Fundamentals of Astrodynamics and Applications,
+    4th ed., algorithm 8, and section 2.2 for the Stumpff functions.
+
+  See also GJTOOLBOX.REFERENCETWOBODY, GJTOOLBOX.REFERENCEINVARIANTS.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

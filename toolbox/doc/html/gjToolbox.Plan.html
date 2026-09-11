@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.Plan</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.Plan</h1>
+<p class="lead">Everything decided before the first force evaluation, as one object.</p>
+<pre>PLAN Everything decided before the first force evaluation, as one object.
+  A Plan is what gjToolbox.propagate is handed and what
+  gjToolbox.Solution stores, so every result carries a complete,
+  inspectable record of how it was produced. It is also what a user reads
+  BEFORE committing to a thirty-day run: summary() prints the node count,
+  the breakpoints by origin, the columns carried against the parameters
+  declared, the predicted force evaluations and the predicted peak memory.
+
+  IMMUTABLE. A plan cannot be edited after construction; re-plan instead.
+  The reason is not tidiness: gjToolbox.Solution stores the plan it was
+  built from, and a plan that could change afterwards would make that
+  record a description of something else.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    plan = gjToolbox.Plan(fields)
+    plan.summary()
+    t = plan.summary()
+</pre>
+<h2>PROPERTIES</h2>
+<pre>    Grid          gjToolbox.Grid [1 x 1]  The time base.
+    Segments      table [S x 5]   From the grid: the unbroken node ranges.
+    Breakpoints   table [B x 3]   Variables Time (double, s), Origin
+                                  (string: "segment" | "model" | "event"),
+                                  ReseedMode (string: "carry" |
+                                  "interpolate" | "restart"). The ORIGIN
+                                  is kept so a diagnostic can attribute a
+                                  restart to whoever asked for it.
+    ColumnMap     struct [1 x 1]  What every column of the state is.
+    ActivationSchedule table [Q x 4]  Variables Column, Parameter,
+                                  ActiveFrom, ActiveTo. Empty when no
+                                  sensitivities are carried.
+    OutputPolicy  struct [1 x 1]  Fields .Selection, .Nodes,
+                                  .InterpolationTimes, .HasOutputFcn.
+    BudgetEstimate struct [1 x 1] Predicted evaluations by phase, plus
+                                  .Total.
+    MemoryEstimate struct [1 x 1] Fields .HistoryBytes, .StateBytes,
+                                  .TotalBytes.
+    Order         double [1 x 1]  The integration order.
+    StartupMode   string [1 x 1]  "centred" | "onesided" | "seeded".
+</pre>
+<h2>METHODS</h2>
+<pre>    Plan     Constructor. INPUT fields struct [1x1] carrying every
+             property above. OUTPUT plan. Built by gjToolbox.corePlan;
+             constructing one by hand is possible and is how the tests
+             exercise the printer.
+    summary  The whole plan as a readable report. INPUTS none. OUTPUT t
+             string [1x1] when an output is requested, otherwise printed.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:plan:fields  A required field is missing from the struct.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    None. A Plan is a record; the deciding is done in gjToolbox.corePlan.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    plan = gjToolbox.corePlan(dyn, [0 86400], opts);
+    plan.summary();
+</pre>
+<h2>REFERENCES</h2>
+<pre>    (none) This class implements no algorithm.
+
+  See also GJTOOLBOX.COREPLAN, GJTOOLBOX.PROPAGATE, GJTOOLBOX.SOLUTION.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

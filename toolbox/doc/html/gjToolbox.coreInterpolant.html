@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.coreInterpolant</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.coreInterpolant</h1>
+<p class="lead">Dense output from the integrator's OWN polynomial.</p>
+<pre>COREINTERPOLANT Dense output from the integrator's OWN polynomial.
+  Design decision D-08, and the fix for two defects at once.
+
+  WHAT v1.8 DID, AND WHAT IT COST. It fitted a separate 16-point
+  barycentric Lagrange polynomial through the stored r, v and a histories
+  INDEPENDENTLY. Three consequences: the interpolated velocity was not the
+  derivative of the interpolated position, so any observable built from
+  both - range-rate, KBR - was inconsistent; the Hermite information
+  already in hand was thrown away; and at the first and last intervals the
+  window was clipped one-sided, where its Lebesgue constant reaches 374
+  against 1.72 in the interior, a 200x accuracy loss exactly at the arc
+  boundaries where precise orbit determination stitches arcs together.
+
+  WHAT THIS DOES INSTEAD. Within the window, P(u) is the polynomial
+  through the last order+1 accelerations, and
+      v(j+s) = v(j) + h   int_j^(j+s) P
+      r(j+s) = r(j) + h s v(j) + h^2 int int P
+  so v is EXACTLY dr/dt by construction rather than by agreement. Both
+  integrals are polynomials in the query point whose ordinate-basis
+  coefficients are precomputed in gjToolbox.coeffTables, so an evaluation
+  is two polynomial evaluations and one matrix multiply.
+
+  THE TABLES INTEGRATE FROM THE STENCIL'S ZERO, and the base node is not
+  generally there. Rather than ship a second table per base, the
+  difference of two evaluations of the SAME polynomial is used:
+      int_j^(j+s) L_k = P_k(j+s) - P_k(j)
+  and likewise, with the extra -s*P_k(j) that the double integral's
+  change of base contributes. One table, any base.
+
+  MEASURED, on the Python mirror, order 8, h = 60 s, two-body:
+    node reproduction at s = 0 is EXACT, to the bit, with no snapping;
+    accuracy against Kepler truth is 6.7e-13 relative in the window's
+    central interval and 8.7e-13 in its last - a ratio of 1.29, against
+    P-15's requirement of 2 and v1.8's 200;
+    the same arc at epoch 0 and epoch 7.5e8 s gives BIT-IDENTICAL
+    interpolated values, which is the direct regression for defect F-01.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    [R, V, A] = gjToolbox.coreInterpolant(state, C, sigma)
+    [R, V, A] = gjToolbox.coreInterpolant(state, C, sigma, Base = j)
+</pre>
+<h2>INPUTS</h2>
+<pre>    state  struct [1 x 1]  A kernel state from gjToolbox.coreStartup or
+                           gjToolbox.coreStep.
+    C      struct [1 x 1]  Coefficient tables from gjToolbox.coeffTables.
+    sigma  double [1 x K]  Query offsets in STEPS from the base node.
+                           Negative reaches back into the window; 0 is
+                           the base node itself.
+    Base   double [1 x 1]  Stencil index of the node whose r and v are in
+                           the state. Default C.nodes(end), the newest.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    R  double [n x m x K]  Position at each query, m.
+    V  double [n x m x K]  Velocity, m/s. Computed only if requested.
+    A  double [n x m x K]  Acceleration, m/s^2. Likewise.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:interpolant:range  A query lies more than one step outside
+                                 the window. Extrapolation up to one step
+                                 is allowed for event refinement; beyond
+                                 that the polynomial is being used where
+                                 it says nothing.
+</pre>
+<h2>WARNINGS</h2>
+<pre>    gjToolbox:interpolant:extrapolating  A query lies outside the window
+                                         but within the one step that is
+                                         allowed.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    Queries are evaluated together: the two polynomial coefficient sets
+    are contracted against the whole window in one matrix multiply per
+    output, so K queries cost one multiply and not K.
+
+    NO TOLERANCE IS SCALED BY ABSOLUTE TIME ANYWHERE IN THIS FUNCTION.
+    The range check is in STEPS, which is dimensionless. That is defect
+    F-01: v1.8 scaled a snapping tolerance by abs(t0) and, at a real
+    epoch, silently moved any query within 75 ms of a node onto that
+    node - up to 375 m.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    [R, V] = gjToolbox.coreInterpolant(state, C, -0.5);   % mid-interval
+    [R, V] = gjToolbox.coreInterpolant(state, C, [0 -0.25 -0.5 -1]);
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Hairer, E., Norsett, S. P. and Wanner, G. (1993). Solving Ordinary
+    Differential Equations I, 2nd ed., III.6, for dense output of
+    multistep methods.
+
+  See also GJTOOLBOX.CORESTEP, GJTOOLBOX.COEFFTABLES,
+  GJTOOLBOX.COREEVENTS.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

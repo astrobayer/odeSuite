@@ -12,11 +12,32 @@
 <h2>Functions and classes</h2>
 <table class="api">
 <tr><td><a href="gjToolbox.Budget.html">gjToolbox.Budget</a></td><td>Count and limit force-model evaluations.</td></tr>
+<tr><td><a href="gjToolbox.Dynamics.html">gjToolbox.Dynamics</a></td><td>The adapter between a DynamicsSource and the kernels.</td></tr>
+<tr><td><a href="gjToolbox.DynamicsSource.html">gjToolbox.DynamicsSource</a></td><td>The frozen interface between the integrator and force models.</td></tr>
+<tr><td><a href="gjToolbox.FunctionHandleSource.html">gjToolbox.FunctionHandleSource</a></td><td>Wrap a plain @(t,r,v) acceleration in the interface.</td></tr>
+<tr><td><a href="gjToolbox.Grid.html">gjToolbox.Grid</a></td><td>The two-part time grid: an epoch, a step, and an integer node index.</td></tr>
+<tr><td><a href="gjToolbox.Options.html">gjToolbox.Options</a></td><td>The validated, immutable option set. An odeset analogue, typed.</td></tr>
 <tr><td><a href="gjToolbox.Phase.html">gjToolbox.Phase</a></td><td>Enumerate the force-evaluation phases counted by gjToolbox.Budget.</td></tr>
+<tr><td><a href="gjToolbox.Plan.html">gjToolbox.Plan</a></td><td>Everything decided before the first force evaluation, as one object.</td></tr>
 <tr><td><a href="gjToolbox.Rat.html">gjToolbox.Rat</a></td><td>Exact rational number on a pair of int64, with overflow DETECTION.</td></tr>
+<tr><td><a href="gjToolbox.Solution.html">gjToolbox.Solution</a></td><td>The immutable result of a propagation, and everything about it.</td></tr>
+<tr><td><a href="gjToolbox.VariationalSource.html">gjToolbox.VariationalSource</a></td><td>The extended second-order system: trajectory plus partials.</td></tr>
 <tr><td><a href="gjToolbox.coeffData.html">gjToolbox.coeffData</a></td><td>Exact Gauss-Jackson coefficient tables. GENERATED - DO NOT EDIT.</td></tr>
 <tr><td><a href="gjToolbox.coeffGenerate.html">gjToolbox.coeffGenerate</a></td><td>Derive the Gauss-Jackson coefficient tables in EXACT arithmetic.</td></tr>
 <tr><td><a href="gjToolbox.coeffTables.html">gjToolbox.coeffTables</a></td><td>Cached, hot-path access to the constant coefficient tables.</td></tr>
+<tr><td><a href="gjToolbox.coeffVerify.html">gjToolbox.coeffVerify</a></td><td>Check the SHIPPED coefficient tables against their defining laws.</td></tr>
+<tr><td><a href="gjToolbox.compensated.html">gjToolbox.compensated</a></td><td>Neumaier-compensated summation for the running sums.</td></tr>
+<tr><td><a href="gjToolbox.coreEvents.html">gjToolbox.coreEvents</a></td><td>Locate events on the integrator's OWN interpolant.</td></tr>
+<tr><td><a href="gjToolbox.coreInterpolant.html">gjToolbox.coreInterpolant</a></td><td>Dense output from the integrator's OWN polynomial.</td></tr>
+<tr><td><a href="gjToolbox.coreLte.html">gjToolbox.coreLte</a></td><td>Local truncation error by the Milne device. Estimate, never adapt.</td></tr>
+<tr><td><a href="gjToolbox.corePlan.html">gjToolbox.corePlan</a></td><td>Decide everything that must be settled before the first force call.</td></tr>
+<tr><td><a href="gjToolbox.corePlanGrid.html">gjToolbox.corePlanGrid</a></td><td>Stage 1 of planning: the grid, and the context prepare() gets.</td></tr>
+<tr><td><a href="gjToolbox.corePlanLayout.html">gjToolbox.corePlanLayout</a></td><td>Stage 2 of planning: columns, breakpoints, output, budget.</td></tr>
+<tr><td><a href="gjToolbox.coreReseed.html">gjToolbox.coreReseed</a></td><td>Restart the difference table at a boundary, cheaply and correctly.</td></tr>
+<tr><td><a href="gjToolbox.coreSmoothness.html">gjToolbox.coreSmoothness</a></td><td>Watch the highest difference for an undeclared discontinuity.</td></tr>
+<tr><td><a href="gjToolbox.coreStartup.html">gjToolbox.coreStartup</a></td><td>Seed the difference table and the running sums, self-consistently.</td></tr>
+<tr><td><a href="gjToolbox.coreStep.html">gjToolbox.coreStep</a></td><td>The summed Gauss-Jackson stepping loop. THE HOT PATH.</td></tr>
+<tr><td><a href="gjToolbox.modelVariational.html">gjToolbox.modelVariational</a></td><td>Extend a dynamics with its state transition matrix.</td></tr>
 <tr><td><a href="gjToolbox.mustBeDynamics.html">gjToolbox.mustBeDynamics</a></td><td>Validate that a value is a dynamics source for the integrator.</td></tr>
 <tr><td><a href="gjToolbox.mustBeFiniteHandle.html">gjToolbox.mustBeFiniteHandle</a></td><td>Validate a resolvable function handle of a given arity.</td></tr>
 <tr><td><a href="gjToolbox.mustBeMonotonicTime.html">gjToolbox.mustBeMonotonicTime</a></td><td>Validate a strictly monotonic vector of time offsets.</td></tr>
@@ -25,6 +46,15 @@
 <tr><td><a href="gjToolbox.mustBeStateVector.html">gjToolbox.mustBeStateVector</a></td><td>Validate a single state or position/velocity vector.</td></tr>
 <tr><td><a href="gjToolbox.mustBeStepSize.html">gjToolbox.mustBeStepSize</a></td><td>Validate a Gauss-Jackson step size.</td></tr>
 <tr><td><a href="gjToolbox.orderRange.html">gjToolbox.orderRange</a></td><td>Return the supported Gauss-Jackson order range.</td></tr>
+<tr><td><a href="gjToolbox.propagate.html">gjToolbox.propagate</a></td><td>THE entry point. Everything else is called by it or returned by it.</td></tr>
+<tr><td><a href="gjToolbox.referenceInvariants.html">gjToolbox.referenceInvariants</a></td><td>Exact constants of two-body motion, for drift tests.</td></tr>
+<tr><td><a href="gjToolbox.referenceJ2.html">gjToolbox.referenceJ2</a></td><td>Point-mass gravity plus the J2 zonal term.</td></tr>
+<tr><td><a href="gjToolbox.referenceJ2Secular.html">gjToolbox.referenceJ2Secular</a></td><td>First-order secular rates of the J2 problem.</td></tr>
+<tr><td><a href="gjToolbox.referenceKepler.html">gjToolbox.referenceKepler</a></td><td>Exact two-body motion by universal variables. THE ORACLE.</td></tr>
+<tr><td><a href="gjToolbox.referenceOscillator.html">gjToolbox.referenceOscillator</a></td><td>The harmonic oscillator, exactly solvable.</td></tr>
+<tr><td><a href="gjToolbox.referenceTruthOscillator.html">gjToolbox.referenceTruthOscillator</a></td><td>The exact solution of the harmonic oscillator.</td></tr>
+<tr><td><a href="gjToolbox.referenceTwoBody.html">gjToolbox.referenceTwoBody</a></td><td>Point-mass gravity, r'' = -mu*r/|r|^3.</td></tr>
+<tr><td><a href="gjToolbox.selectStep.html">gjToolbox.selectStep</a></td><td>Pre-flight step-size and order selection, from a short probe.</td></tr>
 <tr><td><a href="gjToolbox.valueSummary.html">gjToolbox.valueSummary</a></td><td>Render a value compactly for a validator error message.</td></tr>
 <tr><td><a href="gjToolbox.versionInfo.html">gjToolbox.versionInfo</a></td><td>Return version and provenance metadata for the Gauss-Jackson Toolbox.</td></tr>
 </table>

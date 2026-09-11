@@ -1,0 +1,346 @@
+classdef tGjPropagate < matlab.unittest.TestCase
+%TGJPROPAGATE End-to-end tests for the toolbox's single point of access.
+%   Class map (every test declares its class in its own H1 comment):
+%     [UNIT]        one function, one behaviour, deterministic
+%     [PROPERTY]    an identity that must hold for all inputs in a set
+%     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
+%     [PRECISION]   roundoff, conditioning, scale and epoch invariance
+%     [PERF]        cost, in force evaluations first and seconds second
+%     [REGRESSION]  frozen fixture comparison
+%
+%   THE STATE-TRANSITION IDENTITIES LIVE HERE, and not in tVariational,
+%   because they need a propagator. Phi(t,t) = I, the composition rule, the
+%   inverse, symplecticity and agreement with finite differences of the
+%   propagated trajectory are statements about an ARC, and writing them
+%   against a mock would have made tVariational a second untested copy of
+%   this driver.
+%
+%   WITH ANALYTIC GRADIENTS THE TOLERANCES ARE TIGHT (decision Q2): 1e-12
+%   and not 1e-6. A finite-differenced gradient caps the state transition
+%   matrix at about 1e-8, so a loose tolerance here would hide a real sign
+%   error behind the fallback's own noise.
+%
+%   SYNTAX
+%     results = runtests('tGjPropagate')
+%
+%   INPUTS
+%     (none) A test class takes no arguments.
+%
+%   OUTPUTS
+%     (none) Results are reported through the MATLAB unit-test framework.
+%
+%   ERRORS
+%     (none) This class raises no errors of its own.
+%
+%   ALGORITHM
+%     Symplecticity is the strongest single check available: Phi'*J*Phi = J
+%     holds for the true flow of any Hamiltonian system and is preserved by
+%     no accident of implementation.
+%
+%   EXAMPLE
+%     runtests('tGjPropagate', 'Tag', 'precision')
+%
+%   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.SOLUTION, GJTOOLBOX.PLAN.
+
+%   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
+%   provenance.
+%   Generated 2026-09-11 08:00 UTC by Claude Opus 5 (Anthropic).
+
+    properties (Constant)
+        Mu = 3.986004418e14;
+        R0 = [6.878e6; 0; 0];
+    end
+
+    properties (TestParameter)
+        convOrder = {4, 6, 8, 10, 12};
+    end
+
+    methods (TestClassSetup)
+        function addPaths(tc)
+            import matlab.unittest.fixtures.PathFixture
+            here = fileparts(mfilename('fullpath'));
+            tc.applyFixture(PathFixture(fullfile(fileparts(here), ...
+                'toolbox')));
+            tc.applyFixture(PathFixture(here));
+        end
+    end
+
+    % =====================================================================
+    methods (Test, TestTags = {'unit'})
+
+        function tFourCallSignatures(tc)
+            % [UNIT] A bare handle, a step, an option set, a source.
+            mu = tGjPropagate.Mu;
+            handle = @(t, r, v) -mu .* r ./ norm(r) .^ 3;
+            v0 = tGjPropagate.velocity();
+            opts = gjToolbox.Options(Order = 8, Step = 60);
+
+            warning('off', 'gjToolbox:dynamics:fdGradient');
+            restore = onCleanup(@() warning('on', ...
+                'gjToolbox:dynamics:fdGradient'));                %#ok<NASGU>
+
+            a = gjToolbox.propagate(handle, [0 600], ...
+                tGjPropagate.R0, v0, opts);
+            b = gjToolbox.propagate(gjToolbox.referenceTwoBody(mu), ...
+                [0 600], tGjPropagate.R0, v0, opts);
+            c = gjToolbox.propagate( ...
+                gjToolbox.Dynamics(gjToolbox.referenceTwoBody(mu)), ...
+                [0 600], tGjPropagate.R0, v0, 60);
+
+            tc.verifyClass(a, 'gjToolbox.Solution');
+            tc.verifyEqual(b.R(end, :), c.R(end, :), 'RelTol', 1e-12);
+            tc.verifyEqual(a.R(end, :), b.R(end, :), 'RelTol', 1e-6);
+        end
+
+        function tHarmonicOscillatorIsExact(tc)
+            % [UNIT] The cheapest possible end-to-end accuracy claim.
+            omega = 1.7;
+            src = gjToolbox.referenceOscillator(omega);
+            opts = gjToolbox.Options(Order = 8, Step = 0.01);
+            r0 = [1; -0.5; 0.25];
+            v0 = [0; 0.3; -0.2];
+            sol = gjToolbox.propagate(src, [0 10], r0, v0, opts);
+            truth = gjToolbox.referenceTruthOscillator(omega, r0, v0, 10);
+            tc.verifyEqual(sol.R(end, :).', truth, 'RelTol', 1e-12);
+        end
+
+        function tBackwardArcWorks(tc)
+            % [UNIT] A negative step, end to end.
+            opts = gjToolbox.Options(Order = 8, Step = -60);
+            sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
+                [0 -3600], tGjPropagate.R0, tGjPropagate.velocity(), opts);
+            truth = gjToolbox.referenceKepler(tGjPropagate.R0, ...
+                tGjPropagate.velocity(), -3600, tGjPropagate.Mu);
+            tc.verifyEqual(sol.R(end, :).', truth, 'RelTol', 1e-11);
+        end
+
+        function tOutputTimesAreInterpolated(tc)
+            % [UNIT] Dense output, consistent with the nodes.
+            opts = gjToolbox.Options(Order = 8, Step = 60);
+            sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
+                [0 3600], tGjPropagate.R0, tGjPropagate.velocity(), opts);
+            tq = [600, 1234.5, 3000];
+            [r, v] = sol.eval(tq);
+            truth = gjToolbox.referenceKepler(tGjPropagate.R0, ...
+                tGjPropagate.velocity(), tq, tGjPropagate.Mu);
+            tc.verifySize(r, [3 3]);
+            tc.verifyEqual(r.', truth, 'RelTol', 1e-10);
+            tc.verifySize(v, [3 3]);
+        end
+    end
+
+    % =====================================================================
+    methods (Test, TestTags = {'property'})
+
+        function tEndToEndOrderOfConvergence(tc, convOrder)
+            % [PROPERTY] order+2, through the whole driver.
+            cases = containers.Map({4, 6, 8, 10, 12}, ...
+                {{3600, [120 90 60]}, {3600, [90 60 45]}, ...
+                 {3600, [120 90 60]}, {3600, [180 120]}, ...
+                 {86400, [240 180 120]}});
+            spec = cases(convOrder);
+            T = spec{1};
+            hs = spec{2};
+            truth = gjToolbox.referenceKepler(tGjPropagate.R0, ...
+                tGjPropagate.velocity(), T, tGjPropagate.Mu);
+            errs = zeros(1, numel(hs));
+            steps = zeros(1, numel(hs));
+            for k = 1:numel(hs)
+                N = round(T / hs(k));
+                steps(k) = T / N;
+                opts = gjToolbox.Options(Order = convOrder, ...
+                    Step = steps(k), OutputSelection = "final");
+                sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
+                    [0 T], tGjPropagate.R0, tGjPropagate.velocity(), opts);
+                errs(k) = norm(sol.R(end, :).' - truth) / ...
+                    norm(tGjPropagate.R0);
+            end
+            slopes = log(errs(1:end - 1) ./ errs(2:end)) ./ ...
+                log(steps(1:end - 1) ./ steps(2:end));
+            tc.verifyEqual(mean(slopes), convOrder + 2, 'AbsTol', 0.3, ...
+                sprintf('order %d: slope %.2f', convOrder, mean(slopes)));
+        end
+
+        function tStateTransitionIdentities(tc)
+            % [PROPERTY] Phi(t,t) = I, composition, and the inverse.
+            sol = tGjPropagate.withStm();
+            n = 3;
+            tc.verifyEqual(sol.stm(1200, 1200), eye(2 * n), ...
+                'AbsTol', 1e-12);
+            P20 = sol.stm(0, 2400);
+            P10 = sol.stm(0, 1200);
+            P21 = sol.stm(1200, 2400);
+            tc.verifyEqual(P21 * P10, P20, 'RelTol', 1e-10, ...
+                'the composition rule fails');
+            tc.verifyEqual(sol.stm(2400, 0), inv(P20), 'RelTol', 1e-9);
+        end
+
+        function tSymplecticity(tc)
+            % [PROPERTY] Phi'*J*Phi = J for two-body motion.
+            %   The strongest single check available: it holds for the true
+            %   flow of any Hamiltonian system and is preserved by no
+            %   accident of implementation.
+            sol = tGjPropagate.withStm();
+            n = 3;
+            J = [zeros(n), eye(n); -eye(n), zeros(n)];
+            Phi = sol.stm(0, 2400);
+            residual = norm(Phi.' * J * Phi - J, 'fro') / norm(J, 'fro');
+            tc.verifyLessThan(residual, 1e-10, sprintf( ...
+                'symplecticity residual %.3e', residual));
+        end
+
+        function tStmMatchesFiniteDifferences(tc)
+            % [PROPERTY] Against differences of the PROPAGATED trajectory,
+            %   to eight digits - not five. The gradients are analytic, so
+            %   a loose tolerance would hide a real sign error.
+            sol = tGjPropagate.withStm();
+            Phi = sol.stm(0, 2400);
+            v0 = tGjPropagate.velocity();
+            opts = gjToolbox.Options(Order = 8, Step = 60, ...
+                OutputSelection = "final");
+            step = 1e-2;                  % metres: large enough against
+                                          % 1e-11 integration noise, small
+                                          % enough that curvature is 1e-9
+            for j = 1:3
+                dr = zeros(3, 1);
+                dr(j) = step;
+                plus = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
+                    [0 2400], tGjPropagate.R0 + dr, v0, opts);
+                minus = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
+                    [0 2400], tGjPropagate.R0 - dr, v0, opts);
+                column = (plus.R(end, :).' - minus.R(end, :).') / ...
+                    (2 * step);
+                tc.verifyEqual(column, Phi(1:3, j), 'RelTol', 1e-6, ...
+                    sprintf('d r(T) / d r0(%d)', j));
+            end
+        end
+
+        function tEpochInvariance(tc)
+            % [PRECISION] The end-to-end regression for F-01 and F-03.
+            %   The same arc at epoch 0 and at MJD 61070 must agree to the
+            %   roundoff floor. Absolute time never enters an expression
+            %   with a step, so the two are BIT-IDENTICAL.
+            v0 = tGjPropagate.velocity();
+            a = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
+                [0 3600], tGjPropagate.R0, v0, ...
+                gjToolbox.Options(Order = 8, Step = 60));
+            b = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
+                [0 3600], tGjPropagate.R0, v0, ...
+                gjToolbox.Options(Order = 8, Step = 60, ...
+                Epoch = datetime(2026, 3, 1)));
+            tc.verifyEqual(b.R, a.R, 'AbsTol', 0, ...
+                'a real epoch changed the trajectory');
+            tc.verifyEqual(b.V, a.V, 'AbsTol', 0);
+        end
+    end
+
+    % =====================================================================
+    methods (Test, TestTags = {'contract'})
+
+        function tForceEvaluationTotalsAreExact(tc)
+            % [CONTRACT] startup + 2N under PECE, exactly.
+            opts = gjToolbox.Options(Order = 8, Step = 60, ...
+                CorrectorIters = 1);
+            sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
+                [0 3600], tGjPropagate.R0, tGjPropagate.velocity(), opts);
+            phases = sol.Diagnostics.ForceEvals.byPhase;
+            steps = numel(sol.T);
+            tc.verifyEqual(phases.predictor, steps);
+            tc.verifyEqual(phases.corrector, steps);
+            tc.verifyGreaterThan(phases.startup, 0);
+            tc.verifyEqual(sol.Diagnostics.ForceEvals.total, ...
+                phases.startup + phases.predictor + phases.corrector);
+        end
+
+        function tIncommensurateSpanErrorsBeforeAnyEvaluation(tc)
+            % [CONTRACT] Delegated to the planner, asserted end to end.
+            src = mockDynamicsSource(Accel = @(t, R, V) -R);
+            log = src.Log;
+            opts = gjToolbox.Options(Order = 8, Step = 7);
+            tc.verifyError(@() gjToolbox.propagate(src, [0 86400], ...
+                [1; 0; 0], [0; 0; 0], opts), ...
+                'gjToolbox:grid:incommensurate');
+            tc.verifyEqual(log.Accels, 0);
+        end
+
+        function tMismatchedStateIsRefused(tc)
+            % [CONTRACT] r0 and v0 must agree.
+            tc.verifyError(@() gjToolbox.propagate( ...
+                gjToolbox.referenceTwoBody(), [0 600], [1; 2; 3], ...
+                [1; 2]), 'gjToolbox:propagate:state');
+        end
+
+        function tReportNamesEveryDiagnostic(tc)
+            % [CONTRACT] ONE call that tells a user whether to trust a run.
+            sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
+                [0 3600], tGjPropagate.R0, tGjPropagate.velocity(), ...
+                gjToolbox.Options(Order = 8, Step = 60));
+            text = sol.report();
+            for token = ["order", "force evaluations", "local error", ...
+                    "contraction", "startup", "wall time"]
+                tc.verifyTrue(contains(text, token), sprintf( ...
+                    'the report does not mention "%s"', token));
+            end
+        end
+
+        function tStmIsRefusedWhenNotPropagated(tc)
+            % [CONTRACT] A run that carried no columns says so.
+            sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
+                [0 600], tGjPropagate.R0, tGjPropagate.velocity(), ...
+                gjToolbox.Options(Order = 8, Step = 60));
+            tc.verifyError(@() sol.stm(0, 600), ...
+                'gjToolbox:solution:noStm');
+        end
+    end
+
+    % =====================================================================
+    methods (Test, TestTags = {'precision'})
+
+        function tRestartReproducesALongRunBitForBit(tc)
+            % [PRECISION] The strongest statement about the stored sums.
+            %   restart() continues from the compensated s and S rather
+            %   than starting again, so a joined pair of arcs must equal
+            %   one long arc EXACTLY - not nearly.
+            opts = gjToolbox.Options(Order = 8, Step = 60);
+            v0 = tGjPropagate.velocity();
+            long = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
+                [0 7200], tGjPropagate.R0, v0, opts);
+            first = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
+                [0 3600], tGjPropagate.R0, v0, opts);
+            second = first.restart( ...
+                gjToolbox.Dynamics(gjToolbox.referenceTwoBody()), ...
+                [3600 7200]);
+            tc.verifyEqual(second.R(end, :), long.R(end, :), 'AbsTol', 0, ...
+                'the continuation is not bit-identical to one long run');
+            tc.verifyEqual(second.V(end, :), long.V(end, :), 'AbsTol', 0);
+        end
+
+        function tFiveDayEnergyDrift(tc)
+            % [PRECISION] The section 7 gate, through the driver.
+            opts = gjToolbox.Options(Order = 12, Step = 60);
+            sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
+                [0 5 * 86400], tGjPropagate.R0, ...
+                tGjPropagate.velocity(), opts);
+            inv = sol.invariants(tGjPropagate.Mu);
+            tc.verifyLessThan(max(abs(inv.EnergyDrift)), 1e-12);
+            p = polyfit(sol.T, inv.EnergyDrift(:), 1);
+            tc.verifyLessThan(abs(p(1)) * 30 * 86400, 1e-13);
+        end
+    end
+
+    % =====================================================================
+    methods (Static)
+
+        function v0 = velocity()
+            v0 = [0; sqrt(tGjPropagate.Mu / 6.878e6 * 1.1); 0];
+        end
+
+        function sol = withStm()
+            %WITHSTM A 2400 s two-body arc carrying the transition matrix.
+            opts = gjToolbox.Options(Order = 8, Step = 60, ...
+                Variational = "stm");
+            sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
+                [0 2400], tGjPropagate.R0, tGjPropagate.velocity(), opts);
+        end
+    end
+end

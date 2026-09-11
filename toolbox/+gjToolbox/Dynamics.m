@@ -84,6 +84,14 @@ classdef Dynamics
 %                                    supplied gradient against central
 %                                    differences.
 %     GradientTolerance double [1x1] The relative bound that check uses.
+%     GradientProbeEvals double [1x1] What that check cost, in force
+%                                    evaluations: 4n, once, at prepare
+%                                    time. It is NOT on the Budget, which
+%                                    reports the cost of INTEGRATING an
+%                                    arc and must not move because
+%                                    validation was switched on; it is
+%                                    reported here so the exclusion is
+%                                    readable rather than silent.
 %
 %   METHODS
 %     Dynamics      Constructor. INPUTS src (function_handle or
@@ -180,6 +188,11 @@ classdef Dynamics
         Phase (1, 1) double = 2
         ValidateGradient (1, 1) logical = true
         GradientTolerance (1, 1) double = 1e-6
+        % What the prepare-time gradient probe cost, in force evaluations.
+        % It is deliberately NOT on the Budget (decision D-55) and just as
+        % deliberately not invisible: a cost that is excluded from a number
+        % has to be readable somewhere, or the exclusion is a silent one.
+        GradientProbeEvals (1, 1) double = 0
     end
 
     properties (Access = private)
@@ -239,7 +252,7 @@ classdef Dynamics
             end
             obj = obj.bind();
             if obj.ValidateGradient && obj.GradientMode == "analytic"
-                obj.validateGradient(obj.GradientTolerance);
+                obj = obj.validateGradient(obj.GradientTolerance);
             end
         end
 
@@ -411,7 +424,7 @@ classdef Dynamics
                  'the FALLBACK path (decision Q2).'], class(src));
         end
 
-        function validateGradient(obj, tol)
+        function obj = validateGradient(obj, tol)
             %VALIDATEGRADIENT Catch a sign error or a transpose NOW.
             n = obj.StateSize;
             % A probe state with no symmetry and no zeros: a wrong sign or a
@@ -438,7 +451,18 @@ classdef Dynamics
                      'failed at the probe state: %s'], ...
                     class(obj.Source), err.message);
             end
-            [Fr, Fv] = obj.centralDifference(0, r, v);
+            % NOT BILLED, and that is a statement about what the Budget
+            % MEANS. It is this toolbox's machine-independent cost of
+            % INTEGRATING an arc: force evaluations per step, which a
+            % reader compares across orders, step sizes and force models.
+            % The probe is 4n evaluations once, at prepare time, bounded
+            % and independent of arc length - and billing it makes the
+            % headline number depend on whether validation happened to be
+            % on, which is the one thing it must not depend on. Decision
+            % D-55. The probe is still REPORTED, by GradientProbeEvals,
+            % so the number is disclosed rather than hidden (rule R3).
+            [Fr, Fv] = obj.centralDifference(0, r, v, false);
+            obj.GradientProbeEvals = 4 * n;
             iCompare(Gr, Fr, tol, 'Gr = da/dr', class(obj.Source));
             iCompare(Gv, Fv, tol, 'Gv = da/dv', class(obj.Source));
         end
@@ -449,12 +473,20 @@ classdef Dynamics
             Gp = zeros(numel(r), 0);
         end
 
-        function [Gr, Gv] = centralDifference(obj, t, r, v)
+        function [Gr, Gv] = centralDifference(obj, t, r, v, bill)
             %CENTRALDIFFERENCE Partials by central differences, batched.
             %   ONE VECTORISED CALL PER SIDE where the binding allows it:
             %   2n scalar calls per gradient would dominate the budget of
             %   any run that used the fallback, which is exactly the run
             %   that can least afford it.
+            %
+            %   BILL says whether the 4n evaluations go on the budget. The
+            %   fallback gradient during a run is integration work and is
+            %   billed; the one-off validation probe at prepare time is
+            %   not (decision D-55).
+            if nargin < 5
+                bill = true;
+            end
             n = numel(r);
             step = nthroot(eps, 3);
             hr = step * max(abs(r), norm(r) / max(n, 1));
@@ -467,7 +499,14 @@ classdef Dynamics
             Vc = repmat(v, 1, n);
             Ap = obj.BoundAccel(t, Rp, Vc);
             Am = obj.BoundAccel(t, Rm, Vc);
-            obj.Budget.count(obj.Phase, 2 * n);
+            % THROUGH countCall, NOT Budget.count. Counting in two places
+            % is counting by two rules: this one used to charge the budget
+            % directly and so billed 4n evaluations under CountMode
+            % "none", which promises to charge nothing (rule R1).
+            if bill
+                obj.countCall(n);
+                obj.countCall(n);
+            end
             Gr = (Ap - Am) ./ (2 * hr.');
 
             Vp = repmat(v, 1, n) + diag(hv);
@@ -475,7 +514,10 @@ classdef Dynamics
             Rc = repmat(r, 1, n);
             Bp = obj.BoundAccel(t, Rc, Vp);
             Bm = obj.BoundAccel(t, Rc, Vm);
-            obj.Budget.count(obj.Phase, 2 * n);
+            if bill
+                obj.countCall(n);
+                obj.countCall(n);
+            end
             Gv = (Bp - Bm) ./ (2 * hv.');
         end
 
@@ -538,10 +580,29 @@ end
 % =========================================================================
 function A = iByColumn(src, t, R, V)
 %IBYCOLUMN The scalar binding: one call per column, no vectorisation.
-A = zeros(size(R));
-for j = 1:size(R, 2)
-    A(:, j) = src.accel(t, R(:, j), V(:, j));
+%   IT DOES NOT PRE-ALLOCATE TO size(R), and that is the point. Writing
+%   each column into an n-by-m array sized from the INPUT means a source
+%   that returns the wrong number of rows dies inside this loop with
+%   MATLAB:subsassigndimmismatch - an error that names neither the source
+%   nor the rule it broke, at a line the force-model author has never
+%   seen. Collected instead, the result reaches checkResult, which says
+%   which shape arrived, which was asked for, and why the kernel needs it.
+m = size(R, 2);
+cols = cell(1, m);
+for j = 1:m
+    cols{j} = src.accel(t, R(:, j), V(:, j));
 end
+rows = cellfun(@(c) size(c, 1), cols);
+wide = cellfun(@(c) size(c, 2), cols);
+if any(rows ~= rows(1)) || any(wide ~= 1)
+    error('gjToolbox:dynamics:shapeChanged', ...
+        ['accel() returned columns that are not all n-by-1 at ' ...
+         't = %.17g: sizes %s by %s across %d column(s). The scalar ' ...
+         'binding calls the model once per column and stacks the ' ...
+         'results, so every call must return the same single column.'], ...
+        t, mat2str(rows), mat2str(wide), m);
+end
+A = [cols{:}];
 end
 
 % =========================================================================

@@ -50,8 +50,14 @@ classdef Solution
 %                                       budget.
 %     Diagnostics   struct [1 x 1]      .ForceEvals (by phase), .LteMax,
 %                                       .LteMean, .Contraction,
-%                                       .StartupIterations, .WallTime,
+%                                       .StartupIterations, .StartupNodes,
+%                                       .WallTime,
 %                                       .DiscontinuitiesFlagged, .Warnings.
+%                                       .StartupNodes is how many leading
+%                                       rows of T came from the startup
+%                                       stencil rather than from a step,
+%                                       which is what separates "nodes on
+%                                       the arc" from "steps taken".
 %     Events        struct [1 x 1]      .T, .R, .V, .Index.
 %
 %   METHODS
@@ -154,7 +160,15 @@ classdef Solution
                 obj (1, 1) gjToolbox.Solution
                 tq (1, :) double
             end
-            if isempty(obj.A)
+            % ENOUGH HISTORY TO INTERPOLATE, not merely some. The test
+            % used to be isempty(obj.A), and OutputSelection = "final"
+            % keeps exactly one row - so a user who asked for "final" and
+            % then called eval() was told their query time was outside the
+            % arc, the arc being one instant wide. That is a true statement
+            % and the wrong diagnosis: what they gave up is the history,
+            % and the error that names it is the one they can act on.
+            width = gjToolbox.coeffTables(obj.Coefficients.Order).M;
+            if size(obj.A, 1) < width
                 error('gjToolbox:solution:noHistory', ...
                     ['eval needs the acceleration history and the output ' ...
                      'policy "%s" discarded it. Re-run with ' ...
@@ -401,8 +415,13 @@ M = C.M;
 
 k = sol.Grid.indexOf(tq);
 base = min(max(floor(k), M - 1), numel(sol.T) - 1);
-groups = unique(base);
-for g = groups.'
+% A ROW, and the transpose that used to be here was a silent bug rather
+% than a style question: "for g = <column>" runs ONCE with the whole
+% column bound to g, so a query at several times reached the colon
+% operator with a vector and died in MATLAB:colon:operandsNotRealScalar.
+% A single query passed, because a 1x1 is a row and a column at once.
+groups = reshape(unique(base), 1, []);
+for g = groups
     pick = base == g;
     state = struct('Aw', reshape(sol.A((g - M + 2):(g + 1), :).', n, M), ...
         'Slot', M, 'n', n, 'm', 1, 'M', M, 'h', sol.Grid.Step, ...
@@ -436,6 +455,7 @@ d.LteMax = max(a.LteMax, b.LteMax);
 d.LteMean = (a.LteMean + b.LteMean) / 2;
 d.Contraction = max(a.Contraction, b.Contraction);
 d.StartupIterations = a.StartupIterations + b.StartupIterations;
+d.StartupNodes = a.StartupNodes + b.StartupNodes;
 d.WallTime = a.WallTime + b.WallTime;
 d.DiscontinuitiesFlagged = a.DiscontinuitiesFlagged + ...
     b.DiscontinuitiesFlagged;

@@ -244,7 +244,12 @@ classdef tGjPropagate < matlab.unittest.TestCase
             sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
                 [0 3600], tGjPropagate.R0, tGjPropagate.velocity(), opts);
             phases = sol.Diagnostics.ForceEvals.byPhase;
-            steps = numel(sol.T);
+            % STEPPED NODES, NOT NODES. The solution reports the startup's
+            % own converged nodes as part of the arc (decision D-56), and
+            % those cost startup evaluations, not a predictor and a
+            % corrector each. Counting them here would assert the wrong
+            % identity and pass only while the arc was missing its head.
+            steps = numel(sol.T) - sol.Diagnostics.StartupNodes;
             tc.verifyEqual(phases.predictor, steps);
             tc.verifyEqual(phases.corrector, steps);
             tc.verifyGreaterThan(phases.startup, 0);

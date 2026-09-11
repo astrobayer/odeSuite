@@ -154,8 +154,17 @@ switch mode
         end
         R0 = state.R;
         V0 = state.V;
+        % BACKWARD FROM THE BOUNDARY, AND HUNG FROM THE BOUNDARY NODE.
+        % This used to ask for a FORWARD stencil based at node 0, which
+        % gets both halves of the answer wrong: the accelerations are
+        % evaluated at the start of the arc instead of at the breakpoint,
+        % and the state that comes back is the top of that stencil - M-1
+        % steps into the future of a state that was supposed to be carried
+        % through unchanged. The trajectory simply jumped. Decision D-57.
+        boundary = state.Node;
         [state, startupReport] = gjToolbox.coreStartup(dyn, newGrid, ...
-            R0, V0, C, Mode = "onesided", MaxIter = opt.MaxIter);
+            R0, V0, C, Mode = "onesidedBack", MaxIter = opt.MaxIter, ...
+            BaseNode = boundary);
         report = struct('Mode', mode, ...
             'ForceEvals', dyn.Budget.total - startEvals, ...
             'Iterations', startupReport.Iterations, ...

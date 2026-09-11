@@ -45,7 +45,7 @@ ca61f11d5c7a  08852-2023982739     171  tests/tCompensated.m
 9003ca08fd43  62249-0705823621     106  tests/tExamples.m
 65030b22c4e2  44483-0727753480     513  tests/tGjDynamics.m
 334c18f70694  02987-1903141007     165  tests/tGjOptions.m
-7a4b5c1d0c99  49563-0990887725     355  tests/tGjPropagate.m
+458d1ef1952a  15521-1469434267     360  tests/tGjPropagate.m
 b4d9187ed7f4  57880-1419016086     146  tests/tGjSelectStep.m
 d75b524f6209  00084-2080201994     439  tests/tGrid.m
 ae3eb8ed7f3a  55214-0788553175     268  tests/tInterpolant.m
@@ -62,7 +62,7 @@ b732bbdeb188  29152-1381450474     295  tests/tValidators.m
 cb852b3354e5  27427-1876355741     284  tests/tVariational.m
 5cfdb96d3e12  17845-0866903074     195  tests/tVersionInfo.m
 4e34c6f83dfc  20556-0466226613     267  toolbox/+gjToolbox/Budget.m
-7fff03215535  26418-0075101232     567  toolbox/+gjToolbox/Dynamics.m
+1aef6ab62f66  25016-0959148815     628  toolbox/+gjToolbox/Dynamics.m
 889f31d716f3  00601-0327746187     343  toolbox/+gjToolbox/DynamicsSource.m
 0b999cd23b7a  11049-1057105710     211  toolbox/+gjToolbox/FunctionHandleSource.m
 a02eee986997  10729-1966380425     621  toolbox/+gjToolbox/Grid.m
@@ -70,7 +70,7 @@ f4c18850851d  60369-1393091376     383  toolbox/+gjToolbox/Options.m
 a8e14382ddda  15016-0299728913      75  toolbox/+gjToolbox/Phase.m
 3bb68638f6c6  49670-1949766876     170  toolbox/+gjToolbox/Plan.m
 f52ed15076bd  37806-1617059598     465  toolbox/+gjToolbox/Rat.m
-e6809887814e  34243-0291625609     453  toolbox/+gjToolbox/Solution.m
+416b4bc71b73  08761-0118960745     473  toolbox/+gjToolbox/Solution.m
 91a2b95f2990  61481-1562875961     232  toolbox/+gjToolbox/VariationalSource.m
 3165f98599d7  46437-0714691750    4479  toolbox/+gjToolbox/coeffData.m
 5b0d2936c24f  41215-0824687941     985  toolbox/+gjToolbox/coeffGenerate.m
@@ -83,9 +83,9 @@ a005fb1a1526  20593-1076273235     115  toolbox/+gjToolbox/coreLte.m
 443b62e0da45  13433-1472945669     119  toolbox/+gjToolbox/corePlan.m
 dccc86584706  03252-0703774359     101  toolbox/+gjToolbox/corePlanGrid.m
 f4f75d374c1c  10254-1858588989     328  toolbox/+gjToolbox/corePlanLayout.m
-a632f1f3a68a  61821-1190163256     201  toolbox/+gjToolbox/coreReseed.m
+ddd2d1334338  41734-1619641021     210  toolbox/+gjToolbox/coreReseed.m
 baf444cf7a6c  14041-1060784267     117  toolbox/+gjToolbox/coreSmoothness.m
-3d00c68b992d  47490-1731450250     357  toolbox/+gjToolbox/coreStartup.m
+6645243f95be  55442-0770650269     434  toolbox/+gjToolbox/coreStartup.m
 9b3e70c22f40  12531-0128411336     348  toolbox/+gjToolbox/coreStep.m
 4d990096568a  22597-0730846736     197  toolbox/+gjToolbox/modelVariational.m
 6d844a328ab3  40529-0347441898      67  toolbox/+gjToolbox/mustBeDynamics.m
@@ -96,7 +96,7 @@ f41c97ca7a3a  29937-0329988849      74  toolbox/+gjToolbox/mustBeFiniteHandle.m
 7ff6089c5c5f  62932-0103825966      40  toolbox/+gjToolbox/mustBeStateVector.m
 516ee82df921  63721-0104995376      41  toolbox/+gjToolbox/mustBeStepSize.m
 1e82c61cd983  25406-0156920966      55  toolbox/+gjToolbox/orderRange.m
-9987b056c4cb  52158-0610375776     356  toolbox/+gjToolbox/propagate.m
+4aca53f23f52  62089-1595645323     378  toolbox/+gjToolbox/propagate.m
 e6a025a0f482  60973-0438078810      88  toolbox/+gjToolbox/referenceInvariants.m
 c171eb842969  24663-1216092127     133  toolbox/+gjToolbox/referenceJ2.m
 f4a984e715a1  05007-0504557209      88  toolbox/+gjToolbox/referenceJ2Secular.m

@@ -34,13 +34,24 @@ function [state, report] = coreStartup(dyn, grid, R0, V0, C, opt)
 %                                       node indexing are used; absolute
 %                                       time never enters an expression with
 %                                       a step (rule R3).
-%     R0    double [n x m]  Position at node 0, m. Column 1 is the
+%     R0    double [n x m]  Position at the BASE NODE (node 0 unless
+%                           BaseNode says otherwise), m. Column 1 is the
 %                           trajectory; further columns are variational.
-%     V0    double [n x m]  Velocity at node 0, m/s.
+%     V0    double [n x m]  Velocity at the base node, m/s.
 %     C     struct [1 x 1]  Coefficient tables from gjToolbox.coeffTables.
 %     opts  struct [1 x 1]  Optional. Fields, with defaults:
-%             .Mode    string  "centred" | "onesided" | "seeded". Default
-%                              "centred".
+%             .Mode    string  "centred" | "onesided" | "onesidedBack" |
+%                              "seeded". Default "centred". "onesidedBack"
+%                              puts the base node at the NEWEST end of the
+%                              stencil instead of the oldest, which is what
+%                              a restart at a breakpoint needs: the state
+%                              there must come back unchanged and the run
+%                              continue forward from it (decision D-57).
+%             .BaseNode double The absolute grid node the stencil is hung
+%                              from, and the node R0 and V0 belong to.
+%                              Default 0. state.Node comes back as
+%                              BaseNode + max(offset), so a mid-arc
+%                              restart keeps its place on the grid.
 %             .MaxIter double  Iteration cap. Default 12.
 %             .Tol     double  Relative convergence tolerance. Default
 %                              8*eps.
@@ -61,7 +72,14 @@ function [state, report] = coreStartup(dyn, grid, R0, V0, C, opt)
 %       .n .m .h .Order .M         sizes and the step
 %       .R .V                      state at the newest node
 %     report  struct [1 x 1]  Diagnostics. Fields .Iterations, .Residual,
-%                             .ForceEvals, .Mode, .Converged.
+%                             .ForceEvals, .Mode, .Converged, and .Stencil.
+%       .Stencil struct [1 x 1]  The converged stencil AS A TRAJECTORY, for
+%                             the nodes at or after t0. Fields .Offsets
+%                             [1 x K], .R .V .A [n x m x K]. The caller
+%                             prepends these to its history, or the arc
+%                             starts at the top of the stencil instead of
+%                             at t0 and dense output cannot answer inside
+%                             the startup at all (decision D-56).
 %
 %   ERRORS
 %     gjToolbox:startup:mode           MODE is not one of the three.
@@ -79,7 +97,8 @@ function [state, report] = coreStartup(dyn, grid, R0, V0, C, opt)
 %
 %   ALGORITHM
 %     1. Guess the stencil states with a fixed-step RK4, outward from node 0
-%        in both directions for "centred" and forward only for "onesided".
+%        in both directions for "centred", forward only for "onesided" and
+%        backward only for "onesidedBack".
 %     2. Seed the sums from the EXACT relations at node 0,
 %          s_0 = v_0/h   - b(0).A,      S_0 = r_0/h^2 - a(0).A
 %        and propagate them to the other stencil nodes with the trapezoidal
@@ -133,6 +152,7 @@ arguments
     opt.Tol (1, 1) double {mustBePositive} = 8 * eps
     opt.Floor (1, 1) double {mustBeNonnegative} = 0
     opt.Seed struct = struct.empty(1, 0)
+    opt.BaseNode (1, 1) double {mustBeInteger} = 0
 end
 
 if ~isequal(size(R0), size(V0))
@@ -145,12 +165,18 @@ M = C.M;
 h = grid.Step;
 
 offsets = iOffsets(opt.Mode, C);
-if grid.N < max(offsets)
+base = opt.BaseNode;
+nodes = base + offsets;
+% THE FIT CHECK IS ABOUT EVALUATIONS, so "seeded" is exempt: its stencil
+% arrives from the caller and the model is never called on it. A resume
+% legitimately references the M-1 nodes BEFORE the new arc's node 0, which
+% belong to the arc it is continuing.
+if opt.Mode ~= "seeded" && (min(nodes) < 0 || max(nodes) > grid.N)
     error('gjToolbox:startup:size', ...
-        ['The grid has %d steps and a %s startup at order %d needs at ' ...
-         'least %d. A stencil that does not fit the arc is a planning ' ...
-         'error, not something to shrink.'], grid.N, opt.Mode, C.order, ...
-        max(offsets));
+        ['The grid has %d steps and a %s startup at order %d based at ' ...
+         'node %d needs nodes %d to %d. A stencil that does not fit the ' ...
+         'arc is a planning error, not something to shrink.'], ...
+        grid.N, opt.Mode, C.order, base, min(nodes), max(nodes));
 end
 
 startEvals = dyn.Budget.total;
@@ -162,13 +188,14 @@ if opt.Mode == "seeded"
     residual = 0;
 else
     [A, iterations, residual] = iIterate(startupDyn, grid, R0, V0, C, ...
-        offsets, opt);
+        offsets, base, opt);
 end
 
-state = iAssemble(A, R0, V0, C, offsets, n, m, h, grid);
+[state, stencil] = iAssemble(A, R0, V0, C, offsets, n, m, h, grid, ...
+    base, opt.Seed);
 report = struct('Iterations', iterations, 'Residual', residual, ...
     'ForceEvals', dyn.Budget.total - startEvals, 'Mode', opt.Mode, ...
-    'Converged', true);
+    'Converged', true, 'Stencil', stencil);
 end
 
 % =========================================================================
@@ -177,16 +204,25 @@ function offsets = iOffsets(mode, C)
 switch mode
     case "centred"
         offsets = C.nodes;
-    case {"onesided", "seeded"}
+    case "onesided"
         % NO EVALUATION BEFORE t0. This is the normal case in real GRACE
         % processing, where accelerometer and attitude data start at the
         % beginning of the data span and a centred stencil would ask for
         % values that do not exist. The accuracy cost is about one digit.
         offsets = 0:(C.M - 1);
+    case {"seeded", "onesidedBack"}
+        % THE MIRROR IMAGE, AND IT IS WHAT A RESTART NEEDS. Restarting at
+        % a breakpoint means the boundary node must come out as the NEWEST
+        % node of the new stencil, with the state there unchanged, so the
+        % run continues forward from where it stopped. A forward stencil
+        % puts the boundary state at the OLDEST node and hands back a
+        % state M-1 steps into the future instead - which is not a
+        % tolerance question: the arc jumps. Decision D-57.
+        offsets = -(C.M - 1):0;
     otherwise
         error('gjToolbox:startup:mode', ...
-            ['Startup mode must be "centred", "onesided" or "seeded"; ' ...
-             'got "%s".'], mode);
+            ['Startup mode must be "centred", "onesided", ' ...
+             '"onesidedBack" or "seeded"; got "%s".'], mode);
 end
 end
 
@@ -208,16 +244,16 @@ end
 
 % =========================================================================
 function [A, iterations, residual] = iIterate(dyn, grid, R0, V0, C, ...
-    offsets, opt)
+    offsets, base, opt)
 %IITERATE The fixed-point iteration on the stencil accelerations.
 [n, m] = size(R0);
 M = C.M;
 h = grid.Step;
 
-[R, V] = iRungeKuttaSeed(dyn, grid, R0, V0, offsets);
+[R, V] = iRungeKuttaSeed(dyn, grid, R0, V0, offsets, base);
 A = zeros(n, m, M);
 for j = 1:M
-    A(:, :, j) = dyn.accel(grid.offset(offsets(j)), R(:, :, j), ...
+    A(:, :, j) = dyn.accel(grid.offset(base + offsets(j)), R(:, :, j), ...
         V(:, :, j));
 end
 
@@ -250,7 +286,7 @@ error('gjToolbox:startup:noConvergence', ...
 end
 
 % =========================================================================
-function [R, V] = iRungeKuttaSeed(dyn, grid, R0, V0, offsets)
+function [R, V] = iRungeKuttaSeed(dyn, grid, R0, V0, offsets, base)
 %IRUNGEKUTTASEED A fixed-step RK4 first guess, thrown away by the iteration.
 [n, m] = size(R0);
 M = numel(offsets);
@@ -270,7 +306,7 @@ for direction = [1 -1]
     r = R0;
     v = V0;
     for k = 1:steps
-        t = grid.offset(direction * (k - 1));
+        t = grid.offset(base + direction * (k - 1));
         [r, v] = iRk4Step(dyn, t, r, v, h);
         j = find(offsets == direction * k, 1);
         if ~isempty(j)
@@ -329,23 +365,54 @@ out = reshape(reshape(A, n * m, M) * row(:), n, m);
 end
 
 % =========================================================================
-function state = iAssemble(A, R0, V0, C, offsets, n, m, h, grid)
+function [state, stencil] = iAssemble(A, R0, V0, C, offsets, n, m, h, ...
+    grid, base, seed)
 %IASSEMBLE Pack the converged stencil into the kernel's working state.
+%   IT ALSO RETURNS THE STENCIL AS A TRAJECTORY, which is not bookkeeping:
+%   the startup CONVERGES the state at every one of its nodes, and dropping
+%   all but the newest used to leave the arc starting at the top of the
+%   stencil. A caller who asked for [t0 t1] then got a solution whose first
+%   node was t0 + 4h, could not eval() anywhere before it, and was told the
+%   arc was [t0+4h, t1] - which is not a tolerance question, it is the
+%   method's own output being thrown away. Decision D-56.
+%
+%   ONLY THE NODES AT OR AFTER t0 ARE RETURNED. iSums fills s and S from
+%   idx0 upwards, so the states below it are not available here - and they
+%   are outside the requested span anyway, where a centred startup's nodes
+%   at negative offsets are scaffolding, not answers.
 M = C.M;
 idx0 = find(offsets == 0, 1);
 [s, S] = iSums(A, R0, V0, C, offsets, idx0, h);
 
 top = M;
-sTop = s(:, :, top);
-STop = S(:, :, top);
 aTop = A(:, :, top);
+
+% A RESUME USES THE SUMS IT WAS GIVEN, which is the whole reason a
+% Solution stores them. Re-deriving them from r and v at the boundary is
+% algebraically the same and NOT the same to the last bit - and "the
+% continuation reproduces one long run bit for bit" is the strongest
+% statement available that the summed form is implemented correctly, so it
+% is worth not throwing away. The compensated accumulators come across
+% whole, low parts included.
+resumed = ~isempty(seed) && isfield(seed, 'sHalf') && isfield(seed, 'S');
+if resumed
+    sHalfAcc = seed.sHalf;
+    Sacc = seed.S;
+    sTop = gjToolbox.compensated.value(sHalfAcc) + aTop / 2;
+    STop = gjToolbox.compensated.value(Sacc);
+else
+    sTop = s(:, :, top);
+    STop = S(:, :, top);
+    sHalfAcc = gjToolbox.compensated.init(sTop - aTop / 2);
+    Sacc = gjToolbox.compensated.init(STop);
+end
 
 state = struct();
 state.Aw = reshape(A, n * m, M);
 state.Slot = M;                    % the newest node is the last slot
-state.Node = offsets(end);
-state.sHalf = gjToolbox.compensated.init(sTop - aTop / 2);
-state.S = gjToolbox.compensated.init(STop);
+state.Node = base + offsets(end);
+state.sHalf = sHalfAcc;
+state.S = Sacc;
 state.n = n;
 state.m = m;
 state.h = h;
@@ -354,4 +421,14 @@ state.M = M;
 state.R = h ^ 2 * (STop + iContract(A, C.aSummed(top, :)));
 state.V = h * (sTop + iContract(A, C.bSummed(top, :)));
 state.Epoch = grid.Epoch;
+
+keep = idx0:M;
+K = numel(keep);
+stencil = struct('Offsets', base + offsets(keep), ...
+    'R', zeros(n, m, K), 'V', zeros(n, m, K), 'A', A(:, :, keep));
+for q = 1:K
+    j = keep(q);
+    stencil.R(:, :, q) = h ^ 2 * (S(:, :, j) + iContract(A, C.aSummed(j, :)));
+    stencil.V(:, :, q) = h * (s(:, :, j) + iContract(A, C.bSummed(j, :)));
+end
 end

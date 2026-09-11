@@ -215,6 +215,27 @@ end
     startupOpts{:});
 
 history = struct('T', [], 'R', [], 'V', [], 'A', [], 'Y', [], 'Yv', []);
+
+% THE STARTUP'S OWN NODES ARE PART OF THE ARC (decision D-56). The stepper
+% reports what IT produced, which begins one node past the top of the
+% stencil; without this the solution for [t0 t1] would start at t0 + 4h at
+% order 8, eval() would refuse everywhere inside the startup, and the arc
+% would report its own span wrongly. They are converged states, not a
+% guess, so they are kept.
+%
+% NOT ON A RESUME. A seeded startup reproduces nodes the previous arc
+% already reported; prepending them would duplicate the join, which is
+% exactly what restart() exists to avoid.
+startupNodes = 0;
+if isempty(resume)
+    stencil = startupReport.Stencil;
+    startupNodes = numel(stencil.Offsets);
+    history.T = arrayfun(@(k) grid.offset(k), stencil.Offsets(:));
+    history.R = stencil.R;
+    history.V = stencil.V;
+    history.A = stencil.A;
+end
+
 evt = struct('T', zeros(1, 0), 'R', [], 'V', [], 'Index', zeros(1, 0));
 worstTheta = 0;
 lteMax = 0;
@@ -281,6 +302,7 @@ diag = struct( ...
     'LteMean', lteSum / max(lteCount, 1), ...
     'Contraction', worstTheta, ...
     'StartupIterations', startupReport.Iterations, ...
+    'StartupNodes', startupNodes, ...
     'WallTime', 0, ...
     'DiscontinuitiesFlagged', flagged, ...
     'Warnings', warnings);

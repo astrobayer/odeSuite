@@ -4000,6 +4000,31 @@ is why it and not order 8 is what `tWorkPrecision` measures the order of
 convergence on: successive ratios 82.0, 76.7, 71.8 against the 2^6 = 64 the
 order predicts, high because the leading error term is not yet alone.
 
+**D-82 A BROKEN CONTRACT IS A REFUSAL, NOT A ROW, and the guard that forgot it
+defeated itself.** `iRunCustom` checks that a handed-in runner returned the
+columns it promised, because a ROW returned where a column belonged is
+subtracted from the truth column by implicit expansion and `norm` then reports
+that matrix's 2-norm — a plausible number, in metres, that is not the error and
+that nothing downstream can distinguish from one.
+
+But the check sat inside `iRun`'s try/catch, which exists so that a step too
+coarse for an order becomes a POINT on the study rather than stopping it. So
+the guard filed its own violation as a failed configuration: the row read
+"could not run", the sweep carried on asking the same broken runner for every
+remaining control, and the study came back looking merely incomplete.
+
+The two are different answers and must not share an exit. A configuration that
+failed is a REPORT; a runner that does not meet its stated contract is a
+REFUSAL (rule R4). `gjToolbox:workPrecision:customFields` is rethrown from the
+catch and everything else is still collected into the row.
+
+**It also made a documented identifier unreachable**, which is how it was
+found: swallowed there, `customFields` could not fire for ANY input once the
+study was running, and the contract test measuring that is what went red —
+`verifyError` saw no exception at all. A documented error that cannot be raised
+is not a documented error, and this is the second time in this project that a
+single contract test has been the only instrument that could see a defect.
+
 ---
 
 ## 5a.4 Errata found while building L0
@@ -4096,7 +4121,7 @@ order predicts, high because the leading error term is not yet alone.
 | **L6** | Driver and results | 19, 20, 21, 22 | ☑ **BUILT and GREEN on CI 2026-09-11** · tGjPropagate 20/20, tSolution 9/9, tGjSelectStep 5/5, tExamples 10/10 |
 | **L7** | Diagnostics | 27, 28, 29 | ☑ **BUILT and GREEN on CI 2026-09-11** · tInvariants 11/11, tFrames 9/9, tGjCompare 11/11 · decisions D-67 to D-75 · the C prototype in `csrc/` is measured and NOT shipped |
 | **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ☐ |
-| **L9** | Verification | 30, 31, 32, 33, 34, 35 | ◐ **L9.5 work-precision BUILT, the rest waits on L8** · `gjToolbox.workPrecision` + tWorkPrecision 21 tests, `buildtool bench` is live · decisions D-80, D-81 · the other five components need the alternative integrators they compare against |
+| **L9** | Verification | 30, 31, 32, 33, 34, 35 | ◐ **L9.5 work-precision GREEN on CI 2026-09-11 (677 / 677), the rest waits on L8** · `gjToolbox.workPrecision` + tWorkPrecision 21 tests, `buildtool bench` is live · decisions D-80, D-81 · the other five components need the alternative integrators they compare against |
 | **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |
 
 **A level is ticked only when `run_gjToolbox` reports GREEN on the user's MATLAB** (§8 rule S1). Built-and-
@@ -4182,16 +4207,27 @@ exactly-coefficiented, POD-capable propagator.
 **Force modelling is a separate document.** Do not begin `OFM_ForceModel_Handover.md` until the
 **L3 gate** has passed — it implements an interface that must be stable first.
 
-**PREDICTION FOR THE L9.5 ROUND, written before the run (rule: a missed prediction is a finding
-even on green).** `tWorkPrecision` adds **21 test points, of which 20 are in the default tag set** —
-5 unit, 4 property, 8 contract, 3 precision, and 1 `perf` that runs the default study and prints
-the numbers component L9.5 asks for. No class here is parameterised, so the declared count and the
-executed count should agree without the `TestParameter` correction §12.2 records. The two renamed
-`tCoeffTables` perf tests are one-for-one replacements and change no count. **Predicted default
-total: 657 + 20 = 677**, 0 failed, 0 incomplete, warning inventory empty.
+**THE L9.5 ROUND IS GREEN, 2026-09-11: 677 / 677 passed, 0 failed, 0 incomplete, `gate : GREEN`,
+80.80 s.** Run 34642649167 on commit `7e88778`, both jobs — the static gate with the mirror, and the
+MATLAB gate on the self-hosted Windows runner. The failure digest is empty and the warning inventory
+is empty. Tier: CI only. This session had no MATLAB and could not run the gate locally, so the claim
+rests on the CI verdict and on `tools/python`.
 
-The `perf` total is predicted separately because it is the tag this round repaired: with D-79's
-three fixes it should now be green too, which the previous dispatch was not.
+**The prediction reconciles exactly.** Written before the run: `tWorkPrecision` adds 21 test points,
+of which 20 are in the default tag set — 5 unit, 4 property, 8 contract, 3 precision, and 1 `perf`.
+No class here is parameterised, so the declared count and the executed count agree without the
+`TestParameter` correction §12.2 records; `scripts/count_tests.py` confirmed the declared 21 and the
+split independently before the push. The two renamed `tCoeffTables` perf tests are one-for-one
+replacements and changed no count. **Predicted 657 + 20 = 677; executed 677.** The first round
+returned 676 / 677 with one failure and the same total, so the count was confirmed before the defect
+was fixed.
+
+One defect, and it is the kind only a contract test can see: `iRunCustom`'s contract errors were
+swallowed by `iRun`'s try/catch, which made a documented identifier unreachable and let a broken
+handed-in runner be filed as a failed configuration. D-82.
+
+The `perf` tag is judged separately, by dispatch, because it is the tag this round repaired: D-79's
+three fixes are not covered by the verdict above.
 
 ---
 

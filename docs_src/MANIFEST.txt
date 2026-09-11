@@ -18,9 +18,9 @@
 0d400abbb098  09385-1855262219     446  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-7b9e80353b4a  51872-0587071053    4491  GJT_Integrator_Handover.md
+2c7e09f80ab8  48578-0025439026    4778  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
-b9838b6b15a3  47890-0030680999     337  buildfile.m
+1a5b03e353b3  41634-0787561645     348  buildfile.m
 108cdf7384e3  04799-0949253638     532  doc/theory.tex
 f49659cf9849  64976-0102373029      38  examples/gjExample01QuickStart.m
 b2e2f5f24754  43423-0186896906      53  examples/gjExample02Accuracy.m
@@ -38,7 +38,7 @@ c26df02ae3db  60012-1936733382     183  tests/mockDynamicsSource.m
 c6ee2f2c5b61  31586-1110081701    1529  tests/run_gjToolbox.m
 b606cb09da75  36006-1950159931     297  tests/tBudget.m
 6ce249112f52  35055-1639019405     507  tests/tCoeffGenerate.m
-d5adb274102a  58991-2049795776     314  tests/tCoeffTables.m
+1a9abb8fe62e  35864-0626274223     348  tests/tCoeffTables.m
 fab386de1ab2  65192-0245845410     284  tests/tCoeffVerify.m
 ca61f11d5c7a  08852-2023982739     171  tests/tCompensated.m
 65e9b2e7407e  47183-1682729834     409  tests/tEncke.m
@@ -61,10 +61,11 @@ ad3b1e286141  37440-1340169278     278  tests/tInterpolant.m
 0c1946ef5315  32572-1382225858     500  tests/tRunner.m
 3619b3ad7a02  55076-0692898998     204  tests/tSolution.m
 32f539a59d45  35205-1880038861     329  tests/tStartup.m
-f4f330cb0ca0  10973-1763626910     520  tests/tStep.m
+46554c90594b  24689-1503345990     538  tests/tStep.m
 b732bbdeb188  29152-1381450474     295  tests/tValidators.m
 cb852b3354e5  27427-1876355741     284  tests/tVariational.m
 5cfdb96d3e12  17845-0866903074     195  tests/tVersionInfo.m
+9a6e9f260efc  64467-0632313656     520  tests/tWorkPrecision.m
 4e34c6f83dfc  20556-0466226613     267  toolbox/+gjToolbox/Budget.m
 7b3c6bdfbcba  12528-0480213931     185  toolbox/+gjToolbox/Comparison.m
 616966449d55  33793-1164497199     649  toolbox/+gjToolbox/Dynamics.m
@@ -117,6 +118,7 @@ c84d6797aab9  33047-0346999317      81  toolbox/+gjToolbox/referenceOscillator.m
 f4f774920a68  49173-1690652272     239  toolbox/+gjToolbox/selectStep.m
 45d5899d3b9f  59761-0251649314      72  toolbox/+gjToolbox/valueSummary.m
 9d5c0aaa6044  03017-0180840375     178  toolbox/+gjToolbox/versionInfo.m
+c58134c08122  29042-1210534800     838  toolbox/+gjToolbox/workPrecision.m
 f810653d682a  27547-0807910721      97  toolbox/doc/html/gjToolbox.Budget.html
 14f693379bb7  17090-0776619271      92  toolbox/doc/html/gjToolbox.Comparison.html
 371f330c7946  28032-0135033703     191  toolbox/doc/html/gjToolbox.Dynamics.html
@@ -170,8 +172,9 @@ ac8f5cf755dd  22031-0153426123      53  toolbox/doc/html/gjToolbox.referenceTrut
 4e4493a635d2  15404-1073067046     104  toolbox/doc/html/gjToolbox.selectStep.html
 5e2b73468a66  14423-0131513121      47  toolbox/doc/html/gjToolbox.valueSummary.html
 8e8e442127bc  10732-0772598812      89  toolbox/doc/html/gjToolbox.versionInfo.html
-c49998cdc2a5  48850-0595099261      58  toolbox/doc/html/helptoc.xml
-981e23884956  28563-0945452962      70  toolbox/doc/html/index.html
+81fc80d2a443  16408-0011722090     257  toolbox/doc/html/gjToolbox.workPrecision.html
+6890ae0714bc  63146-0705389352      59  toolbox/doc/html/helptoc.xml
+7f7781c2a035  43145-1064503623      71  toolbox/doc/html/index.html
 85f9fdddbbe6  41853-0009891137      11  toolbox/info.xml
 70f940a07ecd  21699-0990477235     253  tools/+gjToolboxBuild/exportHelpHtml.m
 9f7305659da2  50030-0216855477      84  tools/+gjToolboxBuild/helpBlock.m
@@ -192,6 +195,7 @@ dd9fdc95f90d  06014-1470699624     160  tools/python/gj_kepler_mirror.py
 4016ccc3fe7c  40677-1998504916     360  tools/python/gj_kernel_mirror.py
 b0826ca8e30f  28974-0373002677      99  tools/python/gj_reference_mirror.py
 3da4c4a4d6ef  32906-0437307565     305  tools/python/gj_verify_mirror.py
+3acc4afe7435  49701-0911386462     115  tools/python/gj_wp_mirror.py
 aceaf1847573  23300-0328753172      74  tools/python/lagrange.py
 83b007d5d213  18011-1449392221     258  tools/python/make_doc_html.py
 02df07ce2b66  58231-1128051511     221  tools/python/make_manifest.py
@@ -199,4 +203,4 @@ aceaf1847573  23300-0328753172      74  tools/python/lagrange.py
 1c57139f5883  60445-0020584177      14  tools/python/requirements.txt
 af43eadaa68f  51609-0100198210      48  tools/python/roundeddiv.py
 6bf294ac306e  59653-0670526989     102  tools/python/sync_header.py
-087c02b6a722  29962-1967398174    1802  tools/python/test_l0_mirror.py
+796e030b1694  17405-2033220142    1934  tools/python/test_l0_mirror.py

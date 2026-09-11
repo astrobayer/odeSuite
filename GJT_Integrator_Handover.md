@@ -3843,6 +3843,270 @@ verdict block and is what stands.
 
 ---
 
+## 5a.3d DECISIONS TAKEN WHILE OPENING THE `perf` TAG AND BUILDING THE
+## WORK-PRECISION STUDY, D-77 to D-81 *(2026-09-11)*
+
+**D-77 THE `perf` NUMBERS EXISTED AND NOBODY COULD READ THEM, and a
+workflow-only change fixed it.** Six test classes measure timings under the
+`perf` tag; the tag is outside the default set on purpose, so until now the
+only way to see a number was to have MATLAB on the machine — the one tier this
+project cannot assume. `.github/workflows/ci.yml` gained a second opt-in
+`workflow_dispatch` input, `full`. When set, the gate step runs
+`run_gjToolbox(..., "Full", true)` and the whole of `tests/last_run.txt` is
+printed into the job log afterwards.
+
+Two details that are the decision rather than the implementation:
+
+* **The flag is decided once**, in a job-level `GJT_FULL`, and both consumers
+  compare against it. Deciding it separately in two places is how a run
+  executes one tag set while the step that reports it assumes another (R1).
+  The gate step prints the RAW environment value before interpreting it,
+  because an empty string — the environment never arriving — reads exactly
+  like `"false"` once it has become a logical.
+* **The whole log is printed, not a digest of it.** The existing digest is
+  shaped for a red run: verdict lines and failure tables. The `perf`
+  measurements are console text that `run_gjToolbox` captures with `evalc`,
+  and they match none of those patterns — so a filter narrow enough to be a
+  digest would silently drop whichever line was added last. Same bytes as the
+  artefact, on a path that needs no artefact host.
+
+`pull_request` and `push` runs are bit-for-bit what they were. PR #16, merged
+separately from everything else, because a round that alters the loop and
+something else has no unmoved reference (`WORKFLOW_GUIDE` Part 6b).
+
+**D-78 THE MEX QUESTION IS ANSWERED WITH BOTH HALVES MEASURED.** D-73 measured
+the C kernel at **415 ns/step** and D-74 recorded the MATLAB half as owed.
+Run 34640098920, the first `Full` dispatch, on the self-hosted Windows runner,
+MATLAB R2026a:
+
+| what | µs/step | kernel's share |
+|---|---:|---:|
+| zero-cost force model, n = 3 | 35.23 | — |
+| zero-cost force model, n = 6 | 33.67 | — |
+| bare kernel (second measurement, n = 3) | 32.25 | 95.5 % |
+| two-body force model | 31.47 | 97.9 % |
+| synthetic 100 µs force model | 203.47 | 15.1 % |
+
+**So the MATLAB stepper costs about 32 µs where the C one costs 0.415 µs: a
+factor of roughly 78 on the kernel alone.** And that factor is not the answer
+to the question anybody actually asks, which is what a port would buy on a
+REAL arc: at a 100 µs force model the kernel is already only 15 % of a step,
+so a perfect native kernel caps the whole-step gain at **1.18×**. A GRACE-class
+spherical-harmonic field costs far more than 100 µs. Together with D-74's
+architectural finding — a MEX stepper driving a MATLAB force-model handle pays
+`mexCallMATLAB` per evaluation, which costs more than the overhead it saved —
+the conclusion stands and is now measured on both sides: **a port pays only
+when the force model is native too**, which is what the `MexEntry` of decision
+Q1 exists for, and the interface needs no change when it happens.
+
+Three other numbers came out of the same run and are recorded because nothing
+had ever measured them: `Budget.count` 0.186 µs/call, `mustBeStateVector`
+0.036 µs/call, `invariants` over 1e6 nodes 0.049 s, `Rat.mtimes` 27.075 µs/call.
+
+**D-79 THE FIRST RUN OF A TAG IS A FIRST RUN, and this one found three
+defects.** The `perf` tag had never executed anywhere. Opening it turned up:
+
+1. **`tStep.costlyModel` leaked `gjToolbox:dynamics:fdGradient`.** It declared
+   no analytic gradient, so the source fell back to central differences and
+   warned once. The warning baseline is empty, so that single leak alone is
+   `gate : NOT GREEN` — a red run whose failure digest would otherwise have
+   explained nothing. It is the same defect class as the zero-perturbation
+   fixture in D-66, and it was invisible for exactly as long as the tag was.
+   Fixed by declaring the exact point-mass Jacobian, which is this model's own
+   (its harmonic sum is multiplied by zero).
+2. **`tCoeffTables/tCachedCallIsCheap` asserted an absolute 1 µs and measured
+   10.462 µs.** Not a flake: a namespace-qualified call through an `arguments`
+   block costs about that on this machine whatever the cache does.
+3. **`tCoeffTables/tFirstCallIsUnderAMillisecond` asserted 1 ms and measured
+   1.880 ms.**
+
+**(2) AND (3) ARE NOT TOLERANCES TO WIDEN.** Rule R6 calls that a finding
+rather than a fix, and `VALIDATION_GUIDE` Part 4 had already withdrawn absolute
+wall-clock budgets — a budget is a ratio against a baseline on the same
+machine. So the INSTRUMENT changed and the number did not:
+
+* `tTheCacheIsWorthHaving` now times the uncached and the cached call inside
+  one test on one machine and asserts the RATIO exceeds 20. Measured: 1.880 ms
+  against 10.5 µs, about 180×.
+* `tTheFirstCallReadsRatherThanDerives` asks the question that has a
+  machine-independent answer — does the first call READ a stored table or
+  DERIVE one? Deriving order 13 from exact rationals is thousands of `Rat`
+  operations at 27 µs each, tens of seconds. The 50 ms ceiling sits three
+  orders of magnitude from a derivation and one and a half from the measured
+  read.
+
+**And the premise under the old budget was false.** It argued 1 µs was
+affordable because "the stepper reaches for the tables every step". It does
+not: `propagate` fetches them once, at line 149, and every kernel takes `C` as
+an argument. The cost is per RUN. A budget defended by a false premise is worse
+than no budget, because it reads like evidence.
+
+**D-80 `gjToolbox.workPrecision`: WORK IS FORCE EVALUATIONS, AND NOTHING IS
+EXTRAPOLATED.** The work-precision study of component L9.5 is built; the rest
+of L9 waits on L8. Four decisions inside it:
+
+* **Force evaluations, not seconds.** For a GRACE-class arc the force model is
+  three to five orders of magnitude more expensive than the integrator's own
+  arithmetic, so the evaluation count IS the run time to within a constant
+  nobody has to measure — and it is deterministic, which is what lets it be
+  asserted in a test rather than watched. Wall clock is recorded beside it and
+  compared against nothing.
+* **One counter for both sides.** Gauss-Jackson reports through
+  `Solution.Diagnostics.ForceEvals`; the MATLAB ODE solvers are driven through
+  a `gjToolbox.Dynamics` carrying a `gjToolbox.Budget`. Both count the same
+  event — one call to the acceleration model for one state. A comparison whose
+  two halves are counted by different code is a comparison of the counters.
+* **A target the sweep never straddles has no number, and the two ways of not
+  straddling it are different answers.** `met-at-coarsest` says widen the sweep
+  downward; `not-reached` says widen it upward. Collapsing them into one NaN
+  throws away the only actionable part. Nothing extrapolates: every
+  work-precision curve bends where roundoff takes over from truncation, and an
+  extrapolation across that bend is confidently wrong.
+* **A method this function has never heard of is HANDED IN, never guessed at
+  from a string.** `Custom` takes a name, a control sweep and a runner.
+  `Methods = "rkn1210"` raises `gjToolbox:workPrecision:unknownMethod` and the
+  message points at `Custom`. This is the seam L8's integrators arrive
+  through, and it is deliberately not a name-to-function lookup (R3).
+
+**D-81 1e-9 m IS BELOW WHAT A ONE-DAY DOUBLE-PRECISION LEO ARC CAN DO, for
+every integrator, and the study says so rather than hiding it.** Component L9.5
+asks for the work needed to reach 1e-3, 1e-6 and 1e-9 m of final position
+error. Measured on the Python mirror of the kernel against the exact Kepler
+solution, the best achievable final-position error on this problem is
+**3.5e-07 m over one day and 2.5e-08 m over two hours** — reached at order 8
+by h = 30 s and not improved by any finer step or higher order. That is
+accumulated double-precision roundoff on a 7e6 m orbit (√N·eps·|r| ≈ 1.2e-7 m
+at N = 5760), not truncation, and it is a fact about arithmetic rather than
+about any method. The default `Targets` keep 1e-9 and every series reports
+`not-reached` against it; the report explains why. A study that quietly dropped
+the target would have hidden the most useful thing it knows.
+
+The same measurement fixed the default step sweep. `[120 60 30 15]` would have
+put order 12's coarsest point at 7e-6 m — already past the 1e-3 target — so the
+study would have reported `met-at-coarsest` and measured nothing about it. The
+default is `[240 120 60 30]`, where every series straddles 1e-3.
+
+Measured curves, from the mirror, one day, final position error in metres:
+
+| order | h = 240 | h = 120 | h = 60 | h = 30 | h = 15 |
+|---|---:|---:|---:|---:|---:|
+| 4 | 2.89e+04 | 2.48e+02 | 2.21e+00 | 2.14e-02 | 2.32e-04 |
+| 8 | 4.76e+01 | 3.55e-02 | 1.91e-05 | 5.72e-07 | 3.47e-07 |
+| 10 | 1.47e+00 | 4.52e-04 | 3.67e-07 | 3.21e-07 | 3.48e-07 |
+| 12 | 1.24e-02 | 6.59e-06 | 5.36e-07 | 1.83e-07 | 2.77e-07 |
+
+Order 4 is the only one of these that never reaches the floor in range, which
+is why it and not order 8 is what `tWorkPrecision` measures the order of
+convergence on: successive ratios 82.0, 76.7, 71.8 against the 2^6 = 64 the
+order predicts, high because the leading error term is not yet alone.
+
+**D-82 A BROKEN CONTRACT IS A REFUSAL, NOT A ROW, and the guard that forgot it
+defeated itself.** `iRunCustom` checks that a handed-in runner returned the
+columns it promised, because a ROW returned where a column belonged is
+subtracted from the truth column by implicit expansion and `norm` then reports
+that matrix's 2-norm — a plausible number, in metres, that is not the error and
+that nothing downstream can distinguish from one.
+
+But the check sat inside `iRun`'s try/catch, which exists so that a step too
+coarse for an order becomes a POINT on the study rather than stopping it. So
+the guard filed its own violation as a failed configuration: the row read
+"could not run", the sweep carried on asking the same broken runner for every
+remaining control, and the study came back looking merely incomplete.
+
+The two are different answers and must not share an exit. A configuration that
+failed is a REPORT; a runner that does not meet its stated contract is a
+REFUSAL (rule R4). `gjToolbox:workPrecision:customFields` is rethrown from the
+catch and everything else is still collected into the row.
+
+**It also made a documented identifier unreachable**, which is how it was
+found: swallowed there, `customFields` could not fire for ANY input once the
+study was running, and the contract test measuring that is what went red —
+`verifyError` saw no exception at all. A documented error that cannot be raised
+is not a documented error, and this is the second time in this project that a
+single contract test has been the only instrument that could see a defect.
+
+**D-83 THE `perf` TAG IS GREEN, AND THE INSTRUMENT CHANGE OF D-79 WAS
+VINDICATED BY A NUMBER NOBODY EXPECTED.** Run 34643068646, a `Full` dispatch on
+`e75fef1`: **690 / 690 passed, 0 failed, 0 incomplete, `gate : GREEN`,
+84.31 s**, warning inventory **none**, manifest verified over 189 files, all 30
+classes loaded. MATLAB R2026a Update 5 on the self-hosted Windows runner.
+690 = 677 + the 13 `perf` points, which is exactly what
+`scripts/count_tests.py` declared.
+
+`gjToolbox:dynamics:fdGradient` is gone — the inventory is empty, so D-79's
+first repair holds.
+
+**And the second repair turned out to matter more than it looked.** The two
+replacement instruments measured:
+
+* `tTheCacheIsWorthHaving`: **5.403 ms uncached against 10.541 µs cached, 513×**
+  (the bound is 20×).
+* `tTheFirstCallReadsRatherThanDerives`: **0.181 ms** (the ceiling is 50 ms).
+
+Read those two together. The SAME cold first call to `coeffTables(13)` measured
+**1.880 ms** on the first dispatch, **5.403 ms** in the first test here, and
+**0.181 ms** in the second test here — a factor of THIRTY between the largest
+and the smallest, decided entirely by what ran before it and what the operating
+system still had in its file cache. The old absolute 1 ms budget would have
+passed or failed essentially at random on an unchanged tree. That is not a
+tolerance that was slightly too tight; it is a quantity with no stable value to
+budget against, and the ratio is the only form of the question that has an
+answer. R6 says a tolerance is a claim about which error dominates — here the
+dominant term was the filesystem.
+
+**D-84 THE WORK-PRECISION RESULT, MEASURED.** From the same run, the default
+study: one-day LEO two-body arc, a = 6878 km circular, exact Kepler truth.
+**Force evaluations required to reach a stated final position error:**
+
+| series | 1e-3 m | 1e-6 m | 1e-9 m |
+|---|---:|---:|---|
+| GJ-8 | 2089 | 4982 | not-reached |
+| GJ-10 | 1472 | 2673 | not-reached |
+| GJ-12 | **1087** | **2370** | not-reached |
+| ode113 | 2651 | not-reached | not-reached |
+
+**Gauss-Jackson at order 12 reaches a millimetre for 1087 evaluations against
+ode113's 2651 — 2.4× cheaper — and reaches a micrometre, which ode113 does not
+reach at all.** ode113's tightest setting in the sweep, RelTol 1e-12, lands at
+9.13e-04 m for 2666 evaluations; tightening further runs into MATLAB's own
+RelTol floor of 100·eps. This is the number L9.5 exists to produce, and it is
+the first quantitative statement this project has been able to make about why a
+fixed-step summed multistep method is the right choice for a GRACE-class arc.
+
+The measured curve, final position error in metres:
+
+| series | h = 240 | h = 120 | h = 60 | h = 30 |
+|---|---:|---:|---:|---:|
+| GJ-8 | 4.759e+01 | 3.546e-02 | 1.896e-05 | 4.120e-07 |
+| GJ-10 | 1.472e+00 | 4.527e-04 | 2.959e-07 | 5.168e-07 |
+| GJ-12 | 1.237e-02 | 6.952e-06 | 3.274e-07 | 1.070e-07 |
+
+and the evaluation counts 825/1527/2958/5829, 871/1558/2976/5845,
+899/1580/2994/5861.
+
+**THE EVALUATION COUNTS AGREE WITH THE PYTHON MIRROR EXACTLY at h = 120, 60 and
+30 — every order, every step, to the integer.** They differ only at the
+coarsest step and only for two orders: 825 against the mirror's 834 at order 8,
+871 against 860 at order 10, and an exact match at order 12. The difference is
+the startup's fixed-point iteration taking a different number of passes where
+it is closest to its convergence limit, and it goes in BOTH directions, which
+is what rules out a systematic off-by-one. Recorded rather than chased: the
+counts are deterministic within each language and agree wherever the startup is
+comfortable.
+
+**A WARNING ABOUT THE SLOPE COLUMN, because it ranks the orders backwards.**
+Measured: GJ-8 −9.66, GJ-10 −8.06, GJ-12 −5.97, ode113 −16.17 (3 points). A
+reader who takes the steepest slope as the best method gets the answer exactly
+wrong. The slopes flatten with increasing order because the higher orders spend
+more of this sweep sitting on the roundoff floor of D-81 — order 12 is already
+within a factor of 3 of the floor at h = 120 — so their fitted efficiency
+exponent is measuring arithmetic, not the method. **The Targets table is the one
+to read; the slope is a property of the sweep as much as of the integrator.**
+The function's own help says a slope near zero means the floor was reached
+inside the sweep, and this is that sentence in numbers.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a
@@ -3937,7 +4201,7 @@ verdict block and is what stands.
 | **L6** | Driver and results | 19, 20, 21, 22 | ☑ **BUILT and GREEN on CI 2026-09-11** · tGjPropagate 20/20, tSolution 9/9, tGjSelectStep 5/5, tExamples 10/10 |
 | **L7** | Diagnostics | 27, 28, 29 | ☑ **BUILT and GREEN on CI 2026-09-11** · tInvariants 11/11, tFrames 9/9, tGjCompare 11/11 · decisions D-67 to D-75 · the C prototype in `csrc/` is measured and NOT shipped |
 | **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ☐ |
-| **L9** | Verification | 30, 31, 32, 33, 34, 35 | ☐ |
+| **L9** | Verification | 30, 31, 32, 33, 34, 35 | ◐ **L9.5 work-precision GREEN on CI 2026-09-11 (677 / 677), the rest waits on L8** · `gjToolbox.workPrecision` + tWorkPrecision 21 tests, `buildtool bench` is live · decisions D-80, D-81 · the other five components need the alternative integrators they compare against |
 | **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |
 
 **A level is ticked only when `run_gjToolbox` reports GREEN on the user's MATLAB** (§8 rule S1). Built-and-
@@ -4022,6 +4286,29 @@ exactly-coefficiented, POD-capable propagator.
 
 **Force modelling is a separate document.** Do not begin `OFM_ForceModel_Handover.md` until the
 **L3 gate** has passed — it implements an interface that must be stable first.
+
+**THE L9.5 ROUND IS GREEN, 2026-09-11: 677 / 677 passed, 0 failed, 0 incomplete, `gate : GREEN`,
+80.80 s.** Run 34642649167 on commit `7e88778`, both jobs — the static gate with the mirror, and the
+MATLAB gate on the self-hosted Windows runner. The failure digest is empty and the warning inventory
+is empty. Tier: CI only. This session had no MATLAB and could not run the gate locally, so the claim
+rests on the CI verdict and on `tools/python`.
+
+**The prediction reconciles exactly.** Written before the run: `tWorkPrecision` adds 21 test points,
+of which 20 are in the default tag set — 5 unit, 4 property, 8 contract, 3 precision, and 1 `perf`.
+No class here is parameterised, so the declared count and the executed count agree without the
+`TestParameter` correction §12.2 records; `scripts/count_tests.py` confirmed the declared 21 and the
+split independently before the push. The two renamed `tCoeffTables` perf tests are one-for-one
+replacements and changed no count. **Predicted 657 + 20 = 677; executed 677.** The first round
+returned 676 / 677 with one failure and the same total, so the count was confirmed before the defect
+was fixed.
+
+One defect, and it is the kind only a contract test can see: `iRunCustom`'s contract errors were
+swallowed by `iRun`'s try/catch, which made a documented identifier unreachable and let a broken
+handed-in runner be filed as a failed configuration. D-82.
+
+**And the `perf` tag is green too, 2026-09-11: 690 / 690, `gate : GREEN`.** Run 34643068646, a
+`Full` dispatch on the same commit, tags `unit property contract precision regression perf`. It
+carries the work-precision deliverable (D-84) and confirms D-79's three repairs (D-83).
 
 ---
 
@@ -4450,7 +4737,7 @@ construction.**
 | **MATLAB MCP unavailable.** The bridge is down, so no verdict from the local machine. | Development continues against CI per O37; the row carries the reason, not just the word. | An MCP run of `run_gjToolbox()`. CI green does NOT discharge it: the tiers cover different ground on purpose - CI is a hosted Linux runner without the Parallel Computing Toolbox, and it is now also a different MATLAB update than the local machine. |
 | **Branch protection on `main` is NOT set.** | The token lacks `Administration`; the endpoint returns 403. `WORKFLOW_GUIDE` Part 3 calls that the safer default. | Matthias, in the web UI: require the `static` and `matlab` checks, and require branches to be up to date. **Until then CI is a reporting system, not a gate** - anyone, including a future session, can merge red. |
 | **The `csuites` job does not exist.** | ~~There is no native layer yet~~ - `csrc/` landed 2026-09-11 as a PROTOTYPE (D-73). It is already built and run in CI: `test_l0_mirror.TestNativeKernel` compiles it with `-Wall -Wextra -Werror` and checks it against the mirror, inside the existing `static` job. | A dedicated job is no longer urgent, and adding one is a WORKFLOW-ONLY change that may not be mixed with anything else (rule S6). Owed if and when the prototype becomes a shipped MEX layer. |
-| **`perf` is not gated in CI.** | The stated reason - "a hosted runner is a different machine every run" - is **STALE** (D-69): the MATLAB job runs on a self-hosted Windows runner, R2026a Update 5, which is a known and stable machine. perf remains ungated for a different and still-good reason: a busy desktop would turn the build red for something that is not the code. | Numbers are now READ from CI rather than gated on. The interpreter-overhead figures that decide the MEX question need a `Full` run; the default tag set still blocks. |
+| ~~**`perf` is not gated in CI.**~~ **ROUTE OPENED 2026-09-11, decision D-77.** | perf stays OUT of the default tag set, and the reason is unchanged: a busy desktop would turn a pull request red for something that is not the code. What was missing was a way to READ the numbers without MATLAB. | `workflow_dispatch` gained a `full` input: the gate runs with `Full` true and the whole log is printed into the job. Exercised on run 34640098920, which produced the MEX figures of D-78 and found the three defects of D-79 on the tag's first execution anywhere. |
 
 ### 12.4 Findings raised, NOT fixed in this round
 

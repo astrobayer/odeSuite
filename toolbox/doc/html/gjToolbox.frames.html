@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.frames</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.frames</h1>
+<p class="lead">Radial / along-track / cross-track geometry, for DIAGNOSTICS only.</p>
+<pre>FRAMES Radial / along-track / cross-track geometry, for DIAGNOSTICS only.
+  THE INTEGRATOR IS FRAME-AGNOSTIC (project decision Q8). No kernel, no
+  planner and no driver in this toolbox rotates anything or asks what
+  frame it is in: accelerations enter and leave in whatever inertial frame
+  the dynamics source works in, and every rotation a force model needs -
+  body-fixed gravity, instrument-frame accelerometry, RTN empirical
+  directions - happens inside the force-model toolbox on the other side of
+  gjToolbox.DynamicsSource.
+
+  SO THIS MODULE EXISTS FOR EXACTLY TWO REASONS:
+    1 DIAGNOSTICS. A position difference in XYZ is three numbers an orbit
+      analyst cannot interpret; the same difference in radial, along-track
+      and cross-track is three numbers they can read at a glance, and it
+      is what gjToolbox.compare reports.
+    2 A SHARED GEOMETRIC UTILITY. RTN construction is pure geometry with
+      no physics in it, so the force-model toolbox may reuse this rather
+      than write it a second time.
+
+  NOTHING INSIDE THE INTEGRATOR'S OWN CALL PATH INVOKES IT. If you find a
+  kernel calling this module, that is a design error: report it rather
+  than working around it.
+
+  THE CONVENTION, STATED UNAMBIGUOUSLY BECAUSE GETTING IT WRONG SILENTLY
+  ROTATES EVERY ERROR PLOT IN THE PROJECT:
+    R = r/|r|                 radial, positive OUTWARD
+    N = (r x v)/|r x v|       cross-track, along the orbit normal
+    T = N x R                 along-track, completing the right-handed
+                              triad and lying in the orbital plane
+  This is RTN, also called RSW. T is the TRANSVERSE direction, not the
+  velocity direction: the two coincide only for a circular orbit.
+
+  THE TWO NEIGHBOURING CONVENTIONS THIS IS NOT:
+    VNC  velocity-normal-conormal, whose first axis is v/|v| rather than
+         r/|r|. For an eccentric orbit the two differ by the flight-path
+         angle, which is tens of degrees at perigee of a transfer orbit.
+    NTW / QSW  the same three axes in a different ORDER. A result rotated
+         with the right triad and read with the wrong ordering is wrong by
+         a permutation, which looks like a sign error in one component and
+         is the hardest kind of mistake to see in a plot.
+
+  THE TRIAD IS BUILT FROM THE REFERENCE TRAJECTORY, NOT FROM THE
+  DIFFERENCE. When toRtn rotates a difference vector dr, the (r, v) it is
+  given must be the REFERENCE solution's state, because the frame is a
+  property of where the satellite is, not of how wrong the other solution
+  was. Passing the difference's own (r, v) is the classic misuse and
+  produces a decomposition that rotates with the error.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    M    = gjToolbox.frames.rtn(r, v)
+    drtn = gjToolbox.frames.toRtn(dr, r, v)
+    dxyz = gjToolbox.frames.fromRtn(drtn, r, v)
+</pre>
+<h2>PROPERTIES</h2>
+<pre>    (none) A namespace for three static methods; it holds no state.
+</pre>
+<h2>METHODS</h2>
+<pre>    rtn       (Static) The rotation whose ROWS are the triad. INPUTS r, v
+              double [3 x N]. OUTPUT M double [3 x 3 x N], mapping an
+              inertial vector to RTN as M(:,:,k) * x.
+    toRtn     (Static) Rotate a history of vectors into RTN. INPUTS dr
+              double [3 x N], r, v double [3 x N] - the REFERENCE state.
+              OUTPUT drtn double [3 x N].
+    fromRtn   (Static) The inverse rotation. INPUTS drtn, r, v double
+              [3 x N]. OUTPUT dxyz double [3 x N].
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:frames:size        R, V or the vector history is not 3-by-N,
+                                 or the three disagree in N.
+    gjToolbox:frames:degenerate  |r| is zero, or r and v are parallel so
+                                 that r x v vanishes and the orbit normal
+                                 is undefined. A radial trajectory has no
+                                 along-track direction, and returning NaN
+                                 for it would put NaN into an error plot
+                                 with nothing to say where it came from.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    Vectorised over N throughout, with no loop: the triad is three 3-by-N
+    normalisations and two cross products, assembled into a 3-by-3-by-N
+    page array, and applied with pagemtimes. fromRtn uses pagetranspose
+    rather than a second assembly, because the inverse of a rotation is
+    its transpose and computing it twice is how the two drift apart.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    r = [6878e3; 0; 0];
+    v = [0; 7.613e3; 0];
+    M = gjToolbox.frames.rtn(r, v);
+    radialOffset = gjToolbox.frames.toRtn([10; 0; 0], r, v)   % [10 0 0]
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Vallado, D. A. (2013). Fundamentals of Astrodynamics and Applications,
+    4th ed., section 3.4, for RSW and its neighbours.
+    Montenbruck, O. and Gill, E. (2000). Satellite Orbits, section 7.1.
+
+  See also GJTOOLBOX.COMPARE, GJTOOLBOX.INVARIANTS.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

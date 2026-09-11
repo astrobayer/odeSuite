@@ -1,0 +1,260 @@
+function cmp = compare(a, b, opt)
+%COMPARE Two arcs on a common grid, differenced in the frame orbit people read.
+%   EACH SOLUTION IS RESAMPLED WITH ITS OWN NATIVE INTERPOLANT (P-15), and
+%   that is the whole reason this function exists rather than a subtraction
+%   at the caller. Two arcs integrated at different steps do not share
+%   nodes; interpolating one of them with the OTHER's polynomial injects a
+%   foreign interpolation error into the difference, and that error looks
+%   exactly like the integration error being measured. Here each solution
+%   answers for itself through gjToolbox.Solution.eval, so the only error in
+%   the difference is the two arcs' own.
+%
+%   THE ALONG-TRACK EXPONENT IS THE POINT. |along-track| ~ t when the energy
+%   is right and ~ t^2 when it is drifting: a wrong semi-major axis is a
+%   wrong mean motion, and the phase error accumulates on top of the
+%   position error. The exponent turns "the error is large" into "the error
+%   is large FOR THIS REASON", which is how the 930x defect in v1.8 was
+%   found. It is reported with the RMS residual of its own log-log fit, so
+%   an exponent fitted to something that is not a power law is visible as a
+%   large residual rather than read as a clean answer.
+%
+%   SYNTAX
+%     cmp = gjToolbox.compare(solA, solB)
+%     cmp = gjToolbox.compare(solA, truthFcn)
+%     cmp = gjToolbox.compare(..., Times = tq)
+%     cmp = gjToolbox.compare(..., Frame = "xyz")
+%
+%   INPUTS
+%     solA  gjToolbox.Solution [1 x 1]  The REFERENCE. Its state builds the
+%                             RTN triad and the difference is A minus B, so
+%                             swapping the two flips every sign.
+%     b     gjToolbox.Solution [1 x 1] | function_handle  The other arc, or
+%                             a truth function [r, v] = f(t) taking t
+%                             [1 x K] and returning 3-by-K.
+%     Times double [1 x K]    Comparison times, s from the epoch. Default:
+%                             solA's own nodes that lie inside the overlap,
+%                             because they are the times at which A needs no
+%                             interpolation at all.
+%     Frame string [1 x 1]    "rtn" (default) or "xyz" - which the plot
+%                             draws. BOTH are always computed and stored.
+%
+%   OUTPUTS
+%     cmp  gjToolbox.Comparison [1 x 1]
+%
+%   ERRORS
+%     gjToolbox:compare:epoch    The two arcs carry DIFFERENT epochs. Every
+%                                solution reports T from zero, so two arcs
+%                                over different absolute windows look
+%                                simultaneous; this is the only thing that
+%                                can tell them apart.
+%     gjToolbox:compare:overlap  The two spans do not overlap. A GUARD
+%                                RATHER THAN A REACHABLE STATE today: every
+%                                solution's T starts at zero, so two arcs
+%                                always overlap and the epoch check above is
+%                                what actually protects the caller. It is
+%                                kept because it is the invariant the
+%                                comparison rests on, and it would fire the
+%                                day the time convention changes.
+%     gjToolbox:compare:times    A requested time lies outside one of the
+%                                arcs, or fewer than two times remain.
+%     gjToolbox:compare:input    B is neither a Solution nor a handle.
+%     gjToolbox:compare:truth    The truth function did not return two
+%                                3-by-K arrays.
+%
+%   ALGORITHM
+%     Resample both, difference, rotate the difference into RTN with
+%     gjToolbox.frames using A's state, then summarise. The exponent is a
+%     straight line through log|along-track| against log(t - t0), over the
+%     samples where both are positive.
+%
+%   EXAMPLE
+%     coarse = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
+%         [0 86400], [6878e3; 0; 0], [0; 7.613e3; 0], ...
+%         gjToolbox.Options(Order = 4, Step = 240));
+%     fine = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
+%         [0 86400], [6878e3; 0; 0], [0; 7.613e3; 0], ...
+%         gjToolbox.Options(Order = 12, Step = 30));
+%     cmp = gjToolbox.compare(fine, coarse);
+%     cmp.report();
+%
+%   REFERENCES
+%     Montenbruck, O. and Gill, E. (2000). Satellite Orbits, section 7.1.
+%
+%   See also GJTOOLBOX.COMPARISON, GJTOOLBOX.FRAMES, GJTOOLBOX.INVARIANTS.
+
+%   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
+%   provenance.
+%   Generated 2026-09-11 15:55 UTC by Claude (Anthropic).
+
+arguments
+    a (1, 1) gjToolbox.Solution
+    b
+    opt.Times (1, :) double = []
+    opt.Frame (1, 1) string {mustBeMember(opt.Frame, ["rtn", "xyz"])} = "rtn"
+end
+
+iCheckEpoch(a, b);
+tq = iTimes(a, b, opt.Times);
+% EVAL RETURNS K-BY-N, which is what a caller reads, and everything below
+% works in the 3-BY-N orientation gjToolbox.frames takes. The transpose is
+% here, once, rather than at four call sites.
+[rA, vA] = a.eval(tq);
+rA = rA.';
+vA = vA.';
+[rB, vB] = iSample(b, tq);
+
+dR = rA - rB;
+dV = vA - vB;
+dRrtn = gjToolbox.frames.toRtn(dR, rA, vA);
+dVrtn = gjToolbox.frames.toRtn(dV, rA, vA);
+
+cmp = gjToolbox.Comparison(struct( ...
+    'T', tq(:), ...
+    'Position', dR.', ...
+    'Velocity', dV.', ...
+    'PositionRtn', dRrtn.', ...
+    'VelocityRtn', dVrtn.', ...
+    'Frame', opt.Frame, ...
+    'Stats', iStats(tq, dR, dV, dRrtn)));
+end
+
+% =========================================================================
+function iCheckEpoch(a, b)
+%ICHECKEPOCH Two arcs at different epochs are not simultaneous.
+%   EVERY SOLUTION'S T STARTS AT ZERO. gjToolbox.Grid.fromSpan re-bases each
+%   run onto its own tspan(1), so an arc over [0 1800] and an arc over
+%   [3600 5400] both report T = 0 .. 1800 and NOTHING IN T DISTINGUISHES
+%   THEM. Differencing them node for node would compare two different hours
+%   of the orbit and report the result as an integration error.
+%
+%   The epoch is the only thing that can tell them apart, so when both arcs
+%   carry one and the two differ, this refuses. When either is NaT there is
+%   nothing to compare against and the arc-relative reading is all there is -
+%   which is why the help says the caller owns that choice.
+if ~isa(b, 'gjToolbox.Solution')
+    return
+end
+ea = a.Grid.Epoch;
+eb = b.Grid.Epoch;
+if isnat(ea) || isnat(eb) || ea == eb
+    return
+end
+error('gjToolbox:compare:epoch', ...
+    ['The arcs are anchored to different epochs, %s and %s TAI, and every ' ...
+     'solution reports T from zero - so their times look identical and ' ...
+     'are not. Re-propagate both from one epoch, or pass arcs without an ' ...
+     'epoch and accept the arc-relative reading deliberately.'], ...
+    string(ea, 'yyyy-MM-dd HH:mm:ss'), string(eb, 'yyyy-MM-dd HH:mm:ss'));
+end
+
+% =========================================================================
+function tq = iTimes(a, b, requested)
+%ITIMES The overlap, and A's own nodes inside it unless told otherwise.
+[loA, hiA] = bounds(a.T);
+if isa(b, 'gjToolbox.Solution')
+    [loB, hiB] = bounds(b.T);
+else
+    % A TRUTH FUNCTION IS DEFINED EVERYWHERE A IS. It is analytic; there is
+    % no history to run off the end of.
+    loB = loA;
+    hiB = hiA;
+end
+lo = max(loA, loB);
+hi = min(hiA, hiB);
+if hi < lo
+    error('gjToolbox:compare:overlap', ...
+        ['The arcs do not overlap: one covers [%.17g %.17g] s and the ' ...
+         'other [%.17g %.17g]. There is no time at which both exist, so ' ...
+         'this refuses rather than differencing an empty set - which ' ...
+         'would report a maximum difference of zero and read as perfect ' ...
+         'agreement.'], loA, hiA, loB, hiB);
+end
+
+if isempty(requested)
+    tq = a.T(a.T >= lo & a.T <= hi).';
+else
+    tq = requested;
+    outside = tq < lo | tq > hi;
+    if any(outside)
+        error('gjToolbox:compare:times', ...
+            ['%d requested time(s) lie outside the overlap [%.17g ' ...
+             '%.17g] s, the first of them %.17g. Dense output does not ' ...
+             'extrapolate (decision D-62), so these cannot be ' ...
+             'answered.'], sum(outside), lo, hi, tq(find(outside, 1)));
+    end
+end
+
+if numel(tq) < 2
+    error('gjToolbox:compare:times', ...
+        ['A comparison needs at least two times; %d lie in the overlap ' ...
+         '[%.17g %.17g] s.'], numel(tq), lo, hi);
+end
+end
+
+% =========================================================================
+function [r, v] = iSample(b, tq)
+%ISAMPLE The other arc, through ITS OWN interpolant or its own formula.
+if isa(b, 'gjToolbox.Solution')
+    [r, v] = b.eval(tq);
+    r = r.';
+    v = v.';
+    return
+end
+if ~isa(b, 'function_handle')
+    error('gjToolbox:compare:input', ...
+        ['The second argument must be a gjToolbox.Solution or a truth ' ...
+         'function [r, v] = f(t); got %s.'], gjToolbox.valueSummary(b));
+end
+[r, v] = b(tq);
+if ~isequal(size(r), [3 numel(tq)]) || ~isequal(size(v), [3 numel(tq)])
+    error('gjToolbox:compare:truth', ...
+        ['The truth function must return two 3-by-%d arrays for %d ' ...
+         'times; got %s and %s.'], numel(tq), numel(tq), ...
+        mat2str(size(r)), mat2str(size(v)));
+end
+end
+
+% =========================================================================
+function stats = iStats(tq, dR, dV, dRrtn)
+%ISTATS The summary, and the along-track exponent with its own residual.
+posNorm = vecnorm(dR);
+velNorm = vecnorm(dV);
+[p, resid] = iExponent(tq, abs(dRrtn(2, :)));
+stats = struct( ...
+    'MaxPosition', max(posNorm), ...
+    'RmsPosition', sqrt(mean(posNorm .^ 2)), ...
+    'MaxVelocity', max(velNorm), ...
+    'RmsVelocity', sqrt(mean(velNorm .^ 2)), ...
+    'MaxRtn', max(abs(dRrtn), [], 2).', ...
+    'RmsRtn', sqrt(mean(dRrtn .^ 2, 2)).', ...
+    'AlongTrackExponent', p, ...
+    'AlongTrackResidual', resid);
+end
+
+% =========================================================================
+function [p, resid] = iExponent(tq, e)
+%IEXPONENT The fitted p in e ~ t^p, measured from the start of the overlap.
+%   NaN RATHER THAN A NUMBER when there is nothing to fit. Two solutions
+%   that agree exactly have no error to take a logarithm of, and returning
+%   0 there would read as "the error is constant" rather than "there is no
+%   error".
+t0 = tq(1);
+dt = tq - t0;
+keep = dt > 0 & e > 0 & isfinite(e);
+if sum(keep) < 3
+    p = NaN;
+    resid = NaN;
+    return
+end
+x = log(dt(keep));
+y = log(e(keep));
+xbar = mean(x);
+sxx = sum((x - xbar) .^ 2);
+if sxx == 0
+    p = NaN;
+    resid = NaN;
+    return
+end
+p = sum((x - xbar) .* (y - mean(y))) / sxx;
+resid = sqrt(mean((y - (mean(y) + p * (x - xbar))) .^ 2));
+end

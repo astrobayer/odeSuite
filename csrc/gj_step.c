@@ -1,0 +1,112 @@
+/* gj_step.c - see gj_step.h. Plain C99, no MATLAB headers.
+ *
+ * THE ARITHMETIC IS THE MATLAB KERNEL'S, TERM FOR TERM. Where coreStep.m
+ * contracts the window with a matrix product, this contracts it with an
+ * explicitly Neumaier-compensated loop - MATLAB's product and a naive C loop
+ * associate differently, and comparing two implementations that differ in
+ * summation order tells you nothing about whether the port is right. The
+ * Python mirror uses math.fsum, which is exactly rounded and therefore
+ * stricter than either; agreement with it to a few ulp is the check.
+ *
+ * Generated 2026-09-11 by Claude (Anthropic).
+ */
+
+#include "gj_step.h"
+
+#include <math.h>
+
+/* One Neumaier accumulate. Neumaier rather than Kahan for the reason the
+ * MATLAB and Python versions give: Kahan loses the correction when the
+ * increment is LARGER than the running total, which for a sum that starts
+ * near zero is every early step. */
+static void neumaier(double *total, double *comp, double value)
+{
+    const double t = *total + value;
+    if (fabs(*total) >= fabs(value)) {
+        *comp += (*total - t) + value;
+    } else {
+        *comp += (value - t) + *total;
+    }
+    *total = t;
+}
+
+/* sum_j row[j] * window[j][i], compensated, over the ring starting at slot. */
+static double contract(const gj_state *st, const double *row, int i, int shift)
+{
+    double total = 0.0, comp = 0.0;
+    const int nm = st->n * st->m;
+    int j;
+    for (j = 0; j < st->M; ++j) {
+        const int node = (st->slot + j + shift) % st->M;
+        neumaier(&total, &comp, row[j] * st->Aw[node * nm + i]);
+    }
+    return total + comp;
+}
+
+int gj_step(gj_state *st, gj_accel_fn accel, void *user, int iters)
+{
+    const int nm = st->n * st->m;
+    const double h = st->h;
+    const double h2 = h * h;
+    /* Zeroed because the compiler cannot prove nm covers them, and a
+     * maybe-uninitialized warning that is a false positive is still a
+     * warning the next reader has to re-derive. */
+    double Rp[3 * 16] = {0}, Vp[3 * 16] = {0}, A1[3 * 16] = {0};
+    double sHalfVal[3 * 16] = {0}, SVal[3 * 16] = {0};
+    int i, it, charged = 0;
+
+    /* The two summed recurrences, in the order the summed form defines:
+     * sHalf advances by the NEWEST acceleration, then S advances by the new
+     * sHalf. Doing these the other way round costs an order and still runs. */
+    const int top = (st->slot + st->M - 1) % st->M;
+    for (i = 0; i < nm; ++i) {
+        neumaier(&st->sHalf[i], &st->sHalfComp[i], st->Aw[top * nm + i]);
+        sHalfVal[i] = st->sHalf[i] + st->sHalfComp[i];
+    }
+    for (i = 0; i < nm; ++i) {
+        neumaier(&st->S[i], &st->SComp[i], sHalfVal[i]);
+        SVal[i] = st->S[i] + st->SComp[i];
+    }
+
+    for (i = 0; i < nm; ++i) {
+        Rp[i] = h2 * (SVal[i] + contract(st, st->aPredict, i, 0));
+        Vp[i] = h * (sHalfVal[i] + contract(st, st->bPredictStep, i, 0));
+    }
+
+    const long node = st->node + 1;
+    const double t = st->t0 + (double)node * h;
+
+    accel(t, Rp, Vp, A1, st->n, st->m, user);
+    ++charged;
+
+    for (it = 0; it < iters; ++it) {
+        /* The corrector window is the current one with the oldest node
+         * dropped and A1 appended. Writing A1 into the oldest slot IS that
+         * shift, which is why the ring exists. */
+        const int oldest = st->slot;
+        for (i = 0; i < nm; ++i) {
+            st->Aw[oldest * nm + i] = A1[i];
+        }
+        for (i = 0; i < nm; ++i) {
+            const double s = sHalfVal[i] + A1[i] / 2.0;
+            Rp[i] = h2 * (SVal[i] + contract(st, st->aCorrect, i, 1));
+            Vp[i] = h * (s + contract(st, st->bCorrect, i, 1));
+        }
+        /* THE FINAL EVALUATE IS NOT OPTIONAL. PECE is predict, evaluate,
+         * correct, EVALUATE: what enters the table is the acceleration at the
+         * CORRECTED state. Storing the predictor's costs an order and looks
+         * like a working integrator. */
+        accel(t, Rp, Vp, A1, st->n, st->m, user);
+        ++charged;
+    }
+
+    for (i = 0; i < nm; ++i) {
+        st->Aw[st->slot * nm + i] = A1[i];
+        st->R[i] = Rp[i];
+        st->V[i] = Vp[i];
+    }
+    st->slot = (st->slot + 1) % st->M;
+    st->node = node;
+    st->evals += charged;
+    return charged;
+}

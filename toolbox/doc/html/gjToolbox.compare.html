@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.compare</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.compare</h1>
+<p class="lead">Two arcs on a common grid, differenced in the frame orbit people read.</p>
+<pre>COMPARE Two arcs on a common grid, differenced in the frame orbit people read.
+  EACH SOLUTION IS RESAMPLED WITH ITS OWN NATIVE INTERPOLANT (P-15), and
+  that is the whole reason this function exists rather than a subtraction
+  at the caller. Two arcs integrated at different steps do not share
+  nodes; interpolating one of them with the OTHER's polynomial injects a
+  foreign interpolation error into the difference, and that error looks
+  exactly like the integration error being measured. Here each solution
+  answers for itself through gjToolbox.Solution.eval, so the only error in
+  the difference is the two arcs' own.
+
+  THE ALONG-TRACK EXPONENT IS THE POINT. |along-track| ~ t when the energy
+  is right and ~ t^2 when it is drifting: a wrong semi-major axis is a
+  wrong mean motion, and the phase error accumulates on top of the
+  position error. The exponent turns "the error is large" into "the error
+  is large FOR THIS REASON", which is how the 930x defect in v1.8 was
+  found. It is reported with the RMS residual of its own log-log fit, so
+  an exponent fitted to something that is not a power law is visible as a
+  large residual rather than read as a clean answer.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    cmp = gjToolbox.compare(solA, solB)
+    cmp = gjToolbox.compare(solA, truthFcn)
+    cmp = gjToolbox.compare(..., Times = tq)
+    cmp = gjToolbox.compare(..., Frame = "xyz")
+</pre>
+<h2>INPUTS</h2>
+<pre>    solA  gjToolbox.Solution [1 x 1]  The REFERENCE. Its state builds the
+                            RTN triad and the difference is A minus B, so
+                            swapping the two flips every sign.
+    b     gjToolbox.Solution [1 x 1] | function_handle  The other arc, or
+                            a truth function [r, v] = f(t) taking t
+                            [1 x K] and returning 3-by-K.
+    Times double [1 x K]    Comparison times, s from the epoch. Default:
+                            solA's own nodes that lie inside the overlap,
+                            because they are the times at which A needs no
+                            interpolation at all.
+    Frame string [1 x 1]    "rtn" (default) or "xyz" - which the plot
+                            draws. BOTH are always computed and stored.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    cmp  gjToolbox.Comparison [1 x 1]
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:compare:epoch    The two arcs carry DIFFERENT epochs. Every
+                               solution reports T from zero, so two arcs
+                               over different absolute windows look
+                               simultaneous; this is the only thing that
+                               can tell them apart.
+    gjToolbox:compare:overlap  The two spans do not overlap. A GUARD
+                               RATHER THAN A REACHABLE STATE today: every
+                               solution's T starts at zero, so two arcs
+                               always overlap and the epoch check above is
+                               what actually protects the caller. It is
+                               kept because it is the invariant the
+                               comparison rests on, and it would fire the
+                               day the time convention changes.
+    gjToolbox:compare:times    A requested time lies outside one of the
+                               arcs, or fewer than two times remain.
+    gjToolbox:compare:input    B is neither a Solution nor a handle.
+    gjToolbox:compare:truth    The truth function did not return two
+                               3-by-K arrays.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    Resample both, difference, rotate the difference into RTN with
+    gjToolbox.frames using A's state, then summarise. The exponent is a
+    straight line through log|along-track| against log(t - t0), over the
+    samples where both are positive.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    coarse = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
+        [0 86400], [6878e3; 0; 0], [0; 7.613e3; 0], ...
+        gjToolbox.Options(Order = 4, Step = 240));
+    fine = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
+        [0 86400], [6878e3; 0; 0], [0; 7.613e3; 0], ...
+        gjToolbox.Options(Order = 12, Step = 30));
+    cmp = gjToolbox.compare(fine, coarse);
+    cmp.report();
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Montenbruck, O. and Gill, E. (2000). Satellite Orbits, section 7.1.
+
+  See also GJTOOLBOX.COMPARISON, GJTOOLBOX.FRAMES, GJTOOLBOX.INVARIANTS.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

@@ -16,13 +16,18 @@ Generated 2026-07-31 21:05 UTC by Claude Opus 5 (Anthropic).
 
 from __future__ import annotations
 
+import os
 import re
 import math
+import shutil
+import subprocess
+import tempfile
 import time
 import unittest
 from fractions import Fraction as F
 from pathlib import Path
 
+import gj_diag_mirror
 import gj_encke_mirror
 import gj_grid_mirror
 import gj_kepler_mirror
@@ -1360,6 +1365,173 @@ class TestEncke(unittest.TestCase):
             d, dv = gj_kernel_mirror.step(accel, st, 1)[:2]
         self.assertEqual(max(abs(x) for x in d), 0.0)
         self.assertEqual(max(abs(x) for x in dv), 0.0)
+
+
+# ===========================================================================
+# MIRROR - gjToolbox.invariants, gjToolbox.frames, gjToolbox.compare
+# ===========================================================================
+class TestDiagnostics(unittest.TestCase):
+    """The L7 statistics, validated before MATLAB transcribes them.
+
+    THE PARALLEL COMPUTING TOOLBOX IS THIS PROJECT'S ONLY OPTIONAL
+    DEPENDENCY, so there is no Statistics Toolbox and no tcdf() on either
+    side. The t tail is computed from the regularized incomplete beta by its
+    continued fraction, and the oracle is two closed forms that owe the
+    continued fraction nothing plus a published table of critical values.
+    """
+
+    def test_t_tail_matches_its_closed_forms(self):
+        """[REFERENCE] df = 1 and df = 2 have exact expressions; use them."""
+        for df, closed in (
+                (1, lambda t: 1 - (2 / math.pi) * math.atan(t)),
+                (2, lambda t: 1 - t / math.sqrt(2 + t * t))):
+            for t in (0.1, 0.5, 1.0, 2.0, 5.0, 12.706, 50.0):
+                self.assertAlmostEqual(
+                    gj_diag_mirror.t_two_sided(t, df), closed(t), delta=1e-13,
+                    msg=f"df={df}, t={t}")
+
+    def test_t_tail_matches_published_critical_values(self):
+        """[REFERENCE] Student's table, to the digits the table carries."""
+        table = [(12.706, 1, 0.05), (4.303, 2, 0.05), (2.776, 4, 0.05),
+                 (2.228, 10, 0.05), (2.086, 20, 0.05), (1.960, 1e7, 0.05),
+                 (9.925, 2, 0.01), (3.169, 10, 0.01)]
+        for t, df, want in table:
+            got = gj_diag_mirror.t_two_sided(t, df)
+            # 1e-4: the tables are published to three or four digits, so
+            # this is the ORACLE's precision and not the code's.
+            self.assertAlmostEqual(got, want, delta=1e-4,
+                                   msg=f"t={t}, df={df}")
+
+    def test_secular_fraction_separates_bounded_from_drifting(self):
+        """[PROPERTY] The number P-27 exists for, on prescribed series."""
+        n = 2000
+        t = [i * 60.0 for i in range(n)]
+        span = t[-1]
+        osc = [1e-14 * math.sin(2 * math.pi * x / 5676) for x in t]
+
+        def fraction(d):
+            slope, _, _ = gj_diag_mirror.secular(t, d)
+            return abs(slope) * span / max(abs(x) for x in d)
+
+        bounded = fraction(osc)
+        ramped = fraction([osc[i] + 10e-14 * t[i] / span for i in range(n)])
+        self.assertLess(bounded, 0.25, f"bounded read as secular: {bounded}")
+        self.assertGreater(ramped, 0.75, f"ramp read as bounded: {ramped}")
+
+    def test_zero_baseline_drift_is_absolute(self):
+        """[UNIT] v1.8's rule: no relative change from zero."""
+        self.assertEqual(gj_diag_mirror.drift([0.0, 2.0, 5.0]),
+                         [0.0, 2.0, 5.0])
+        self.assertEqual(gj_diag_mirror.drift([4.0, 6.0, 8.0]),
+                         [0.0, 0.5, 1.0])
+
+    def test_rtn_triad_is_right_handed_and_radial_first(self):
+        """[PROPERTY] Orthonormal, det +1, and the first axis is r/|r|."""
+        M = gj_diag_mirror.rtn([7e6, 0.0, 0.0], [0.0, 7.5e3, 0.0])
+        self.assertEqual(M, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0],
+                             [0.0, 0.0, 1.0]])
+        r = [7.0e6, 2.5e6, 1.2e6]
+        v = [2.6e3, 6.7e3, 1.9e3]
+        M = gj_diag_mirror.rtn(r, v)
+        for i in range(3):
+            for j in range(3):
+                dot = sum(M[i][k] * M[j][k] for k in range(3))
+                self.assertAlmostEqual(dot, 1.0 if i == j else 0.0, places=14)
+        rn = math.sqrt(sum(x * x for x in r))
+        for k in range(3):
+            self.assertAlmostEqual(M[0][k], r[k] / rn, places=14)
+
+
+# ===========================================================================
+# MIRROR - the C prototype in csrc/, against this same kernel
+# ===========================================================================
+class TestNativeKernel(unittest.TestCase):
+    """Does the C step agree with the mirror, and what does it cost?
+
+    THE C IS A PROTOTYPE, NOT A SHIPPED LAYER (decision D-67). It exists to
+    answer one question - how much of the MATLAB stepper's per-step cost is
+    interpreter overhead a MEX kernel could remove - and a timing taken from a
+    program that computes the wrong answer measures nothing. This is the
+    correctness half.
+
+    IT WILL NOT AGREE TO THE LAST BIT. The mirror contracts the window with
+    math.fsum, which is exactly rounded; the C uses a Neumaier-compensated
+    loop; MATLAB uses a matrix product. Three summation orders cannot give one
+    answer, and tuning any of them to match another would destroy the
+    independence that makes the comparison evidence.
+    """
+
+    MU, RE, J2 = 3.986004418e14, 6378136.3, 1.0826359e-3
+    CSRC = rc.REPO_ROOT / "csrc"
+
+    @classmethod
+    def accel(cls, t, r, v):
+        k = 1.5 * cls.J2 * cls.MU * cls.RE * cls.RE
+        rn = math.sqrt(sum(x * x for x in r))
+        r2 = rn * rn
+        f = 5.0 * r[2] * r[2] / r2
+        shape = (f - 1.0, f - 1.0, f - 3.0)
+        return [-cls.MU * r[i] / (rn * r2) + k / (r2 * r2 * rn) * r[i] * shape[i]
+                for i in range(3)]
+
+    def build(self, main):
+        """Compile one C entry point with the kernel, or skip saying why."""
+        cc = os.environ.get("CC") or shutil.which("cc") or shutil.which("gcc")
+        if cc is None:
+            self.skipTest("no C compiler on PATH; the native prototype "
+                          "cannot be built here")
+        out = Path(tempfile.mkdtemp()) / "a.out"
+        subprocess.run(
+            [cc, "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror", "-o",
+             str(out), str(self.CSRC / "gj_step.c"), str(self.CSRC / main),
+             "-lm"], check=True, capture_output=True, text=True)
+        return out
+
+    def test_c_step_agrees_with_the_mirror(self):
+        """[REFERENCE] The C kernel reproduces the mirror to a few ulp."""
+        order, h, steps = 8, 60.0, 200
+        r0 = [6878e3, 0.0, 0.0]
+        sp = math.sqrt(self.MU / 6878e3)
+        v0 = [0.0, sp * math.cos(0.9), sp * math.sin(0.9)]
+        st, _ = gj_kernel_mirror.startup(self.accel, order, 0.0, r0, v0, h)
+        C = st.C
+
+        vals = [3, 1, C["M"], h, st.t0, st.node, steps, 1]
+        for row in ("aPredict", "bPredictStep", "aCorrect", "bCorrect"):
+            vals += list(C[row])
+        vals += list(st.sHalf.value()) + list(st.S.value())
+        vals += [0.0] * 6          # R and V are outputs of the step, not inputs
+        for w in st.window:
+            vals += list(w)
+
+        exe = self.build("gj_check.c")
+        done = subprocess.run([str(exe)], input=" ".join(repr(x) for x in vals),
+                              capture_output=True, text=True, check=True)
+        got = done.stdout.split()
+        c_r = [float(x) for x in got[0:3]]
+        c_v = [float(x) for x in got[3:6]]
+        c_evals = int(got[6])
+
+        before = st.evals
+        for _ in range(steps):
+            r, v = gj_kernel_mirror.step(self.accel, st, 1)[:2]
+
+        # THE COUNT IS EXACT OR THE PORT IS WRONG. PECE is two evaluations a
+        # step whatever the language, and a port that quietly took three would
+        # be faster per step and slower per arc.
+        self.assertEqual(c_evals, st.evals - before)
+        self.assertEqual(c_evals, 2 * steps)
+
+        worst = max(abs(c_r[i] - r[i]) / abs(r[i]) for i in range(3))
+        # 50 ulp over 200 steps. Measured: 10.2. The bound is loose enough
+        # that a different compiler's fused multiply-add does not fail it and
+        # tight enough that a wrong coefficient row does.
+        self.assertLess(worst, 50 * 2.220446049250313e-16,
+                        f"C and the mirror differ by {worst:.3e} relative")
+
+    def test_c_kernel_builds_without_warnings(self):
+        """[CONTRACT] -Wall -Wextra -Werror, so the prototype starts clean."""
+        self.build("gj_bench.c")
 
 
 # ===========================================================================

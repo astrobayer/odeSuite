@@ -3820,6 +3820,16 @@ because its right-hand side is a difference (D-66). Tier B throughout: three tes
 `test_l0_mirror.TestEncke` and a byte-exact Python mirror of `exportHelpHtml`
 (`tools/python/make_doc_html.py`) stand in for the MATLAB that was not available.
 
+**AN L6 FINDING, OWED AND NOT FIXED HERE.** `gjToolbox.propagate` calls
+`coreEvents` once per SEGMENT, and `coreEvents` refines inside the LAST STEP of
+the state it is given. An arc without breakpoints is one segment, so a crossing
+anywhere but in the final step is never looked for — `Options.Events` documents
+the ODE convention, which a caller will read as "every crossing". It was found
+by `tEncke.tEventsSeeTheTotalState`, whose span is now chosen to put the
+crossing in the last step with that reason written into the test. Fixing it
+belongs to L6: `coreEvents` would have to be driven per step, or per collected
+block, and that is a second change in a review about the dynamics interface.
+
 **Critical path to v3.0-minimal:** L0 → L1 → L2 → L3 → L4 → L5 → L6, with `stormerCowell` and
 `rkn1210` pulled forward from L8 into L4. That is seven prompts to a correct, epoch-exact,
 exactly-coefficiented, POD-capable propagator.

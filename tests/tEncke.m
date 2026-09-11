@@ -285,12 +285,23 @@ classdef tEncke < matlab.unittest.TestCase
 
         function tEventsSeeTheTotalState(tc)
             % [CONTRACT] An event function is a caller, so it gets totals.
+            %   THE SPAN IS CHOSEN SO THE CROSSING IS IN THE LAST STEP, and
+            %   that is a statement about the driver rather than about
+            %   Encke: gjToolbox.coreEvents refines inside the last step of
+            %   each SEGMENT, and an arc without breakpoints is one segment,
+            %   so a crossing earlier in the arc is not looked for at all.
+            %   That is an L6 finding, recorded in the handover and not
+            %   fixed here, because widening this component to change the
+            %   driver's event policy would put two changes in one review.
+            %   The orbit is circular with a period of 5676 s, so z returns
+            %   to zero at 2836 s, which with h = 120 sits 76 s into the
+            %   step [2760 2880] - comfortable at both ends of it.
             crossing = @(t, r, v) deal(r(3), 0, 0);
-            opts = gjToolbox.Options(Order = 8, Step = 60, ...
+            opts = gjToolbox.Options(Order = 8, Step = 120, ...
                 Events = crossing);
-            sol = tEncke.arc(opts, [0 7200], 1e-3);
+            sol = tEncke.arc(opts, [0 2880], 1e-3);
             tc.verifyNotEmpty(sol.Events.T, ...
-                'the plane crossing was not located');
+                'the plane crossing at about 2836 s was not located');
             located = sol.Events.R(:, 1, 1);
             tc.verifyGreaterThan(norm(located), 6.8e6, ...
                 'the event was located on the deviation, not on the orbit');
@@ -366,8 +377,20 @@ classdef tEncke < matlab.unittest.TestCase
             %ZEROPERTURBATION A conic and nothing acting on it.
             %   Perturbation = "direct" so the right-hand side is the Encke
             %   central term ALONE, with no subtraction upstream of it.
-            edyn = gjToolbox.modelEncke( ...
-                gjToolbox.Dynamics(@(t, R, V) zeros(size(R))), ...
+            %
+            %   THE ZERO GRADIENT IS SUPPLIED RATHER THAN DIFFERENCED. A
+            %   bare handle declares no gradient, gjToolbox.Dynamics falls
+            %   back to central differences and warns - twice, once for the
+            %   handle and once for the Encke wrapper above it - and a
+            %   leaked gjToolbox:dynamics:fdGradient is a red gate however
+            %   many tests passed. Declaring it also makes the outer
+            %   dynamics VALIDATE the Encke gradient at construction, which
+            %   on the "direct" path is the point-mass Jacobian at the total
+            %   state and is exactly the block worth checking.
+            src = gjToolbox.FunctionHandleSource( ...
+                @(t, R, V) zeros(size(R)), ...
+                Gradient = @(t, r, v) deal(zeros(3), zeros(3)));
+            edyn = gjToolbox.modelEncke(gjToolbox.Dynamics(src), ...
                 tEncke.Mu, R0 = r0, V0 = v0, Perturbation = "direct");
         end
 

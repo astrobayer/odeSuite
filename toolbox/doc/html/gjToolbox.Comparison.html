@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.Comparison</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.Comparison</h1>
+<p class="lead">The difference between two arcs, in the frame orbit people read.</p>
+<pre>COMPARISON The difference between two arcs, in the frame orbit people read.
+  Returned by gjToolbox.compare. It is a value object rather than a bare
+  struct for one reason: plot(cmp) has to dispatch somewhere, and P-29
+  asks for the standard three-panel RTN error plot to be one call.
+
+  WHY RTN AND NOT XYZ. A position difference in inertial XYZ is three
+  numbers that mix the orbit's own geometry into the error: a 10 m
+  along-track lag appears in all three components and in different
+  proportions every few minutes. The same difference in radial /
+  along-track / cross-track separates the three failure modes an orbit
+  analyst knows by name - an energy error grows along-track, a plane error
+  is cross-track, a radius error is radial - so BOTH are reported and the
+  RTN one is what the plot draws.
+
+  THE ALONG-TRACK EXPONENT IS THE DIAGNOSTIC THAT PAYS FOR THIS CLASS.
+  Along-track error grows like t when the energy is right and like t^2
+  when it is drifting, because a wrong semi-major axis is a wrong mean
+  motion and the phase error accumulates on top of the position error.
+  Fitting the exponent turns "the error is large" into "the error is large
+  FOR THIS REASON" - it is how the 930x defect in v1.8 was found.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    cmp = gjToolbox.compare(solA, solB)
+    s   = cmp.series()
+    cmp.plot()
+</pre>
+<h2>PROPERTIES</h2>
+<pre>    T          double [N x 1]  Comparison times, s from the epoch.
+    Position   double [N x 3]  A minus B, inertial XYZ, m.
+    Velocity   double [N x 3]  A minus B, inertial XYZ, m/s.
+    PositionRtn double [N x 3] The same difference in radial / along-track
+                               / cross-track, m. The triad is built from
+                               SOLUTION A, the reference.
+    VelocityRtn double [N x 3] m/s.
+    Frame      string [1 x 1]  Which frame the plot draws. "rtn" | "xyz".
+    Stats      struct [1 x 1]  .MaxPosition, .RmsPosition, .MaxVelocity,
+                               .RmsVelocity - scalars over the norm;
+                               .MaxRtn, .RmsRtn - 1-by-3, per axis;
+                               .AlongTrackExponent - the fitted p in
+                               |along-track| ~ t^p, NaN when fewer than
+                               three samples are positive in both;
+                               .AlongTrackResidual - the RMS of the
+                               log-log fit, so a meaningless exponent is
+                               visible as a large residual rather than
+                               read as a clean power law.
+</pre>
+<h2>METHODS</h2>
+<pre>    series   The data the plot draws, as a struct of three N-by-1 columns
+             and their labels. INPUTS none. OUTPUT s struct [1x1] with
+             .T, .Y double [N x 3], .Labels string [1 x 3], .Units string.
+             THE GATE TESTS THIS, not the rendering: see decision D-71.
+    plot     The three-panel error plot. INPUT ax (optional) a
+             matlab.graphics.axis.Axes array [1 x 3]. OUTPUT none.
+    report   A one-call text summary. INPUTS none. OUTPUT text string
+             [1 x 1] when an output is asked for; printed otherwise.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:comparison:axes  PLOT was given something that is not three
+                               axes.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    Nothing is computed here: gjToolbox.compare fills every property and
+    this class only presents them. That split is deliberate - a value
+    object that recomputes on access has two answers to the same question
+    depending on when it was asked.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    cmp = gjToolbox.compare(solA, solB);
+    disp(cmp.Stats.MaxPosition)
+    cmp.plot();
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Vallado, D. A. (2013). Fundamentals of Astrodynamics and
+    Applications, 4th ed., section 3.4.
+
+  See also GJTOOLBOX.COMPARE, GJTOOLBOX.FRAMES, GJTOOLBOX.SOLUTION.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

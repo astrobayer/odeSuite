@@ -28,6 +28,14 @@ function inv = referenceInvariants(r, v, mu)
 %       .MomentumDrift  double [1 x K]  |h - h(1)|/|h(1)|, dimensionless
 %       .SemiMajorAxis  double [1 x K]  -mu/(2E), m; Inf for a parabola
 %       .Eccentricity   double [1 x K]  from the eccentricity vector
+%       .EccentricityVector double [3 x K]  e = ((v^2 - mu/|r|) r -
+%                                       (r.v) v)/mu, the direction of
+%                                       perigee. Exposed because
+%                                       gjToolbox.invariants reports the
+%                                       Laplace-Runge-Lenz vector mu*e as a
+%                                       conserved quantity, and deriving
+%                                       the same expression twice is how
+%                                       two copies of it drift apart.
 %
 %   ERRORS
 %     gjToolbox:reference:size  R and V are not 3-by-K with the same K.
@@ -84,5 +92,6 @@ inv = struct( ...
     'EnergyDrift', (energy - energy(1)) ./ max(abs(energy(1)), realmin), ...
     'MomentumDrift', vecnorm(h - h(:, 1)) ./ max(hn(1), realmin), ...
     'SemiMajorAxis', -mu ./ (2 * energy), ...
-    'Eccentricity', vecnorm(ev));
+    'Eccentricity', vecnorm(ev), ...
+    'EccentricityVector', ev);
 end

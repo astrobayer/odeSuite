@@ -18,7 +18,7 @@
 f6ddeb7dacbe  18047-1166831640     377  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-b6155928c9f9  25354-1846202954    4324  GJT_Integrator_Handover.md
+966dd20b7efc  20675-0660483868    4449  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
 b9838b6b15a3  47890-0030680999     337  buildfile.m
 108cdf7384e3  04799-0949253638     532  doc/theory.tex
@@ -44,12 +44,15 @@ ca61f11d5c7a  08852-2023982739     171  tests/tCompensated.m
 65e9b2e7407e  47183-1682729834     409  tests/tEncke.m
 45af92ab18df  13570-0445607673     193  tests/tEvents.m
 9003ca08fd43  62249-0705823621     106  tests/tExamples.m
+bc0eee557726  52007-0293356742     190  tests/tFrames.m
+f2533073184e  24177-0197237004     235  tests/tGjCompare.m
 65030b22c4e2  44483-0727753480     513  tests/tGjDynamics.m
 334c18f70694  02987-1903141007     165  tests/tGjOptions.m
 2ec9b0371ad8  06729-1500310607     387  tests/tGjPropagate.m
 b4d9187ed7f4  57880-1419016086     146  tests/tGjSelectStep.m
 d75b524f6209  00084-2080201994     439  tests/tGrid.m
 ad3b1e286141  37440-1340169278     278  tests/tInterpolant.m
+a44c584bae7d  35270-2044688053     276  tests/tInvariants.m
 7621bc464468  04519-0974342386     270  tests/tLte.m
 1c6a616c0cc6  12374-1697830392     275  tests/tPlan.m
 10b496bbaf2a  01933-2146299681     336  tests/tRat.m
@@ -58,11 +61,12 @@ ad3b1e286141  37440-1340169278     278  tests/tInterpolant.m
 0c1946ef5315  32572-1382225858     500  tests/tRunner.m
 3619b3ad7a02  55076-0692898998     204  tests/tSolution.m
 32f539a59d45  35205-1880038861     329  tests/tStartup.m
-704c99563861  20580-1075738754     426  tests/tStep.m
+f4f330cb0ca0  10973-1763626910     520  tests/tStep.m
 b732bbdeb188  29152-1381450474     295  tests/tValidators.m
 cb852b3354e5  27427-1876355741     284  tests/tVariational.m
 5cfdb96d3e12  17845-0866903074     195  tests/tVersionInfo.m
 4e34c6f83dfc  20556-0466226613     267  toolbox/+gjToolbox/Budget.m
+7b3c6bdfbcba  12528-0480213931     185  toolbox/+gjToolbox/Comparison.m
 616966449d55  33793-1164497199     649  toolbox/+gjToolbox/Dynamics.m
 889f31d716f3  00601-0327746187     343  toolbox/+gjToolbox/DynamicsSource.m
 0ae49e0567b9  61139-0571362420     518  toolbox/+gjToolbox/EnckeSource.m
@@ -78,6 +82,7 @@ e062cd5f539e  21695-1750508585     531  toolbox/+gjToolbox/Solution.m
 5b0d2936c24f  41215-0824687941     985  toolbox/+gjToolbox/coeffGenerate.m
 ec7f7dcffab9  10051-1422716595     135  toolbox/+gjToolbox/coeffTables.m
 adb1986fcb3e  58519-0811281888     623  toolbox/+gjToolbox/coeffVerify.m
+569f3a2a2c9d  57340-0635796622     215  toolbox/+gjToolbox/compare.m
 9bdfe1822008  59763-1001578591     116  toolbox/+gjToolbox/compensated.m
 777064bfc05b  01960-0895772683     249  toolbox/+gjToolbox/coreEvents.m
 b61fcacfc14d  62850-0170692770     194  toolbox/+gjToolbox/coreInterpolant.m
@@ -89,6 +94,8 @@ f4f75d374c1c  10254-1858588989     328  toolbox/+gjToolbox/corePlanLayout.m
 baf444cf7a6c  14041-1060784267     117  toolbox/+gjToolbox/coreSmoothness.m
 794870e84d2a  02779-1305356997     468  toolbox/+gjToolbox/coreStartup.m
 948a61f1d9e3  05204-0644024372     392  toolbox/+gjToolbox/coreStep.m
+f4813b079eb7  50173-0782102510     188  toolbox/+gjToolbox/frames.m
+841fb89c73b2  36466-0593687528     481  toolbox/+gjToolbox/invariants.m
 47989285a1df  47098-0505348154     162  toolbox/+gjToolbox/modelEncke.m
 4d990096568a  22597-0730846736     197  toolbox/+gjToolbox/modelVariational.m
 6d844a328ab3  40529-0347441898      67  toolbox/+gjToolbox/mustBeDynamics.m
@@ -100,7 +107,7 @@ f41c97ca7a3a  29937-0329988849      74  toolbox/+gjToolbox/mustBeFiniteHandle.m
 516ee82df921  63721-0104995376      41  toolbox/+gjToolbox/mustBeStepSize.m
 1e82c61cd983  25406-0156920966      55  toolbox/+gjToolbox/orderRange.m
 a32fd5a9d826  05349-1983231135     483  toolbox/+gjToolbox/propagate.m
-e6a025a0f482  60973-0438078810      88  toolbox/+gjToolbox/referenceInvariants.m
+1b091d2b406f  32305-0586465999      97  toolbox/+gjToolbox/referenceInvariants.m
 c171eb842969  24663-1216092127     133  toolbox/+gjToolbox/referenceJ2.m
 f4a984e715a1  05007-0504557209      88  toolbox/+gjToolbox/referenceJ2Secular.m
 f2301e60bda7  51464-1177998701     301  toolbox/+gjToolbox/referenceKepler.m
@@ -111,6 +118,7 @@ f4f774920a68  49173-1690652272     239  toolbox/+gjToolbox/selectStep.m
 45d5899d3b9f  59761-0251649314      72  toolbox/+gjToolbox/valueSummary.m
 9d5c0aaa6044  03017-0180840375     178  toolbox/+gjToolbox/versionInfo.m
 f810653d682a  27547-0807910721      97  toolbox/doc/html/gjToolbox.Budget.html
+14f693379bb7  17090-0776619271      92  toolbox/doc/html/gjToolbox.Comparison.html
 371f330c7946  28032-0135033703     191  toolbox/doc/html/gjToolbox.Dynamics.html
 e63ad551287d  18894-0219153523     201  toolbox/doc/html/gjToolbox.DynamicsSource.html
 999bdfd7b76f  36064-1049389778     167  toolbox/doc/html/gjToolbox.EnckeSource.html
@@ -126,6 +134,7 @@ c04ea5641653  20173-1120566935     107  toolbox/doc/html/gjToolbox.VariationalSo
 da975c0b1532  43196-2021984137     131  toolbox/doc/html/gjToolbox.coeffGenerate.html
 ae77bff2afdf  40116-0881499687      94  toolbox/doc/html/gjToolbox.coeffTables.html
 edcf64f0485a  46406-2064087251     180  toolbox/doc/html/gjToolbox.coeffVerify.html
+11d07376e0b4  18784-0785990936      90  toolbox/doc/html/gjToolbox.compare.html
 5a18d58125cb  43033-0852155780     100  toolbox/doc/html/gjToolbox.compensated.html
 fa338ce27a39  63878-0676231655      86  toolbox/doc/html/gjToolbox.coreEvents.html
 ecd94ad27faa  11847-1054480821     106  toolbox/doc/html/gjToolbox.coreInterpolant.html
@@ -138,6 +147,8 @@ bfdeb109558e  10995-0472632986      74  toolbox/doc/html/gjToolbox.corePlanGrid.
 e9c539fde8ed  46958-0564941012     153  toolbox/doc/html/gjToolbox.coreStartup.html
 3c483865f527  64921-0091585522     151  toolbox/doc/html/gjToolbox.coreStep.html
 c28888c1ed22  11999-0037793945      18  toolbox/doc/html/gjToolbox.css
+2a6ed8946a01  37054-1191362234     110  toolbox/doc/html/gjToolbox.frames.html
+2195b74b1ec8  09348-0218063577     146  toolbox/doc/html/gjToolbox.invariants.html
 8501afeb012e  19189-1929550924     135  toolbox/doc/html/gjToolbox.modelEncke.html
 d49f4005510e  36931-1155244729     110  toolbox/doc/html/gjToolbox.modelVariational.html
 bf58f75e10b1  36770-0175479799      50  toolbox/doc/html/gjToolbox.mustBeDynamics.html
@@ -149,7 +160,7 @@ fe27e534575d  12632-0128332080      46  toolbox/doc/html/gjToolbox.mustBeStateMa
 3f7f7b49a872  04730-0112343816      45  toolbox/doc/html/gjToolbox.mustBeStepSize.html
 1ff0f7cdcb6e  48465-0198261112      57  toolbox/doc/html/gjToolbox.orderRange.html
 b48f4ba43116  02459-1356490201     118  toolbox/doc/html/gjToolbox.propagate.html
-8f10fadc4b33  20425-0300031296      66  toolbox/doc/html/gjToolbox.referenceInvariants.html
+de8b45f00522  54120-0419708512      74  toolbox/doc/html/gjToolbox.referenceInvariants.html
 4ee41d389e46  40501-0592465529      84  toolbox/doc/html/gjToolbox.referenceJ2.html
 09bc9787ec3c  46891-0397132341      71  toolbox/doc/html/gjToolbox.referenceJ2Secular.html
 8ddba79006bd  35063-1201756182     111  toolbox/doc/html/gjToolbox.referenceKepler.html
@@ -159,8 +170,8 @@ ac8f5cf755dd  22031-0153426123      53  toolbox/doc/html/gjToolbox.referenceTrut
 4e4493a635d2  15404-1073067046     104  toolbox/doc/html/gjToolbox.selectStep.html
 5e2b73468a66  14423-0131513121      47  toolbox/doc/html/gjToolbox.valueSummary.html
 8e8e442127bc  10732-0772598812      89  toolbox/doc/html/gjToolbox.versionInfo.html
-cea8fb266ec9  61034-0192442284      54  toolbox/doc/html/helptoc.xml
-e3a16f9e5d6f  39603-0509635186      66  toolbox/doc/html/index.html
+c49998cdc2a5  48850-0595099261      58  toolbox/doc/html/helptoc.xml
+981e23884956  28563-0945452962      70  toolbox/doc/html/index.html
 85f9fdddbbe6  41853-0009891137      11  toolbox/info.xml
 70f940a07ecd  21699-0990477235     253  tools/+gjToolboxBuild/exportHelpHtml.m
 9f7305659da2  50030-0216855477      84  tools/+gjToolboxBuild/helpBlock.m
@@ -174,6 +185,7 @@ c81e659ea761  55884-0673608746     105  tools/+gjToolboxBuild/scanHelpConformanc
 73c2b858d253  44418-0661429552     115  tools/python/derive.py
 73f5bfa02b64  35179-1452975957     283  tools/python/doc_sync.py
 355aae2fa2a3  11348-1184620232     403  tools/python/gjToolbox_mirror.py
+152b5ec5824b  09449-1944231414     192  tools/python/gj_diag_mirror.py
 ad4861b6c1e3  58004-1326989225     161  tools/python/gj_encke_mirror.py
 72793fa49b32  02484-0260654517      70  tools/python/gj_grid_mirror.py
 dd9fdc95f90d  06014-1470699624     160  tools/python/gj_kepler_mirror.py
@@ -187,4 +199,4 @@ aceaf1847573  23300-0328753172      74  tools/python/lagrange.py
 1c57139f5883  60445-0020584177      14  tools/python/requirements.txt
 af43eadaa68f  51609-0100198210      48  tools/python/roundeddiv.py
 6bf294ac306e  59653-0670526989     102  tools/python/sync_header.py
-d83f13f87731  37992-1789841592    1630  tools/python/test_l0_mirror.py
+087c02b6a722  29962-1967398174    1802  tools/python/test_l0_mirror.py

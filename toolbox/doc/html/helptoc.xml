@@ -3,6 +3,7 @@
     <tocitem target="index.html">Gauss-Jackson Toolbox
         <tocitem target="index.html">Reference</tocitem>
         <tocitem target="gjToolbox.Budget.html">gjToolbox.Budget - Count and limit force-model evaluations.</tocitem>
+        <tocitem target="gjToolbox.Comparison.html">gjToolbox.Comparison - The difference between two arcs, in the frame orbit people read.</tocitem>
         <tocitem target="gjToolbox.Dynamics.html">gjToolbox.Dynamics - The adapter between a DynamicsSource and the kernels.</tocitem>
         <tocitem target="gjToolbox.DynamicsSource.html">gjToolbox.DynamicsSource - The frozen interface between the integrator and force models.</tocitem>
         <tocitem target="gjToolbox.EnckeSource.html">gjToolbox.EnckeSource - The deviation from an osculating conic, as a dynamics source.</tocitem>
@@ -18,6 +19,7 @@
         <tocitem target="gjToolbox.coeffGenerate.html">gjToolbox.coeffGenerate - Derive the Gauss-Jackson coefficient tables in EXACT arithmetic.</tocitem>
         <tocitem target="gjToolbox.coeffTables.html">gjToolbox.coeffTables - Cached, hot-path access to the constant coefficient tables.</tocitem>
         <tocitem target="gjToolbox.coeffVerify.html">gjToolbox.coeffVerify - Check the SHIPPED coefficient tables against their defining laws.</tocitem>
+        <tocitem target="gjToolbox.compare.html">gjToolbox.compare - Two arcs on a common grid, differenced in the frame orbit people read.</tocitem>
         <tocitem target="gjToolbox.compensated.html">gjToolbox.compensated - Neumaier-compensated summation for the running sums.</tocitem>
         <tocitem target="gjToolbox.coreEvents.html">gjToolbox.coreEvents - Locate events on the integrator's OWN interpolant.</tocitem>
         <tocitem target="gjToolbox.coreInterpolant.html">gjToolbox.coreInterpolant - Dense output from the integrator's OWN polynomial.</tocitem>
@@ -29,6 +31,8 @@
         <tocitem target="gjToolbox.coreSmoothness.html">gjToolbox.coreSmoothness - Watch the highest difference for an undeclared discontinuity.</tocitem>
         <tocitem target="gjToolbox.coreStartup.html">gjToolbox.coreStartup - Seed the difference table and the running sums, self-consistently.</tocitem>
         <tocitem target="gjToolbox.coreStep.html">gjToolbox.coreStep - The summed Gauss-Jackson stepping loop. THE HOT PATH.</tocitem>
+        <tocitem target="gjToolbox.frames.html">gjToolbox.frames - Radial / along-track / cross-track geometry, for DIAGNOSTICS only.</tocitem>
+        <tocitem target="gjToolbox.invariants.html">gjToolbox.invariants - Conserved quantities along an arc, and whether their drift is SECULAR.</tocitem>
         <tocitem target="gjToolbox.modelEncke.html">gjToolbox.modelEncke - Integrate the deviation from an osculating conic, not the orbit.</tocitem>
         <tocitem target="gjToolbox.modelVariational.html">gjToolbox.modelVariational - Extend a dynamics with its state transition matrix.</tocitem>
         <tocitem target="gjToolbox.mustBeDynamics.html">gjToolbox.mustBeDynamics - Validate that a value is a dynamics source for the integrator.</tocitem>

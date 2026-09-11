@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.invariants</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.invariants</h1>
+<p class="lead">Conserved quantities along an arc, and whether their drift is SECULAR.</p>
+<pre>INVARIANTS Conserved quantities along an arc, and whether their drift is SECULAR.
+  Generalises v1.8's conserved(): it keeps that function's zero-baseline
+  rule, which was right, drops its per-row loop, and adds the thing v1.8
+  could only show you in a plot - a NUMBER saying whether the drift is
+  bounded or growing.
+
+  WHY THE SECULAR ANALYSIS IS THE POINT. A conserved quantity that
+  oscillates by 1e-13 and comes back is healthy: that is the integrator
+  breathing over an orbit. The same quantity drifting by 1e-13 and STAYING
+  there is a different animal - it says the formulation or the step is
+  wrong, and over a thirty-day arc it will be 1e-11. The two look
+  identical in a plot of a two-day arc, and they are told apart by fitting
+  a line.
+
+  TWO NUMBERS, BECAUSE THEY ANSWER DIFFERENT QUESTIONS, and reporting only
+  the first is how this diagnostic gets misread:
+
+    SecularPValue asks IS THERE A TREND AT ALL. It is the two-sided
+    p-value of the usual t statistic on the fitted slope. On a long,
+    smooth, deterministic drift it will almost always be tiny - not
+    because the integrator is bad but because a real trend of any size is
+    detectable with a thousand samples, and because the residuals of a
+    line through a smooth curve are nothing like independent. Its honest
+    use is the OTHER direction: a p-value that is NOT small is strong
+    evidence there is no trend.
+
+    SecularFraction asks DOES THE TREND DOMINATE, which is the question an
+    analyst actually has. It is |slope| * span / max|drift|: the share of
+    the observed drift that the straight line accounts for. Near 0 the
+    drift is bounded oscillation; near 1 it is essentially all trend.
+    Measured on the Python mirror: 0.0005 for trendless noise, 0.07 for a
+    pure bounded oscillation, 0.47 when a ramp of the same size as the
+    oscillation is added, 1.00 for a pure ramp.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    [C, drift, stats] = gjToolbox.invariants(sol)
+    [C, drift, stats] = gjToolbox.invariants(sol, fcn)
+    [C, drift, stats] = gjToolbox.invariants(fcn, T, R, V)
+    [...] = gjToolbox.invariants(..., Mu = mu, Omega = w, Names = names)
+</pre>
+<h2>INPUTS</h2>
+<pre>    sol    gjToolbox.Solution [1 x 1]  An arc. With no FCN the built-in
+                           two-body quantities are used.
+    fcn    function_handle  A user quantity, c = f(t, r, v). Called ONCE
+                           with matrix arguments when Vectorized is true
+                           (the default), otherwise once per sample.
+    T      double [N x 1] or [1 x N]  Times, s, for the standalone form.
+    R, V   double [N x 3] or [3 x N]  Position and velocity history.
+    Mu     double [1 x 1]  Gravitational parameter, m^3/s^2. Defaults to
+                           EMPTY, not to Earth: omitting it uses
+                           3.986004418e14 and WARNS, because a drift
+                           computed against the wrong central body is a
+                           statement about the assumption rather than
+                           about the integration. Decision D-70.
+    Omega  double [3 x 1]  Rotation rate of a rotating frame, rad/s. When
+                           given, the Jacobi constant is added to the
+                           built-ins. Default empty - nothing in this
+                           toolbox declares a rotating frame, so there is
+                           nothing to infer it from.
+    Names  string [1 x q]  Column names for a user quantity. Default
+                           "c1".."cq".
+    Vectorized logical [1 x 1]  Whether FCN accepts matrix arguments.
+                           Default true.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    C      double [N x q]  The quantity at every node.
+    drift  double [N x q]  Change from the first sample, RELATIVE to
+                           |C(1,:)|, or ABSOLUTE in any column whose first
+                           sample is exactly zero. v1.8's rule: a
+                           cross-track momentum component that starts at
+                           zero has no relative change to report, and
+                           dividing by it turns a healthy diagnostic into
+                           Inf.
+    stats  struct [1 x 1]  Fields, each 1-by-q:
+             .MaxDrift        max |drift|
+             .RmsDrift        root mean square of drift
+             .SecularSlope    fitted slope of drift against time, per s
+             .SecularPValue   two-sided p of that slope against zero
+             .SecularFraction |slope| * span / max|drift|
+             .Names           string, what each column is
+             .Relative        logical, false where the column is absolute
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:invariants:input    The argument forms do not match any of
+                                  the three documented syntaxes.
+    gjToolbox:invariants:size     T, R and V disagree in length, or R and
+                                  V are not 3-wide.
+    gjToolbox:invariants:fcnSize  FCN returned a different width at
+                                  different samples, or a width that does
+                                  not divide the history. v1.8 checked
+                                  this and it is kept: an inconsistent
+                                  user function otherwise produces a
+                                  silently ragged history.
+    gjToolbox:invariants:samples  Fewer than three samples, so no slope
+                                  and no significance exist.
+</pre>
+<h2>WARNINGS</h2>
+<pre>    gjToolbox:invariants:assumedMu  MU was omitted and Earth's value was
+                                  used. A reference source captures mu in
+                                  a closure, so a Solution genuinely
+                                  cannot report it (decision D-70).
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    The built-ins come from gjToolbox.referenceInvariants, which is the
+    one authority for the two-body constants; the Laplace-Runge-Lenz
+    vector is mu times the eccentricity vector that function already
+    forms, rather than a second derivation of the same expression.
+
+    The p-value needs Student's t, and the Statistics Toolbox is NOT a
+    dependency of this project - the Parallel Computing Toolbox is the
+    only optional one - so tcdf() does not exist here. It is computed from
+    the regularized incomplete beta function by its continued fraction,
+    and checked in tInvariants against the two closed forms that owe it
+    nothing: 1 - (2/pi) atan(t) at one degree of freedom and
+    1 - t/sqrt(2+t^2) at two, which it matches to 1e-15.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
+        [0 86400], [6878e3; 0; 0], [0; 7.613e3; 0]);
+    [~, ~, s] = gjToolbox.invariants(sol, Mu = 3.986004418e14);
+    fprintf('energy drift %.3g, secular fraction %.2f\n', ...
+        s.MaxDrift(1), s.SecularFraction(1));
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Press, W. H. et al. (2007). Numerical Recipes, 3rd ed., section 6.4,
+    for the incomplete beta continued fraction.
+    Montenbruck, O. and Gill, E. (2000). Satellite Orbits, section 2.1.
+
+  See also GJTOOLBOX.REFERENCEINVARIANTS, GJTOOLBOX.COMPARE,
+  GJTOOLBOX.SOLUTION.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

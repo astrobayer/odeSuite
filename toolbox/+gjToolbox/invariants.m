@@ -1,0 +1,481 @@
+function [C, drift, stats] = invariants(varargin)
+%INVARIANTS Conserved quantities along an arc, and whether their drift is SECULAR.
+%   Generalises v1.8's conserved(): it keeps that function's zero-baseline
+%   rule, which was right, drops its per-row loop, and adds the thing v1.8
+%   could only show you in a plot - a NUMBER saying whether the drift is
+%   bounded or growing.
+%
+%   WHY THE SECULAR ANALYSIS IS THE POINT. A conserved quantity that
+%   oscillates by 1e-13 and comes back is healthy: that is the integrator
+%   breathing over an orbit. The same quantity drifting by 1e-13 and STAYING
+%   there is a different animal - it says the formulation or the step is
+%   wrong, and over a thirty-day arc it will be 1e-11. The two look
+%   identical in a plot of a two-day arc, and they are told apart by fitting
+%   a line.
+%
+%   TWO NUMBERS, BECAUSE THEY ANSWER DIFFERENT QUESTIONS, and reporting only
+%   the first is how this diagnostic gets misread:
+%
+%     SecularPValue asks IS THERE A TREND AT ALL. It is the two-sided
+%     p-value of the usual t statistic on the fitted slope. On a long,
+%     smooth, deterministic drift it will almost always be tiny - not
+%     because the integrator is bad but because a real trend of any size is
+%     detectable with a thousand samples, and because the residuals of a
+%     line through a smooth curve are nothing like independent. Its honest
+%     use is the OTHER direction: a p-value that is NOT small is strong
+%     evidence there is no trend.
+%
+%     SecularFraction asks DOES THE TREND DOMINATE, which is the question an
+%     analyst actually has. It is |slope| * span / max|drift|: the share of
+%     the observed drift that the straight line accounts for. Near 0 the
+%     drift is bounded oscillation; near 1 it is essentially all trend.
+%     Measured on the Python mirror: 0.0005 for trendless noise, 0.07 for a
+%     pure bounded oscillation, 0.47 when a ramp of the same size as the
+%     oscillation is added, 1.00 for a pure ramp.
+%
+%   SYNTAX
+%     [C, drift, stats] = gjToolbox.invariants(sol)
+%     [C, drift, stats] = gjToolbox.invariants(sol, fcn)
+%     [C, drift, stats] = gjToolbox.invariants(fcn, T, R, V)
+%     [...] = gjToolbox.invariants(..., Mu = mu, Omega = w, Names = names)
+%
+%   INPUTS
+%     sol    gjToolbox.Solution [1 x 1]  An arc. With no FCN the built-in
+%                            two-body quantities are used.
+%     fcn    function_handle  A user quantity, c = f(t, r, v). Called ONCE
+%                            with matrix arguments when Vectorized is true
+%                            (the default), otherwise once per sample.
+%     T      double [N x 1] or [1 x N]  Times, s, for the standalone form.
+%     R, V   double [N x 3] or [3 x N]  Position and velocity history.
+%     Mu     double [1 x 1]  Gravitational parameter, m^3/s^2. Defaults to
+%                            EMPTY, not to Earth: omitting it uses
+%                            3.986004418e14 and WARNS, because a drift
+%                            computed against the wrong central body is a
+%                            statement about the assumption rather than
+%                            about the integration. Decision D-70.
+%     Omega  double [3 x 1]  Rotation rate of a rotating frame, rad/s. When
+%                            given, the Jacobi constant is added to the
+%                            built-ins. Default empty - nothing in this
+%                            toolbox declares a rotating frame, so there is
+%                            nothing to infer it from.
+%     Names  string [1 x q]  Column names for a user quantity. Default
+%                            "c1".."cq".
+%     Vectorized logical [1 x 1]  Whether FCN accepts matrix arguments.
+%                            Default true.
+%
+%   OUTPUTS
+%     C      double [N x q]  The quantity at every node.
+%     drift  double [N x q]  Change from the first sample, RELATIVE to
+%                            |C(1,:)|, or ABSOLUTE in any column whose first
+%                            sample is exactly zero. v1.8's rule: a
+%                            cross-track momentum component that starts at
+%                            zero has no relative change to report, and
+%                            dividing by it turns a healthy diagnostic into
+%                            Inf.
+%     stats  struct [1 x 1]  Fields, each 1-by-q:
+%              .MaxDrift        max |drift|
+%              .RmsDrift        root mean square of drift
+%              .SecularSlope    fitted slope of drift against time, per s
+%              .SecularPValue   two-sided p of that slope against zero
+%              .SecularFraction |slope| * span / max|drift|
+%              .Names           string, what each column is
+%              .Relative        logical, false where the column is absolute
+%
+%   ERRORS
+%     gjToolbox:invariants:input    The argument forms do not match any of
+%                                   the three documented syntaxes.
+%     gjToolbox:invariants:size     T, R and V disagree in length, or R and
+%                                   V are not 3-wide.
+%     gjToolbox:invariants:fcnSize  FCN returned a different width at
+%                                   different samples, or a width that does
+%                                   not divide the history. v1.8 checked
+%                                   this and it is kept: an inconsistent
+%                                   user function otherwise produces a
+%                                   silently ragged history.
+%     gjToolbox:invariants:samples  Fewer than three samples, so no slope
+%                                   and no significance exist.
+%
+%   WARNINGS
+%     gjToolbox:invariants:assumedMu  MU was omitted and Earth's value was
+%                                   used. A reference source captures mu in
+%                                   a closure, so a Solution genuinely
+%                                   cannot report it (decision D-70).
+%
+%   ALGORITHM
+%     The built-ins come from gjToolbox.referenceInvariants, which is the
+%     one authority for the two-body constants; the Laplace-Runge-Lenz
+%     vector is mu times the eccentricity vector that function already
+%     forms, rather than a second derivation of the same expression.
+%
+%     The p-value needs Student's t, and the Statistics Toolbox is NOT a
+%     dependency of this project - the Parallel Computing Toolbox is the
+%     only optional one - so tcdf() does not exist here. It is computed from
+%     the regularized incomplete beta function by its continued fraction,
+%     and checked in tInvariants against the two closed forms that owe it
+%     nothing: 1 - (2/pi) atan(t) at one degree of freedom and
+%     1 - t/sqrt(2+t^2) at two, which it matches to 1e-15.
+%
+%   EXAMPLE
+%     sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
+%         [0 86400], [6878e3; 0; 0], [0; 7.613e3; 0]);
+%     [~, ~, s] = gjToolbox.invariants(sol, Mu = 3.986004418e14);
+%     fprintf('energy drift %.3g, secular fraction %.2f\n', ...
+%         s.MaxDrift(1), s.SecularFraction(1));
+%
+%   REFERENCES
+%     Press, W. H. et al. (2007). Numerical Recipes, 3rd ed., section 6.4,
+%     for the incomplete beta continued fraction.
+%     Montenbruck, O. and Gill, E. (2000). Satellite Orbits, section 2.1.
+%
+%   See also GJTOOLBOX.REFERENCEINVARIANTS, GJTOOLBOX.COMPARE,
+%   GJTOOLBOX.SOLUTION.
+
+%   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
+%   provenance.
+%   Generated 2026-09-11 15:55 UTC by Claude (Anthropic).
+
+[T, R, V, fcn, opt] = iParse(varargin);
+
+if numel(T) < 3
+    error('gjToolbox:invariants:samples', ...
+        ['A slope and its significance need at least three samples; the ' ...
+         'history has %d. An arc this short has drift but no trend, and ' ...
+         'reporting one would be an artefact of the fit.'], numel(T));
+end
+
+if isempty(fcn)
+    [C, names] = iBuiltins(R, V, opt);
+else
+    [C, names] = iUserQuantity(fcn, T, R, V, opt);
+end
+
+[drift, relative] = iDrift(C);
+stats = iStats(T, drift, names, relative);
+end
+
+% =========================================================================
+function [T, R, V, fcn, opt] = iParse(args)
+%IPARSE The three documented forms, resolved once.
+opt = struct('Mu', [], 'Omega', [], 'Names', strings(1, 0), ...
+    'Vectorized', true);
+if isempty(args)
+    error('gjToolbox:invariants:input', ...
+        'INVARIANTS needs a solution or a function and a history.');
+end
+
+fcn = [];
+first = args{1};
+if isa(first, 'gjToolbox.Solution')
+    T = first.T(:);
+    R = first.R;
+    V = first.V;
+    rest = args(2:end);
+    if ~isempty(rest) && isa(rest{1}, 'function_handle')
+        fcn = rest{1};
+        rest = rest(2:end);
+    end
+elseif isa(first, 'function_handle')
+    if numel(args) < 4
+        error('gjToolbox:invariants:input', ...
+            ['The standalone form is INVARIANTS(FCN, T, R, V); got %d ' ...
+             'argument(s) before the options.'], numel(args));
+    end
+    fcn = first;
+    T = args{2}(:);
+    R = args{3};
+    V = args{4};
+    rest = args(5:end);
+else
+    error('gjToolbox:invariants:input', ...
+        ['The first argument must be a gjToolbox.Solution or a ' ...
+         'function handle; got %s.'], gjToolbox.valueSummary(first));
+end
+
+opt = iOptions(opt, rest);
+[R, V] = iOrient(R, V, numel(T));
+end
+
+% =========================================================================
+function opt = iOptions(opt, rest)
+%IOPTIONS Trailing name-value pairs, validated by name.
+if mod(numel(rest), 2) ~= 0
+    error('gjToolbox:invariants:input', ...
+        'The trailing options must be name-value pairs; got %d value(s).', ...
+        numel(rest));
+end
+known = string(fieldnames(opt)).';
+for k = 1:2:numel(rest)
+    name = string(rest{k});
+    hit = known(strcmpi(known, name));
+    if isempty(hit)
+        error('gjToolbox:invariants:input', ...
+            'Unknown option "%s"; the options are %s.', name, ...
+            strjoin(known, ", "));
+    end
+    opt.(hit) = rest{k + 1};
+end
+end
+
+% =========================================================================
+function [R, V] = iOrient(R, V, n)
+%IORIENT Accept N-by-3 or 3-by-N, and return 3-by-N.
+R = iOrientOne(R, n, 'R');
+V = iOrientOne(V, n, 'V');
+end
+
+% =========================================================================
+function X = iOrientOne(X, n, name)
+%IORIENTONE One history, oriented 3-by-N, or a refusal that says which.
+if ~isnumeric(X) || ~ismatrix(X)
+    error('gjToolbox:invariants:size', ...
+        '%s must be a numeric matrix; got %s.', name, ...
+        gjToolbox.valueSummary(X));
+end
+if size(X, 1) == n && size(X, 2) == 3 && n ~= 3
+    X = X.';
+elseif size(X, 1) == 3 && size(X, 2) == n
+    % already oriented
+elseif n == 3 && isequal(size(X), [3 3])
+    % AMBIGUOUS AND RESOLVED ONE WAY ON PURPOSE. A three-sample history of
+    % three-vectors is square, so orientation cannot be inferred. The
+    % toolbox stores histories as N-by-3 everywhere a user sees them, so
+    % that is what this reads, and the help says so.
+    X = X.';
+else
+    error('gjToolbox:invariants:size', ...
+        ['%s must be %d-by-3 or 3-by-%d to match the %d time samples; ' ...
+         'got %s.'], name, n, n, n, mat2str(size(X)));
+end
+X = double(X);
+end
+
+% =========================================================================
+function [C, names] = iBuiltins(R, V, opt)
+%IBUILTINS The two-body constants, from the one authority that owns them.
+mu = opt.Mu;
+if isempty(mu)
+    mu = 3.986004418e14;
+    warning('gjToolbox:invariants:assumedMu', ...
+        ['MU was not given, so Earth''s 3.986004418e14 m^3/s^2 was ' ...
+         'assumed. A reference source captures mu inside its own ' ...
+         'closure, so a Solution cannot report it and this cannot be ' ...
+         'inferred. Pass Mu = ... to state it; the drift of a conserved ' ...
+         'quantity computed against the wrong central body describes the ' ...
+         'assumption rather than the integration.']);
+end
+
+inv = gjToolbox.referenceInvariants(R, V, mu);
+% THE LAPLACE-RUNGE-LENZ VECTOR IS MU TIMES THE ECCENTRICITY VECTOR, and
+% referenceInvariants already forms the second. Re-deriving it here would
+% put the same expression in two files, which is how they drift apart.
+lrl = mu * inv.EccentricityVector;
+
+C = [inv.Energy.', vecnorm(inv.AngularMomentum).', ...
+    inv.AngularMomentum.', lrl.'];
+names = ["Energy", "|h|", "hx", "hy", "hz", "Ax", "Ay", "Az"];
+
+if ~isempty(opt.Omega)
+    w = opt.Omega(:);
+    if numel(w) ~= 3
+        error('gjToolbox:invariants:size', ...
+            'OMEGA must be a 3-vector rotation rate; got %d element(s).', ...
+            numel(w));
+    end
+    % Jacobi: C_J = 2 U - |v_rot|^2, with the rotating-frame velocity
+    % v_rot = v - w x r. Reported as the conserved combination itself.
+    vrot = V - cross(repmat(w, 1, size(R, 2)), R);
+    jacobi = 2 * mu ./ vecnorm(R) + vecnorm(cross(repmat(w, 1, ...
+        size(R, 2)), R)) .^ 2 - sum(vrot .^ 2, 1);
+    C = [C, jacobi.'];
+    names = [names, "Jacobi"];
+end
+end
+
+% =========================================================================
+function [C, names] = iUserQuantity(fcn, T, R, V, opt)
+%IUSERQUANTITY One vectorised call, or arrayfun, and the v1.8 size check.
+n = numel(T);
+if opt.Vectorized
+    raw = fcn(T.', R, V);
+    C = iShape(raw, n, 'the vectorized call');
+else
+    first = fcn(T(1), R(:, 1), V(:, 1));
+    q = numel(first);
+    C = zeros(n, q);
+    C(1, :) = first(:).';
+    for k = 2:n
+        ck = fcn(T(k), R(:, k), V(:, k));
+        if numel(ck) ~= q
+            error('gjToolbox:invariants:fcnSize', ...
+                ['FCN returned %d value(s) at sample %d and %d at ' ...
+                 'sample 1. A quantity whose width changes along the ' ...
+                 'arc is not a conserved quantity, and accepting it ' ...
+                 'would produce a ragged history with nothing to say ' ...
+                 'where it went wrong.'], numel(ck), k, q);
+        end
+        C(k, :) = ck(:).';
+    end
+end
+
+names = string(opt.Names);
+if isempty(names)
+    names = "c" + string(1:size(C, 2));
+elseif numel(names) ~= size(C, 2)
+    error('gjToolbox:invariants:fcnSize', ...
+        'NAMES has %d entries and FCN returns %d column(s).', ...
+        numel(names), size(C, 2));
+end
+names = reshape(names, 1, []);
+end
+
+% =========================================================================
+function C = iShape(raw, n, what)
+%ISHAPE Put a vectorised return into N-by-q, or refuse.
+if ~isnumeric(raw)
+    error('gjToolbox:invariants:fcnSize', ...
+        'FCN returned %s from %s; a numeric array was expected.', ...
+        gjToolbox.valueSummary(raw), what);
+end
+if size(raw, 1) == n
+    C = double(raw);
+elseif size(raw, 2) == n
+    C = double(raw).';
+else
+    error('gjToolbox:invariants:fcnSize', ...
+        ['FCN returned %s from %s, which has no side of length %d. A ' ...
+         'vectorized quantity must return one row or one column per ' ...
+         'sample; pass Vectorized = false if it cannot.'], ...
+        mat2str(size(raw)), what, n);
+end
+end
+
+% =========================================================================
+function [drift, relative] = iDrift(C)
+%IDRIFT v1.8's zero-baseline rule, kept because it was right.
+c0 = C(1, :);
+relative = c0 ~= 0;
+drift = C - c0;
+drift(:, relative) = drift(:, relative) ./ abs(c0(relative));
+end
+
+% =========================================================================
+function stats = iStats(T, drift, names, relative)
+%ISTATS The summary, and the two secular numbers.
+q = size(drift, 2);
+stats = struct('MaxDrift', zeros(1, q), 'RmsDrift', zeros(1, q), ...
+    'SecularSlope', zeros(1, q), 'SecularPValue', zeros(1, q), ...
+    'SecularFraction', zeros(1, q), 'Names', names, ...
+    'Relative', relative);
+span = T(end) - T(1);
+for k = 1:q
+    d = drift(:, k);
+    stats.MaxDrift(k) = max(abs(d));
+    stats.RmsDrift(k) = sqrt(mean(d .^ 2));
+    [slope, p] = iSlope(T, d);
+    stats.SecularSlope(k) = slope;
+    stats.SecularPValue(k) = p;
+    if stats.MaxDrift(k) > 0
+        stats.SecularFraction(k) = abs(slope) * abs(span) / ...
+            stats.MaxDrift(k);
+    end
+end
+end
+
+% =========================================================================
+function [slope, p] = iSlope(t, d)
+%ISLOPE Least-squares slope and the two-sided p of its t statistic.
+n = numel(t);
+tbar = mean(t);
+stt = sum((t - tbar) .^ 2);
+if stt == 0
+    error('gjToolbox:invariants:samples', ...
+        'Every sample is at the same time; there is no slope to fit.');
+end
+slope = sum((t - tbar) .* (d - mean(d))) / stt;
+resid = d - (mean(d) + slope * (t - tbar));
+sse = sum(resid .^ 2);
+if sse == 0
+    % AN EXACT FIT has no residual to doubt the slope with.
+    p = double(slope == 0);
+    return
+end
+se = sqrt(sse / (n - 2) / stt);
+p = iStudentT(abs(slope / se), n - 2);
+end
+
+% =========================================================================
+function p = iStudentT(t, df)
+%ISTUDENTT P(|T| > t). NO STATISTICS TOOLBOX: see the ALGORITHM note.
+p = iBetaInc(df / 2, 0.5, df / (df + t ^ 2));
+end
+
+% =========================================================================
+function y = iBetaInc(a, b, x)
+%IBETAINC The regularized incomplete beta I_x(a, b).
+if x <= 0
+    y = 0;
+    return
+end
+if x >= 1
+    y = 1;
+    return
+end
+front = exp(gammaln(a + b) - gammaln(a) - gammaln(b) + ...
+    a * log(x) + b * log1p(-x));
+% THE REFLECTION IS NOT AN OPTIMISATION. The continued fraction converges
+% quickly only for x below (a+1)/(a+b+2); without it the other half needs
+% hundreds of terms and hits the iteration cap on ordinary inputs.
+if x < (a + 1) / (a + b + 2)
+    y = front * iBetaCf(a, b, x) / a;
+else
+    y = 1 - front * iBetaCf(b, a, 1 - x) / b;
+end
+end
+
+% =========================================================================
+function h = iBetaCf(a, b, x)
+%IBETACF The continued fraction, by modified Lentz.
+tiny = 1e-300;
+tol = 3e-16;
+maxIter = 300;
+qab = a + b;
+qap = a + 1;
+qam = a - 1;
+c = 1;
+d = 1 - qab * x / qap;
+if abs(d) < tiny
+    d = tiny;
+end
+d = 1 / d;
+h = d;
+for m = 1:maxIter
+    m2 = 2 * m;
+    aa = m * (b - m) * x / ((qam + m2) * (a + m2));
+    [c, d] = iLentz(c, d, aa, tiny);
+    h = h * d * c;
+    aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
+    [c, d] = iLentz(c, d, aa, tiny);
+    delta = d * c;
+    h = h * delta;
+    if abs(delta - 1) < tol
+        return
+    end
+end
+error('gjToolbox:invariants:samples', ...
+    ['The incomplete beta did not converge for a = %g, b = %g, x = %g ' ...
+     'after %d terms.'], a, b, x, maxIter);
+end
+
+% =========================================================================
+function [c, d] = iLentz(c, d, aa, tiny)
+%ILENTZ One modified-Lentz update, guarded against a zero denominator.
+d = 1 + aa * d;
+if abs(d) < tiny
+    d = tiny;
+end
+c = 1 + aa / c;
+if abs(c) < tiny
+    c = tiny;
+end
+d = 1 / d;
+end

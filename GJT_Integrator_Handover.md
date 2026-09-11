@@ -3674,6 +3674,131 @@ to five figures, 13.92 m and 0.01023 m either way. `coreReseed` gained a
 `Floor` pass-through for the same reason, defaulting to 0 so nothing else
 changes.
 
+**D-67 SCOPE FREEZE for the L7 round, 2026-09-11.** Two deliverables, decided
+before any code: L7 in full (`invariants`, `frames`, `compare`, with their three
+test classes), and a MEASURED answer to "would a C/C++ port be faster", taken as
+far as a C PROTOTYPE rather than a shipped MEX layer. The interface question is
+already settled and needs no work: decision Q1 supports a MEX entry point taking
+n-by-m natively, `gjToolbox.Dynamics` resolves `Binding = "mex"` once at
+construction into a bound caller, and `DynamicsSource` carries `MexEntry`. A port
+slots in behind the frozen interface with no caller change; that is a property
+the toolbox already has, not something this round has to build.
+
+**D-68 The MEX decision number did not exist, and that is why no one could
+decide.** §5 has asked since the beginning for "interpreter overhead per step
+with a zero-cost force model ... the number that decides whether a MEX kernel is
+worth writing", target under 10 microseconds for n = 6, m = 1. Nothing measured
+it. A perf harness now does, and it measures the RATIO that actually decides the
+question rather than an absolute: per-step wall time with a zero-cost model
+against per-step wall time with a realistic one, on ONE machine. The fraction
+that is interpreter overhead is the MOST a MEX port can ever remove, and the
+crossover force-model cost below which a port stops paying falls straight out of
+it. A C prototype then says how much of that ceiling is actually attainable.
+
+**D-69 `perf` may now be read from CI, because the MATLAB tier stopped being a
+different machine every run.** §12.3 withdrew perf budgets on the grounds that "a
+hosted runner is a different machine every run". That reason is STALE: the MATLAB
+job runs on a self-hosted Windows runner, R2026a Update 5, which is a known and
+stable machine. Timings are therefore read from the CI job log this round. Perf
+is still NOT a blocking gate - a busy desktop would turn the build red for
+reasons that are not the code - so the default tag set is unchanged and the
+numbers are reported rather than asserted.
+
+**D-70 `invariants` cannot auto-select its built-ins, because a reference source
+does not say what it is.** §5 P-27 asks for built-ins "auto-selected when the
+dynamics is a known model". It is not implementable as written:
+`gjToolbox.referenceTwoBody(mu)` returns a `FunctionHandleSource` whose accel is
+`@(t, R, V) iAccel(mu, R)`, so mu lives in a closure and nothing downstream -
+not `Solution`, not `Dynamics` - can read it back. Making the sources declare
+themselves would be surgery on the L3 interface in an L7 round.
+
+So `Mu` is a name-value defaulting to EMPTY, not to Earth. Omitting it uses
+3.986004418e14 AND warns once, `gjToolbox:invariants:assumedMu`, naming the
+assumption. That is design rule R5: the default is empty so that omission is
+distinguishable from choice, and the warning fires only on omission. A diagnostic
+that silently assumed the wrong central body would report a drift that is the
+assumption rather than the integration.
+
+**D-71 Graphics are unexercised in this repository, and `plot(cmp)` does not
+change that in the gate.** No file under `toolbox/` or `examples/` has ever
+called `plot`, `figure` or `axes`, so no run has ever proved the graphics stack
+works under `run-matlab-command -batch`. P-29 asks for `plot(cmp)` and it is
+implemented - but what the GATE tests is `series()`, the data the plot draws,
+because the gate forbids incompletes and an assumption-based skip produces one.
+Rendering is therefore covered by the example, not by an assertion. The gap is
+stated here rather than hidden behind a test that would fail for reasons that are
+not the code.
+
+**D-72 The along-track exponent band is measured, not quoted.** P-29 asks the
+test to assert "2.0 +- 0.2". Measured on the Python mirror, a Gauss-Jackson arc
+against the exact Kepler solution gives 1.873 at order 4 with h = 240 s, 1.702
+at h = 120, 2.293 at order 6 and 2.356 at order 8 - straddling 2 but wider than
+the band. `tGjCompare` therefore asserts [1.6, 2.4] at a NAMED operating point
+and prints the value. That still separates the quadratic signature from the
+linear one, which is the only thing the diagnostic has to do: a linear
+along-track growth fits near 1.0 and is nowhere near the band.
+
+**D-73 THE C PROTOTYPE, AND WHAT IT MEASURED.** `csrc/` holds a plain-C99 port
+of the doubly-summed step - no `mex.h`, no MATLAB dependency, builds with a bare
+compiler under `-Wall -Wextra -Werror`. It is a PROTOTYPE and nothing in the
+toolbox calls it.
+
+CORRECT FIRST. Against the Python mirror over 200 steps from the same startup
+state it agrees to **10.2 ulp** (2.26e-15 relative) with **identical force-
+evaluation counts**, 400 for 200 PECE steps. It cannot agree to the last bit and
+is not asked to: the mirror contracts the window with `math.fsum`, which is
+exactly rounded, the C uses a Neumaier-compensated loop and MATLAB uses a matrix
+product. Three summation orders, three answers; tuning one to match another
+would destroy the independence that makes the comparison evidence.
+
+THEN FAST. Measured on this container, median of 7 repeats of 500 000 steps:
+
+| case | ns/step |
+|---|---|
+| zero force model, n = 3, m = 1, order 8 | **415** |
+| zero force model, n = 6, m = 1, order 8 | 698 |
+| zero force model, n = 3, m = 13, order 8 | 3899 |
+| zero force model, n = 3, m = 1, order 12 | 529 |
+| J2, n = 3, m = 1, order 8 | 408 |
+
+J2 COSTS NOTHING NEXT TO THE KERNEL - 408 against 415 ns is inside the noise -
+which is the first real finding: at this end of the range the stepper, not the
+physics, is the cost. The crossover says where that stops being true:
+
+| synthetic force model | ns/step | kernel's share |
+|---|---|---|
+| 0 harmonic terms | 409 | 99.8% |
+| 10 terms | 1264 | 32.3% |
+| 100 terms | 7811 | 5.2% |
+| 1000 terms | 69 668 | 0.6% |
+
+**D-74 WOULD A C/C++ PORT BE FASTER? The arithmetic says yes and the
+architecture says it does not matter, for two reasons that are worth separating.**
+
+FIRST, THE CEILING. A port removes interpreter overhead and nothing else. The
+MATLAB half of that ratio is measured by the new `tStep` perf tests and is OWED
+until a `Full` run reports it; the C half is 0.42 microseconds per step for
+n = 3, m = 1 at order 8. If MATLAB meets its own target of under 10 microseconds
+per step, the kernel alone is roughly a factor of twenty - and against a
+GRACE-class force model at 100 microseconds an evaluation, two evaluations a
+step, that factor applies to about 5 per cent of the run.
+
+SECOND, AND THIS IS THE ONE THAT DECIDES IT. A MEX stepping kernel driving a
+MATLAB force-model HANDLE must call back through `mexCallMATLAB` once per
+evaluation, and that round trip costs MORE than the interpreter overhead the
+port just saved. A native stepper therefore pays only when the force model is
+ALSO native - which is precisely what the `MexEntry` of decision Q1 exists for
+and why Q1 was right to put it in the interface rather than in the kernel. The
+port is a force-model-toolbox decision wearing an integrator costume: it is
+worth writing when, and only when, the other side of
+`gjToolbox.DynamicsSource` can hand over a C entry point.
+
+SO THE RECOMMENDATION IS: do not ship a MEX kernel for its own sake. The
+prototype stays in `csrc/` as the measurement that says why, and as the core a
+later round would wrap if the force-model toolbox ever offers a native entry
+point. Nothing about the interface has to change when it does - that is the
+whole point of Q1, and it is already true.
+
 ---
 
 ## 5a.4 Errata found while building L0
@@ -3768,7 +3893,7 @@ changes.
 | **L4** | Numerical kernels | 12, 13, 14, 15, 16, 17, 18 | ☑ **BUILT and GREEN on CI 2026-09-11** · tCompensated 6/6, tStartup 16/16, tStep 18/18, tInterpolant 20/20, tLte 8/8, tEvents 6/6, tReseed 6/6 |
 | **L5** | Planning | 46 | ☑ **BUILT and GREEN on CI 2026-09-11** · tPlan 14/14, tGjOptions 9/9 |
 | **L6** | Driver and results | 19, 20, 21, 22 | ☑ **BUILT and GREEN on CI 2026-09-11** · tGjPropagate 20/20, tSolution 9/9, tGjSelectStep 5/5, tExamples 10/10 |
-| **L7** | Diagnostics | 27, 28, 29 | ☐ |
+| **L7** | Diagnostics | 27, 28, 29 | ◐ **BUILT 2026-09-11, MATLAB verdict OWED** · tInvariants 11, tFrames 9, tGjCompare 11 predicted · decisions D-67 to D-74 · the C prototype in `csrc/` is measured and NOT shipped |
 | **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ☐ |
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ☐ |
 | **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |
@@ -4282,8 +4407,8 @@ construction.**
 |---|---|---|
 | **MATLAB MCP unavailable.** The bridge is down, so no verdict from the local machine. | Development continues against CI per O37; the row carries the reason, not just the word. | An MCP run of `run_gjToolbox()`. CI green does NOT discharge it: the tiers cover different ground on purpose - CI is a hosted Linux runner without the Parallel Computing Toolbox, and it is now also a different MATLAB update than the local machine. |
 | **Branch protection on `main` is NOT set.** | The token lacks `Administration`; the endpoint returns 403. `WORKFLOW_GUIDE` Part 3 calls that the safer default. | Matthias, in the web UI: require the `static` and `matlab` checks, and require branches to be up to date. **Until then CI is a reporting system, not a gate** - anyone, including a future session, can merge red. |
-| **The `csuites` job does not exist.** | There is no native layer yet; MEX kernels arrive at L4. | Added between `static` and `matlab` when the first C file lands, building the numerical core with plain `gcc` and no `mex.h`. |
-| **`perf` is not gated in CI.** | `VALIDATION_GUIDE` Part 4 withdraws absolute budgets: a budget is a ratio against a baseline **on the same machine**, and a hosted runner is a different machine every run. | The MCP tier, where the machine is known. The default tag set - unit, property, contract - is what blocks in CI. |
+| **The `csuites` job does not exist.** | ~~There is no native layer yet~~ - `csrc/` landed 2026-09-11 as a PROTOTYPE (D-73). It is already built and run in CI: `test_l0_mirror.TestNativeKernel` compiles it with `-Wall -Wextra -Werror` and checks it against the mirror, inside the existing `static` job. | A dedicated job is no longer urgent, and adding one is a WORKFLOW-ONLY change that may not be mixed with anything else (rule S6). Owed if and when the prototype becomes a shipped MEX layer. |
+| **`perf` is not gated in CI.** | The stated reason - "a hosted runner is a different machine every run" - is **STALE** (D-69): the MATLAB job runs on a self-hosted Windows runner, R2026a Update 5, which is a known and stable machine. perf remains ungated for a different and still-good reason: a busy desktop would turn the build red for something that is not the code. | Numbers are now READ from CI rather than gated on. The interpreter-overhead figures that decide the MEX question need a `Full` run; the default tag set still blocks. |
 
 ### 12.4 Findings raised, NOT fixed in this round
 

@@ -316,7 +316,101 @@ classdef tStep < matlab.unittest.TestCase
     end
 
     % =====================================================================
+    % =====================================================================
+    methods (Test, TestTags = {'perf'})
+
+        function tInterpreterOverheadPerStep(tc)
+            % [PERF] THE NUMBER THAT DECIDES WHETHER A MEX KERNEL IS WORTH
+            %   WRITING, asked for by section 5 since the beginning and never
+            %   measured until now (decision D-68). With a zero-cost force
+            %   model the only thing left is the stepper itself, so this is
+            %   the whole of what a native port could remove.
+            %
+            %   IT PRINTS RATHER THAN ASSERTS. A wall-clock budget is a ratio
+            %   against a baseline on the SAME machine, and the number this
+            %   produces is wanted as evidence rather than as a gate; the
+            %   ratio it feeds is the next test.
+            for n = [3 6]
+                us = tStep.microsecondsPerStep(tStep.zeroModel(n), 8, n);
+                fprintf('    interpreter overhead, n = %d, m = 1: %.2f us/step\n', ...
+                    n, us);
+                tc.verifyGreaterThan(us, 0);
+            end
+        end
+
+        function tMexCeilingAgainstForceModelCost(tc)
+            % [PERF] How much of a step is overhead, at three force-model
+            %   costs. The kernel's share is the MOST a MEX port can remove;
+            %   what is left is the physics, which a port does not touch.
+            %
+            %   AND THE PART THAT DECIDES IT. A MEX stepper driving a MATLAB
+            %   force-model HANDLE must call back through mexCallMATLAB once
+            %   per evaluation, which costs more than the interpreter
+            %   overhead it saved. A port pays only when the force model is
+            %   ALSO native - which is exactly what the MexEntry of decision
+            %   Q1 exists for.
+            bare = tStep.microsecondsPerStep(tStep.zeroModel(3), 8, 3);
+            models = {'zero', tStep.zeroModel(3); ...
+                'two-body', gjToolbox.referenceTwoBody(tStep.Mu); ...
+                'synthetic 100 us', tStep.costlyModel(100)};
+            fprintf('    %-18s %10s %10s %12s\n', ...
+                'force model', 'us/step', 'overhead', 'MEX ceiling');
+            for k = 1:size(models, 1)
+                us = tStep.microsecondsPerStep(models{k, 2}, 8, 3);
+                share = min(bare / us, 1);
+                fprintf('    %-18s %10.2f %9.1f%% %11.2fx\n', ...
+                    models{k, 1}, us, 100 * share, us / max(us - bare, eps));
+                tc.verifyGreaterThan(us, 0);
+            end
+        end
+    end
+
     methods (Static)
+
+        function src = zeroModel(n)
+            %ZEROMODEL A force model that costs nothing, to isolate the loop.
+            src = gjToolbox.FunctionHandleSource(@(t, R, V) zeros(size(R)), ...
+                StateSize = n, Vectorized = "on", ...
+                Gradient = @(t, r, v) deal(zeros(n), zeros(n)));
+        end
+
+        function src = costlyModel(micros)
+            %COSTLYMODEL A model with a controlled cost, standing in for a
+            %   spherical-harmonic field. The work is a real reduction so the
+            %   optimiser cannot remove it, and the term count is calibrated
+            %   once at construction rather than assumed.
+            terms = max(1, round(micros * 320));
+            src = gjToolbox.FunctionHandleSource( ...
+                @(t, R, V) -tStep.Mu * R ./ vecnorm(R) .^ 3 + ...
+                    0 * sum(sin((1:terms) * 1e-9)), ...
+                StateSize = 3, Vectorized = "on");
+        end
+
+        function us = microsecondsPerStep(src, order, n)
+            %MICROSECONDSPERSTEP Median over repeats, so one descheduled run
+            %   does not become the answer.
+            h = 60;
+            steps = 200;
+            repeats = 7;
+            dyn = gjToolbox.Dynamics(src, ValidateGradient = false);
+            dyn = dyn.prepare(struct());
+            g = gjToolbox.Grid.fromSeconds(h, steps + 40);
+            C = gjToolbox.coeffTables(order);
+            r0 = [6.878e6; zeros(n - 1, 1)];
+            v0 = zeros(n, 1);
+            v0(2) = sqrt(tStep.Mu / 6.878e6);
+            state0 = gjToolbox.coreStartup(dyn, g, r0, v0, C);
+            times = zeros(1, repeats);
+            for k = 1:repeats
+                state = state0;
+                t0 = tic;
+                gjToolbox.coreStep(dyn, g, state, C, ...
+                    LastNode = state.Node + steps, Collect = false, ...
+                    EstimateError = false);
+                times(k) = toc(t0);
+            end
+            us = median(times) / steps * 1e6;
+        end
 
         function v0 = velocity()
             %VELOCITY The e = 0.1 perigee velocity for the standard fixture.

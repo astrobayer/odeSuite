@@ -260,6 +260,15 @@ jobs:
             # perhaps forty lines out of two and a half thousand. Printing
             # all of it once cost more than it was worth, and printing it
             # compressed made it unreadable to a human reading CI.
+            # THE VERDICT TOO, AT THE END. It is printed by the gate step
+            # near the top of this job, and a reader coming to a red run
+            # wants it next to the digest rather than a thousand lines
+            # above it - not least because a run can be red with an EMPTY
+            # digest, which is what a leaked warning identifier looks
+            # like and which says nothing at all on its own.
+            Write-Host "===== VERDICT ====="
+            $verdict = 'GRAND TOTAL|GATE |MANIFEST |STATIC |WARNINGS |UNEXPECTED WARNING|^\s+\d+ x '
+            Get-Content tests/last_run.txt | Where-Object { $_ -match $verdict } | ForEach-Object { Write-Host ($_ -replace '<[^>]*>', '') }
             Write-Host "===== FAILURE DIGEST (full file is the last_run artefact) ====="
             # A HEADER OPENS A WINDOW. The numbers that say what went
             # wrong are in the failure TABLE under each header, several

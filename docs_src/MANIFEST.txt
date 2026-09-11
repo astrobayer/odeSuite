@@ -15,7 +15,7 @@
 # anything is counted, so a zip round trip through a Windows tool does not
 # report the whole tree as altered.
 
-beb821d1fd41  07746-1773758808     364  .github/workflows/ci.yml
+b8707fc028a3  61174-0715886699     373  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
 2fae92e3d6a5  20617-1332160439    4133  GJT_Integrator_Handover.md

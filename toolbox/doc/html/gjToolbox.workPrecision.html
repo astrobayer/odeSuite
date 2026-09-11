@@ -168,9 +168,18 @@
 <pre>    gjToolbox:workPrecision:problemFields  Problem is missing a field, or
                                  one has the wrong type or shape. The
                                  message names the field.
-    gjToolbox:workPrecision:customFields   Custom is missing a field, or
-                                 one has the wrong type. The message names
-                                 the field.
+    gjToolbox:workPrecision:customFields   Custom is missing a field, one
+                                 has the wrong type, or a Custom runner
+                                 returned something other than the
+                                 documented struct of columns. The first
+                                 is raised before anything runs; the last
+                                 is raised MID-SWEEP and stops it, because
+                                 a runner that does not meet its contract
+                                 is a caller bug rather than a
+                                 configuration that failed, and filing it
+                                 as the latter would leave the study
+                                 reporting a matrix norm as a position
+                                 error. The message names the field.
     gjToolbox:workPrecision:unknownMethod  A name in Methods is not a
                                  built-in. The message lists the built-ins
                                  and points at Custom, which is how a

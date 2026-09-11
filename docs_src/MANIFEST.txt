@@ -118,7 +118,7 @@ c84d6797aab9  33047-0346999317      81  toolbox/+gjToolbox/referenceOscillator.m
 f4f774920a68  49173-1690652272     239  toolbox/+gjToolbox/selectStep.m
 45d5899d3b9f  59761-0251649314      72  toolbox/+gjToolbox/valueSummary.m
 9d5c0aaa6044  03017-0180840375     178  toolbox/+gjToolbox/versionInfo.m
-e1398f932116  33701-0811661152     812  toolbox/+gjToolbox/workPrecision.m
+c58134c08122  29042-1210534800     838  toolbox/+gjToolbox/workPrecision.m
 f810653d682a  27547-0807910721      97  toolbox/doc/html/gjToolbox.Budget.html
 14f693379bb7  17090-0776619271      92  toolbox/doc/html/gjToolbox.Comparison.html
 371f330c7946  28032-0135033703     191  toolbox/doc/html/gjToolbox.Dynamics.html
@@ -172,7 +172,7 @@ ac8f5cf755dd  22031-0153426123      53  toolbox/doc/html/gjToolbox.referenceTrut
 4e4493a635d2  15404-1073067046     104  toolbox/doc/html/gjToolbox.selectStep.html
 5e2b73468a66  14423-0131513121      47  toolbox/doc/html/gjToolbox.valueSummary.html
 8e8e442127bc  10732-0772598812      89  toolbox/doc/html/gjToolbox.versionInfo.html
-25f74ce3eaea  38634-1464283484     248  toolbox/doc/html/gjToolbox.workPrecision.html
+81fc80d2a443  16408-0011722090     257  toolbox/doc/html/gjToolbox.workPrecision.html
 6890ae0714bc  63146-0705389352      59  toolbox/doc/html/helptoc.xml
 7f7781c2a035  43145-1064503623      71  toolbox/doc/html/index.html
 85f9fdddbbe6  41853-0009891137      11  toolbox/info.xml

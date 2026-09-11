@@ -157,9 +157,18 @@ function study = workPrecision(opt)
 %     gjToolbox:workPrecision:problemFields  Problem is missing a field, or
 %                                  one has the wrong type or shape. The
 %                                  message names the field.
-%     gjToolbox:workPrecision:customFields   Custom is missing a field, or
-%                                  one has the wrong type. The message names
-%                                  the field.
+%     gjToolbox:workPrecision:customFields   Custom is missing a field, one
+%                                  has the wrong type, or a Custom runner
+%                                  returned something other than the
+%                                  documented struct of columns. The first
+%                                  is raised before anything runs; the last
+%                                  is raised MID-SWEEP and stops it, because
+%                                  a runner that does not meet its contract
+%                                  is a caller bug rather than a
+%                                  configuration that failed, and filing it
+%                                  as the latter would leave the study
+%                                  reporting a matrix norm as a position
+%                                  error. The message names the field.
 %     gjToolbox:workPrecision:unknownMethod  A name in Methods is not a
 %                                  built-in. The message lists the built-ins
 %                                  and points at Custom, which is how a
@@ -512,6 +521,10 @@ function row = iRun(job, problem, truth)
 %   a work-precision study and the reader wants to see where it lies. The
 %   identifier is kept in the message so a failure that is really a defect
 %   in this file is distinguishable from one that is the point.
+%
+%   ONE EXCEPTION, and it is the difference between a report and a refusal:
+%   a Custom runner that breaks its documented contract is a caller bug, not
+%   an outcome, and is rethrown.
 n = numel(problem.R0);
 evals = NaN;
 posErr = NaN;
@@ -532,6 +545,19 @@ try
     posErr = norm(out.R - truth(1:n));
     velErr = norm(out.V - truth(n + 1:2 * n));
 catch ME
+    if strcmp(ME.identifier, 'gjToolbox:workPrecision:customFields')
+        % A BROKEN CONTRACT IS NOT A FAILED CONFIGURATION, and filing it as
+        % one is how the guard above defeats itself: the row would say
+        % "could not run" while the sweep carried on, and the caller would
+        % read a study in which a matrix norm had been reported as a
+        % position error everywhere the runner was asked again. A step too
+        % coarse for an order belongs in the table; a runner that does not
+        % meet its stated contract is a caller bug and stops the study.
+        % This also keeps the documented identifier REACHABLE - swallowed
+        % here, it could never fire for any input (VALIDATION_GUIDE: a test
+        % that cannot fail informatively is not evidence).
+        rethrow(ME);
+    end
     ok = false;
     id = string(ME.identifier);
     if strlength(id) == 0

@@ -41,7 +41,7 @@ b606cb09da75  36006-1950159931     297  tests/tBudget.m
 d5adb274102a  58991-2049795776     314  tests/tCoeffTables.m
 fab386de1ab2  65192-0245845410     284  tests/tCoeffVerify.m
 ca61f11d5c7a  08852-2023982739     171  tests/tCompensated.m
-f12d8787d944  25715-0796062390     380  tests/tEncke.m
+af1f1c1de1e2  57086-1391392410     386  tests/tEncke.m
 45af92ab18df  13570-0445607673     193  tests/tEvents.m
 9003ca08fd43  62249-0705823621     106  tests/tExamples.m
 65030b22c4e2  44483-0727753480     513  tests/tGjDynamics.m

@@ -121,8 +121,8 @@ classdef tEncke < matlab.unittest.TestCase
             % [UNIT] THE test for decision D-63: equal counts, not close.
             opts = gjToolbox.Options(Order = 4, Step = 120, ...
                 CorrectorIters = 1);
-            never = tEncke.run(opts, [0 21600], 1);
-            often = tEncke.run(opts, [0 21600], 1e-3);
+            never = tEncke.arc(opts, [0 21600], 1);
+            often = tEncke.arc(opts, [0 21600], 1e-3);
             tc.verifyEqual(often.Diagnostics.ForceEvals.total, ...
                 never.Diagnostics.ForceEvals.total, ...
                 ['rebuilding the table analytically must call no force ' ...
@@ -138,8 +138,8 @@ classdef tEncke < matlab.unittest.TestCase
             % [UNIT] The rectified arc is still the same trajectory.
             opts = gjToolbox.Options(Order = 4, Step = 120, ...
                 CorrectorIters = 1);
-            never = tEncke.run(opts, [0 21600], 1);
-            often = tEncke.run(opts, [0 21600], 1e-3);
+            never = tEncke.arc(opts, [0 21600], 1);
+            often = tEncke.arc(opts, [0 21600], 1e-3);
             % 10 m over six hours. The mirror measures 2.03 m between
             % the two, against an order-4 truncation error of 23.7 m at
             % this step: the arcs differ only in which conic carried the
@@ -183,7 +183,7 @@ classdef tEncke < matlab.unittest.TestCase
             opts = gjToolbox.Options(Order = 8, Step = 60);
             cow = gjToolbox.propagate(gjToolbox.referenceJ2(), ...
                 [0 21600], tEncke.R0, tEncke.V0, opts);
-            enc = tEncke.run(opts, [0 21600], 1e-3);
+            enc = tEncke.arc(opts, [0 21600], 1e-3);
             % 1e-3 m against a mirror-measured 7.1e-6 m: the bound is the
             % order of magnitude, not the value, because the two
             % formulations have different roundoff and are not meant to
@@ -199,8 +199,8 @@ classdef tEncke < matlab.unittest.TestCase
             %   the sums belong to travels with them. Either shortcut costs
             %   about a nanometre, which is exactly the size of the claim.
             opts = gjToolbox.Options(Order = 6, Step = 120);
-            long = tEncke.run(opts, [0 7200], 1e-3);
-            first = tEncke.run(opts, [0 3600], 1e-3);
+            long = tEncke.arc(opts, [0 7200], 1e-3);
+            first = tEncke.arc(opts, [0 3600], 1e-3);
             tc.verifyGreaterThan(long.Diagnostics.Rectifications, 0, ...
                 'the arc was meant to rectify and did not');
             second = first.restart(tEncke.encke(1e-3), [3600 7200]);
@@ -266,7 +266,7 @@ classdef tEncke < matlab.unittest.TestCase
 
         function tSolutionSpeaksInTotals(tc)
             % [CONTRACT] r0 goes in and the arc comes back around it.
-            sol = tEncke.run(gjToolbox.Options(Order = 8, Step = 60), ...
+            sol = tEncke.arc(gjToolbox.Options(Order = 8, Step = 60), ...
                 [0 3600], 1e-3);
             % 1e-8 m: the round trip r0 -> deviation -> r0 costs the ulp of
             % a 7e6 m position and nothing else.
@@ -276,7 +276,7 @@ classdef tEncke < matlab.unittest.TestCase
             tc.verifyGreaterThan(min(radii), 6.8e6, ...
                 'the solution came back as deviations, not as an orbit');
             mid = gjToolbox.Options(Order = 8, Step = 60);
-            sol2 = tEncke.run(mid, [0 3600], 1e-3);
+            sol2 = tEncke.arc(mid, [0 3600], 1e-3);
             [r, v] = sol2.eval(1830);
             tc.verifyGreaterThan(norm(r), 6.8e6, ...
                 'eval() returned a deviation');
@@ -288,7 +288,7 @@ classdef tEncke < matlab.unittest.TestCase
             crossing = @(t, r, v) deal(r(3), 0, 0);
             opts = gjToolbox.Options(Order = 8, Step = 60, ...
                 Events = crossing);
-            sol = tEncke.run(opts, [0 7200], 1e-3);
+            sol = tEncke.arc(opts, [0 7200], 1e-3);
             tc.verifyNotEmpty(sol.Events.T, ...
                 'the plane crossing was not located');
             located = sol.Events.R(:, 1, 1);
@@ -300,7 +300,7 @@ classdef tEncke < matlab.unittest.TestCase
 
         function tRestartAcrossFormulationsIsRefused(tc)
             % [CONTRACT] Sums mean different things in the two coordinates.
-            enc = tEncke.run(gjToolbox.Options(Order = 8, Step = 60), ...
+            enc = tEncke.arc(gjToolbox.Options(Order = 8, Step = 60), ...
                 [0 1800], 1e-3);
             tc.verifyError(@() enc.restart( ...
                 gjToolbox.Dynamics(gjToolbox.referenceJ2()), ...
@@ -333,7 +333,7 @@ classdef tEncke < matlab.unittest.TestCase
             opts = gjToolbox.Options(Order = 4, Step = 120);
             cow = gjToolbox.propagate(gjToolbox.referenceJ2(), span, ...
                 tEncke.R0, tEncke.V0, opts);
-            enc = tEncke.run(opts, span, 1e-3);
+            enc = tEncke.arc(opts, span, 1e-3);
             eCow = norm(cow.R(end, :) - truth.R(end, :));
             eEnc = norm(enc.R(end, :) - truth.R(end, :));
             tc.verifyGreaterThan(eCow / eEnc, 2, sprintf( ...
@@ -371,8 +371,14 @@ classdef tEncke < matlab.unittest.TestCase
                 tEncke.Mu, R0 = r0, V0 = v0, Perturbation = "direct");
         end
 
-        function sol = run(opts, span, tol)
-            %RUN One Encke arc at a given rectification tolerance.
+        function sol = arc(opts, span, tol)
+            %ARC One Encke arc at a given rectification tolerance.
+            %   NOT run(). matlab.unittest seals a method of that name on
+            %   every test class, so a helper called run() makes the whole
+            %   file fail to LOAD - which the gate reports as a missing
+            %   class rather than as a failed test, and which is exactly the
+            %   case "green is not the pass count" exists for: 612 of 612
+            %   passed and the run was still red.
             sol = gjToolbox.propagate(tEncke.encke(tol), span, ...
                 tEncke.R0, tEncke.V0, opts);
         end

@@ -4025,6 +4025,86 @@ study was running, and the contract test measuring that is what went red —
 is not a documented error, and this is the second time in this project that a
 single contract test has been the only instrument that could see a defect.
 
+**D-83 THE `perf` TAG IS GREEN, AND THE INSTRUMENT CHANGE OF D-79 WAS
+VINDICATED BY A NUMBER NOBODY EXPECTED.** Run 34643068646, a `Full` dispatch on
+`e75fef1`: **690 / 690 passed, 0 failed, 0 incomplete, `gate : GREEN`,
+84.31 s**, warning inventory **none**, manifest verified over 189 files, all 30
+classes loaded. MATLAB R2026a Update 5 on the self-hosted Windows runner.
+690 = 677 + the 13 `perf` points, which is exactly what
+`scripts/count_tests.py` declared.
+
+`gjToolbox:dynamics:fdGradient` is gone — the inventory is empty, so D-79's
+first repair holds.
+
+**And the second repair turned out to matter more than it looked.** The two
+replacement instruments measured:
+
+* `tTheCacheIsWorthHaving`: **5.403 ms uncached against 10.541 µs cached, 513×**
+  (the bound is 20×).
+* `tTheFirstCallReadsRatherThanDerives`: **0.181 ms** (the ceiling is 50 ms).
+
+Read those two together. The SAME cold first call to `coeffTables(13)` measured
+**1.880 ms** on the first dispatch, **5.403 ms** in the first test here, and
+**0.181 ms** in the second test here — a factor of THIRTY between the largest
+and the smallest, decided entirely by what ran before it and what the operating
+system still had in its file cache. The old absolute 1 ms budget would have
+passed or failed essentially at random on an unchanged tree. That is not a
+tolerance that was slightly too tight; it is a quantity with no stable value to
+budget against, and the ratio is the only form of the question that has an
+answer. R6 says a tolerance is a claim about which error dominates — here the
+dominant term was the filesystem.
+
+**D-84 THE WORK-PRECISION RESULT, MEASURED.** From the same run, the default
+study: one-day LEO two-body arc, a = 6878 km circular, exact Kepler truth.
+**Force evaluations required to reach a stated final position error:**
+
+| series | 1e-3 m | 1e-6 m | 1e-9 m |
+|---|---:|---:|---|
+| GJ-8 | 2089 | 4982 | not-reached |
+| GJ-10 | 1472 | 2673 | not-reached |
+| GJ-12 | **1087** | **2370** | not-reached |
+| ode113 | 2651 | not-reached | not-reached |
+
+**Gauss-Jackson at order 12 reaches a millimetre for 1087 evaluations against
+ode113's 2651 — 2.4× cheaper — and reaches a micrometre, which ode113 does not
+reach at all.** ode113's tightest setting in the sweep, RelTol 1e-12, lands at
+9.13e-04 m for 2666 evaluations; tightening further runs into MATLAB's own
+RelTol floor of 100·eps. This is the number L9.5 exists to produce, and it is
+the first quantitative statement this project has been able to make about why a
+fixed-step summed multistep method is the right choice for a GRACE-class arc.
+
+The measured curve, final position error in metres:
+
+| series | h = 240 | h = 120 | h = 60 | h = 30 |
+|---|---:|---:|---:|---:|
+| GJ-8 | 4.759e+01 | 3.546e-02 | 1.896e-05 | 4.120e-07 |
+| GJ-10 | 1.472e+00 | 4.527e-04 | 2.959e-07 | 5.168e-07 |
+| GJ-12 | 1.237e-02 | 6.952e-06 | 3.274e-07 | 1.070e-07 |
+
+and the evaluation counts 825/1527/2958/5829, 871/1558/2976/5845,
+899/1580/2994/5861.
+
+**THE EVALUATION COUNTS AGREE WITH THE PYTHON MIRROR EXACTLY at h = 120, 60 and
+30 — every order, every step, to the integer.** They differ only at the
+coarsest step and only for two orders: 825 against the mirror's 834 at order 8,
+871 against 860 at order 10, and an exact match at order 12. The difference is
+the startup's fixed-point iteration taking a different number of passes where
+it is closest to its convergence limit, and it goes in BOTH directions, which
+is what rules out a systematic off-by-one. Recorded rather than chased: the
+counts are deterministic within each language and agree wherever the startup is
+comfortable.
+
+**A WARNING ABOUT THE SLOPE COLUMN, because it ranks the orders backwards.**
+Measured: GJ-8 −9.66, GJ-10 −8.06, GJ-12 −5.97, ode113 −16.17 (3 points). A
+reader who takes the steepest slope as the best method gets the answer exactly
+wrong. The slopes flatten with increasing order because the higher orders spend
+more of this sweep sitting on the roundoff floor of D-81 — order 12 is already
+within a factor of 3 of the floor at h = 120 — so their fitted efficiency
+exponent is measuring arithmetic, not the method. **The Targets table is the one
+to read; the slope is a property of the sweep as much as of the integrator.**
+The function's own help says a slope near zero means the floor was reached
+inside the sweep, and this is that sentence in numbers.
+
 ---
 
 ## 5a.4 Errata found while building L0
@@ -4226,8 +4306,9 @@ One defect, and it is the kind only a contract test can see: `iRunCustom`'s cont
 swallowed by `iRun`'s try/catch, which made a documented identifier unreachable and let a broken
 handed-in runner be filed as a failed configuration. D-82.
 
-The `perf` tag is judged separately, by dispatch, because it is the tag this round repaired: D-79's
-three fixes are not covered by the verdict above.
+**And the `perf` tag is green too, 2026-09-11: 690 / 690, `gate : GREEN`.** Run 34643068646, a
+`Full` dispatch on the same commit, tags `unit property contract precision regression perf`. It
+carries the work-precision deliverable (D-84) and confirms D-79's three repairs (D-83).
 
 ---
 

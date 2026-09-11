@@ -15,7 +15,7 @@
 # anything is counted, so a zip round trip through a Windows tool does not
 # report the whole tree as altered.
 
-c8487e7f7dda  07983-0459757118     347  .github/workflows/ci.yml
+2b11ebf0be5e  42323-1101564916     355  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
 20c1b5938785  48749-1394885474    4032  GJT_Integrator_Handover.md
@@ -64,7 +64,7 @@ cb852b3354e5  27427-1876355741     284  tests/tVariational.m
 4e34c6f83dfc  20556-0466226613     267  toolbox/+gjToolbox/Budget.m
 1aef6ab62f66  25016-0959148815     628  toolbox/+gjToolbox/Dynamics.m
 889f31d716f3  00601-0327746187     343  toolbox/+gjToolbox/DynamicsSource.m
-0b999cd23b7a  11049-1057105710     211  toolbox/+gjToolbox/FunctionHandleSource.m
+a11e5659a20b  50176-0013623723     236  toolbox/+gjToolbox/FunctionHandleSource.m
 fea7e357069a  02870-1535953440     634  toolbox/+gjToolbox/Grid.m
 d04f9320f470  25016-1895335797     389  toolbox/+gjToolbox/Options.m
 a8e14382ddda  15016-0299728913      75  toolbox/+gjToolbox/Phase.m
@@ -85,7 +85,7 @@ dccc86584706  03252-0703774359     101  toolbox/+gjToolbox/corePlanGrid.m
 f4f75d374c1c  10254-1858588989     328  toolbox/+gjToolbox/corePlanLayout.m
 ddd2d1334338  41734-1619641021     210  toolbox/+gjToolbox/coreReseed.m
 baf444cf7a6c  14041-1060784267     117  toolbox/+gjToolbox/coreSmoothness.m
-6645243f95be  55442-0770650269     434  toolbox/+gjToolbox/coreStartup.m
+3056c0d96aae  18635-1283374701     440  toolbox/+gjToolbox/coreStartup.m
 948a61f1d9e3  05204-0644024372     392  toolbox/+gjToolbox/coreStep.m
 4d990096568a  22597-0730846736     197  toolbox/+gjToolbox/modelVariational.m
 6d844a328ab3  40529-0347441898      67  toolbox/+gjToolbox/mustBeDynamics.m

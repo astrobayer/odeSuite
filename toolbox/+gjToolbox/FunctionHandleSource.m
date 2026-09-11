@@ -53,6 +53,12 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
 %                                     whose length is not the state size.
 %     gjToolbox:dynamics:notPrepared  accel() before prepare().
 %     gjToolbox:dynamics:noGradient   gradient() with no Gradient supplied.
+%     gjToolbox:dynamics:shapeChanged The handle returned columns of
+%                                     differing height within one call. It
+%                                     is raised here rather than left to
+%                                     MATLAB's assignment error so that
+%                                     the message names the rule and not a
+%                                     line number inside this toolbox.
 %
 %   ALGORITHM
 %     The vectorisation probe calls the handle once with an n-by-2 argument
@@ -133,10 +139,29 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
             if obj.Vectorized
                 A = obj.Accel(t, R, V);
             else
-                A = zeros(size(R));
-                for j = 1:size(R, 2)
-                    A(:, j) = obj.Accel(t, R(:, j), V(:, j));
+                % COLLECTED, NOT PRE-ALLOCATED TO size(R). Writing each
+                % column into an array sized from the INPUT turns a handle
+                % that returns the wrong number of rows into
+                % MATLAB:subsassigndimmismatch, raised at a line inside
+                % this toolbox - which tells the person who wrote the
+                % handle nothing about the rule they broke. Stacked
+                % instead, the result reaches gjToolbox.Dynamics's shape
+                % check, which names both shapes and says why the kernel
+                % needs them to agree.
+                m = size(R, 2);
+                cols = cell(1, m);
+                for j = 1:m
+                    cols{j} = obj.Accel(t, R(:, j), V(:, j));
                 end
+                rows = cellfun(@(c) size(c, 1), cols);
+                if any(rows ~= rows(1))
+                    error('gjToolbox:dynamics:shapeChanged', ...
+                        ['The acceleration handle returned columns of ' ...
+                         'differing height at t = %.17g: %s. Every call ' ...
+                         'must return the same n-by-1 column.'], ...
+                        t, mat2str(rows));
+                end
+                A = [cols{:}];
             end
         end
 

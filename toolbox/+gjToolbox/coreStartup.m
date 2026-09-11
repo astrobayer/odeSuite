@@ -167,11 +167,17 @@ h = grid.Step;
 offsets = iOffsets(opt.Mode, C);
 base = opt.BaseNode;
 nodes = base + offsets;
-% THE FIT CHECK IS ABOUT EVALUATIONS, so "seeded" is exempt: its stencil
-% arrives from the caller and the model is never called on it. A resume
-% legitimately references the M-1 nodes BEFORE the new arc's node 0, which
-% belong to the arc it is continuing.
-if opt.Mode ~= "seeded" && (min(nodes) < 0 || max(nodes) > grid.N)
+% ONLY THE UPPER END IS A GRID CONSTRAINT, and adding a lower one was a
+% regression: a CENTRED startup evaluates at t0 - (order/2)h BY DESIGN -
+% that is what the planner's StencilSpan declares to the force model - so
+% "node index below zero" is not an error, it is the documented behaviour.
+% A lower bound here refused every centred startup in the toolbox.
+%
+% "seeded" is exempt from the check entirely: its stencil arrives from the
+% caller and the model is never called on it, so a resume legitimately
+% names the M-1 nodes before the new arc's node 0, which belong to the arc
+% it is continuing.
+if opt.Mode ~= "seeded" && max(nodes) > grid.N
     error('gjToolbox:startup:size', ...
         ['The grid has %d steps and a %s startup at order %d based at ' ...
          'node %d needs nodes %d to %d. A stencil that does not fit the ' ...

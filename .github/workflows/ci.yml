@@ -332,7 +332,15 @@ jobs:
         # OPT-IN, and deliberately not "if: always()". It costs about 140 kB of
         # log, which is noise on every run that does not need it. A session
         # that needs the pages dispatches the workflow with dump_doc_html.
-        if: github.event_name == 'workflow_dispatch' && inputs.dump_doc_html
+        # BOTH SPELLINGS. A typed boolean workflow_dispatch input reaches
+        # "inputs" as a boolean and "github.event.inputs" as the STRING
+        # "true", and which one a given runner gives you is not something
+        # to find out by having the step silently skip - which is what it
+        # did on the first dispatch that needed it.
+        if: >-
+          github.event_name == 'workflow_dispatch' &&
+          (inputs.dump_doc_html == true ||
+           github.event.inputs.dump_doc_html == 'true')
         # SHELL: POWERSHELL, NOT PWSH. The MATLAB runner is self-hosted
         # Windows and carries Windows PowerShell 5.1 only; "shell: pwsh"
         # fails there with "command not found", which is a red step that

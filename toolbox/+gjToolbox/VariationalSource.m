@@ -59,6 +59,9 @@ classdef VariationalSource < gjToolbox.DynamicsSource
 %     hasGradient   INPUTS none. OUTPUT tf logical [1x1]; always false - the
 %                   extended system's own second derivative is not needed
 %                   and is not supplied.
+%     withInner     A copy wrapping a replacement inner dynamics, for a
+%                   wrapper below that changes during a run. INPUT dyn
+%                   gjToolbox.Dynamics [1x1]. OUTPUT src.
 %     initialState  (Static) The initial n-by-m R and V for a column map.
 %                   INPUTS columnMap struct, r0 double [n x 1], v0 double
 %                   [n x 1]. OUTPUTS R, V double [n x m].
@@ -185,6 +188,19 @@ classdef VariationalSource < gjToolbox.DynamicsSource
         function tf = hasGradient(~)
             %HASGRADIENT The extended system supplies no second derivative.
             tf = false;
+        end
+
+        function obj = withInner(obj, dyn)
+            %WITHINNER A copy wrapping a REPLACEMENT inner dynamics.
+            %   The extended system holds the trajectory dynamics by value,
+            %   so a wrapper below it that changes during a run -
+            %   gjToolbox.EnckeSource re-osculating its conic - has to be
+            %   written back through this rather than mutated in place.
+            arguments
+                obj (1, 1) gjToolbox.VariationalSource
+                dyn (1, 1) gjToolbox.Dynamics
+            end
+            obj.Inner = dyn;
         end
 
         function obj = release(obj)

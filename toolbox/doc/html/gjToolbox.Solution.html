@@ -52,8 +52,13 @@
                                       back out.
     Sums          struct [1 x 1]      Final sHalf and S with their
                                       compensation terms, and the
-                                      acceleration window: everything
-                                      restart() needs.
+                                      acceleration window, and the final
+                                      state in the coordinates the kernel
+                                      carried it in - which for an Encke
+                                      run is the DEVIATION, so that
+                                      restart() does not have to recover
+                                      it from the total it was reported
+                                      as: everything restart() needs.
     Coefficients  struct [1 x 1]      Order, stencil and provenance.
     Options       gjToolbox.Options [1 x 1]
     Plan          gjToolbox.Plan [1 x 1]
@@ -62,8 +67,13 @@
     Diagnostics   struct [1 x 1]      .ForceEvals (by phase), .LteMax,
                                       .LteMean, .Contraction,
                                       .StartupIterations, .StartupNodes,
-                                      .WallTime,
+                                      .Rectifications, .WallTime,
                                       .DiscontinuitiesFlagged, .Warnings.
+                                      .Rectifications is how many times an
+                                      Encke run re-osculated its conic; it
+                                      is zero for every other formulation
+                                      and costs no force evaluation when
+                                      it is not.
                                       .StartupNodes is how many leading
                                       rows of T came from the startup
                                       stencil rather than from a step,
@@ -101,6 +111,10 @@
     gjToolbox:solution:discontinuous  append() was given an arc that does
                                    not continue this one.
     gjToolbox:solution:export      An unsupported file extension.
+    gjToolbox:encke:resume         restart() was given a dynamics whose
+                                   Encke reference does not match the one
+                                   that produced this solution - one has a
+                                   reference conic and the other does not.
 </pre>
 <h2>ALGORITHM</h2>
 <pre>    eval() groups queries by their bracketing node and calls

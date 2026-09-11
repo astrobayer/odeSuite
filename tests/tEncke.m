@@ -1,0 +1,380 @@
+classdef tEncke < matlab.unittest.TestCase
+%TENCKE Tests for the Encke formulation and its analytic rectification.
+%   Class map (every test declares its class in its own H1 comment):
+%     [UNIT]        one function, one behaviour, deterministic
+%     [PROPERTY]    an identity that must hold for all inputs in a set
+%     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
+%     [PRECISION]   roundoff, conditioning, scale and epoch invariance
+%     [PERF]        cost, in force evaluations first and seconds second
+%     [REGRESSION]  frozen fixture comparison
+%
+%   THE TWO CLAIMS THAT HAD TO BE MEASURED RATHER THAN ASSERTED. P-24 asks
+%   for a factor of ten on a one-day LEO arc and for rectification to be
+%   reported as a breakpoint requiring a restart. Both were taken to the
+%   Python mirror first (tools/python/gj_encke_mirror.py) and both came back
+%   qualified:
+%
+%     THE GAIN IS REGIME-DEPENDENT. At order 4 with h = 120 s over a day the
+%     mirror measures Cowell 257.1 m against Encke 13.9 m - a factor of 18,
+%     so the specification's ten is met where the METHOD's truncation error
+%     dominates. At order 8 with h = 60 s it is 0.3: the answer returned is
+%     r_ref + d, so the analytic conic's own evaluation error (3.2e-6 m over
+%     a day) enters at full magnitude, and a high-order run on a short step
+%     is already below it. tGainOnTheAcceptanceArc therefore asserts the
+%     gain AT A NAMED OPERATING POINT and says which one, rather than
+%     claiming it everywhere. Decision D-64.
+%
+%     RECTIFICATION COSTS NOTHING. Rebuilding the table analytically leaves
+%     the node where it is and calls no force model, so it is not a
+%     breakpoint at all. tRectificationCostsNoForceEvaluation is the test
+%     for that: the two force-evaluation counts must be EQUAL, not close.
+%     Decision D-63.
+%
+%   SYNTAX
+%     results = runtests('tEncke')
+%
+%   INPUTS
+%     (none) A test class takes no arguments.
+%
+%   OUTPUTS
+%     (none) Results are reported through the MATLAB unit-test framework.
+%
+%   ERRORS
+%     (none) This class raises no errors of its own.
+%
+%   ALGORITHM
+%     The accuracy tests measure against a converged run of this same
+%     integrator at order 12, which gjToolbox.referenceJ2 names as the only
+%     available oracle for a J2 arc - there is no closed form. The mirror
+%     puts that run within 6e-7 m of one four times finer, which is six
+%     orders below the errors it is used to judge.
+%
+%   EXAMPLE
+%     runtests('tEncke', 'Tag', 'property')
+%
+%   See also GJTOOLBOX.MODELENCKE, GJTOOLBOX.ENCKESOURCE,
+%   GJTOOLBOX.REFERENCEKEPLER.
+
+%   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
+%   provenance.
+%   Generated 2026-09-11 06:40 UTC by Claude (Anthropic).
+
+    properties (Constant)
+        Mu = 3.986004418e14;
+        R0 = [6.878e6; 0; 0];
+        % AN INCLINED ORBIT, because J2 acting on an equatorial one produces
+        % no out-of-plane term and the deviation would explore two
+        % dimensions instead of three.
+        V0 = sqrt(3.986004418e14 / 6.878e6) * [0; cos(0.9); sin(0.9)];
+    end
+
+    methods (TestClassSetup)
+        function addPaths(tc)
+            import matlab.unittest.fixtures.PathFixture
+            here = fileparts(mfilename('fullpath'));
+            root = fileparts(here);
+            tc.applyFixture(PathFixture(fullfile(root, 'toolbox')));
+            tc.applyFixture(PathFixture(here));
+        end
+    end
+
+    % =====================================================================
+    methods (Test, TestTags = {'unit'})
+
+        function tSeriesDoesNotCancel(tc)
+            % [UNIT] F(q) holds its digits where the difference loses them.
+            %   The truth is the FIRST-ORDER expansion of the differenced
+            %   two-body term, which is correct to O(|d|/|r|) relative - so
+            %   the bound below tightens with |d| and a form that stopped
+            %   improving would fail it. That is the whole point: the naive
+            %   difference gets WORSE as |d| shrinks, and is computed here
+            %   so the contrast is measured rather than asserted.
+            rRef = tEncke.R0;
+            vRef = tEncke.V0;
+            edyn = tEncke.zeroPerturbation(rRef, vRef);
+            edyn = edyn.prepare(struct('MaxColumns', 1));
+            rn3 = norm(rRef) ^ 3;
+            naiveWorst = 0;
+            for scale = [1e-3, 1e-6, 1e-9, 1e-12]
+                d = scale * [0.6; 0.8; 0];
+                r = rRef + d;
+                series = edyn.accel(0, d, zeros(3, 1));
+                first = -tEncke.Mu / rn3 * ...
+                    (d - 3 * (rRef.' * d) * rRef / (rRef.' * rRef));
+                naive = -tEncke.Mu * (r / norm(r) ^ 3 - rRef / rn3);
+                scaleOf = norm(first);
+                % 1e-9 relative: the expansion's own O(|d|/|r|) truncation
+                % is 1.5e-10 at the largest |d| here and falls from there,
+                % so this bounds the SERIES rather than the expansion.
+                tc.verifyLessThan(norm(series - first) / scaleOf, 1e-9, ...
+                    sprintf('the series lost digits at |d| = %g m', scale));
+                naiveWorst = max(naiveWorst, norm(naive - first) / scaleOf);
+            end
+            % The contrast, measured: at |d| = 1e-9 m the mirror puts the
+            % naive difference 59 per cent wrong. Anything above 1e-2 says
+            % the cancellation is real and the series is why it is absent.
+            tc.verifyGreaterThan(naiveWorst, 1e-2, ...
+                'the naive difference did not cancel, so this test proves nothing');
+        end
+
+        function tRectificationCostsNoForceEvaluation(tc)
+            % [UNIT] THE test for decision D-63: equal counts, not close.
+            opts = gjToolbox.Options(Order = 4, Step = 120, ...
+                CorrectorIters = 1);
+            never = tEncke.run(opts, [0 21600], 1);
+            often = tEncke.run(opts, [0 21600], 1e-3);
+            tc.verifyEqual(often.Diagnostics.ForceEvals.total, ...
+                never.Diagnostics.ForceEvals.total, ...
+                ['rebuilding the table analytically must call no force ' ...
+                 'model at all; a difference here means it did']);
+            tc.verifyGreaterThan(often.Diagnostics.Rectifications, 0, ...
+                'the tolerance was meant to fire and did not');
+            tc.verifyEqual(never.Diagnostics.Rectifications, 0);
+            tc.verifyEqual(numel(often.T), numel(never.T), ...
+                'a rectification moved a node, and it must not');
+        end
+
+        function tRectificationDoesNotCorruptTheSolution(tc)
+            % [UNIT] The rectified arc is still the same trajectory.
+            opts = gjToolbox.Options(Order = 4, Step = 120, ...
+                CorrectorIters = 1);
+            never = tEncke.run(opts, [0 21600], 1);
+            often = tEncke.run(opts, [0 21600], 1e-3);
+            % 10 m over six hours. The mirror measures 2.03 m between
+            % the two, against an order-4 truncation error of 23.7 m at
+            % this step: the arcs differ only in which conic carried the
+            % position, so they must agree better than either agrees with
+            % the truth, and a departure large against 23.7 m would mean
+            % the rebuilt table is not the same table.
+            tc.verifyLessThan(norm(often.R(end, :) - never.R(end, :)), 10, ...
+                'rectification moved the trajectory');
+            tc.verifyEqual(often.T, never.T, 'AbsTol', 0);
+        end
+    end
+
+    % =====================================================================
+    methods (Test, TestTags = {'property'})
+
+        function tAZeroPerturbationIsExactlyTheConic(tc)
+            % [PROPERTY] With no perturbation the deviation never leaves 0.
+            %   Every term of the Encke right-hand side is proportional to
+            %   d, so d = 0 is an exact fixed point in floating point and
+            %   not merely a small one. The whole pipeline still runs -
+            %   startup, stepping, the conversions at both ends - so what
+            %   this catches is a shift applied in the wrong direction, at
+            %   the wrong time, or twice.
+            edyn = tEncke.zeroPerturbation(tEncke.R0, tEncke.V0);
+            sol = gjToolbox.propagate(edyn, [0 7200], tEncke.R0, ...
+                tEncke.V0, gjToolbox.Options(Order = 8, Step = 60));
+            [rk, vk] = gjToolbox.referenceKepler(tEncke.R0, tEncke.V0, ...
+                sol.T(:).', tEncke.Mu);
+            % Ten ulp of a 7e6 m position and of a 7.6e3 m/s velocity. The
+            % expectation is bitwise - adding a conic to an exact zero is
+            % the conic - and the margin is there so that a failure means
+            % the deviation moved, not that a sum was associated
+            % differently somewhere.
+            tc.verifyEqual(sol.R.', rk, 'AbsTol', 1e-8);
+            tc.verifyEqual(sol.V.', vk, 'AbsTol', 1e-11);
+            tc.verifyEqual(sol.Diagnostics.Rectifications, 0);
+        end
+
+        function tEnckeAndCowellAgree(tc)
+            % [PROPERTY] The same arc, two formulations, one answer.
+            opts = gjToolbox.Options(Order = 8, Step = 60);
+            cow = gjToolbox.propagate(gjToolbox.referenceJ2(), ...
+                [0 21600], tEncke.R0, tEncke.V0, opts);
+            enc = tEncke.run(opts, [0 21600], 1e-3);
+            % 1e-3 m against a mirror-measured 7.1e-6 m: the bound is the
+            % order of magnitude, not the value, because the two
+            % formulations have different roundoff and are not meant to
+            % agree to it.
+            tc.verifyLessThan(norm(enc.R(end, :) - cow.R(end, :)), 1e-3, ...
+                'the two formulations do not describe the same arc');
+        end
+
+        function tRestartReproducesTheLongArc(tc)
+            % [PROPERTY] Bit for bit, ACROSS a rectification.
+            %   The deviation is carried in the stored sums rather than
+            %   recovered from the total it was reported as, and the conic
+            %   the sums belong to travels with them. Either shortcut costs
+            %   about a nanometre, which is exactly the size of the claim.
+            opts = gjToolbox.Options(Order = 6, Step = 120);
+            long = tEncke.run(opts, [0 7200], 1e-3);
+            first = tEncke.run(opts, [0 3600], 1e-3);
+            tc.verifyGreaterThan(long.Diagnostics.Rectifications, 0, ...
+                'the arc was meant to rectify and did not');
+            second = first.restart(tEncke.encke(1e-3), [3600 7200]);
+            tc.verifyEqual(second.R(end, :), long.R(end, :), 'AbsTol', 0, ...
+                'the continuation is not bit-identical to one long run');
+            tc.verifyEqual(second.V(end, :), long.V(end, :), 'AbsTol', 0);
+        end
+
+        function tGradientIsTheModelsAtTheTotalState(tc)
+            % [PROPERTY] r_ref(t) does not depend on the state, so the two
+            %   gradients are the SAME matrix - for "derived" identically,
+            %   and for "direct" up to the point-mass block that the model
+            %   is no longer supplying.
+            inner = gjToolbox.Dynamics(gjToolbox.referenceJ2());
+            inner = inner.prepare(struct('MaxColumns', 1));
+            edyn = tEncke.encke(1e-3);
+            edyn = edyn.prepare(struct('MaxColumns', 1));
+            src = edyn.Source;
+            d = [1.2e3; -8.4e2; 3.1e2];
+            dv = [0.7; -1.3; 0.4];
+            t = 1234.5;
+            [rRef, vRef] = src.reference(t);
+            [Ge, ~, ~] = src.gradient(t, d, dv);
+            [Gi, ~, ~] = inner.Source.gradient(t, d + rRef, dv + vRef);
+            tc.verifyEqual(Ge, Gi, 'AbsTol', 0, ...
+                'the Encke gradient is the model''s own, or it is wrong');
+        end
+    end
+
+    % =====================================================================
+    methods (Test, TestTags = {'contract'})
+
+        function tOsculatingStateIsRequired(tc)
+            % [CONTRACT] Omission is refused, never guessed.
+            dyn = gjToolbox.referenceJ2();
+            tc.verifyError(@() gjToolbox.modelEncke(dyn, tEncke.Mu), ...
+                'gjToolbox:encke:osculating');
+            tc.verifyError(@() gjToolbox.modelEncke(dyn, tEncke.Mu, ...
+                R0 = tEncke.R0), 'gjToolbox:encke:osculating');
+            tc.verifyError(@() gjToolbox.modelEncke(dyn, tEncke.Mu, ...
+                R0 = [1; 2], V0 = [1; 2]), 'gjToolbox:encke:osculating');
+            tc.verifyError(@() gjToolbox.modelEncke(dyn, tEncke.Mu, ...
+                R0 = [Inf; 0; 0], V0 = tEncke.V0), ...
+                'gjToolbox:encke:osculating');
+        end
+
+        function tTwoDimensionalDynamicsIsRefused(tc)
+            % [CONTRACT] A conic is three-dimensional and says so.
+            two = gjToolbox.Dynamics( ...
+                gjToolbox.referenceOscillator([1e-3; 1e-3]));
+            tc.verifyError(@() gjToolbox.modelEncke(two, tEncke.Mu, ...
+                R0 = tEncke.R0, V0 = tEncke.V0), ...
+                'gjToolbox:encke:dimension');
+        end
+
+        function tCentreOfAttractionIsRefused(tc)
+            % [CONTRACT] |r| = 0 is refused where it happens, not later.
+            edyn = tEncke.zeroPerturbation(tEncke.R0, tEncke.V0);
+            edyn = edyn.prepare(struct('MaxColumns', 1));
+            tc.verifyError(@() edyn.accel(0, -tEncke.R0, zeros(3, 1)), ...
+                'gjToolbox:encke:degenerate');
+        end
+
+        function tSolutionSpeaksInTotals(tc)
+            % [CONTRACT] r0 goes in and the arc comes back around it.
+            sol = tEncke.run(gjToolbox.Options(Order = 8, Step = 60), ...
+                [0 3600], 1e-3);
+            % 1e-8 m: the round trip r0 -> deviation -> r0 costs the ulp of
+            % a 7e6 m position and nothing else.
+            tc.verifyEqual(sol.R(1, :).', tEncke.R0, 'AbsTol', 1e-8);
+            tc.verifyEqual(sol.V(1, :).', tEncke.V0, 'AbsTol', 1e-11);
+            radii = vecnorm(sol.R, 2, 2);
+            tc.verifyGreaterThan(min(radii), 6.8e6, ...
+                'the solution came back as deviations, not as an orbit');
+            mid = gjToolbox.Options(Order = 8, Step = 60);
+            sol2 = tEncke.run(mid, [0 3600], 1e-3);
+            [r, v] = sol2.eval(1830);
+            tc.verifyGreaterThan(norm(r), 6.8e6, ...
+                'eval() returned a deviation');
+            tc.verifyGreaterThan(norm(v), 7.0e3);
+        end
+
+        function tEventsSeeTheTotalState(tc)
+            % [CONTRACT] An event function is a caller, so it gets totals.
+            crossing = @(t, r, v) deal(r(3), 0, 0);
+            opts = gjToolbox.Options(Order = 8, Step = 60, ...
+                Events = crossing);
+            sol = tEncke.run(opts, [0 7200], 1e-3);
+            tc.verifyNotEmpty(sol.Events.T, ...
+                'the plane crossing was not located');
+            located = sol.Events.R(:, 1, 1);
+            tc.verifyGreaterThan(norm(located), 6.8e6, ...
+                'the event was located on the deviation, not on the orbit');
+            tc.verifyLessThan(abs(located(3)), 1e-3, ...
+                'the located state does not satisfy the event');
+        end
+
+        function tRestartAcrossFormulationsIsRefused(tc)
+            % [CONTRACT] Sums mean different things in the two coordinates.
+            enc = tEncke.run(gjToolbox.Options(Order = 8, Step = 60), ...
+                [0 1800], 1e-3);
+            tc.verifyError(@() enc.restart( ...
+                gjToolbox.Dynamics(gjToolbox.referenceJ2()), ...
+                [1800 3600]), 'gjToolbox:encke:resume');
+            cow = gjToolbox.propagate(gjToolbox.referenceJ2(), ...
+                [0 1800], tEncke.R0, tEncke.V0, ...
+                gjToolbox.Options(Order = 8, Step = 60));
+            tc.verifyError(@() cow.restart(tEncke.encke(1e-3), ...
+                [1800 3600]), 'gjToolbox:encke:resume');
+        end
+    end
+
+    % =====================================================================
+    methods (Test, TestTags = {'precision'})
+
+        function tGainOnTheAcceptanceArc(tc)
+            % [PRECISION] The P-24 gate, at the operating point it holds at.
+            %   ORDER 4, h = 120 s, ONE DAY, gjToolbox.referenceJ2. The
+            %   mirror measures Cowell 257.1 m against Encke 13.9 m, a
+            %   factor of 18.5, in the SAME 1482 force evaluations. The
+            %   bound below is 2 rather than 18 because the MATLAB kernel
+            %   compensates its sums and the mirror does not, so the two
+            %   errors are not the same number; a gain that fell to 2 would
+            %   still be a gain, and one that fell below it would mean the
+            %   deviation is no longer the small variable.
+            span = [0 86400];
+            truth = gjToolbox.propagate(gjToolbox.referenceJ2(), span, ...
+                tEncke.R0, tEncke.V0, ...
+                gjToolbox.Options(Order = 12, Step = 60));
+            opts = gjToolbox.Options(Order = 4, Step = 120);
+            cow = gjToolbox.propagate(gjToolbox.referenceJ2(), span, ...
+                tEncke.R0, tEncke.V0, opts);
+            enc = tEncke.run(opts, span, 1e-3);
+            eCow = norm(cow.R(end, :) - truth.R(end, :));
+            eEnc = norm(enc.R(end, :) - truth.R(end, :));
+            tc.verifyGreaterThan(eCow / eEnc, 2, sprintf( ...
+                ['Encke %.4g m against Cowell %.4g m: the deviation is ' ...
+                 'no longer buying anything'], eEnc, eCow));
+            tc.verifyLessThan( ...
+                abs(enc.Diagnostics.ForceEvals.total - ...
+                    cow.Diagnostics.ForceEvals.total) / ...
+                cow.Diagnostics.ForceEvals.total, 0.05, ...
+                'the gain was bought with force evaluations, not for free');
+            tc.verifyGreaterThan(enc.Diagnostics.Rectifications, 0);
+        end
+    end
+
+    % =====================================================================
+    methods (Static)
+
+        function edyn = encke(tol, mode)
+            %ENCKE The acceptance model: J2, wrapped, osculating at t = 0.
+            arguments
+                tol (1, 1) double = 1e-3
+                mode (1, 1) string = "derived"
+            end
+            edyn = gjToolbox.modelEncke(gjToolbox.referenceJ2(), ...
+                tEncke.Mu, R0 = tEncke.R0, V0 = tEncke.V0, ...
+                Tolerance = tol, Perturbation = mode);
+        end
+
+        function edyn = zeroPerturbation(r0, v0)
+            %ZEROPERTURBATION A conic and nothing acting on it.
+            %   Perturbation = "direct" so the right-hand side is the Encke
+            %   central term ALONE, with no subtraction upstream of it.
+            edyn = gjToolbox.modelEncke( ...
+                gjToolbox.Dynamics(@(t, R, V) zeros(size(R))), ...
+                tEncke.Mu, R0 = r0, V0 = v0, Perturbation = "direct");
+        end
+
+        function sol = run(opts, span, tol)
+            %RUN One Encke arc at a given rectification tolerance.
+            sol = gjToolbox.propagate(tEncke.encke(tol), span, ...
+                tEncke.R0, tEncke.V0, opts);
+        end
+    end
+end

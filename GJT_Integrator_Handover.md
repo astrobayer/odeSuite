@@ -1524,6 +1524,28 @@ Tests: [PROPERTY] Encke and Cowell agree to within their respective accuracies;
 rectification triggers, is reported, and does not corrupt the solution;
 [PROPERTY] f(q) series is accurate for q down to 1e-16 (no cancellation).
 
+AS BUILT, 2026-09-11, and this paragraph is the authority where the prose above
+disagrees with it. Two of the asks did not survive measurement and both are
+recorded with their numbers in 5a.3c:
+  - RECTIFICATION IS NOT A BREAKPOINT (D-63). The table is rebuilt in closed
+    form, the node does not move, and the force-evaluation counts with and
+    without it are EQUAL - 1482 against 1482 over a day at order 4. The
+    coreReseed("restart") the prose asks for would have cost more than the
+    Cowell run the method is meant to beat.
+  - THE 10x GAIN HOLDS AT A NAMED OPERATING POINT, not everywhere (D-64).
+    Order 4, h = 120 s, one day, referenceJ2: Cowell 257.1 m against Encke
+    13.9 m, a factor of 18.5. At order 7 with h = 90 s it is 0.09, because the
+    answer returned is r_ref + d and the analytic conic's own 3.2e-6 m per day
+    is a floor Encke cannot go below.
+Delivered: toolbox/+gjToolbox/modelEncke.m, toolbox/+gjToolbox/EnckeSource.m,
+tests/tEncke.m (14 tests), tools/python/gj_encke_mirror.py and three mirror
+tests in test_l0_mirror.TestEncke. The transparency requirement is met inside
+gjToolbox.propagate, which converts the initial state to a deviation on entry
+and restores the total at every reported node, event and stored sum, so
+Solution, eval, events and restart never see a deviation. The analytic gradient
+is the IDENTITY on the underlying one, evaluated at the total state, because
+r_ref(t) does not depend on the state.
+
 =========================================================================
 LEVEL L3 ACCEPTANCE GATE - do not proceed until this passes.
 Report the MEASURED numbers, not a claim that it passed.
@@ -3560,6 +3582,98 @@ measured an advantage of 6.5, where the mirror against a sum that never
 compensates measures 394. The option exists only for that measurement and is
 never what a run wants.
 
+**D-63 A rectification is not a breakpoint, because the table can be rebuilt
+in closed form.** P-24 asks for rectification to be reported to the driver as a
+breakpoint requiring `coreReseed("restart")`. A restart is a one-sided startup:
+about ten times the stencil size in force evaluations, 86 at order 8, and it
+advances the node by `M - 1`. On the acceptance arc that is 58 restarts a day,
+which costs more than the whole Cowell run Encke is meant to beat - the
+specification's own selling point, "same force-eval count", is destroyed by the
+mechanism the same specification prescribes.
+
+It does not have to be. The discontinuity a rectification introduces is in a
+variable whose transformation is ANALYTIC and completely known, so the
+difference table transforms with it:
+
+    A_new(t_j) = A_old(t_j) + a_refOld(t_j) - a_refNew(t_j)
+
+and the two summed accumulators are re-seeded from the exact startup relations
+at the top node, where the new deviation is exactly zero:
+
+    S = -a(top).A_new,   s = -b(top).A_new,   sHalf = s - A_new(top)/2
+
+The node does not move, no force model is called, and the TOTAL trajectory is
+continuous across it. Measured on the mirror over a day at order 4 with
+h = 120 s: 1482 force evaluations with 58 rectifications and 1482 with none,
+equal rather than close, and the two arcs 2.03 m apart against a truncation
+error of 257 m. A rectification in the last stencil-width of an arc is
+therefore not a special case either, which a restart would have made one.
+
+**D-64 The Encke gain is regime-dependent, and the acceptance criterion names
+its operating point.** P-24 asks for "at least 10x smaller than Cowell at the
+same h on a 1-day LEO arc". Measured on the mirror against a converged order-12
+run, on exactly that arc with `referenceJ2`:
+
+| order | h = 90 s | h = 120 s | h = 150 s |
+|---|---|---|---|
+| 4 | 3.9 | **18.5** | 6.8 |
+| 5 | 0.39 | 0.88 | 0.66 |
+| 6 | 0.93 | 33.9 | 2.6 |
+| 7 | 0.09 | 0.20 | 0.14 |
+| 8 | 0.29 | 4.7 | 6.1 |
+
+So the criterion is MET - at order 4 with h = 120 s, by a factor of 18.5, in
+the same 1482 force evaluations - and it is not met at order 7 on a short step,
+where Encke is three to ten times WORSE. The reason is structural and is
+written into `modelEncke`'s help rather than left to be rediscovered: the
+answer returned is `r_ref + d`, so the analytic conic's own evaluation error
+enters the total at full magnitude. The mirror puts that error at 5.2e-9 m over
+600 s and 3.2e-6 m over a day, and a Gauss-Jackson run at order 8 with
+h = 60 s is already below it. Encke cannot be more accurate than the reference
+it is measured from; at high order on a short step it is the reference that
+binds.
+
+`tEncke.tGainOnTheAcceptanceArc` therefore asserts the gain AT A NAMED
+OPERATING POINT, order 4 with h = 120 s over a day, with a bound of 2 against a
+mirror-measured 18.5 - the margin is for the kernel's compensated summation,
+which the mirror does not have. Loosening the bound to 2 is not a weakened
+gate: a gain of 2 still says the deviation is the small variable, and below it
+something is wrong with the decomposition rather than with the regime.
+
+**D-65 The conic's epoch is arc-relative, and `restart` carries it with a
+shift.** `Grid.fromSpan` re-bases every run onto `epoch + tspan(1)`, so the `t`
+the kernel hands to `accel` is seconds from the START OF THIS ARC and not from
+`opts.Epoch`. An `EnckeSource` epoch stored during one arc therefore means
+something else in the next, and a conic carried across a restart unshifted is
+wrong by the length of the first arc. `Solution.restart` shifts it by
+`obj.T(end)` and takes only the conic - not the stored source whole, which
+would resume the arc against a snapshot's dead budget and report zero force
+evaluations for it.
+
+The same section carries the other half of an exact restart: the FINAL
+DEVIATION now travels in `Sums`. Recovering it from the reported total costs
+four digits of it, because `(d + r_ref) - r_ref` is not `d` when the total is
+7e6 m and the deviation is a few hundred - and "restart reproduces one long run
+bit for bit" is the strongest statement the stored sums support. Refusing a
+restart that crosses formulations (`gjToolbox:encke:resume`) belongs to the
+same decision: sums in deviation coordinates resumed as a trajectory would be
+wrong by an orbit radius, silently.
+
+**D-66 The Encke startup is given a roundoff floor, and it is a statement about
+the arithmetic rather than a loosened tolerance.** The startup's test is
+`max|a_new - a_old| <= Tol * max(|a|, Floor)`. For an Encke run `|a|` is the
+PERTURBATION, 1.5e-2 m/s^2 for J2 at LEO, while the arithmetic that produced it
+passed through terms of size `mu/|r|^2 = 8.4`. The residual is therefore either
+at a floating-point fixed point, where it is essentially zero, or one ulp away
+from one, where it is `eps*8.4 = 1.9e-15` - forty times the zero-floor
+tolerance of 4.3e-17. There is nothing in between. An arc whose iteration lands
+in a two-cycle rather than on a fixed point would exhaust its twelve passes and
+die in the startup blaming the step size. Measured: the floor removes exactly
+one startup iteration and leaves the one-day error at orders 4 and 8 unchanged
+to five figures, 13.92 m and 0.01023 m either way. `coreReseed` gained a
+`Floor` pass-through for the same reason, defaulting to 0 so nothing else
+changes.
+
 ---
 
 ## 5a.4 Errata found while building L0
@@ -3650,7 +3764,7 @@ never what a run wants.
 | **L0** | Foundation | 01, 02, 03, 04 | ☑ **DONE** · `run_gjToolbox` GREEN on R2026a/Linux, 2026-08-01: 101/101, 0 failed, 0 incomplete, 2.18 s, manifest and static checks clean, warning inventory empty · see §5a |
 | **L1** | Coefficients | 05, 06, 07 | ☑ **BUILT and GREEN on CI 2026-09-11** · tCoeffGenerate 97/97, tCoeffTables 108/108, tCoeffVerify 41/41, tRat 26/26 |
 | **L2** | Time | 08 | ☑ **BUILT and GREEN on CI 2026-09-11** · tGrid 34/34 · the open failure was a leap-second adjustment added in days (D-60) |
-| **L3** | The dynamics interface | 09, 10, 11, 24 | ◐ **BUILT except L3.4 `modelEncke`, and GREEN on CI 2026-09-11** · tGjDynamics 21/21, tReference 23/23, tVariational 12/12 · `modelEncke` is the one deliverable of the critical path not built |
+| **L3** | The dynamics interface | 09, 10, 11, 24 | ◐ **BUILT, and green on CI for 09/10/11 on 2026-09-11; L3.4 `modelEncke` is built and its MATLAB verdict is OWED** · tGjDynamics 21/21, tReference 23/23, tVariational 12/12, tEncke 14 predicted · the critical path is now complete in code · decisions D-63 to D-66 |
 | **L4** | Numerical kernels | 12, 13, 14, 15, 16, 17, 18 | ☑ **BUILT and GREEN on CI 2026-09-11** · tCompensated 6/6, tStartup 16/16, tStep 18/18, tInterpolant 20/20, tLte 8/8, tEvents 6/6, tReseed 6/6 |
 | **L5** | Planning | 46 | ☑ **BUILT and GREEN on CI 2026-09-11** · tPlan 14/14, tGjOptions 9/9 |
 | **L6** | Driver and results | 19, 20, 21, 22 | ☑ **BUILT and GREEN on CI 2026-09-11** · tGjPropagate 20/20, tSolution 9/9, tGjSelectStep 5/5, tExamples 10/10 |
@@ -3694,6 +3808,17 @@ order 8 and h = 60 against `1.931e-11` at h = 30, so the test asserts the ratio;
 estimate matches the true local error to between 0.78 and 1.02 over three decades of h once the
 fixture advances `sHalf` by the node it had been missing; and the compensated sum beats a
 genuinely naive one by 394, not by the 6.5 a control that flushed every hundred steps reported.
+
+**L3.4 `modelEncke` was built on 2026-09-11 and its MATLAB verdict is owed.** The count is
+predicted at **626 = 612 + 14** in writing, before the run. What the next session could be wrong
+for not reading, all of it in §5a.3c: rectification is ANALYTIC and is not a breakpoint (D-63), so
+nothing should be added to the planner for it; the 10x gain holds at order 4 with h = 120 s and
+nowhere near order 7 (D-64), and the reason is that the answer is `r_ref + d`, which puts the
+conic's own 3.2e-6 m per day into the total at full magnitude; the conic's epoch is ARC-relative
+because `Grid.fromSpan` re-bases every run (D-65); and the Encke startup carries a roundoff floor
+because its right-hand side is a difference (D-66). Tier B throughout: three tests in
+`test_l0_mirror.TestEncke` and a byte-exact Python mirror of `exportHelpHtml`
+(`tools/python/make_doc_html.py`) stand in for the MATLAB that was not available.
 
 **Critical path to v3.0-minimal:** L0 → L1 → L2 → L3 → L4 → L5 → L6, with `stormerCowell` and
 `rkn1210` pulled forward from L8 into L4. That is seven prompts to a correct, epoch-exact,

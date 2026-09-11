@@ -52,6 +52,15 @@ function [state, report] = coreReseed(dyn, grid, state, C, mode, opt)
 %     NewGrid gjToolbox.Grid [1 x 1]  The grid to continue on. Required for
 %                            "interpolate"; defaults to GRID otherwise.
 %     MaxIter double [1 x 1]  Passed to the startup for "restart".
+%     Floor   double [1 x 1]  Passed to the startup for "restart" as its
+%                             convergence FLOOR. Default 0, which is what
+%                             every formulation but Encke wants: a
+%                             right-hand side that is a DIFFERENCE cannot
+%                             resolve a residual below the roundoff of the
+%                             terms it was differenced from, and a
+%                             tolerance relative to the small result asks
+%                             for digits that were already spent. See
+%                             gjToolbox.EnckeSource.roundoffFloor.
 %
 %   OUTPUTS
 %     state   struct [1 x 1]  Reseeded, on the new grid.
@@ -115,6 +124,7 @@ arguments
     mode (1, 1) string
     opt.NewGrid = []
     opt.MaxIter (1, 1) double {mustBePositive} = 12
+    opt.Floor (1, 1) double {mustBeNonnegative} = 0
 end
 
 valid = ["carry", "interpolate", "restart"];
@@ -181,7 +191,7 @@ switch mode
         boundary = state.Node;
         [state, startupReport] = gjToolbox.coreStartup(dyn, newGrid, ...
             R0, V0, C, Mode = "onesided", MaxIter = opt.MaxIter, ...
-            BaseNode = boundary);
+            Floor = opt.Floor, BaseNode = boundary);
         report = struct('Mode', mode, ...
             'ForceEvals', dyn.Budget.total - startEvals, ...
             'Iterations', startupReport.Iterations, ...

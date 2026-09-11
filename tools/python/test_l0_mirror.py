@@ -23,6 +23,7 @@ import unittest
 from fractions import Fraction as F
 from pathlib import Path
 
+import gj_encke_mirror
 import gj_grid_mirror
 import gj_kepler_mirror
 import gj_kernel_mirror
@@ -379,6 +380,23 @@ class TestRepository(unittest.TestCase):
         """[CONTRACT] The shipped manifest describes the shipped tree."""
         import make_manifest
         self.assertEqual(make_manifest.check(), [])
+
+    def test_reference_pages_are_what_the_help_renders(self):
+        """[CONTRACT] The committed pages ARE the generator's output.
+
+        A stronger statement than doc_sync's, and a different one: doc_sync
+        asks whether a page still carries its source's help, this asks whether
+        it is byte for byte what the generator would write. It is what lets a
+        Tier-B session add a public function without a round trip through CI
+        to recover the page MATLAB would have produced.
+        """
+        import make_doc_html
+        self.assertEqual(make_doc_html.check(), [])
+
+    def test_reference_page_generator_self_test(self):
+        """[CONTRACT] That check fires on a corrupted page, so a pass means something."""
+        import make_doc_html
+        self.assertEqual(make_doc_html.self_test(), 0)
 
     def test_manifest_generator_self_test(self):
         """[CONTRACT] The manifest check detects change, so a pass means something."""
@@ -1215,6 +1233,133 @@ class TestKernel(unittest.TestCase):
         textbook = E["rCorrect"] / (E["rPredict"] - E["rCorrect"])
         correct = E["vCorrect"] / (E["rPredict"] - E["rCorrect"])
         self.assertGreater(abs(correct / textbook), 3.0)
+
+
+# ===========================================================================
+# MIRROR - gjToolbox.EnckeSource and gjToolbox.modelEncke
+# ===========================================================================
+class TestEncke(unittest.TestCase):
+    """The Encke formulation: the series, and the free rectification.
+
+    THE PRE-VALIDATION FOR L3.4. Tier B has no MATLAB, so the two claims the
+    MATLAB tests make - the series holds its digits where the difference
+    loses them, and rebuilding the table analytically calls no force model -
+    are established here first and transcribed second.
+    """
+
+    MU = 3.986004418e14
+    RE = 6378136.3
+    J2 = 1.0826359e-3
+    R0 = [6878e3, 0.0, 0.0]
+
+    @classmethod
+    def velocity(cls):
+        sp = math.sqrt(cls.MU / 6878e3)
+        return [0.0, sp * math.cos(0.9), sp * math.sin(0.9)]
+
+    @classmethod
+    def perturbation(cls, counter):
+        k = 1.5 * cls.J2 * cls.MU * cls.RE * cls.RE
+
+        def a_pert(t, r, v):
+            counter[0] += 1
+            rn = math.sqrt(sum(x * x for x in r))
+            f = 5.0 * r[2] * r[2] / (rn * rn)
+            c = (f - 1.0, f - 1.0, f - 3.0)
+            return [k / rn ** 5 * r[i] * c[i] for i in range(3)]
+
+        return a_pert
+
+    def test_series_beats_the_difference(self):
+        """[PRECISION] F(q) keeps the digits the naive form throws away."""
+        rref = self.R0
+        rn3 = math.sqrt(sum(x * x for x in rref)) ** 3
+        rr2 = sum(x * x for x in rref)
+        for scale in (1e-3, 1e-6, 1e-9, 1e-12):
+            d = [scale * 0.6, scale * 0.8, 0.0]
+            r = [rref[i] + d[i] for i in range(3)]
+            rn2 = sum(x * x for x in r)
+            q = sum(d[i] * (d[i] - 2 * r[i]) for i in range(3)) / rn2
+            ser = [-self.MU / rn3 * (d[i] + gj_encke_mirror.f_series(q) * r[i])
+                   for i in range(3)]
+            nai = [-self.MU * (r[i] / rn2 ** 1.5 - rref[i] / rn3)
+                   for i in range(3)]
+            dot = sum(rref[i] * d[i] for i in range(3))
+            first = [-self.MU / rn3 * (d[i] - 3.0 * dot * rref[i] / rr2)
+                     for i in range(3)]
+            mag = math.sqrt(sum(x * x for x in first))
+
+            def rel(a, first=first, mag=mag):
+                return math.sqrt(sum((a[i] - first[i]) ** 2
+                                     for i in range(3))) / mag
+
+            # The truth is the first-order expansion, correct to O(|d|/|r|),
+            # so the bound TIGHTENS with |d| and a form that stopped
+            # improving fails it.
+            self.assertLess(rel(ser), 1e-9, f"series lost digits at {scale}")
+            if scale <= 1e-6:
+                self.assertGreater(rel(nai), 1e-4,
+                                   "the difference did not cancel, so this "
+                                   "comparison proves nothing")
+
+    def test_rectification_costs_no_force_evaluation(self):
+        """[PROPERTY] The table is rebuilt from two conics, not from forces."""
+        results = {}
+        for tol in (1.0, 1e-3):
+            calls = [0]
+            pert = self.perturbation(calls)
+            box = {"ref": gj_encke_mirror.Reference(0.0, self.R0,
+                                                   self.velocity(), self.MU)}
+
+            def accel(t, d, dv, pert=pert, box=box):
+                return gj_encke_mirror.encke_accel(t, d, dv, box["ref"], pert)
+
+            st, _ = gj_kernel_mirror.startup(accel, 4, 0.0, [0.0] * 3,
+                                             [0.0] * 3, 120.0)
+            d, dv = [0.0] * 3, [0.0] * 3
+            rect = 0
+            for _ in range(180 - st.node):
+                d, dv = gj_kernel_mirror.step(accel, st, 1)[:2]
+                t = st.time(st.node)
+                r_ref, _ = box["ref"].at(t)
+                ratio = (math.sqrt(sum(x * x for x in d)) /
+                         math.sqrt(sum(x * x for x in r_ref)))
+                if ratio > tol:
+                    box["ref"], _ = gj_encke_mirror.rectify(st, box["ref"],
+                                                            d, dv)
+                    d, dv = [0.0] * 3, [0.0] * 3
+                    rect += 1
+            r_ref, _ = box["ref"].at(st.time(st.node))
+            results[tol] = (calls[0], rect,
+                            [r_ref[i] + d[i] for i in range(3)])
+
+        self.assertEqual(results[1e-3][0], results[1.0][0],
+                         "rebuilding the table called the force model")
+        self.assertEqual(results[1.0][1], 0)
+        self.assertGreater(results[1e-3][1], 0,
+                           "the tolerance was meant to fire and did not")
+        moved = math.sqrt(sum((a - b) ** 2 for a, b in
+                              zip(results[1e-3][2], results[1.0][2])))
+        # 10 m over six hours, against an order-4 truncation error of 23.7 m
+        # at this step: the two arcs must agree better than either agrees
+        # with the truth.
+        self.assertLess(moved, 10.0)
+
+    def test_a_zero_perturbation_leaves_the_deviation_at_zero(self):
+        """[PROPERTY] d = 0 is an exact fixed point, not merely a small one."""
+        ref = gj_encke_mirror.Reference(0.0, self.R0, self.velocity(), self.MU)
+
+        def accel(t, d, dv):
+            return gj_encke_mirror.encke_accel(
+                t, d, dv, ref, lambda t, r, v: [0.0, 0.0, 0.0])
+
+        st, _ = gj_kernel_mirror.startup(accel, 8, 0.0, [0.0] * 3,
+                                         [0.0] * 3, 60.0)
+        d, dv = [0.0] * 3, [0.0] * 3
+        for _ in range(60):
+            d, dv = gj_kernel_mirror.step(accel, st, 1)[:2]
+        self.assertEqual(max(abs(x) for x in d), 0.0)
+        self.assertEqual(max(abs(x) for x in dv), 0.0)
 
 
 # ===========================================================================

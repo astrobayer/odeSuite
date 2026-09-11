@@ -124,10 +124,33 @@ if opts.Variational ~= "none"
     dyn = dyn.prepare(struct('Span', tspan, 'StencilSpan', tspan));
 end
 [R0, V0] = gjToolbox.VariationalSource.initialState(map, r0, v0);
+
+% ENCKE CARRIES THE DEVIATION AND THE CALLER SPEAKS IN TOTALS. The
+% conversion is here, in one place at each end of the run, rather than asked
+% of the caller: gjToolbox.Solution.restart hands back its own final state,
+% which is a total, and a wrapper the user had to unwrap by hand would break
+% exactly there. Everything outside this file - eval, events, report,
+% restart - therefore never sees a deviation. Decision D-63.
+encke = gjToolbox.EnckeSource.locate(dyn);
+if ~isempty(encke)
+    if ~isempty(resume) && isfield(resume, 'R')
+        % A RESUME TAKES THE DEVIATION BACK FROM THE SUMS, not from the
+        % total it was reported as. (d + r_ref) - r_ref is not d: the total
+        % is 7e6 m and the deviation is a few hundred, so the round trip
+        % costs four digits OF THE DEVIATION and restart() would reproduce
+        % the long run to a nanometre rather than to the last bit. The bit
+        % is the whole claim the stored sums exist to support.
+        R0(:, 1) = resume.R(:, 1);
+        V0(:, 1) = resume.V(:, 1);
+    else
+        [R0, V0] = encke.toDeviation(R0, V0, plan.Grid.offset(0));
+    end
+end
 C = gjToolbox.coeffTables(opts.Order);
 
 % ---- 4. execute ---------------------------------------------------------
-[state, history, evt, diag] = iRun(dyn, plan, R0, V0, C, opts, resume);
+[state, history, evt, diag, dyn] = iRun(dyn, plan, R0, V0, C, ...
+    opts, resume);
 
 % ---- 5. assemble --------------------------------------------------------
 diag.WallTime = toc(wall);
@@ -198,10 +221,13 @@ end
 end
 
 % =========================================================================
-function [state, history, evt, diag] = iRun(dyn, plan, R0, V0, C, ...
-    opts, resume)
+function [state, history, evt, diag, dyn] = iRun(dyn, plan, R0, V0, ...
+    C, opts, resume)
 %IRUN Walk the arc segment by segment. The only loop in this file.
 grid = plan.Grid;
+encke = gjToolbox.EnckeSource.locate(dyn);
+rectifications = 0;
+userStopped = false;
 startEvals = dyn.Budget.total;
 warnings = strings(0, 1);
 
@@ -210,6 +236,16 @@ if ~isempty(resume)
     startupOpts = {'Mode', "seeded", 'Seed', resume};
 elseif opts.Startup ~= "centred"
     startupOpts = {'Mode', opts.Startup};
+end
+% AN ENCKE RIGHT-HAND SIDE IS A DIFFERENCE, so the startup's relative
+% convergence test has to be told the size of the terms it was differenced
+% from; with the default floor of zero the residual cannot reach the
+% tolerance and the arc dies in the startup with a message about the step
+% being too large. See gjToolbox.EnckeSource.roundoffFloor.
+reseedFloor = 0;
+if ~isempty(encke)
+    reseedFloor = encke.roundoffFloor();
+    startupOpts = [startupOpts, {'Floor', reseedFloor}];
 end
 [state, startupReport] = gjToolbox.coreStartup(dyn, grid, R0, V0, C, ...
     startupOpts{:});
@@ -234,6 +270,10 @@ if isempty(resume)
     history.R = stencil.R;
     history.V = stencil.V;
     history.A = stencil.A;
+    if ~isempty(encke)
+        [history.R, history.V, history.A] = encke.toTotal(history.R, ...
+            history.V, history.A, history.T(:).');
+    end
 end
 
 evt = struct('T', zeros(1, 0), 'R', [], 'V', [], 'Index', zeros(1, 0));
@@ -248,28 +288,64 @@ boundaries = unique(boundaries(boundaries > state.Node));
 modes = [plan.Breakpoints.ReseedMode(:).', "carry"];
 
 for b = 1:numel(boundaries)
-    [state, out] = gjToolbox.coreStep(dyn, grid, state, C, ...
-        LastNode = boundaries(b), ...
-        CorrectorIters = opts.CorrectorIters, ...
-        MaxCorrectorIters = opts.MaxCorrectorIters, ...
-        CorrectorTol = opts.CorrectorTol, ...
-        EstimateError = opts.EstimateError, ...
-        OutputFcn = opts.OutputFcn);
-    history = iCollect(history, out, grid);
-    worstTheta = max(worstTheta, out.Theta);
-    lteMax = max(lteMax, out.LteMax);
-    lteSum = lteSum + out.LteMean * max(out.Steps, 1);
-    lteCount = lteCount + max(out.Steps, 1);
+    % THE INNER LOOP EXISTS ONLY FOR ENCKE. A rectification stops the
+    % stepper mid-segment, re-osculates the conic, rebuilds the table in
+    % closed form and resumes at the SAME node - no force evaluation, no
+    % moved node, no discontinuity in the total trajectory. Without Encke
+    % the condition below never fires and this runs exactly once, which is
+    % what it did before.
+    while true
+        [state, out] = gjToolbox.coreStep(dyn, grid, state, C, ...
+            LastNode = boundaries(b), ...
+            CorrectorIters = opts.CorrectorIters, ...
+            MaxCorrectorIters = opts.MaxCorrectorIters, ...
+            CorrectorTol = opts.CorrectorTol, ...
+            EstimateError = opts.EstimateError, ...
+            OutputFcn = gjToolbox.EnckeSource.outputHook( ...
+                encke, opts.OutputFcn));
+        if ~isempty(encke)
+            [out.R, out.V, out.A] = encke.toTotal(out.R, out.V, out.A, ...
+                out.T(:).');
+        end
+        history = iCollect(history, out, grid);
+        worstTheta = max(worstTheta, out.Theta);
+        lteMax = max(lteMax, out.LteMax);
+        lteSum = lteSum + out.LteMean * max(out.Steps, 1);
+        lteCount = lteCount + max(out.Steps, 1);
+        if ~out.Stopped
+            break
+        end
+        % A STOP IS THE USER'S UNLESS THE CONIC ASKED FOR IT. The trigger is
+        % re-read from the state rather than carried out of the closure,
+        % because the closure runs inside the kernel and a flag smuggled out
+        % of it would be state the value semantics elsewhere in this file
+        % are written to avoid.
+        if isempty(encke) || ~encke.triggered(grid.offset(state.Node), ...
+                state.R)
+            userStopped = true;
+            break
+        end
+        [encke, state] = encke.rectify(state, grid, C);
+        dyn = gjToolbox.EnckeSource.rebind(dyn, encke);
+        rectifications = rectifications + 1;
+        if state.Node >= boundaries(b)
+            break
+        end
+    end
 
     if ~isempty(opts.Events)
-        [te, ye, ie, stop] = gjToolbox.coreEvents(opts.Events, state, ...
-            C, grid);
+        [te, ye, ie, stop] = gjToolbox.coreEvents( ...
+            gjToolbox.EnckeSource.eventHook(encke, ...
+            opts.Events), state, C, grid);
+        if ~isempty(encke) && ~isempty(te)
+            [ye.R, ye.V] = encke.toTotal(ye.R, ye.V, [], te(:).');
+        end
         evt = iAddEvents(evt, te, ye, ie);
         if stop
             break
         end
     end
-    if out.Stopped
+    if userStopped
         break
     end
 
@@ -284,7 +360,7 @@ for b = 1:numel(boundaries)
         mode = modes(min(b, numel(modes)));
         before = state.Node;
         [state, reseedReport] = gjToolbox.coreReseed(dyn, grid, ...
-            state, C, mode);
+            state, C, mode, Floor = reseedFloor);
         % A RESTART ADVANCES THE NODE, and its stencil nodes are converged
         % states rather than scaffolding (decisions D-56, D-57). Without
         % this the arc would be missing M-1 nodes after every breakpoint
@@ -297,6 +373,10 @@ for b = 1:numel(boundaries)
                 'R', reseedReport.Stencil.R(:, :, keep), ...
                 'V', reseedReport.Stencil.V(:, :, keep), ...
                 'A', reseedReport.Stencil.A(:, :, keep));
+            if ~isempty(encke)
+                [out2.R, out2.V, out2.A] = encke.toTotal(out2.R, ...
+                    out2.V, out2.A, out2.T(:).');
+            end
             history = iCollect(history, out2, grid);
         end
     end
@@ -319,6 +399,7 @@ diag = struct( ...
     'Contraction', worstTheta, ...
     'StartupIterations', startupReport.Iterations, ...
     'StartupNodes', startupNodes, ...
+    'Rectifications', rectifications, ...
     'WallTime', 0, ...
     'DiscontinuitiesFlagged', flagged, ...
     'Warnings', warnings);
@@ -380,7 +461,7 @@ end
 window = state.Aw(:, mod(state.Slot + (0:state.M - 1), state.M) + 1);
 sums = struct('sHalf', state.sHalf, 'S', state.S, ...
     'A', reshape(window, state.n, state.m, state.M), 'Node', state.Node, ...
-    'Aw', state.Aw, 'Slot', state.Slot);
+    'Aw', state.Aw, 'Slot', state.Slot, 'R', state.R, 'V', state.V);
 
 sol = gjToolbox.Solution(struct( ...
     'Grid', plan.Grid, ...

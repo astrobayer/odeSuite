@@ -5,6 +5,7 @@
         <tocitem target="gjToolbox.Budget.html">gjToolbox.Budget - Count and limit force-model evaluations.</tocitem>
         <tocitem target="gjToolbox.Dynamics.html">gjToolbox.Dynamics - The adapter between a DynamicsSource and the kernels.</tocitem>
         <tocitem target="gjToolbox.DynamicsSource.html">gjToolbox.DynamicsSource - The frozen interface between the integrator and force models.</tocitem>
+        <tocitem target="gjToolbox.EnckeSource.html">gjToolbox.EnckeSource - The deviation from an osculating conic, as a dynamics source.</tocitem>
         <tocitem target="gjToolbox.FunctionHandleSource.html">gjToolbox.FunctionHandleSource - Wrap a plain @(t,r,v) acceleration in the interface.</tocitem>
         <tocitem target="gjToolbox.Grid.html">gjToolbox.Grid - The two-part time grid: an epoch, a step, and an integer node index.</tocitem>
         <tocitem target="gjToolbox.Options.html">gjToolbox.Options - The validated, immutable option set. An odeset analogue, typed.</tocitem>
@@ -28,6 +29,7 @@
         <tocitem target="gjToolbox.coreSmoothness.html">gjToolbox.coreSmoothness - Watch the highest difference for an undeclared discontinuity.</tocitem>
         <tocitem target="gjToolbox.coreStartup.html">gjToolbox.coreStartup - Seed the difference table and the running sums, self-consistently.</tocitem>
         <tocitem target="gjToolbox.coreStep.html">gjToolbox.coreStep - The summed Gauss-Jackson stepping loop. THE HOT PATH.</tocitem>
+        <tocitem target="gjToolbox.modelEncke.html">gjToolbox.modelEncke - Integrate the deviation from an osculating conic, not the orbit.</tocitem>
         <tocitem target="gjToolbox.modelVariational.html">gjToolbox.modelVariational - Extend a dynamics with its state transition matrix.</tocitem>
         <tocitem target="gjToolbox.mustBeDynamics.html">gjToolbox.mustBeDynamics - Validate that a value is a dynamics source for the integrator.</tocitem>
         <tocitem target="gjToolbox.mustBeFiniteHandle.html">gjToolbox.mustBeFiniteHandle - Validate a resolvable function handle of a given arity.</tocitem>

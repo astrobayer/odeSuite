@@ -15,7 +15,7 @@
 # anything is counted, so a zip round trip through a Windows tool does not
 # report the whole tree as altered.
 
-b86f0d8a1eb8  16127-0392805412     323  .github/workflows/ci.yml
+d3b4ccf5043f  57523-1103134106     331  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
 20c1b5938785  48749-1394885474    4032  GJT_Integrator_Handover.md
@@ -43,9 +43,9 @@ fab386de1ab2  65192-0245845410     284  tests/tCoeffVerify.m
 ca61f11d5c7a  08852-2023982739     171  tests/tCompensated.m
 28a4f8dbf429  55422-1902359195     173  tests/tEvents.m
 9003ca08fd43  62249-0705823621     106  tests/tExamples.m
-a157879fe28b  05771-1987729147     506  tests/tGjDynamics.m
+65030b22c4e2  44483-0727753480     513  tests/tGjDynamics.m
 334c18f70694  02987-1903141007     165  tests/tGjOptions.m
-026dbefbe877  03956-0305052504     346  tests/tGjPropagate.m
+7a4b5c1d0c99  49563-0990887725     355  tests/tGjPropagate.m
 b4d9187ed7f4  57880-1419016086     146  tests/tGjSelectStep.m
 d75b524f6209  00084-2080201994     439  tests/tGrid.m
 ae3eb8ed7f3a  55214-0788553175     268  tests/tInterpolant.m

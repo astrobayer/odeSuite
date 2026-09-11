@@ -244,7 +244,11 @@ jobs:
         #
         # if: always() - it is wanted only when the run is red.
         if: always()
-        shell: pwsh
+        # SHELL: POWERSHELL, NOT PWSH. The MATLAB runner is self-hosted
+        # Windows and carries Windows PowerShell 5.1 only; "shell: pwsh"
+        # fails there with "command not found", which is a red step that
+        # says nothing about the gate.
+        shell: powershell
         run: |
           if (Test-Path tests/last_run.txt) {
             Write-Host "===== BEGIN tests/last_run.txt ====="
@@ -313,7 +317,11 @@ jobs:
         # log, which is noise on every run that does not need it. A session
         # that needs the pages dispatches the workflow with dump_doc_html.
         if: github.event_name == 'workflow_dispatch' && inputs.dump_doc_html
-        shell: pwsh
+        # SHELL: POWERSHELL, NOT PWSH. The MATLAB runner is self-hosted
+        # Windows and carries Windows PowerShell 5.1 only; "shell: pwsh"
+        # fails there with "command not found", which is a red step that
+        # says nothing about the gate.
+        shell: powershell
         run: |
           tar -czf doc-html.tgz -C toolbox/doc/html .
           Write-Host "===== BEGIN doc-html.tgz base64 ====="

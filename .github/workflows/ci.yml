@@ -60,6 +60,16 @@ on:
           store is out of reach - see the step's own comment.
         type: boolean
         default: false
+      full:
+        description: >-
+          Run the FULL tag set - the deterministic tags plus "perf" - and
+          print the whole gate log afterwards. Off by default: the perf tag
+          is the only machine-dependent one, and a desktop that is busy for
+          reasons unrelated to this repository would turn a pull request red
+          for something that is not the code. A dispatch is the opposite
+          situation: somebody asked for the numbers and is watching.
+        type: boolean
+        default: false
 
 concurrency:
   # Cancel superseded runs on a branch, never on main.
@@ -189,6 +199,24 @@ jobs:
     if: always()
     runs-on: [self-hosted, Windows]
     timeout-minutes: 20
+    env:
+      # ONE AUTHORITY for "is this a full run". The gate step and the log
+      # dump below both read this variable, so there is no way for the run to
+      # execute one tag set while the other half of the job assumes another.
+      #
+      # BOTH SPELLINGS, for the reason spelled out on dump_doc_html: a typed
+      # boolean workflow_dispatch input reaches "inputs" as a boolean and
+      # "github.event.inputs" as the STRING "true", and which one a given
+      # runner gives you is not something to discover by having a step
+      # silently skip.
+      #
+      # The value is the STRING "true" or "false" - a GitHub expression that
+      # yields a boolean is stringified on its way into the environment - so
+      # every consumer below compares against "true" and never against a
+      # truthiness.
+      GJT_FULL: >-
+        ${{ github.event_name == 'workflow_dispatch' &&
+            (inputs.full == true || github.event.inputs.full == 'true') }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       # The probe and the reasoning behind it live in
@@ -223,8 +251,15 @@ jobs:
             n = numel(dir(fullfile('tests', 't*.m')));
             fprintf('test classes on disk: %d\n', n);
             assert(n >= 5, 'repo layout: only %d test classes in tests/', n);
+            % THE RAW VALUE, not the interpreted one. An empty string here
+            % means the environment never reached this step - a plumbing
+            % fault - and that reads identically to "false" once it has been
+            % turned into a logical. Which tags actually RAN is the log's
+            % own "tags" line and is not restated here.
+            fprintf('GJT_FULL from the environment: "%s"\n', getenv('GJT_FULL'));
+            full = strcmp(getenv('GJT_FULL'), 'true');
             gjToolboxSetup(RegisterDocs = false);
-            run_gjToolbox("Strict", true, "Label", "CI");
+            run_gjToolbox("Strict", true, "Label", "CI", "Full", full);
 
       - name: Print the run log
         # THE ARTEFACT IS NOT ALWAYS REACHABLE, AND THE VERDICT ALWAYS MUST BE.
@@ -292,6 +327,40 @@ jobs:
               $left = $left - 1
             }
             Write-Host "===== END FAILURE DIGEST ====="
+          } else {
+            Write-Host "tests/last_run.txt was not written - the gate died before the log."
+          }
+
+      - name: Print the whole gate log (full runs only)
+        # THE DIGEST ABOVE IS SHAPED FOR A RED RUN, AND A FULL RUN IS ASKED
+        # FOR WHEN IT IS GREEN. The perf tests print their measurements -
+        # microseconds per step, the interpreter's share of a step, the cost
+        # per Budget.count call - and run_gjToolbox captures each class's
+        # console text with EVALC and writes it into tests/last_run.txt. None
+        # of those lines matches the digest's verdict or failure patterns, so
+        # on a full run the numbers the dispatch was fired FOR would exist in
+        # the artefact and nowhere a session behind an egress policy can read
+        # them. That is the unreachable-artefact problem of the step above,
+        # arriving through the one door it does not cover.
+        #
+        # A FILTER WAS THE OBVIOUS ANSWER AND IS THE WRONG ONE. The measured
+        # lines have no common marker - they are whatever each perf test
+        # chose to print - so any pattern narrow enough to be a digest would
+        # silently drop the line somebody added last week. The whole file is
+        # about two and a half thousand lines; on an opt-in dispatch that is
+        # cheap, and it is the SAME bytes as the artefact, not a second log.
+        #
+        # if: always() AND the flag: a full run that went red on a timing
+        # assertion is exactly the one whose numbers are wanted.
+        if: always() && env.GJT_FULL == 'true'
+        # SHELL: POWERSHELL, NOT PWSH - the self-hosted Windows runner
+        # carries Windows PowerShell 5.1 only.
+        shell: powershell
+        run: |
+          if (Test-Path tests/last_run.txt) {
+            Write-Host "===== BEGIN tests/last_run.txt (full run) ====="
+            Get-Content tests/last_run.txt | ForEach-Object { Write-Host ($_ -replace '<[^>]*>', '') }
+            Write-Host "===== END tests/last_run.txt ====="
           } else {
             Write-Host "tests/last_run.txt was not written - the gate died before the log."
           }

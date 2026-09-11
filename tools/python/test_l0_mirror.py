@@ -28,6 +28,7 @@ from fractions import Fraction as F
 from pathlib import Path
 
 import gj_diag_mirror
+import gj_wp_mirror
 import gj_encke_mirror
 import gj_grid_mirror
 import gj_kepler_mirror
@@ -1796,6 +1797,137 @@ class TestBudget(unittest.TestCase):
         print(f"\n    mirror Budget.count: {dt * 1e6:.3f} us/call "
               f"(Python; MATLAB cost is UNVERIFIED)")
         self.assertEqual(b.total, n)
+
+
+class TestWorkPrecision(unittest.TestCase):
+    """The analysis half of gjToolbox.workPrecision, before MATLAB has it.
+
+    THE INTEGRATION IS NOT MIRRORED AND DOES NOT NEED TO BE - it has six
+    hundred tests of its own. What is mirrored is the arithmetic that turns
+    a scatter of (evaluations, error) pairs into the sentence a reader
+    quotes: "so many force evaluations buy a millimetre". That arithmetic is
+    short, it decides what the documentation says, and it is SILENT when it
+    is wrong: a crossing point computed from the wrong pair of points still
+    looks like a plausible number.
+
+    THE SYNTHETIC CURVE IS THE SAME ONE tWorkPrecision USES. Work doubles
+    four times, error falls by a fixed factor each time, so every answer has
+    a closed form and neither side has to trust the other's arithmetic.
+    """
+
+    WORK = [100, 200, 400, 800]
+    ERROR = [1e-1, 1e-3, 1e-6, 1e-9]
+
+    def test_a_target_on_a_measured_point_returns_that_point(self):
+        """[PRECISION] Two targets that ARE data points, to the last bit."""
+        for target, want in ((1e-3, 200.0), (1e-6, 400.0)):
+            got, status = gj_wp_mirror.bracket_target(
+                self.WORK, self.ERROR, target)
+            self.assertEqual(status, gj_wp_mirror.BRACKETED)
+            self.assertAlmostEqual(got, want, delta=want * 1e-12)
+
+    def test_a_target_halfway_along_interpolates_in_log_log(self):
+        """[PRECISION] 1e-2 m sits exactly half a decade-pair between the
+        first two points, so the crossing is the GEOMETRIC mean of their
+        work: 100*sqrt(2). A linear interpolation would answer 150, which
+        is why this case is the one worth pinning."""
+        got, status = gj_wp_mirror.bracket_target(self.WORK, self.ERROR, 1e-2)
+        self.assertEqual(status, gj_wp_mirror.BRACKETED)
+        self.assertAlmostEqual(got, 100 * math.sqrt(2), delta=1e-11)
+        self.assertNotAlmostEqual(got, 150.0, delta=1.0)
+
+    def test_the_two_ways_of_not_straddling_a_target_are_different(self):
+        """[CONTRACT] They call for opposite responses from the reader -
+        widen the sweep downward, or upward - so collapsing them into one
+        NaN would throw away the only part that is actionable."""
+        got, status = gj_wp_mirror.bracket_target(self.WORK, self.ERROR, 1.0)
+        self.assertEqual(status, gj_wp_mirror.MET_AT_COARSEST)
+        self.assertTrue(math.isnan(got))
+        got, status = gj_wp_mirror.bracket_target(self.WORK, self.ERROR, 1e-12)
+        self.assertEqual(status, gj_wp_mirror.NOT_REACHED)
+        self.assertTrue(math.isnan(got))
+
+    def test_the_first_crossing_is_taken_and_not_the_last(self):
+        """[PROPERTY] A curve that has reached its roundoff floor flattens
+        and then rises. The LAST crossing there is noise; the first is the
+        method. Measured on the mirror of the kernel, a one-day order-12
+        arc goes 1.2e-2, 6.6e-6, 5.4e-7, 1.8e-7, 2.8e-7 m - it really does
+        turn back up, so this is not a hypothetical shape."""
+        work = [100, 200, 400, 800, 1600]
+        error = [1e-2, 1e-5, 5e-7, 2e-7, 3e-7]
+        got, status = gj_wp_mirror.bracket_target(work, error, 4e-7)
+        self.assertEqual(status, gj_wp_mirror.BRACKETED)
+        self.assertGreater(got, 400.0)
+        self.assertLess(got, 800.0)
+
+    def test_a_failed_configuration_is_dropped_and_not_read_as_zero(self):
+        """[ROBUSTNESS] A NaN error has no logarithm, and a zero error has
+        none either. If either reached the fit, the method that FAILED
+        would come out as the most accurate one in the study."""
+        work = [100, 200, 400, 800, 1600]
+        error = [1e-1, 1e-3, float("nan"), 1e-6, 0.0]
+        self.assertEqual(len(gj_wp_mirror.usable(work, error)), 3)
+        got, status = gj_wp_mirror.bracket_target(work, error, 1e-3)
+        self.assertEqual(status, gj_wp_mirror.BRACKETED)
+        self.assertAlmostEqual(got, 200.0, delta=1e-10)
+        slope, n = gj_wp_mirror.efficiency_slope(work, error)
+        self.assertEqual(n, 3)
+
+    def test_the_slope_of_a_power_law_is_its_exponent(self):
+        """[PRECISION] Four points equally spaced in log10(work), so the
+        least-squares slope has the closed form -2.7/log10(2)."""
+        slope, n = gj_wp_mirror.efficiency_slope(self.WORK, self.ERROR)
+        self.assertEqual(n, 4)
+        self.assertAlmostEqual(slope, -2.7 / math.log10(2), delta=1e-12)
+
+    def test_fewer_than_two_usable_points_is_a_status_not_a_guess(self):
+        """[ROBUSTNESS] One point cannot bracket anything and cannot have a
+        slope. Returning either would be an invention."""
+        got, status = gj_wp_mirror.bracket_target([100], [1e-3], 1e-4)
+        self.assertEqual(status, gj_wp_mirror.INSUFFICIENT)
+        self.assertTrue(math.isnan(got))
+        slope, n = gj_wp_mirror.efficiency_slope([100], [1e-3])
+        self.assertTrue(math.isnan(slope))
+        self.assertEqual(n, 1)
+
+    def test_the_analysis_does_not_depend_on_the_order_rows_arrive_in(self):
+        """[METAMORPHIC] The sweep is sorted by work inside, so a caller
+        that hands its configurations in backwards gets the same answers."""
+        rev_w = list(reversed(self.WORK))
+        rev_e = list(reversed(self.ERROR))
+        for target in (1e-2, 1e-3, 1e-6, 1.0, 1e-12):
+            a = gj_wp_mirror.bracket_target(rev_w, rev_e, target)
+            b = gj_wp_mirror.bracket_target(self.WORK, self.ERROR, target)
+            self.assertEqual(a[1], b[1], msg=f"target {target}")
+            # NaN != NaN, so comparing the pairs directly would fail on
+            # exactly the statuses that carry no number - which are the ones
+            # this test most wants to cover.
+            if math.isnan(a[0]) or math.isnan(b[0]):
+                self.assertTrue(math.isnan(a[0]) and math.isnan(b[0]))
+            else:
+                self.assertEqual(a[0], b[0], msg=f"target {target}")
+        self.assertEqual(gj_wp_mirror.efficiency_slope(rev_w, rev_e),
+                         gj_wp_mirror.efficiency_slope(self.WORK, self.ERROR))
+
+    def test_a_target_that_is_not_a_positive_number_is_refused(self):
+        """[CONTRACT] An error target of zero or of NaN has no meaning, and
+        guessing one would put a number in a table nobody asked for."""
+        for bad in (0.0, -1.0, float("nan"), float("inf")):
+            with self.assertRaises(ValueError):
+                gj_wp_mirror.bracket_target(self.WORK, self.ERROR, bad)
+
+    def test_the_matlab_source_carries_the_same_statuses(self):
+        """[REFERENCE] The four status words are written twice - here and
+        in workPrecision.m - and a pair of literals that must agree is
+        exactly what drifts. This is the mechanical comparison that makes
+        the duplication safe (rule R1)."""
+        src = (rc.REPO_ROOT / "toolbox" / "+gjToolbox" /
+               "workPrecision.m")
+        text = src.read_text(encoding="utf-8")
+        for status in (gj_wp_mirror.BRACKETED, gj_wp_mirror.MET_AT_COARSEST,
+                       gj_wp_mirror.NOT_REACHED, gj_wp_mirror.INSUFFICIENT):
+            self.assertIn(f'"{status}"', text,
+                          f"{status} is not a literal in workPrecision.m")
 
 
 if __name__ == "__main__":

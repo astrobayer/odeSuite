@@ -54,5 +54,6 @@
         <tocitem target="gjToolbox.selectStep.html">gjToolbox.selectStep - Pre-flight step-size and order selection, from a short probe.</tocitem>
         <tocitem target="gjToolbox.valueSummary.html">gjToolbox.valueSummary - Render a value compactly for a validator error message.</tocitem>
         <tocitem target="gjToolbox.versionInfo.html">gjToolbox.versionInfo - Return version and provenance metadata for the Gauss-Jackson Toolbox.</tocitem>
+        <tocitem target="gjToolbox.workPrecision.html">gjToolbox.workPrecision - Accuracy against cost, for this integrator and its competitors.</tocitem>
     </tocitem>
 </toc>

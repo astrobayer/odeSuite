@@ -215,14 +215,25 @@ end
 % =========================================================================
 function benchTask(~)
 %Run the work-precision benchmark and write doc/benchmarks.md.
+%   THE SKIP IS GONE. This task stood down for four levels with the words
+%   "does not exist yet (level L9)", which was true and is not any more. A
+%   guard that outlives its reason is the same failure as a stale comment,
+%   except that it also makes the task report success over nothing. A
+%   missing function is now a broken path, which is what it would be.
 iAddPaths();
 if isempty(which('gjToolbox.workPrecision'))
-    fprintf('  SKIP  bench: gjToolbox.workPrecision does not exist yet (level L9).\n');
-    return
+    error('gjToolboxBuild:bench:missing', ...
+        ['gjToolbox.workPrecision is not on the path. Run ' ...
+         'gjToolboxSetup() first; this task does not set the path for ' ...
+         'the toolbox it measures.']);
 end
 root = gjToolboxBuild.repoRoot();
-gjToolbox.workPrecision("OutputFile", fullfile(root, 'doc', 'benchmarks.md'));
-fprintf('PASS  bench: doc/benchmarks.md regenerated.\n');
+out = fullfile(root, 'doc', 'benchmarks.md');
+study = gjToolbox.workPrecision("OutputFile", out);
+% THE COUNT IS READ FROM THE STUDY, not declared here. A task that printed
+% "regenerated" without looking would say so over an empty table.
+fprintf('PASS  bench: %d configuration(s), %d series -> %s\n', ...
+    height(study.Curve), height(study.Slope), out);
 end
 
 % =========================================================================

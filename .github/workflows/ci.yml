@@ -267,7 +267,11 @@ jobs:
             # digest, which is what a leaked warning identifier looks
             # like and which says nothing at all on its own.
             Write-Host "===== VERDICT ====="
-            $verdict = 'GRAND TOTAL|GATE |MANIFEST |STATIC |WARNINGS |UNEXPECTED WARNING|^\s+\d+ x '
+            # THE LOG FILE'S OWN LABELS, which are not the console's: the
+            # summary printed to the terminal says "GRAND TOTAL" and
+            # "GATE", the file says "result" and "gate". Matching the
+            # console's wording against the file quietly printed neither.
+            $verdict = '^(result|gate|wall|invoked|tags|suite) +:|UNEXPECTED WARNING|^\s+\d+ x '
             Get-Content tests/last_run.txt | Where-Object { $_ -match $verdict } | ForEach-Object { Write-Host ($_ -replace '<[^>]*>', '') }
             Write-Host "===== FAILURE DIGEST (full file is the last_run artefact) ====="
             # A HEADER OPENS A WINDOW. The numbers that say what went

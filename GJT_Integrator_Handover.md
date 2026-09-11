@@ -3648,12 +3648,12 @@ never what a run wants.
 | Level | Name | Components | Status |
 |---|---|---|---|
 | **L0** | Foundation | 01, 02, 03, 04 | ☑ **DONE** · `run_gjToolbox` GREEN on R2026a/Linux, 2026-08-01: 101/101, 0 failed, 0 incomplete, 2.18 s, manifest and static checks clean, warning inventory empty · see §5a |
-| **L1** | Coefficients | 05, 06, 07 | ◐ **BUILT, and L1.1-L1.3 GREEN on CI 2026-09-10**: tCoeffGenerate 97/97, tCoeffTables 108/108, tCoeffVerify 41/41, byte-for-byte gate passing with the new `bPredictStep` row · **MCP debt open** |
-| **L2** | Time | 08 | ◐ **BUILT** · tGrid 33/34 on CI 2026-09-10 · one failure open |
-| **L3** | The dynamics interface | 09, 10, 11, 24 | ◐ **BUILT except L3.4 `modelEncke`** · tGjDynamics, tReference, tVariational red on the first run; the root cause (D-41) is fixed and awaits a verdict |
-| **L4** | Numerical kernels | 12, 13, 14, 15, 16, 17, 18 | ◐ **BUILT** · tCompensated 6/6 and tInterpolant 20/20 GREEN on CI 2026-09-10 · tStartup, tStep, tLte, tEvents, tReseed awaiting a verdict after D-41 |
-| **L5** | Planning | 46 | ◐ **BUILT** · no verdict yet |
-| **L6** | Driver and results | 19, 20, 21, 22 | ◐ **BUILT** · no verdict yet |
+| **L1** | Coefficients | 05, 06, 07 | ☑ **BUILT and GREEN on CI 2026-09-11** · tCoeffGenerate 97/97, tCoeffTables 108/108, tCoeffVerify 41/41, tRat 26/26 |
+| **L2** | Time | 08 | ☑ **BUILT and GREEN on CI 2026-09-11** · tGrid 34/34 · the open failure was a leap-second adjustment added in days (D-60) |
+| **L3** | The dynamics interface | 09, 10, 11, 24 | ◐ **BUILT except L3.4 `modelEncke`, and GREEN on CI 2026-09-11** · tGjDynamics 21/21, tReference 23/23, tVariational 12/12 · `modelEncke` is the one deliverable of the critical path not built |
+| **L4** | Numerical kernels | 12, 13, 14, 15, 16, 17, 18 | ☑ **BUILT and GREEN on CI 2026-09-11** · tCompensated 6/6, tStartup 16/16, tStep 18/18, tInterpolant 20/20, tLte 8/8, tEvents 6/6, tReseed 6/6 |
+| **L5** | Planning | 46 | ☑ **BUILT and GREEN on CI 2026-09-11** · tPlan 14/14, tGjOptions 9/9 |
+| **L6** | Driver and results | 19, 20, 21, 22 | ☑ **BUILT and GREEN on CI 2026-09-11** · tGjPropagate 20/20, tSolution 9/9, tGjSelectStep 5/5, tExamples 10/10 |
 | **L7** | Diagnostics | 27, 28, 29 | ☐ |
 | **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ☐ |
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ☐ |
@@ -3666,6 +3666,33 @@ the code exists, the Python mirror validates its numerics, and the MATLAB verdic
 **The first MATLAB verdict on the L1.3-L6 branch, 2026-09-10: 484 / 527 passed, 43 failed, 32
 incomplete, one file did not load.** Three findings came out of it that no static check could have
 produced; they are D-41, D-42 and D-43 in §5a.3b and they are why running is not optional.
+
+**THE BRANCH IS GREEN, 2026-09-11.** Run 34551996700 on commit `0394009`, both jobs: the static
+gate and the mirror, and the MATLAB gate with `gate : GREEN` — zero failed, zero incomplete, all
+twenty-five classes loaded, the manifest verified, the static checks clean and the warning
+inventory empty. Tier: CI only. This session had no MATLAB and could not run the gate locally, so
+every claim below rests on the CI verdict and on `tools/python`, never on a local run.
+
+Getting there took seven rounds and cost twenty-one defects, recorded as D-55 to D-62 in §5a.3c.
+The two worth naming here, because neither is a tolerance and neither was visible to any static
+check:
+
+- **Dense output was extrapolating on every query that was not exactly on a node.** `eval`
+  bracketed from below, so every time strictly between two nodes was read one step off the end of
+  the stencil. The only symptom was a single leaked warning identifier in a run whose failure
+  digest was empty — a run with nothing else wrong with it. D-62.
+- **The startup iterated at the start of the arc while seeding from the breakpoint.** `coreStartup`
+  evaluates the model in three places and only the fixed-point iteration had lost its base node,
+  which was invisible for as long as every startup began at node 0. A restart at a discontinuity
+  therefore rebuilt its table out of the OLD side of the jump: the one thing a restart exists not
+  to do, costing a factor of 1e9 in the one test that measures it. D-57.
+
+Three numbers that were asserted and are now measured, each reproduced in `tools/python` before
+being trusted: symplecticity is the variational columns' TRUNCATION error and is `2.550e-08` at
+order 8 and h = 60 against `1.931e-11` at h = 30, so the test asserts the ratio; the local-error
+estimate matches the true local error to between 0.78 and 1.02 over three decades of h once the
+fixture advances `sHalf` by the node it had been missing; and the compensated sum beats a
+genuinely naive one by 394, not by the 6.5 a control that flushed every hundred steps reported.
 
 **Critical path to v3.0-minimal:** L0 → L1 → L2 → L3 → L4 → L5 → L6, with `stormerCowell` and
 `rkn1210` pulled forward from L8 into L4. That is seven prompts to a correct, epoch-exact,

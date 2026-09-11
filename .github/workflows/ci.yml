@@ -251,9 +251,25 @@ jobs:
         shell: powershell
         run: |
           if (Test-Path tests/last_run.txt) {
-            Write-Host "===== BEGIN tests/last_run.txt ====="
-            Get-Content tests/last_run.txt
-            Write-Host "===== END tests/last_run.txt ====="
+            # GZIPPED AND BASE64, NOT PLAIN TEXT, and the reason is that the
+            # human already has the plain text: the gate step directly above
+            # prints the verdict, the per-class table and the warning
+            # inventory into this same log. What is NOT there, and what this
+            # step exists for, is the per-test diagnostics - which only
+            # matter to somebody who is going to act on them, and who has to
+            # pull the whole log through an API to read one line of it.
+            # Compressed, the file is about a tenth of the lines.
+            #
+            #   base64 -d <blob> | gunzip > last_run.txt
+            $bytes = [IO.File]::ReadAllBytes("tests/last_run.txt")
+            $out = New-Object IO.MemoryStream
+            $gz = New-Object IO.Compression.GZipStream($out, [IO.Compression.CompressionMode]::Compress)
+            $gz.Write($bytes, 0, $bytes.Length)
+            $gz.Close()
+            Write-Host "===== BEGIN tests/last_run.txt gzip+base64 ====="
+            [Convert]::ToBase64String($out.ToArray()) -split '(.{160})' |
+              Where-Object { $_ } | ForEach-Object { Write-Host $_ }
+            Write-Host "===== END tests/last_run.txt gzip+base64 ====="
           } else {
             Write-Host "tests/last_run.txt was not written - the gate died before the log."
           }

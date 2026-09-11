@@ -18,7 +18,7 @@
 b8707fc028a3  61174-0715886699     373  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-2fae92e3d6a5  20617-1332160439    4133  GJT_Integrator_Handover.md
+88a60ab1f74b  17059-0754570764    4144  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
 b9838b6b15a3  47890-0030680999     337  buildfile.m
 108cdf7384e3  04799-0949253638     532  doc/theory.tex
@@ -55,7 +55,7 @@ ad3b1e286141  37440-1340169278     278  tests/tInterpolant.m
 4ff2196ee0d4  55328-0054302664     362  tests/tReference.m
 0147eef62ae1  62181-0211879850     289  tests/tReseed.m
 0c1946ef5315  32572-1382225858     500  tests/tRunner.m
-2d600f7eda19  22325-2049947864     180  tests/tSolution.m
+3619b3ad7a02  55076-0692898998     204  tests/tSolution.m
 32f539a59d45  35205-1880038861     329  tests/tStartup.m
 704c99563861  20580-1075738754     426  tests/tStep.m
 b732bbdeb188  29152-1381450474     295  tests/tValidators.m
@@ -70,7 +70,7 @@ d04f9320f470  25016-1895335797     389  toolbox/+gjToolbox/Options.m
 a8e14382ddda  15016-0299728913      75  toolbox/+gjToolbox/Phase.m
 3bb68638f6c6  49670-1949766876     170  toolbox/+gjToolbox/Plan.m
 f52ed15076bd  37806-1617059598     465  toolbox/+gjToolbox/Rat.m
-416b4bc71b73  08761-0118960745     473  toolbox/+gjToolbox/Solution.m
+d0ac75fd2304  59681-1005590165     481  toolbox/+gjToolbox/Solution.m
 91a2b95f2990  61481-1562875961     232  toolbox/+gjToolbox/VariationalSource.m
 3165f98599d7  46437-0714691750    4479  toolbox/+gjToolbox/coeffData.m
 5b0d2936c24f  41215-0824687941     985  toolbox/+gjToolbox/coeffGenerate.m

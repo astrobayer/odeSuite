@@ -414,7 +414,15 @@ C = gjToolbox.coeffTables(sol.Coefficients.Order);
 M = C.M;
 
 k = sol.Grid.indexOf(tq);
-base = min(max(floor(k), M - 1), numel(sol.T) - 1);
+% CEIL, NOT FLOOR: THE STENCIL ENDS AT THE BASE NODE. The interpolant is
+% built on the M nodes UP TO and including the base, so a query must sit at
+% or before it - sigma in [-(M-1), 0]. Bracketing from below put every
+% query strictly between two nodes at sigma in (0, 1): one step of FORWARD
+% EXTRAPOLATION off the end of the stencil, which coreInterpolant allows
+% for event refinement and warns about, and which is less accurate than the
+% interpolation that was asked for. The warning was the symptom; a dense
+% output that quietly extrapolated everywhere was the defect. Decision D-62.
+base = min(max(ceil(k), M - 1), numel(sol.T) - 1);
 % A ROW, and the transpose that used to be here was a silent bug rather
 % than a style question: "for g = <column>" runs ONCE with the whole
 % column bound to g, so a query at several times reached the colon

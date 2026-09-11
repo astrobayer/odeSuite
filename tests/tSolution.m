@@ -143,6 +143,30 @@ classdef tSolution < matlab.unittest.TestCase
             tc.verifyEqual(v, sol.V(pick, :), 'RelTol', 1e-10);
         end
 
+        function tEvalBetweenNodesDoesNotExtrapolate(tc)
+            % [PROPERTY] A query strictly between two nodes is
+            %   INTERPOLATED, and interpolation does not warn.
+            %
+            %   THE WARNING WAS THE SYMPTOM, NOT THE DEFECT. eval bracketed
+            %   each query from BELOW, so every time that was not exactly
+            %   on a node came out at sigma in (0, 1) - one step of forward
+            %   extrapolation off the end of the stencil, which
+            %   coreInterpolant permits for event refinement and says so
+            %   about. Dense output was quietly extrapolating everywhere
+            %   and one leaked warning identifier was the only sign of it
+            %   (decision D-62). Captured with evalc for the reason given
+            %   in tInterpolant: a warning that reaches the console reaches
+            %   the gate's inventory.
+            sol = tSolution.arc("all");
+            mid = sol.T(1:end - 1).' + diff(sol.T).' / 2;
+            text = evalc('[r, v] = sol.eval(mid);');
+            tc.verifyFalse( ...
+                contains(text, 'gjToolbox:interpolant:extrapolating'), ...
+                'dense output between nodes is extrapolating');
+            tc.verifySize(r, [numel(mid), 3]);
+            tc.verifySize(v, [numel(mid), 3]);
+        end
+
         function tInvariantsAreReadFromTheArc(tc)
             % [PROPERTY] Energy and angular momentum, not recomputed here.
             sol = tSolution.arc("all");

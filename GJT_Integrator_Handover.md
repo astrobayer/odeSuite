@@ -3541,6 +3541,17 @@ came out twenty-seven days and ten seconds late instead of thirty-seven
 seconds late. The type is checked rather than assumed, because which of the two
 it is belongs to MathWorks and not to this project (rule R3).
 
+**D-62 Dense output brackets each query from ABOVE.** The interpolant is
+built on the M nodes up to and including its base node, so a query must sit
+at or before it — sigma in `[-(M-1), 0]`. `Solution.eval` bracketed from
+below, so every time not exactly on a node came out at sigma in `(0, 1)`:
+one step of FORWARD EXTRAPOLATION off the end of the stencil, which
+`coreInterpolant` permits for event refinement and warns about. Dense output
+was quietly extrapolating everywhere, and the only sign of it was a single
+leaked warning identifier in a run whose failure digest was empty. The
+warning was the symptom; the silent loss of accuracy on every interpolated
+query was the defect.
+
 **D-61 `coreStep` gains `Compensated`, so the control for the compensation
 claim is a real control.** The test built its naive accumulator by flushing the
 correction every hundred steps, which leaves the correction working inside

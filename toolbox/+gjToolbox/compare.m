@@ -42,11 +42,19 @@ function cmp = compare(a, b, opt)
 %     cmp  gjToolbox.Comparison [1 x 1]
 %
 %   ERRORS
-%     gjToolbox:compare:overlap  The two spans do not overlap, so there is
-%                                no time at which both arcs exist. Refused
-%                                rather than compared on an empty set,
-%                                which would report a max difference of
-%                                zero and look like perfect agreement.
+%     gjToolbox:compare:epoch    The two arcs carry DIFFERENT epochs. Every
+%                                solution reports T from zero, so two arcs
+%                                over different absolute windows look
+%                                simultaneous; this is the only thing that
+%                                can tell them apart.
+%     gjToolbox:compare:overlap  The two spans do not overlap. A GUARD
+%                                RATHER THAN A REACHABLE STATE today: every
+%                                solution's T starts at zero, so two arcs
+%                                always overlap and the epoch check above is
+%                                what actually protects the caller. It is
+%                                kept because it is the invariant the
+%                                comparison rests on, and it would fire the
+%                                day the time convention changes.
 %     gjToolbox:compare:times    A requested time lies outside one of the
 %                                arcs, or fewer than two times remain.
 %     gjToolbox:compare:input    B is neither a Solution nor a handle.
@@ -85,8 +93,14 @@ arguments
     opt.Frame (1, 1) string {mustBeMember(opt.Frame, ["rtn", "xyz"])} = "rtn"
 end
 
+iCheckEpoch(a, b);
 tq = iTimes(a, b, opt.Times);
+% EVAL RETURNS K-BY-N, which is what a caller reads, and everything below
+% works in the 3-BY-N orientation gjToolbox.frames takes. The transpose is
+% here, once, rather than at four call sites.
 [rA, vA] = a.eval(tq);
+rA = rA.';
+vA = vA.';
 [rB, vB] = iSample(b, tq);
 
 dR = rA - rB;
@@ -102,6 +116,35 @@ cmp = gjToolbox.Comparison(struct( ...
     'VelocityRtn', dVrtn.', ...
     'Frame', opt.Frame, ...
     'Stats', iStats(tq, dR, dV, dRrtn)));
+end
+
+% =========================================================================
+function iCheckEpoch(a, b)
+%ICHECKEPOCH Two arcs at different epochs are not simultaneous.
+%   EVERY SOLUTION'S T STARTS AT ZERO. gjToolbox.Grid.fromSpan re-bases each
+%   run onto its own tspan(1), so an arc over [0 1800] and an arc over
+%   [3600 5400] both report T = 0 .. 1800 and NOTHING IN T DISTINGUISHES
+%   THEM. Differencing them node for node would compare two different hours
+%   of the orbit and report the result as an integration error.
+%
+%   The epoch is the only thing that can tell them apart, so when both arcs
+%   carry one and the two differ, this refuses. When either is NaT there is
+%   nothing to compare against and the arc-relative reading is all there is -
+%   which is why the help says the caller owns that choice.
+if ~isa(b, 'gjToolbox.Solution')
+    return
+end
+ea = a.Grid.Epoch;
+eb = b.Grid.Epoch;
+if isnat(ea) || isnat(eb) || ea == eb
+    return
+end
+error('gjToolbox:compare:epoch', ...
+    ['The arcs are anchored to different epochs, %s and %s TAI, and every ' ...
+     'solution reports T from zero - so their times look identical and ' ...
+     'are not. Re-propagate both from one epoch, or pass arcs without an ' ...
+     'epoch and accept the arc-relative reading deliberately.'], ...
+    string(ea, 'yyyy-MM-dd HH:mm:ss'), string(eb, 'yyyy-MM-dd HH:mm:ss'));
 end
 
 % =========================================================================
@@ -153,6 +196,8 @@ function [r, v] = iSample(b, tq)
 %ISAMPLE The other arc, through ITS OWN interpolant or its own formula.
 if isa(b, 'gjToolbox.Solution')
     [r, v] = b.eval(tq);
+    r = r.';
+    v = v.';
     return
 end
 if ~isa(b, 'function_handle')

@@ -355,7 +355,15 @@ function [drift, relative] = iDrift(C)
 c0 = C(1, :);
 relative = c0 ~= 0;
 drift = C - c0;
-drift(:, relative) = drift(:, relative) ./ abs(c0(relative));
+% THE GUARD IS NOT DEFENSIVE, IT IS NECESSARY. With one column whose first
+% sample is zero, RELATIVE is the logical scalar false: drift(:, false) is
+% N-by-0 while c0(false) is 0-by-0, and dividing them raises
+% MATLAB:sizeDimensionsMustMatch rather than doing nothing. The zero-baseline
+% case is the one this branch exists for, so it is also the one it must not
+% fall over on.
+if any(relative)
+    drift(:, relative) = drift(:, relative) ./ abs(c0(relative));
+end
 end
 
 % =========================================================================

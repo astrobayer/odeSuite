@@ -45,14 +45,14 @@ ca61f11d5c7a  08852-2023982739     171  tests/tCompensated.m
 45af92ab18df  13570-0445607673     193  tests/tEvents.m
 9003ca08fd43  62249-0705823621     106  tests/tExamples.m
 bc0eee557726  52007-0293356742     190  tests/tFrames.m
-f2533073184e  24177-0197237004     235  tests/tGjCompare.m
+3a292357ec05  63842-1439247327     259  tests/tGjCompare.m
 65030b22c4e2  44483-0727753480     513  tests/tGjDynamics.m
 334c18f70694  02987-1903141007     165  tests/tGjOptions.m
 2ec9b0371ad8  06729-1500310607     387  tests/tGjPropagate.m
 b4d9187ed7f4  57880-1419016086     146  tests/tGjSelectStep.m
 d75b524f6209  00084-2080201994     439  tests/tGrid.m
 ad3b1e286141  37440-1340169278     278  tests/tInterpolant.m
-a44c584bae7d  35270-2044688053     276  tests/tInvariants.m
+82ae32e2a491  54429-0144868616     280  tests/tInvariants.m
 7621bc464468  04519-0974342386     270  tests/tLte.m
 1c6a616c0cc6  12374-1697830392     275  tests/tPlan.m
 10b496bbaf2a  01933-2146299681     336  tests/tRat.m
@@ -82,7 +82,7 @@ e062cd5f539e  21695-1750508585     531  toolbox/+gjToolbox/Solution.m
 5b0d2936c24f  41215-0824687941     985  toolbox/+gjToolbox/coeffGenerate.m
 ec7f7dcffab9  10051-1422716595     135  toolbox/+gjToolbox/coeffTables.m
 adb1986fcb3e  58519-0811281888     623  toolbox/+gjToolbox/coeffVerify.m
-569f3a2a2c9d  57340-0635796622     215  toolbox/+gjToolbox/compare.m
+f0c46b3e79d1  31870-0107856211     260  toolbox/+gjToolbox/compare.m
 9bdfe1822008  59763-1001578591     116  toolbox/+gjToolbox/compensated.m
 777064bfc05b  01960-0895772683     249  toolbox/+gjToolbox/coreEvents.m
 b61fcacfc14d  62850-0170692770     194  toolbox/+gjToolbox/coreInterpolant.m
@@ -95,7 +95,7 @@ baf444cf7a6c  14041-1060784267     117  toolbox/+gjToolbox/coreSmoothness.m
 794870e84d2a  02779-1305356997     468  toolbox/+gjToolbox/coreStartup.m
 948a61f1d9e3  05204-0644024372     392  toolbox/+gjToolbox/coreStep.m
 f4813b079eb7  50173-0782102510     188  toolbox/+gjToolbox/frames.m
-841fb89c73b2  36466-0593687528     481  toolbox/+gjToolbox/invariants.m
+e51283b2761d  05095-1191322215     489  toolbox/+gjToolbox/invariants.m
 47989285a1df  47098-0505348154     162  toolbox/+gjToolbox/modelEncke.m
 4d990096568a  22597-0730846736     197  toolbox/+gjToolbox/modelVariational.m
 6d844a328ab3  40529-0347441898      67  toolbox/+gjToolbox/mustBeDynamics.m
@@ -134,7 +134,7 @@ c04ea5641653  20173-1120566935     107  toolbox/doc/html/gjToolbox.VariationalSo
 da975c0b1532  43196-2021984137     131  toolbox/doc/html/gjToolbox.coeffGenerate.html
 ae77bff2afdf  40116-0881499687      94  toolbox/doc/html/gjToolbox.coeffTables.html
 edcf64f0485a  46406-2064087251     180  toolbox/doc/html/gjToolbox.coeffVerify.html
-11d07376e0b4  18784-0785990936      90  toolbox/doc/html/gjToolbox.compare.html
+41d116fb79ff  55608-0980367279      98  toolbox/doc/html/gjToolbox.compare.html
 5a18d58125cb  43033-0852155780     100  toolbox/doc/html/gjToolbox.compensated.html
 fa338ce27a39  63878-0676231655      86  toolbox/doc/html/gjToolbox.coreEvents.html
 ecd94ad27faa  11847-1054480821     106  toolbox/doc/html/gjToolbox.coreInterpolant.html

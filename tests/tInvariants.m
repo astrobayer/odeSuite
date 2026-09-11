@@ -209,7 +209,11 @@ classdef tInvariants < matlab.unittest.TestCase
         function tInconsistentUserFunctionIsRefused(tc)
             % [CONTRACT] v1.8's size check, kept.
             sol = tInvariants.arc(600);
-            ragged = @(t, r, v) ones(1, 1 + mod(numel(t), 2));
+            % RAGGED IN THE SAMPLE, not in the call: the first fixture
+            % written here varied with numel(t), which under
+            % Vectorized = false is always 1, so it returned the same width
+            % every time and the test passed nothing.
+            ragged = @(t, r, v) ones(1, 1 + (t > 0));
             tc.verifyError(@() gjToolbox.invariants(sol, ragged, ...
                 Vectorized = false), 'gjToolbox:invariants:fcnSize');
             wide = @(t, R, V) ones(5, 7);

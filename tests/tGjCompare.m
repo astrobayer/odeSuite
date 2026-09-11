@@ -156,15 +156,31 @@ classdef tGjCompare < matlab.unittest.TestCase
     % =====================================================================
     methods (Test, TestTags = {'contract'})
 
-        function tNonOverlappingArcsAreRefused(tc)
-            % [CONTRACT] An empty comparison would report perfect agreement.
-            early = tGjCompare.arc(8, 60, 1800);
-            late = gjToolbox.propagate( ...
-                gjToolbox.referenceTwoBody(tGjCompare.Mu), [3600 5400], ...
-                tGjCompare.R0, tGjCompare.velocity(), ...
-                gjToolbox.Options(Order = 8, Step = 60));
+        function tArcsAtDifferentEpochsAreRefused(tc)
+            % [CONTRACT] The trap that a span check CANNOT catch.
+            %   gjToolbox.Grid.fromSpan re-bases every run onto its own
+            %   tspan(1), so an arc over [0 1800] and one over [3600 5400]
+            %   BOTH report T = 0 .. 1800 and nothing in T tells them
+            %   apart. This test was written against the span first and
+            %   discovered that: two arcs an hour apart overlap perfectly
+            %   as far as T is concerned. The epoch is the only thing left
+            %   that can distinguish them.
+            % UNZONED, which is this toolbox's convention: gjToolbox.Grid
+            % declares TimeScale = "TAI" as a constant and the epoch datetime
+            % carries no time zone. "TAI" is not an IANA zone and MATLAB
+            % would refuse it.
+            base = datetime(2026, 9, 11, 0, 0, 0);
+            early = tGjCompare.epochArc(base, [0 1800]);
+            late = tGjCompare.epochArc(base + hours(1), [0 1800]);
+            tc.verifyEqual(early.T, late.T, 'AbsTol', 0, ...
+                ['the premise of this test: both arcs report the same ' ...
+                 'times despite being an hour apart']);
             tc.verifyError(@() gjToolbox.compare(early, late), ...
-                'gjToolbox:compare:overlap');
+                'gjToolbox:compare:epoch');
+            % WITHOUT an epoch there is nothing to check against, and the
+            % arc-relative reading is the caller's deliberate choice.
+            plain = tGjCompare.arc(8, 60, 1800);
+            tc.verifyWarningFree(@() gjToolbox.compare(plain, plain));
         end
 
         function tTimesOutsideTheOverlapAreRefused(tc)
@@ -224,6 +240,14 @@ classdef tGjCompare < matlab.unittest.TestCase
                 gjToolbox.referenceTwoBody(tGjCompare.Mu), [0 span], ...
                 tGjCompare.R0, tGjCompare.velocity(), ...
                 gjToolbox.Options(Order = order, Step = h));
+        end
+
+        function sol = epochArc(epoch, span)
+            %EPOCHARC An arc anchored to a stated epoch.
+            sol = gjToolbox.propagate( ...
+                gjToolbox.referenceTwoBody(tGjCompare.Mu), span, ...
+                tGjCompare.R0, tGjCompare.velocity(), ...
+                gjToolbox.Options(Order = 8, Step = 60, Epoch = epoch));
         end
 
         function f = keplerTruth()

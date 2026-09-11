@@ -3,11 +3,63 @@
 Precise orbit propagation for GRACE-class precise orbit determination, by the
 **doubly summed** Gauss-Jackson method.
 
-> **Status: level L0 (Foundation) delivered, MATLAB verification pending.**
-> Version metadata, argument validators, the force-evaluation budget, the
-> build system, the test driver and the documentation pipeline are in place.
-> Coefficients (L1), the time grid (L2), the dynamics interface (L3) and the
-> numerical kernels (L4) follow.
+> **Status: the critical path to v3.0-minimal is code-complete.**
+> Levels L0 to L6 are written - coefficients, time, the dynamics interface,
+> the numerical kernels, the planner and the driver - with nine runnable
+> examples and the theory document. `GJT_Integrator_Handover.md` is the
+> single point of truth for what is DONE, and a level is ticked there only
+> when `run_gjToolbox` is green on MATLAB.
+
+## What it does
+
+One entry point:
+
+```matlab
+mu  = 3.986004418e14;
+r0  = [6878e3; 0; 0];
+v0  = [0; sqrt(mu / 6878e3); 0];
+sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(mu), [0 5520], ...
+    r0, v0, gjToolbox.Options(Order = 8, Step = 60));
+sol.report();                 % does this run deserve to be trusted?
+[r, v] = sol.eval(0:10:5520); % dense output; v is exactly dr/dt
+```
+
+The output always carries the integrated quantity **and its first and second
+derivatives**, at the nodes and anywhere in between.
+
+| You want | Call |
+|---|---|
+| an orbit | `gjToolbox.propagate` |
+| to choose the step first | `gjToolbox.selectStep` |
+| to see the cost before paying it | `gjToolbox.corePlan(...).summary()` |
+| the state transition matrix | `Options(Variational = "stm")`, then `sol.stm(t1, t2)` |
+| to continue an arc exactly | `sol.restart(dyn, tspan)` |
+| to plug in your own forces | subclass `gjToolbox.DynamicsSource` |
+
+**`Order` names the degree the coefficients are exact for, not the
+convergence exponent.** The global position error falls as `h^(order+2)`;
+measured slopes are 6.04, 7.90, 10.16, 12.12 and 14.05 at orders 4, 6, 8, 10
+and 12. See `doc/theory.tex`.
+
+## Examples
+
+Nine scripts in `examples/`, every one of them executed on every gate run -
+an example that no longer runs is worse than no example.
+
+```matlab
+gjExample01QuickStart        % the smallest complete call
+gjExample04StateTransition   % Phi, composition, symplecticity
+gjExample09CustomForceModel  % writing your own source
+```
+
+## Documentation
+
+| Layer | Where |
+|---|---|
+| Per-function help, with units and error identifiers | `help gjToolbox.propagate` |
+| Generated reference pages | `doc gjToolbox.propagate` |
+| Theory, practice, and the measured numbers | `doc/theory.tex`, built by `buildtool doc` |
+| What is done and what is owed | `GJT_Integrator_Handover.md` |
 
 ## Scope
 

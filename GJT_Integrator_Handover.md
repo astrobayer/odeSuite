@@ -3358,7 +3358,99 @@ numbering. **Two are OPEN and need a ruling before L1 closes.**
 
 **What the byte-for-byte gate found on its first three executions**, having sat outside the default tag set since the CI was built (D-32): a 49-line prose drift between the two emitters (D-33), and an error constant wrong in **every order**, because the omega contraction was fed the row's truncated moment vector and silently dropped its leading term. Both were in the tree through three green verdicts, and neither was reachable by any instrument a Tier-B session can run. That is what a category outside the gate costs.
 
-### 5a.4 Errata found while building L0
+#### 5a.3b DECISIONS TAKEN WHILE BUILDING L1.3 TO L6 *(2026-09-10/11)*
+
+These were not specified by §1 or by the level prompts, and several contradict
+them. Each is recorded with what settled it.
+
+**D-41 The eager gradient check runs at PREPARE, not at construction.** P-09
+asks for it at construction. The check must EVALUATE the acceleration in order
+to difference it, and the frozen interface forbids `accel()` before
+`prepare()` - rightly, because a source that allowed it would be one doing
+lazy initialisation, which the same prompt forbids. The two requirements
+cannot both hold and the lifecycle is the normative one, so the check moved
+into `prepare()`, which still runs once per run before any stepping. *Settled
+by running*: this was most of the 43 first-run failures, a constructor raising
+`gjToolbox:dynamics:notPrepared`.
+
+**D-42 A static test-class method may not be called `run`.** `matlab.unittest`
+seals a method of that name, and a class that defines one does not LOAD - which
+the runner reports as "nothing in this file ran" rather than as a failure. No
+static check sees it. *Settled by running.*
+
+**D-43 A warning raised inside a constructor must be suppressed BEFORE the
+constructor.** Two `gjToolbox:dynamics:fdGradient` firings turned a whole run
+not-green because the suppression came after the construction that raised
+them. *Settled by running.*
+
+**D-44 `bPredictStep` is a new shipped coefficient row.** The summed relation
+is `v_n = h(s_n + b(n).a)` with `s_(n+1) = s_n + (a_n + a_(n+1))/2`, so the
+summed velocity at the predicted node carries `a_(n+1)/2`, which the predictor
+does not have. Extrapolating it off the stencil is exact for every polynomial
+the method integrates and folds into one row. Without it a stepper written
+from P-14's pseudocode loses a whole order while looking plausible. The
+position predictor needs no twin: `S_(n+1)` closes one node earlier. Peak
+exact width is unchanged at 59 bits, so the order ceiling stands.
+
+**D-45 The order of convergence is order+2, not order.** P-14 states 2^order
+per halving. Fitted slopes on a two-body arc are 6.04, 7.90, 10.16, 12.12 and
+14.05 at orders 4, 6, 8, 10 and 12. `Order` names the DEGREE THE COEFFICIENTS
+ARE EXACT FOR; a stencil of order+1 points integrating a second-order equation
+directly is of global order order+2 in position. The two differ by two and
+always have. Corrected in the help, the tests, the README and the theory
+document.
+
+**D-46 The Milne coefficient is vCorrect/(rPredict - rCorrect).** Not the
+textbook `c_c/(c_p - c_c)`. In the summed form the seed carries its own
+VELOCITY defect into S through s, so the position corrector's defect is
+governed by the velocity constant. Derived in closed form and verified exactly
+in `gjToolbox.coeffVerify` property 5. The textbook coefficient is wrong by a
+factor of six at order 8.
+
+**D-47 Time reversibility is not to the roundoff floor, and cannot be.** P-14
+asks for it. A predictor-corrector with a one-sided predictor is not
+time-symmetric. The measured return errors are 3.3e-9, 3.3e-11 and 3.9e-13 at
+orders 4, 6 and 8, in every case SMALLER than the one-way truncation error,
+and that is what the test asserts.
+
+**D-48 The t-statistic is the wrong instrument for "non-secular" drift.** With
+7200 samples whose scatter is at roundoff, any systematic slope is
+significant: the circular case drifts 1.5e-15 in total and returns t = 18719.
+The criterion used instead is the secular part extrapolated over a 30-day arc,
+which at order 12 and h = 60 s is 2.7e-15.
+
+**D-49 TAI is stored as an UNZONED datetime with a TimeScale property.** L2
+specifies `TimeZone "TAI"`. MATLAB has no such zone - TimeZone takes an IANA
+name, "UTC", "UTCLeapSeconds", "local" or a fixed offset, and TAI is a time
+SCALE. Labelling TAI as UTC is wrong by 37 s in every printout; a fixed offset
+is wrong after the next leap second. A zoned datetime is refused rather than
+reinterpreted, and `Grid.fromUTC` reads MATLAB's leapseconds table.
+
+**D-50 The reference problems are flat-namespace.** The L3 file manifest
+implies `+gjToolbox/+reference/`; CLAUDE.md's layout rule says one flat level
+and the L3 prose uses `gjToolbox.referenceOscillator`. The rule and the prose
+agree, so the manifest line is the outlier.
+
+**D-51 `corePlan` is three functions, not one with two methods.** P-46 writes
+`gjToolbox.corePlan.grid` and `.layout`. MATLAB has no such thing: a name with
+static methods is a classdef, and `gjToolbox.corePlan(dyn, tspan, opts)` would
+then be a constructor returning a `corePlan` rather than a `Plan`.
+
+**D-52 `coreLte.smoothness` is `gjToolbox.coreSmoothness`.** Same reason, plus
+the project's one-function-one-job rule.
+
+**D-53 The startup's RK4 evaluations ARE counted.** Rule R6 says every force
+evaluation is counted; the mirror's first version counted only the iteration
+and reported 54 where the truth is 86. Measured startup cost is 8.2 to 10.7
+times the stencil size.
+
+**D-54 The restart overhead is 24 per cent at 15-minute buckets, against
+P-18's 15.** Reported rather than hidden. Reducing it means a cheaper starter,
+which is an L8 item (`altRkn1210`), not a tolerance to loosen.
+
+---
+
+## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a
    quote after `)` as a transpose even when separated by a space, swallowed the rest of the line and
@@ -3444,19 +3536,24 @@ numbering. **Two are OPEN and need a ruling before L1 closes.**
 | Level | Name | Components | Status |
 |---|---|---|---|
 | **L0** | Foundation | 01, 02, 03, 04 | ☑ **DONE** · `run_gjToolbox` GREEN on R2026a/Linux, 2026-08-01: 101/101, 0 failed, 0 incomplete, 2.18 s, manifest and static checks clean, warning inventory empty · see §5a |
-| **L1** | Coefficients | 05, 06, 07 | ◐ **L1.1 and L1.2 DONE** · L1.1 GREEN on CI 2026-08-24: 226/226 with the byte-for-byte gate passing · L1.2 pending its first run · **MCP debt open** · L1.3 `coeffVerify` outstanding |
-| **L2** | Time | 08 | ☐ |
-| **L3** | The dynamics interface | 09, 10, 11, 24 | ☐ |
-| **L4** | Numerical kernels | 12, 13, 14, 15, 16, 17, 18 | ☐ |
-| **L5** | Planning | 46 | ☐ |
-| **L6** | Driver and results | 19, 20, 21, 22 | ☐ |
+| **L1** | Coefficients | 05, 06, 07 | ◐ **BUILT, and L1.1-L1.3 GREEN on CI 2026-09-10**: tCoeffGenerate 97/97, tCoeffTables 108/108, tCoeffVerify 41/41, byte-for-byte gate passing with the new `bPredictStep` row · **MCP debt open** |
+| **L2** | Time | 08 | ◐ **BUILT** · tGrid 33/34 on CI 2026-09-10 · one failure open |
+| **L3** | The dynamics interface | 09, 10, 11, 24 | ◐ **BUILT except L3.4 `modelEncke`** · tGjDynamics, tReference, tVariational red on the first run; the root cause (D-41) is fixed and awaits a verdict |
+| **L4** | Numerical kernels | 12, 13, 14, 15, 16, 17, 18 | ◐ **BUILT** · tCompensated 6/6 and tInterpolant 20/20 GREEN on CI 2026-09-10 · tStartup, tStep, tLte, tEvents, tReseed awaiting a verdict after D-41 |
+| **L5** | Planning | 46 | ◐ **BUILT** · no verdict yet |
+| **L6** | Driver and results | 19, 20, 21, 22 | ◐ **BUILT** · no verdict yet |
 | **L7** | Diagnostics | 27, 28, 29 | ☐ |
 | **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ☐ |
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ☐ |
 | **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |
 
 **A level is ticked only when `run_gjToolbox` reports GREEN on the user's MATLAB** (§8 rule S1). Built-and-
-self-consistent is not done: L0 sat in that state for a full round.
+self-consistent is not done: L0 sat in that state for a full round. Every ◐ above means exactly that -
+the code exists, the Python mirror validates its numerics, and the MATLAB verdict is still owed.
+
+**The first MATLAB verdict on the L1.3-L6 branch, 2026-09-10: 484 / 527 passed, 43 failed, 32
+incomplete, one file did not load.** Three findings came out of it that no static check could have
+produced; they are D-41, D-42 and D-43 in §5a.3b and they are why running is not optional.
 
 **Critical path to v3.0-minimal:** L0 → L1 → L2 → L3 → L4 → L5 → L6, with `stormerCowell` and
 `rkn1210` pulled forward from L8 into L4. That is seven prompts to a correct, epoch-exact,

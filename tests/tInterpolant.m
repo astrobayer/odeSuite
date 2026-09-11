@@ -201,8 +201,18 @@ classdef tInterpolant < matlab.unittest.TestCase
             %   is the polynomial being read where it says nothing.
             [state, C] = tInterpolant.keplerState(8, 60, 20);
             top = C.nodes(end);
-            tc.verifyWarning(@() gjToolbox.coreInterpolant(state, C, 0.5), ...
-                'gjToolbox:interpolant:extrapolating');
+            % CAPTURED WITH EVALC, NOT ASSERTED WITH verifyWarning.
+            % verifyWarning observes the warning and MATLAB still PRINTS
+            % it, and the gate harvests warning identifiers from the
+            % console text - so a PASSING verifyWarning here turns the
+            % whole run not green. evalc keeps the text, which is also
+            % where the identifier is under verbose warnings. Same
+            % reasoning, and the same repair, as
+            % tGjDynamics/tFallbackWarnsExactlyOnce.
+            text = evalc('gjToolbox.coreInterpolant(state, C, 0.5);');
+            tc.verifyTrue( ...
+                contains(text, 'gjToolbox:interpolant:extrapolating'), ...
+                'one step outside the window did not warn');
             span = C.nodes(end) - C.nodes(1);
             tc.verifyError(@() gjToolbox.coreInterpolant(state, C, ...
                 -(span + 2)), 'gjToolbox:interpolant:range');

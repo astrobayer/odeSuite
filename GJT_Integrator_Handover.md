@@ -3482,18 +3482,38 @@ being the same. This also repaired the state transition matrix without being
 aimed at it: `stm(0, T)` was computing `Phi(T)/Phi(240)` because node 0 was
 not in the history.
 
-**D-57 A restart hangs a BACKWARD stencil from an explicit base node.**
-`coreReseed`'s "restart" asked `coreStartup` for a forward stencil based at
-node 0, which is wrong twice over: the accelerations were evaluated at the
-start of the arc rather than at the breakpoint, and the state handed back was
-the top of that stencil — `M-1` steps into the future of a state that was
-supposed to come through unchanged. The seeded resume had the same shape of
-error in the other direction: the stored window's NEWEST entry is the boundary
-node and it was being read as the oldest. `coreStartup` gains `BaseNode` and a
-`"onesidedBack"` mode; `"seeded"` uses the same offsets. A resume now uses the
-compensated sums it was handed rather than re-deriving them from `r` and `v`,
-which is what makes "bit for bit" a statement about the summed form instead of
-a statement about rounding.
+**D-57 A restart hangs a FORWARD stencil from an explicit base node, and the
+state advances by `M-1`.** Two separate errors, found one after the other.
+
+The first: `coreReseed`'s "restart" asked `coreStartup` for a stencil based at
+node 0 rather than at the breakpoint, so the accelerations were evaluated at
+the START OF THE ARC and the state handed back came from a stencil hung
+somewhere else entirely. The trajectory jumped. `coreStartup` gains a
+`BaseNode` option, which is the fix, and the seeded resume needed the mirror
+image of it: the stored window's NEWEST entry is the boundary node and it was
+being read as the oldest.
+
+The second was found by fixing the first the wrong way. A backward stencil at
+the boundary returns the boundary state unchanged, which looks right and is
+not: "restart" exists for a GENUINE DISCONTINUITY, and the table has to be
+rebuilt out of accelerations from the NEW side of it, because a table spanning
+the jump is a polynomial fitted through a step. Every node of a backward
+stencil is on the OLD side — which is precisely what "interpolate" produces,
+and measured against a 1e-6 m/s² step the two were indistinguishable, the
+restart marginally the worse (1.7e-8 against 7.4e-9). Forward from the
+boundary, every node is under the new forcing.
+
+The state therefore advances by `M-1` nodes by construction, because the
+newest node of a forward stencil is its last. Those are converged states, so
+the reseed reports its stencil and the driver keeps them, exactly as it keeps
+the initial startup's (D-56). The test that asserted `after.R == R` was
+asserting the symptom of the wrong fix; what must hold, and now does, is that
+on a smooth problem the restart's state at its own node equals what continuing
+the old table would have reached there — the trajectory does not jump.
+
+A resume separately uses the compensated sums it was handed and the state it
+was handed, rather than re-deriving either, which is what makes "bit for bit"
+a statement about the summed form instead of a statement about rounding.
 
 **D-58 Corrector contraction is sampled only above the roundoff floor.** Once
 the corrector has converged, successive deltas are differences of numbers that

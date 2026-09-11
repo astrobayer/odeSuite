@@ -272,7 +272,14 @@ for iterations = 1:opt.MaxIter
     for j = 1:M
         rj = h ^ 2 * (S(:, :, j) + iContract(A, C.aSummed(j, :)));
         vj = h * (s(:, :, j) + iContract(A, C.bSummed(j, :)));
-        newA(:, :, j) = dyn.accel(grid.offset(offsets(j)), rj, vj);
+        % BASE + OFFSET, and the missing "base" here was invisible for
+        % as long as every startup began at node 0. A restart based at a
+        % breakpoint then ITERATED at the start of the arc while seeding
+        % from the breakpoint - so on a discontinuous model the converged
+        % stencil was built out of the OLD side of the jump, which is the
+        % one thing a restart exists not to do. It cost a factor of 1e9
+        % in the one test that measures it.
+        newA(:, :, j) = dyn.accel(grid.offset(base + offsets(j)), rj, vj);
     end
     scale = max(abs(newA), [], 'all');
     residual = max(abs(newA - A), [], 'all');
@@ -414,8 +421,17 @@ else
 end
 
 state = struct();
-state.Aw = reshape(A, n * m, M);
-state.Slot = M;                    % the newest node is the last slot
+if resumed && isfield(seed, 'Aw') && isfield(seed, 'Slot')
+    % VERBATIM, ROTATION AND ALL. See the note in gjToolbox.propagate: the
+    % stepper's matrix product follows the buffer's current rotation, and
+    % rebuilding it canonically changes the order the M terms are summed
+    % in, which changes the last bit.
+    state.Aw = seed.Aw;
+    state.Slot = seed.Slot;
+else
+    state.Aw = reshape(A, n * m, M);
+    state.Slot = M;                % the newest node is the last slot
+end
 state.Node = base + offsets(end);
 state.sHalf = sHalfAcc;
 state.S = Sacc;

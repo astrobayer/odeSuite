@@ -370,9 +370,17 @@ else
     Yv = history.V;
 end
 
+% THE RING BUFFER TRAVELS AS IT IS, ROTATION INCLUDED. The canonical
+% oldest-first window below is what a caller reads and what the seeded
+% startup validates; it is NOT enough to resume from. The stepper contracts
+% the window with a matrix product whose term order follows the CURRENT
+% rotation, and the last bit of a sum is order-dependent - so a resume that
+% rebuilt the buffer canonically reproduced the long arc to one ulp and no
+% further. Aw and Slot come across verbatim so the arithmetic is identical.
 window = state.Aw(:, mod(state.Slot + (0:state.M - 1), state.M) + 1);
 sums = struct('sHalf', state.sHalf, 'S', state.S, ...
-    'A', reshape(window, state.n, state.m, state.M), 'Node', state.Node);
+    'A', reshape(window, state.n, state.m, state.M), 'Node', state.Node, ...
+    'Aw', state.Aw, 'Slot', state.Slot);
 
 sol = gjToolbox.Solution(struct( ...
     'Grid', plan.Grid, ...

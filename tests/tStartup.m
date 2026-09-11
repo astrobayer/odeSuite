@@ -184,6 +184,40 @@ classdef tStartup < matlab.unittest.TestCase
             end
         end
 
+        function tBaseNodeMovesEveryEvaluation(tc)
+            % [CONTRACT] A stencil hung from node b is evaluated at nodes
+            %   b..b+M-1 and NOWHERE ELSE.
+            %
+            %   THIS IS THE CHECK THAT WAS MISSING, and its absence cost a
+            %   factor of 1e9. coreStartup evaluates the model in three
+            %   places - the RK4 seed, the first pass over the stencil,
+            %   and the fixed-point iteration - and only the third had
+            %   lost its base node. For as long as every startup began at
+            %   node 0 that was invisible, because base was zero. A
+            %   restart at a breakpoint then SEEDED from the breakpoint
+            %   and ITERATED at the start of the arc, so on a
+            %   discontinuous model the converged stencil was built out of
+            %   the OLD side of the jump - the one thing a restart exists
+            %   not to do. The sibling test above passes with the defect
+            %   in place, because it only ever asks for base zero.
+            h = 0.05;
+            base = 37;
+            src = mockDynamicsSource(Accel = @(t, R, V) -R);
+            dyn = gjToolbox.Dynamics(src, ValidateGradient = false, ...
+                FiniteDifferenceFallback = false);
+            dyn = dyn.prepare(struct('Span', [0 10], ...
+                'StencilSpan', [0 10]));
+            g = gjToolbox.Grid.fromSeconds(h, 200);
+            C = gjToolbox.coeffTables(8);
+            log = dyn.Source.Log;
+            log.reset();
+            gjToolbox.coreStartup(dyn, g, 1, 0, C, Mode = "onesided", ...
+                BaseNode = base);
+            tc.verifyGreaterThanOrEqual(min(log.Times), base * h - 1e-12);
+            tc.verifyLessThanOrEqual(max(log.Times), ...
+                (base + C.M - 1) * h + 1e-12);
+        end
+
         function tBudgetCountsEveryEvaluation(tc)
             % [PERF] Including all four of every RK4 step (rule R6).
             %   The Python mirror's first version counted only the

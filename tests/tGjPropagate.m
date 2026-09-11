@@ -256,8 +256,17 @@ classdef tGjPropagate < matlab.unittest.TestCase
             % [CONTRACT] Delegated to the planner, asserted end to end.
             src = mockDynamicsSource(Accel = @(t, R, V) -R);
             log = src.Log;
+            % WRAPPED WITH THE FALLBACK OFF rather than handed to propagate
+            % raw. The mock declares no gradient, so the adapter propagate
+            % would build for it warns gjToolbox:dynamics:fdGradient, and
+            % that identifier lands in the gate's warning inventory and
+            % turns the whole run not-green. This test asks for no
+            % gradient at all, so it says so. The refusal under test is
+            % the planner's and is reached either way.
+            dyn = gjToolbox.Dynamics(src, ...
+                FiniteDifferenceFallback = false);
             opts = gjToolbox.Options(Order = 8, Step = 7);
-            tc.verifyError(@() gjToolbox.propagate(src, [0 86400], ...
+            tc.verifyError(@() gjToolbox.propagate(dyn, [0 86400], ...
                 [1; 0; 0], [0; 0; 0], opts), ...
                 'gjToolbox:grid:incommensurate');
             tc.verifyEqual(log.Accels, 0);

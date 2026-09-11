@@ -107,7 +107,14 @@ classdef tGjDynamics < matlab.unittest.TestCase
             % [CONTRACT] onCleanup tears the model down on a failed run.
             src = mockDynamicsSource();
             log = src.Log;
-            dyn = gjToolbox.Dynamics(src);
+            % FALLBACK OFF, and not because the fallback is unwanted: this
+            % test is about release(), the mock declares no gradient, and
+            % the default would raise gjToolbox:dynamics:fdGradient into
+            % the gate's warning inventory. Asking for no gradient is the
+            % honest way to not want one; a warning('off') here would
+            % suppress the symptom of a request this test never makes.
+            dyn = gjToolbox.Dynamics(src, ...
+                FiniteDifferenceFallback = false);
             dyn = dyn.prepare(struct('Span', [0 1], 'StencilSpan', [0 1]));
             tc.verifyError(@() iThrowingRun(dyn), 'gjToolbox:test:injected');
             tc.verifyEqual(log.Releases, 1, ...

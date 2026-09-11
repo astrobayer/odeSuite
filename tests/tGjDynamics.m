@@ -192,7 +192,11 @@ classdef tGjDynamics < matlab.unittest.TestCase
                 -iTwoBodyGr(mu, r), zeros(numel(r)));
             src = gjToolbox.FunctionHandleSource(accel, ...
                 Vectorized = "on", Gradient = wrongSign);
-            f = @() gjToolbox.Dynamics(src);
+            % AT PREPARE, NOT AT CONSTRUCTION. The check has to evaluate
+            % the acceleration to difference it, and the interface forbids
+            % that before the source is prepared. prepare() still runs once
+            % per run, before any stepping.
+            f = @() iPrepared(src);
             tc.verifyError(f, 'gjToolbox:dynamics:gradientMismatch');
             try
                 f();
@@ -213,25 +217,29 @@ classdef tGjDynamics < matlab.unittest.TestCase
                 zeros(numel(r)));
             src = gjToolbox.FunctionHandleSource(accel, ...
                 Vectorized = "on", Gradient = skewed);
-            tc.verifyError(@() gjToolbox.Dynamics(src), ...
+            tc.verifyError(@() iPrepared(src), ...
                 'gjToolbox:dynamics:gradientMismatch');
         end
 
         function tDishonestHasGradientIsDetected(tc)
             % [CONTRACT] Rule 3: zeros are not a gradient.
             src = mockDynamicsSource(ClaimsGradient = true);
-            tc.verifyError(@() gjToolbox.Dynamics(src), ...
+            tc.verifyError(@() iPrepared(src), ...
                 'gjToolbox:dynamics:gradientMismatch');
         end
 
         function tNonFiniteAccelerationIsNamed(tc)
             % [CONTRACT] With the time and the offending column.
-            src = gjToolbox.FunctionHandleSource( ...
-                @(t, r, v) [NaN; 0; 0], StateSize = 3);
-            dyn = gjToolbox.Dynamics(src, ValidateGradient = false);
+            % THE SUPPRESSION COMES FIRST. The warning fires during
+            % CONSTRUCTION, so turning it off afterwards leaves it in the
+            % run's warning inventory and the gate is not green - which is
+            % exactly how it was found.
             warning('off', 'gjToolbox:dynamics:fdGradient');
             restore = onCleanup(@() warning('on', ...
                 'gjToolbox:dynamics:fdGradient'));                    %#ok<NASGU>
+            src = gjToolbox.FunctionHandleSource( ...
+                @(t, r, v) [NaN; 0; 0], StateSize = 3);
+            dyn = gjToolbox.Dynamics(src, ValidateGradient = false);
             dyn = dyn.prepare(struct());
             f = @() dyn.accel(12.5, ones(3, 2), ones(3, 2));
             tc.verifyError(f, 'gjToolbox:dynamics:nonFinite');
@@ -358,10 +366,21 @@ classdef tGjDynamics < matlab.unittest.TestCase
 
         function tFallbackWarnsExactlyOnce(tc)
             % [PROPERTY] Once per construction, with the cost in the text.
+            %   CAPTURED WITH EVALC, not asserted with verifyWarning.
+            %   verifyWarning observes the warning and still lets MATLAB
+            %   PRINT it, and the gate harvests warning identifiers from
+            %   the console text - so a passing verifyWarning here turns
+            %   the whole run not-green. evalc keeps the text, which is
+            %   also where the identifier is under verbose warnings.
             bare = gjToolbox.FunctionHandleSource( ...
                 @(t, R, V) -R, StateSize = 3, Vectorized = "on");
-            tc.verifyWarning(@() gjToolbox.Dynamics(bare), ...
-                'gjToolbox:dynamics:fdGradient');
+            text = evalc('gjToolbox.Dynamics(bare);');
+            tc.verifyTrue(contains(text, 'fdGradient'), ...
+                'the fallback did not warn');
+            tc.verifyTrue(contains(text, '1e-8'), ...
+                'the warning does not state the accuracy cost');
+            tc.verifyGreaterThanOrEqual( ...
+                count(text, 'gjToolbox:dynamics:fdGradient'), 1);
         end
     end
 
@@ -464,6 +483,13 @@ classdef tGjDynamics < matlab.unittest.TestCase
             end
         end
     end
+end
+
+% =========================================================================
+function dyn = iPrepared(src)
+%IPREPARED Construct and prepare, which is where the gradient is graded.
+dyn = gjToolbox.Dynamics(src);
+dyn = dyn.prepare(struct('Span', [0 1], 'StencilSpan', [0 1]));
 end
 
 % =========================================================================

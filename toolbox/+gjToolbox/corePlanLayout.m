@@ -1,0 +1,328 @@
+function plan = corePlanLayout(dyn, grid, opts)
+%COREPLANLAYOUT Stage 2 of planning: columns, breakpoints, output, budget.
+%   Runs AFTER the force model has been prepared, because the parameter
+%   count is a property of the arc and does not exist until then.
+%
+%   IT REFUSES AN UNPREPARED SOURCE, and that single check is what makes the
+%   three-phase lifecycle unskippable rather than merely documented. A model
+%   that built its interpolants lazily on the first accel() would otherwise
+%   work, slowly, wrongly budgeted, and unnoticed.
+%
+%   WHERE 288 DECLARED PARAMETERS BECOME ABOUT THREE CARRIED ONES. A
+%   sensitivity column is identically zero before its bucket opens and is
+%   transported by the state transition matrix after it closes, so only the
+%   OPEN ones are carried. The activation schedule records which column
+%   serves which parameter and over what window, so gjToolbox.Solution can
+%   reconstruct the closed ones. For a one-day arc with 15-minute buckets
+%   and three components that is 1 + 6 + 3 = 10 columns instead of 295.
+%
+%   SYNTAX
+%     plan = gjToolbox.corePlanLayout(dyn, grid, opts)
+%
+%   INPUTS
+%     dyn   gjToolbox.Dynamics [1 x 1]  PREPARED.
+%     grid  gjToolbox.Grid [1 x 1]      From stage 1.
+%     opts  gjToolbox.Options [1 x 1]
+%
+%   OUTPUTS
+%     plan  gjToolbox.Plan [1 x 1]
+%
+%   ERRORS
+%     gjToolbox:plan:sourceNotPrepared  DYN's source has not been prepared.
+%     gjToolbox:plan:breakpointOffNode  A prepared source returned an
+%                                       off-node breakpoint.
+%     gjToolbox:plan:gradient           Variational without a gradient.
+%     gjToolbox:plan:outputTimes        An output time is outside the span.
+%     gjToolbox:plan:budget             The prediction exceeds
+%                                       opts.MaxForceEvals, with the
+%                                       breakdown by phase.
+%
+%   ALGORITHM
+%     The reseed mode per boundary is chosen HERE, from the breakpoint's
+%     origin: a model-declared boundary is a genuine discontinuity and gets
+%     "restart"; a step-size change with a continuous model gets
+%     "interpolate"; a label change gets "carry". gjToolbox.coreReseed must
+%     never guess, because guessing means guessing whether the force model
+%     is continuous, which only the model knows.
+%
+%     THE BUDGET PREDICTION IS AN ARITHMETIC IDENTITY, not a fit: startup
+%     plus (1 + correctorIters) per step plus one startup per restart. It
+%     is checked against the measured count in tPlan, where P-46 asks for
+%     five per cent.
+%
+%   EXAMPLE
+%     plan = gjToolbox.corePlanLayout(dyn, grid, opts);
+%     plan.BudgetEstimate.Total
+%
+%   REFERENCES
+%     (none) This function implements no published algorithm.
+%
+%   See also GJTOOLBOX.COREPLAN, GJTOOLBOX.PLAN, GJTOOLBOX.CORERESEED.
+
+%   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
+%   provenance.
+%   Generated 2026-09-10 19:30 UTC by Claude Opus 5 (Anthropic).
+
+arguments
+    dyn (1, 1) gjToolbox.Dynamics
+    grid (1, 1) gjToolbox.Grid
+    opts (1, 1) gjToolbox.Options
+end
+
+if ~dyn.Source.IsPrepared
+    error('gjToolbox:plan:sourceNotPrepared', ...
+        ['%s has not been prepared. The parameter count is a property ' ...
+         'of the ARC and does not exist until prepare() has seen the ' ...
+         'grid, so the column layout cannot be decided before then. This ' ...
+         'refusal is what makes the lifecycle unskippable rather than ' ...
+         'merely documented.'], class(dyn.Source));
+end
+
+n = dyn.StateSize;
+spec = dyn.Source.ParameterSpec;
+if isempty(spec)
+    spec = gjToolbox.DynamicsSource.emptySpec();
+end
+
+% ---- breakpoints, with their origins -------------------------------------
+breaks = iBreakpoints(dyn, grid, opts);
+
+% ---- columns and the activation schedule ---------------------------------
+if opts.Variational ~= "none" && ~dyn.HasGradient
+    error('gjToolbox:plan:gradient', ...
+        ['Variational = "%s" needs partial derivatives and %s has none. ' ...
+         'Give the source an analytic gradient (the primary path, ' ...
+         'decision Q2), or construct the dynamics with ' ...
+         'FiniteDifferenceFallback = true and accept about 1e-8 relative ' ...
+         'on the state transition matrix.'], opts.Variational, ...
+        class(dyn.Source));
+end
+[map, schedule] = iColumns(n, spec, opts, grid);
+
+% ---- output policy -------------------------------------------------------
+policy = iOutputPolicy(grid, opts);
+
+% ---- budget and memory ---------------------------------------------------
+budget = iBudget(grid, opts, breaks, map);
+memory = iMemory(n, map, policy, opts.Order);
+
+if budget.Total > opts.MaxForceEvals
+    error('gjToolbox:plan:budget', ...
+        ['The run is predicted to need %d force evaluations against a ' ...
+         'ceiling of %g. Breakdown: startup %d, predictor %d, corrector ' ...
+         '%d, restarts %d. Raise MaxForceEvals, or change the step, the ' ...
+         'order or the number of restarts - whichever the breakdown says ' ...
+         'is eating it.'], budget.Total, opts.MaxForceEvals, ...
+        budget.Startup, budget.Predictor, budget.Corrector, budget.Restart);
+end
+
+plan = gjToolbox.Plan(struct( ...
+    'Grid', grid, ...
+    'Segments', grid.Segments, ...
+    'Breakpoints', breaks, ...
+    'ColumnMap', map, ...
+    'ActivationSchedule', schedule, ...
+    'OutputPolicy', policy, ...
+    'BudgetEstimate', budget, ...
+    'MemoryEstimate', memory, ...
+    'Order', opts.Order, ...
+    'StartupMode', opts.Startup));
+end
+
+% =========================================================================
+function T = iBreakpoints(dyn, grid, opts)
+%IBREAKPOINTS Merge, sort, de-duplicate, and keep the ORIGIN of each.
+modelBreaks = dyn.Source.Breakpoints(:).';
+h = grid.Step;
+if ~isempty(modelBreaks)
+    k = modelBreaks ./ h;
+    offNode = abs(k - round(k)) > 1e-9;
+    if any(offNode)
+        error('gjToolbox:plan:breakpointOffNode', ...
+            ['%s returned a breakpoint at %.17g s, which is %.6g steps ' ...
+             'and not a node. The source was GIVEN the grid in its ' ...
+             'prepare context, so it can see the nodes; an off-node ' ...
+             'breakpoint is a defect in the source rather than something ' ...
+             'to snap.'], class(dyn.Source), ...
+            modelBreaks(find(offNode, 1)), k(find(offNode, 1)));
+    end
+end
+
+gridBreaks = grid.Breakpoints(:).';
+time = [gridBreaks, modelBreaks];
+origin = [repmat("segment", 1, numel(gridBreaks)), ...
+    repmat("model", 1, numel(modelBreaks))];
+
+[time, keep] = unique(time, 'stable');
+origin = origin(keep);
+[time, orderIdx] = sort(time);
+origin = origin(orderIdx);
+
+% THE MODE IS CHOSEN HERE, from the origin. gjToolbox.coreReseed must never
+% guess: guessing means guessing whether the force model is continuous.
+mode = repmat("restart", 1, numel(time));
+mode(origin == "segment") = "interpolate";
+if opts.Startup == "seeded"
+    mode(:) = "carry";
+end
+
+T = table(time(:), origin(:), mode(:), 'VariableNames', ...
+    {'Time', 'Origin', 'ReseedMode'});
+end
+
+% =========================================================================
+function [map, schedule] = iColumns(n, spec, opts, grid)
+%ICOLUMNS The column layout and the activation schedule.
+wantStm = contains(opts.Variational, "stm");
+wantParams = contains(opts.Variational, "params");
+
+map = struct();
+map.StateSize = n;
+map.Mode = opts.Variational;
+map.Trajectory = 1;
+next = 2;
+if wantStm
+    map.PhiR = next:(next + n - 1);
+    next = next + n;
+    map.PhiV = next:(next + n - 1);
+    next = next + n;
+else
+    map.PhiR = zeros(1, 0);
+    map.PhiV = zeros(1, 0);
+end
+
+schedule = table('Size', [0 4], 'VariableTypes', ...
+    {'double', 'double', 'double', 'double'}, 'VariableNames', ...
+    {'Column', 'Parameter', 'ActiveFrom', 'ActiveTo'});
+
+if ~wantParams || spec.Count == 0
+    map.Parameter = zeros(1, 0);
+    map.ParameterId = zeros(1, 0);
+    map.Columns = next - 1;
+    return
+end
+
+% THE MAXIMUM NUMBER SIMULTANEOUSLY OPEN, not the total. That is the whole
+% saving: 288 declared parameters over a day with 15-minute buckets are
+% never more than three open at once.
+span = grid.span();
+edges = unique([spec.ActiveFrom, spec.ActiveTo, span]);
+edges = edges(isfinite(edges));
+if isempty(edges)
+    edges = span;
+end
+probe = (edges(1:end - 1) + edges(2:end)) / 2;
+if isempty(probe)
+    probe = mean(span);
+end
+open = zeros(1, numel(probe));
+for k = 1:numel(probe)
+    open(k) = sum(spec.ActiveFrom <= probe(k) & spec.ActiveTo >= probe(k));
+end
+carried = max([open, 1]);
+
+map.Parameter = next:(next + carried - 1);
+map.ParameterId = 1:carried;
+map.Columns = next + carried - 1;
+
+% The schedule says which column serves which parameter and when. A column
+% is reused by the next parameter whose window opens after the previous one
+% closed, which is what keeps the count at the maximum simultaneously open.
+column = zeros(spec.Count, 1);
+freeAt = -Inf(1, carried);
+for j = 1:spec.Count
+    slot = find(freeAt <= spec.ActiveFrom(j), 1);
+    if isempty(slot)
+        [~, slot] = min(freeAt);
+    end
+    column(j) = map.Parameter(slot);
+    freeAt(slot) = spec.ActiveTo(j);
+end
+schedule = table(column, (1:spec.Count).', spec.ActiveFrom(:), ...
+    spec.ActiveTo(:), 'VariableNames', ...
+    {'Column', 'Parameter', 'ActiveFrom', 'ActiveTo'});
+end
+
+% =========================================================================
+function policy = iOutputPolicy(grid, opts)
+%IOUTPUTPOLICY Which nodes are stored and which times are interpolated.
+selection = opts.OutputSelection;
+switch selection
+    case "all"
+        nodes = 0:grid.N;
+    case "final"
+        nodes = grid.N;
+    case "nodes"
+        nodes = 0:grid.N;
+    otherwise
+        nodes = selection;
+        selection = "index";
+end
+
+times = opts.OutputTimes(:).';
+if ~isempty(times)
+    ends = sort(grid.span());
+    tol = 4 * eps * max(abs(times), abs(grid.Step));
+    outside = times < ends(1) - tol | times > ends(2) + tol;
+    if any(outside)
+        error('gjToolbox:plan:outputTimes', ...
+            ['Output time %.17g s lies outside the span [%.17g %.17g]. ' ...
+             'The solution says nothing there and will not pretend to.'], ...
+            times(find(outside, 1)), ends(1), ends(2));
+    end
+end
+
+policy = struct('Selection', string(selection), 'Nodes', nodes, ...
+    'InterpolationTimes', times, 'HasOutputFcn', ~isempty(opts.OutputFcn));
+end
+
+% =========================================================================
+function budget = iBudget(grid, opts, breaks, map)
+%IBUDGET Predicted force evaluations by phase. An identity, not a fit.
+order = opts.Order;
+M = order + 1;
+iters = opts.correctorEstimate();
+
+% The startup: four per RK4 node either side, one per stencil node, and one
+% per stencil node per iteration. The iteration count is the measured
+% typical value rather than the cap, because the cap is a refusal threshold
+% and not a prediction.
+rk4Nodes = M - 1;
+typicalIterations = 5;
+startup = 4 * rk4Nodes + M * (1 + typicalIterations);
+
+steps = grid.N - floor(order / 2) * (opts.Startup == "centred");
+predictor = steps;
+corrector = steps * iters;
+
+restarts = sum(breaks.ReseedMode == "restart");
+interpolates = sum(breaks.ReseedMode == "interpolate");
+restartCost = restarts * startup + interpolates * M;
+
+budget = struct( ...
+    'Startup', startup, ...
+    'Predictor', predictor, ...
+    'Corrector', corrector, ...
+    'Restart', restartCost, ...
+    'Columns', map.Columns, ...
+    'Total', startup + predictor + corrector + restartCost);
+end
+
+% =========================================================================
+function memory = iMemory(n, map, policy, order)
+%IMEMORY Predicted peak memory, in bytes.
+%   The number a user needs before committing to a thirty-day run: at
+%   h = 5 s over 30 days with m = 13 and everything kept, the history alone
+%   is 174 MB, and finding that out from the operating system rather than
+%   from a plan is the wrong way round.
+%
+%   Three arrays are kept per stored node - position, velocity and
+%   acceleration - and the working state is the stencil plus a handful of
+%   scratch copies.
+bytesPerDouble = 8;
+stored = numel(policy.Nodes);
+historyBytes = 3 * stored * n * map.Columns * bytesPerDouble;
+stateBytes = (order + 5) * n * map.Columns * bytesPerDouble;
+memory = struct('HistoryBytes', historyBytes, 'StateBytes', stateBytes, ...
+    'TotalBytes', historyBytes + stateBytes);
+end

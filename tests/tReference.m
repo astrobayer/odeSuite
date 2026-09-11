@@ -130,7 +130,10 @@ classdef tReference < matlab.unittest.TestCase
             sources = {gjToolbox.referenceTwoBody(tReference.Mu), ...
                 gjToolbox.referenceJ2()};
             for s = 1:numel(sources)
-                src = sources{s};
+                % PREPARED FIRST. accel() before prepare() is refused by the
+                % interface, and rightly: a source that allowed it would be
+                % one doing lazy initialisation.
+                src = sources{s}.prepare(struct());
                 for k = 1:numel(tReference.States)
                     r = tReference.States{k};
                     v = [1e2; 7.6e3; 3e2];
@@ -171,7 +174,7 @@ classdef tReference < matlab.unittest.TestCase
             R = [tReference.States{1:3}];
             V = 1e3 * [0.1 1 -2; 7.6 5 3; 0.3 -4 6];
             for s = 1:numel(sources)
-                src = sources{s};
+                src = sources{s}.prepare(struct());
                 batch = src.accel(0, R, V);
                 for j = 1:3
                     tc.verifyEqual(batch(:, j), ...

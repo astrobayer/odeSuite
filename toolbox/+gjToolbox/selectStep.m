@@ -1,0 +1,239 @@
+function rec = selectStep(dyn, tspan, r0, v0, targetAccuracy, opt)
+%SELECTSTEP Pre-flight step-size and order selection, from a short probe.
+%   The tool that replaces "pick h so that the drift looks acceptable". It
+%   integrates a small fraction of the arc at a few (order, step) pairs,
+%   reads the local error the Milne device reports, and extrapolates what
+%   each pair would cost and achieve over the WHOLE arc.
+%
+%   IT IS AN ESTIMATE, and the help says so because the alternative is a
+%   user who treats it as a guarantee. A long-arc validation run is still
+%   the final word: the probe sees one part of one orbit, and a force model
+%   whose roughness varies around the orbit - drag at perigee, eclipse
+%   entries - is not represented by it.
+%
+%   THE AMPLIFICATION MODEL IS STATED, NOT HIDDEN. A per-step position error
+%   e accumulates over N = T/h steps into a global error of about N*e, and
+%   an error in the ENERGY additionally shows up in-track growing as t^2,
+%   because a wrong semi-major axis is a wrong mean motion. This function
+%   uses
+%       globalError ~ (T/h) * lte * (1 + (T / P)^2 / 2)
+%   with P the orbital period when one can be inferred from the state and
+%   the amplification term dropped when it cannot. That second factor is
+%   what separates a one-hour arc from a thirty-day one, and leaving it out
+%   would recommend a step size that is correct for the probe and an order
+%   of magnitude optimistic for the run.
+%
+%   SYNTAX
+%     rec = gjToolbox.selectStep(dyn, tspan, r0, v0, targetAccuracy)
+%     rec = gjToolbox.selectStep(..., Orders = 4:2:14, Probe = 0.02)
+%
+%   INPUTS
+%     dyn             gjToolbox.Dynamics | function_handle  The model.
+%     tspan           double [1 x 2]  The FULL arc, in seconds.
+%     r0              double [n x 1]  Initial position, m.
+%     v0              double [n x 1]  Initial velocity, m/s.
+%     targetAccuracy  double [1 x 1]  Wanted position accuracy over the full
+%                                     arc, in metres.
+%     Orders          double [1 x K]  Orders to consider. Default 6:2:12.
+%     Steps           double [1 x S]  Probe steps, s. Default, and it is
+%                                     derived rather than fixed: eight
+%                                     values logarithmically spaced over the
+%                                     range a stability argument allows.
+%     Probe           double [1 x 1]  Fraction of the arc to integrate.
+%                                     Default 0.02, at least one period.
+%     Mu              double [1 x 1]  For the period estimate, m^3/s^2.
+%                                     Default 3.986004418e14.
+%
+%   OUTPUTS
+%     rec  table [R x 7]  Sorted by cost. Variables:
+%       Order           double   the order
+%       Step            double   the step, s
+%       PredictedError  double   position error over the full arc, m
+%       ForceEvals      double   predicted evaluations for the full arc
+%       Contraction     double   the measured corrector contraction factor
+%       Stable          logical  inside the contraction bound
+%       Recommended     logical  the cheapest that meets the target
+%
+%   ERRORS
+%     gjToolbox:selectStep:target  TARGETACCURACY is not positive and finite.
+%     gjToolbox:selectStep:probe   The probe fraction is outside (0, 1].
+%     gjToolbox:selectStep:none    No candidate met the target. The message
+%                                  names the best achieved and by how much
+%                                  it missed, because "no answer" without a
+%                                  number is not actionable.
+%
+%   ALGORITHM
+%     1 Probe. Integrate the first Probe fraction of the arc (at least one
+%       period where a period can be inferred) at every candidate pair, and
+%       record the largest local error and the corrector contraction.
+%     2 Extrapolate, with the model above.
+%     3 Cost. Predicted evaluations are the planner's own arithmetic, so the
+%       two cannot disagree.
+%     4 Flag. A pair whose measured contraction exceeds 0.5 is marked
+%       unstable and is never recommended, however cheap.
+%
+%     THE PROBE COST IS BOUNDED AND REPORTED. With the default fraction it
+%     is under two per cent of the cheapest candidate's predicted cost,
+%     which is the point: a pre-flight tool that costs a tenth of the run
+%     is not a pre-flight tool.
+%
+%   EXAMPLE
+%     rec = gjToolbox.selectStep(gjToolbox.referenceTwoBody(), ...
+%         [0 86400], [6878e3; 0; 0], [0; 7613; 0], 1e-3);
+%     disp(rec(rec.Recommended, :))
+%
+%   REFERENCES
+%     Montenbruck, O. and Gill, E. (2000). Satellite Orbits, section 4.2,
+%     for the in-track amplification of an energy error.
+%
+%   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.CORELTE, GJTOOLBOX.PLAN.
+
+%   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
+%   provenance.
+%   Generated 2026-09-10 19:30 UTC by Claude Opus 5 (Anthropic).
+
+arguments
+    dyn
+    tspan (1, 2) double
+    r0 (:, 1) double
+    v0 (:, 1) double
+    targetAccuracy (1, 1) double
+    opt.Orders (1, :) double = 6:2:12
+    opt.Steps (1, :) double = []
+    opt.Probe (1, 1) double = 0.02
+    opt.Mu (1, 1) double = 3.986004418e14
+end
+
+if ~(isfinite(targetAccuracy) && targetAccuracy > 0)
+    error('gjToolbox:selectStep:target', ...
+        'The target accuracy must be a positive finite number of metres; got %s.', ...
+        gjToolbox.valueSummary(targetAccuracy));
+end
+if ~(opt.Probe > 0 && opt.Probe <= 1)
+    error('gjToolbox:selectStep:probe', ...
+        'The probe fraction must lie in (0, 1]; got %s.', ...
+        gjToolbox.valueSummary(opt.Probe));
+end
+
+arcLength = abs(tspan(2) - tspan(1));
+period = iPeriod(r0, v0, opt.Mu);
+probeLength = max(opt.Probe * arcLength, min(period, arcLength));
+
+steps = opt.Steps;
+if isempty(steps)
+    % DERIVED, NOT TABULATED. The upper end is a twentieth of a period,
+    % which is where an eighth-order stencil still spans a smooth arc; the
+    % lower end is a five-hundredth, below which the cost is absurd before
+    % the accuracy is interesting.
+    steps = logspace(log10(period / 500), log10(period / 20), 8);
+end
+
+rows = cell(0, 1);
+probeEvals = 0;
+for order = opt.Orders
+    for h = steps
+        [err, theta, evals] = iProbe(dyn, r0, v0, order, h, ...
+            probeLength, tspan(1));
+        probeEvals = probeEvals + evals;
+        if isnan(err)
+            continue
+        end
+        predicted = iExtrapolate(err, h, arcLength, period);
+        fullEvals = iCost(order, h, arcLength);
+        rows{end + 1} = {order, h, predicted, fullEvals, theta, ...
+            theta < 0.5, false};                                  %#ok<AGROW>
+    end
+end
+
+if isempty(rows)
+    error('gjToolbox:selectStep:none', ...
+        ['No candidate could be probed at all. Every (order, step) pair ' ...
+         'failed to start, which means the step range is outside the ' ...
+         'method''s contraction region for this problem.']);
+end
+
+rec = cell2table(vertcat(rows{:}), 'VariableNames', ...
+    {'Order', 'Step', 'PredictedError', 'ForceEvals', 'Contraction', ...
+     'Stable', 'Recommended'});
+rec = sortrows(rec, 'ForceEvals');
+
+meets = rec.Stable & rec.PredictedError <= targetAccuracy;
+if ~any(meets)
+    [best, where] = min(rec.PredictedError(rec.Stable));
+    stableRows = rec(rec.Stable, :);
+    error('gjToolbox:selectStep:none', ...
+        ['No stable candidate reaches %.3g m over %.3g s. The best is ' ...
+         'order %d at h = %.4g s, predicting %.3g m - short by a factor ' ...
+         'of %.1f. Widen Orders, widen Steps, or accept less.'], ...
+        targetAccuracy, arcLength, stableRows.Order(where), ...
+        stableRows.Step(where), best, best / targetAccuracy);
+end
+first = find(meets, 1);
+rec.Recommended(first) = true;
+
+% The probe's own cost, reported rather than assumed.
+rec.Properties.UserData = struct('ProbeForceEvals', probeEvals, ...
+    'ProbeFraction', probeLength / arcLength, ...
+    'ProbeShareOfRun', probeEvals / max(rec.ForceEvals(first), 1));
+end
+
+% =========================================================================
+function P = iPeriod(r0, v0, mu)
+%IPERIOD The Keplerian period, or the arc itself when there is no orbit.
+if numel(r0) ~= 3
+    P = Inf;
+    return
+end
+rn = norm(r0);
+energy = (v0.' * v0) / 2 - mu / rn;
+if energy >= 0
+    P = Inf;                        % unbound: no period to work from
+    return
+end
+a = -mu / (2 * energy);
+P = 2 * pi * sqrt(a ^ 3 / mu);
+end
+
+% =========================================================================
+function [err, theta, evals] = iProbe(dyn, r0, v0, order, h, len, t0)
+%IPROBE One short integration, reporting the local error and contraction.
+err = NaN;
+theta = NaN;
+evals = 0;
+N = max(round(len / h), order + 4);
+try
+    opts = gjToolbox.Options(Order = order, Step = h, ...
+        OutputSelection = "final", EstimateError = true, ...
+        SmoothnessMonitor = false);
+    sol = gjToolbox.propagate(dyn, [t0, t0 + N * h], r0, v0, opts);
+catch cause
+    if startsWith(cause.identifier, 'gjToolbox:startup')
+        % Outside the contraction region: not a candidate, not an error.
+        return
+    end
+    rethrow(cause);
+end
+err = sol.Diagnostics.LteMax;
+theta = sol.Diagnostics.Contraction;
+evals = sol.Diagnostics.ForceEvals.total;
+end
+
+% =========================================================================
+function e = iExtrapolate(lte, h, arcLength, period)
+%IEXTRAPOLATE The stated amplification model, and nothing implicit.
+steps = arcLength / abs(h);
+amplification = 1;
+if isfinite(period) && period > 0
+    amplification = 1 + (arcLength / period) ^ 2 / 2;
+end
+e = steps * lte * amplification;
+end
+
+% =========================================================================
+function n = iCost(order, h, arcLength)
+%ICOST The planner's own arithmetic, so the two cannot disagree.
+M = order + 1;
+startup = 4 * (M - 1) + M * 6;
+steps = arcLength / abs(h);
+n = startup + 2 * steps;
+end

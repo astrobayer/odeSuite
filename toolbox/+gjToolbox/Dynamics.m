@@ -16,7 +16,19 @@ classdef Dynamics
 %     THE STEPPING LOOP. matlab.mixin.Heterogeneous dispatch is deliberately
 %     nowhere near the hot path; it can cost tens of microseconds per call.
 %
-%   3 VALIDATION. Shape is checked on the FIRST call and then trusted, with
+%   3 VALIDATION. The GRADIENT check runs at PREPARE time, not at
+%     construction, and the MATLAB tier is what settled that. P-09 asks for
+%     it at construction; the check has to EVALUATE the acceleration to
+%     difference it, and the frozen interface forbids accel() before
+%     prepare() - rightly, because a model that allowed it would be one
+%     doing lazy initialisation. The two requirements cannot both hold, and
+%     the lifecycle is the normative one. prepare() still runs once per run,
+%     before any stepping, so the check is eager in every sense that matters:
+%     a wrong gradient is caught before the first step rather than in month
+%     three. Found by running: forty-three tests failed on
+%     gjToolbox:dynamics:notPrepared raised from inside a constructor.
+%
+%     Shape is checked on the FIRST call and then trusted, with
 %     gjToolbox:dynamics:shapeChanged if it later differs. NaN and Inf are
 %     checked on EVERY call: cheap against any real force model, and it
 %     turns a silent divergence into a diagnosable one that names the time
@@ -68,6 +80,10 @@ classdef Dynamics
 %                                    model is counting).
 %     Phase         double  [1 x 1]  The gjToolbox.Phase index counted
 %                                    against. Set with withPhase().
+%     ValidateGradient logical [1x1] Whether prepare() will check the
+%                                    supplied gradient against central
+%                                    differences.
+%     GradientTolerance double [1x1] The relative bound that check uses.
 %
 %   METHODS
 %     Dynamics      Constructor. INPUTS src (function_handle or
@@ -162,6 +178,8 @@ classdef Dynamics
         Fused (1, 1) logical = false
         CountMode (1, 1) string = "columns"
         Phase (1, 1) double = 2
+        ValidateGradient (1, 1) logical = true
+        GradientTolerance (1, 1) double = 1e-6
     end
 
     properties (Access = private)
@@ -204,8 +222,9 @@ classdef Dynamics
             end
             obj.Binding = obj.resolveBinding(opt.Binding);
             obj = obj.bind();
-            obj = obj.resolveGradient(opt.ValidateGradient, ...
-                opt.GradientTolerance, opt.FiniteDifferenceFallback);
+            obj = obj.resolveGradient(opt.FiniteDifferenceFallback);
+            obj.ValidateGradient = opt.ValidateGradient;
+            obj.GradientTolerance = opt.GradientTolerance;
         end
 
         function obj = prepare(obj, context)
@@ -219,6 +238,9 @@ classdef Dynamics
                 gjToolbox.DynamicsSource.checkSpec(obj.Source.ParameterSpec);
             end
             obj = obj.bind();
+            if obj.ValidateGradient && obj.GradientMode == "analytic"
+                obj.validateGradient(obj.GradientTolerance);
+            end
         end
 
         function A = accel(obj, t, R, V)
@@ -342,18 +364,32 @@ classdef Dynamics
                     % passes forever and proves nothing.
                     obj.BoundAccel = @(t, R, V) iByColumn(src, t, R, V);
             end
+
+            % THE GRADIENT IS REBOUND HERE TOO. Both handles capture the
+            % source BY VALUE, so a bind that refreshed only the
+            % acceleration would leave the gradient pointing at the
+            % UNPREPARED copy - which works for a source that needs no
+            % preparation and fails silently for one that does.
+            switch obj.GradientMode
+                case "analytic"
+                    obj.BoundGradient = @(t, r, v) src.gradient(t, r, v);
+                case "finiteDifference"
+                    obj.BoundGradient = @(t, r, v) ...
+                        obj.finiteDifference(t, r, v);
+                otherwise
+                    obj.BoundGradient = @(t, r, v) iNoGradient(class(src));
+            end
         end
 
-        function obj = resolveGradient(obj, validate, tol, fallback)
+        function obj = resolveGradient(obj, fallback)
             %RESOLVEGRADIENT Analytic, finite-differenced, or absent.
+            %   MODE ONLY. The numeric check lives in prepare(), because it
+            %   must evaluate the acceleration and the interface forbids
+            %   that before the source is prepared.
             src = obj.Source;
             if src.hasGradient()
                 obj.HasGradient = true;
                 obj.GradientMode = "analytic";
-                obj.BoundGradient = @(t, r, v) src.gradient(t, r, v);
-                if validate
-                    obj.validateGradient(tol);
-                end
                 return
             end
             if ~fallback
@@ -363,12 +399,10 @@ classdef Dynamics
                 % 1e-8 substitute.
                 obj.HasGradient = false;
                 obj.GradientMode = "none";
-                obj.BoundGradient = @(t, r, v) iNoGradient(class(src));
                 return
             end
             obj.HasGradient = true;
             obj.GradientMode = "finiteDifference";
-            obj.BoundGradient = @(t, r, v) obj.finiteDifference(t, r, v);
             warning('gjToolbox:dynamics:fdGradient', ...
                 ['%s declares no analytic gradient, so partials will be ' ...
                  'central differences. Expect about 1e-8 relative ' ...

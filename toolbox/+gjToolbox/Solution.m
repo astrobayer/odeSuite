@@ -1,0 +1,453 @@
+classdef Solution
+%SOLUTION The immutable result of a propagation, and everything about it.
+%   Returned by every propagator in this toolbox, so that alternatives are
+%   drop-in substitutable. It carries not only the trajectory but the PLAN
+%   that produced it, the options, a snapshot of the dynamics and the
+%   diagnostics - because a number without its provenance is not a result,
+%   it is a number.
+%
+%   THE SUMS ARE STORED, AND THAT IS WHAT MAKES restart() EXACT. The
+%   compensated s and S at the final node are kept, so continuing an arc is
+%   not a new startup with a new startup error: it is the same integration,
+%   resumed. restart() reproducing a single long run BIT FOR BIT is the
+%   strongest available statement that the stored sums are right, and
+%   tSolution asserts exactly that.
+%
+%   MEMORY IS A POLICY, NOT AN ACCIDENT. .Y may be empty because
+%   OutputSelection said so - a 30-day 5 s arc with m = 13 is 174 MB - and
+%   every method that needs it degrades with a clear error rather than an
+%   index failure.
+%
+%   SYNTAX
+%     sol = gjToolbox.Solution(fields)
+%     [r, v, a] = sol.eval(tq)
+%     Phi = sol.stm(t1, t2)
+%     rep = sol.report()
+%
+%   PROPERTIES
+%     Grid          gjToolbox.Grid [1 x 1]
+%     T             double [N x 1]      Node offsets, s.
+%     R, V, A       double [N x n]      Trajectory history, column 1 of the
+%                                       state.
+%     Y             double [n x m x N]  POSITION for every column, or empty
+%                                       if the output policy reduced it.
+%     Yv            double [n x m x N]  VELOCITY for every column, likewise.
+%                                       Two arrays and not one: the state
+%                                       transition matrix needs both halves
+%                                       and the kernel carries them
+%                                       separately, so combining them here
+%                                       would be a reshape at every use.
+%     Columns       struct [1 x 1]      The ColumnMap, so Phi can be sliced
+%                                       back out.
+%     Sums          struct [1 x 1]      Final sHalf and S with their
+%                                       compensation terms, and the
+%                                       acceleration window: everything
+%                                       restart() needs.
+%     Coefficients  struct [1 x 1]      Order, stencil and provenance.
+%     Options       gjToolbox.Options [1 x 1]
+%     Plan          gjToolbox.Plan [1 x 1]
+%     Dynamics      gjToolbox.Dynamics [1 x 1]  A snapshot with no live
+%                                       budget.
+%     Diagnostics   struct [1 x 1]      .ForceEvals (by phase), .LteMax,
+%                                       .LteMean, .Contraction,
+%                                       .StartupIterations, .WallTime,
+%                                       .DiscontinuitiesFlagged, .Warnings.
+%     Events        struct [1 x 1]      .T, .R, .V, .Index.
+%
+%   METHODS
+%     Solution     Constructor. INPUT fields struct [1x1]. OUTPUT sol.
+%     eval         Dense output on the native interpolant. INPUT tq double
+%                  [1 x K] offsets, s. OUTPUTS r, v, a double [K x n].
+%                  CONSISTENT: v is exactly dr/dt.
+%     stm          The state transition matrix. INPUTS t1, t2 double [1x1]
+%                  offsets, s. OUTPUT Phi double [2n x 2n].
+%     sensitivity  Parameter sensitivities. INPUT t double [1x1]. OUTPUT S
+%                  double [2n x p].
+%     invariants   Two-body invariants along the arc. INPUT mu double [1x1],
+%                  optional. OUTPUT inv struct [1x1].
+%     report       A formatted numerical health report. INPUTS none. OUTPUT
+%                  rep string [1x1] when requested, otherwise printed. ONE
+%                  call that tells a user whether to trust the run.
+%     append       Concatenate contiguous arcs. INPUT other
+%                  gjToolbox.Solution [1x1]. OUTPUT sol.
+%     restart      Continue from the stored sums. INPUTS dyn
+%                  gjToolbox.Dynamics [1x1], tspan double [1x2]. OUTPUT sol.
+%     export       Write to .mat or .csv. INPUT filename string [1x1].
+%                  OUTPUT none.
+%
+%   ERRORS
+%     gjToolbox:solution:fields      A required field is missing.
+%     gjToolbox:solution:noStm       stm() on a run without Variational.
+%     gjToolbox:solution:noHistory   A method needs .Y and the output
+%                                    policy discarded it.
+%     gjToolbox:solution:outside     A query time is outside the arc.
+%     gjToolbox:solution:discontinuous  append() was given an arc that does
+%                                    not continue this one.
+%     gjToolbox:solution:export      An unsupported file extension.
+%
+%   ALGORITHM
+%     eval() groups queries by their bracketing node and calls
+%     gjToolbox.coreInterpolant once per group, which is one matrix multiply
+%     per group rather than one per query.
+%
+%     stm(t1, t2) composes Phi(t2,t0) Phi(t1,t0)^-1. THE INVERSE IS THE
+%     DELICATE STEP over a long arc, so .Diagnostics records cond(Phi) and
+%     report() prints it: a user must be able to SEE the conditioning
+%     degrading rather than infer it from a bad answer.
+%
+%   EXAMPLE
+%     sol = gjToolbox.propagate(dyn, [0 86400], r0, v0);
+%     sol.report();
+%     [r, v] = sol.eval(0:10:86400);
+%
+%   REFERENCES
+%     Montenbruck, O. and Gill, E. (2000). Satellite Orbits, section 7.1.
+%
+%   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.PLAN, GJTOOLBOX.COREINTERPOLANT.
+
+%   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
+%   provenance.
+%   Generated 2026-09-10 19:30 UTC by Claude Opus 5 (Anthropic).
+
+    properties (SetAccess = immutable)
+        Grid
+        T
+        R
+        V
+        A
+        Y
+        Yv
+        Columns
+        Sums
+        Coefficients
+        Options
+        Plan
+        Dynamics
+        Diagnostics
+        Events
+    end
+
+    methods
+        function obj = Solution(fields)
+            %SOLUTION Construct from a fully populated struct.
+            arguments
+                fields (1, 1) struct
+            end
+            required = ["Grid", "T", "R", "V", "A", "Y", "Yv", ...
+                "Columns", "Sums", "Coefficients", "Options", "Plan", ...
+                "Dynamics", "Diagnostics", "Events"];
+            missing = setdiff(required, string(fieldnames(fields)).');
+            if ~isempty(missing)
+                error('gjToolbox:solution:fields', ...
+                    ['A Solution needs every field; missing %s. It is ' ...
+                     'built by gjToolbox.propagate, which fills all of ' ...
+                     'them.'], strjoin(missing, ", "));
+            end
+            for f = required
+                obj.(f) = fields.(f);
+            end
+        end
+
+        function [r, v, a] = eval(obj, tq)
+            %EVAL Dense output. CONSISTENT: v is exactly dr/dt.
+            arguments
+                obj (1, 1) gjToolbox.Solution
+                tq (1, :) double
+            end
+            if isempty(obj.A)
+                error('gjToolbox:solution:noHistory', ...
+                    ['eval needs the acceleration history and the output ' ...
+                     'policy "%s" discarded it. Re-run with ' ...
+                     'OutputSelection = "all", or ask for OutputTimes at ' ...
+                     'plan time.'], obj.Options.OutputSelection);
+            end
+            ends = sort([obj.T(1), obj.T(end)]);
+            tol = 4 * eps * max(abs(tq), abs(obj.Grid.Step));
+            outside = tq < ends(1) - tol | tq > ends(2) + tol;
+            if any(outside)
+                error('gjToolbox:solution:outside', ...
+                    ['Query time %.17g s is outside the arc [%.17g ' ...
+                     '%.17g]. The solution says nothing there and will ' ...
+                     'not pretend to.'], tq(find(outside, 1)), ends(1), ...
+                    ends(2));
+            end
+            [r, v, a] = iInterpolate(obj, tq);
+        end
+
+        function Phi = stm(obj, t1, t2)
+            %STM The state transition matrix between two times.
+            arguments
+                obj (1, 1) gjToolbox.Solution
+                t1 (1, 1) double
+                t2 (1, 1) double
+            end
+            map = obj.Columns;
+            if isempty(map.PhiR)
+                error('gjToolbox:solution:noStm', ...
+                    ['This run carried no state transition columns: ' ...
+                     'Variational was "%s". Re-run with "stm" or ' ...
+                     '"stm+params".'], obj.Options.Variational);
+            end
+            P1 = obj.phiAt(t1);
+            P2 = obj.phiAt(t2);
+            Phi = P2 / P1;
+        end
+
+        function S = sensitivity(obj, t)
+            %SENSITIVITY Parameter sensitivities at one time.
+            arguments
+                obj (1, 1) gjToolbox.Solution
+                t (1, 1) double
+            end
+            map = obj.Columns;
+            if isempty(map.Parameter)
+                error('gjToolbox:solution:noStm', ...
+                    ['This run carried no sensitivity columns: ' ...
+                     'Variational was "%s".'], obj.Options.Variational);
+            end
+            k = obj.nearestNode(t);
+            n = map.StateSize;
+            S = [reshape(obj.Y(:, map.Parameter, k), n, []); ...
+                reshape(obj.Yv(:, map.Parameter, k), n, [])];
+        end
+
+        function inv = invariants(obj, mu)
+            %INVARIANTS Two-body energy and angular momentum along the arc.
+            arguments
+                obj (1, 1) gjToolbox.Solution
+                mu (1, 1) double = 3.986004418e14
+            end
+            inv = gjToolbox.referenceInvariants(obj.R.', obj.V.', mu);
+        end
+
+        function out = report(obj)
+            %REPORT One call that says whether to trust the run.
+            d = obj.Diagnostics;
+            lines = strings(0, 1);
+            lines(end + 1) = "Gauss-Jackson solution";
+            lines(end + 1) = sprintf("  order %d, step %.17g s, %d nodes", ...
+                obj.Coefficients.Order, obj.Grid.Step, numel(obj.T));
+            lines(end + 1) = sprintf("  span  [%.17g %.17g] s", ...
+                obj.T(1), obj.T(end));
+            if ~isnat(obj.Grid.Epoch)
+                lines(end + 1) = sprintf("  epoch %s TAI", ...
+                    string(obj.Grid.Epoch, 'yyyy-MM-dd HH:mm:ss.SSS'));
+            end
+            lines(end + 1) = sprintf("  force evaluations %d", ...
+                d.ForceEvals.total);
+            fields = string(fieldnames(d.ForceEvals.byPhase)).';
+            for f = fields
+                if d.ForceEvals.byPhase.(f) > 0
+                    lines(end + 1) = sprintf("    %-12s %8d", f, ...
+                        d.ForceEvals.byPhase.(f));               %#ok<AGROW>
+                end
+            end
+            lines(end + 1) = sprintf( ...
+                "  local error  max %.3g m, mean %.3g m", d.LteMax, ...
+                d.LteMean);
+            lines(end + 1) = sprintf("  contraction  %.3g%s", ...
+                d.Contraction, iTernary(d.Contraction > 0.5, ...
+                "   WEAK - the step is large for this order", ""));
+            lines(end + 1) = sprintf("  startup      %d iterations", ...
+                d.StartupIterations);
+            if d.DiscontinuitiesFlagged > 0
+                lines(end + 1) = sprintf( ...
+                    "  SMOOTHNESS   %d undeclared discontinuity flag(s)", ...
+                    d.DiscontinuitiesFlagged);
+            end
+            if ~isempty(obj.Events.T)
+                lines(end + 1) = sprintf("  events       %d located", ...
+                    numel(obj.Events.T));
+            end
+            if ~isempty(d.Warnings)
+                lines(end + 1) = "  warnings";
+                for w = d.Warnings(:).'
+                    lines(end + 1) = "    " + w;                 %#ok<AGROW>
+                end
+            end
+            lines(end + 1) = sprintf("  wall time    %.3g s", d.WallTime);
+
+            text = strjoin(lines, newline);
+            if nargout == 0
+                fprintf("%s\n", text);
+            else
+                out = text;
+            end
+        end
+
+        function obj = append(obj, other)
+            %APPEND Concatenate a contiguous arc, checking that it is one.
+            arguments
+                obj (1, 1) gjToolbox.Solution
+                other (1, 1) gjToolbox.Solution
+            end
+            gap = other.T(1) - obj.T(end);
+            if abs(gap) > 4 * eps * max(abs(obj.T(end)), abs(obj.Grid.Step))
+                error('gjToolbox:solution:discontinuous', ...
+                    ['The second arc starts at %.17g s and the first ' ...
+                     'ends at %.17g s, a gap of %.3g s. append joins ' ...
+                     'CONTIGUOUS arcs; it does not interpolate across a ' ...
+                     'hole.'], other.T(1), obj.T(end), gap);
+            end
+            jump = norm(other.R(1, :) - obj.R(end, :));
+            scale = max(norm(obj.R(end, :)), realmin);
+            if jump / scale > 1e-9
+                error('gjToolbox:solution:discontinuous', ...
+                    ['The two arcs meet in time but not in space: the ' ...
+                     'position jumps by %.3g m, which is %.3g relative. ' ...
+                     'Joining them would produce a trajectory neither ' ...
+                     'run computed.'], jump, jump / scale);
+            end
+            fields = struct();
+            for f = ["Grid", "Columns", "Coefficients", "Options", ...
+                    "Plan", "Dynamics"]
+                fields.(f) = obj.(f);
+            end
+            fields.T = [obj.T; other.T(2:end)];
+            fields.R = [obj.R; other.R(2:end, :)];
+            fields.V = [obj.V; other.V(2:end, :)];
+            fields.A = [obj.A; other.A(2:end, :)];
+            if isempty(obj.Y) || isempty(other.Y)
+                fields.Y = [];
+                fields.Yv = [];
+            else
+                fields.Y = cat(3, obj.Y, other.Y(:, :, 2:end));
+                fields.Yv = cat(3, obj.Yv, other.Yv(:, :, 2:end));
+            end
+            fields.Sums = other.Sums;
+            fields.Events = iJoinEvents(obj.Events, other.Events);
+            fields.Diagnostics = iJoinDiagnostics(obj.Diagnostics, ...
+                other.Diagnostics);
+            obj = gjToolbox.Solution(fields);
+        end
+
+        function sol = restart(obj, dyn, tspan)
+            %RESTART Continue from the STORED SUMS. No new startup.
+            %   This is the method the stored sums exist for, and
+            %   reproducing a single long run bit for bit is the strongest
+            %   available statement that they are right.
+            arguments
+                obj (1, 1) gjToolbox.Solution
+                dyn (1, 1) gjToolbox.Dynamics
+                tspan (1, 2) double
+            end
+            opts = gjToolbox.Options(obj.Options, Startup = "seeded");
+            sol = gjToolbox.propagate(dyn, tspan, obj.R(end, :).', ...
+                obj.V(end, :).', opts, Resume = obj.Sums);
+        end
+
+        function export(obj, filename)
+            %EXPORT Write the trajectory to .mat or .csv.
+            arguments
+                obj (1, 1) gjToolbox.Solution
+                filename (1, 1) string
+            end
+            [~, ~, ext] = fileparts(filename);
+            switch lower(ext)
+                case ".mat"
+                    solution = obj;                               %#ok<NASGU>
+                    save(filename, 'solution');
+                case ".csv"
+                    names = ["t", "x", "y", "z", "vx", "vy", "vz"];
+                    n = size(obj.R, 2);
+                    keep = [1, 1 + (1:n), 4 + (1:n)];
+                    T = array2table([obj.T, obj.R, obj.V], ...
+                        'VariableNames', cellstr(names(keep(1:1 + 2 * n))));
+                    writetable(T, filename);
+                otherwise
+                    error('gjToolbox:solution:export', ...
+                        ['Only .mat and .csv are supported; got "%s". A ' ...
+                         'format this toolbox cannot read back is a ' ...
+                         'format it should not write.'], ext);
+            end
+        end
+    end
+
+    methods (Access = private)
+        function k = nearestNode(obj, t)
+            %NEARESTNODE The stored node index closest to T.
+            [~, k] = min(abs(obj.T - t));
+        end
+
+        function P = phiAt(obj, t)
+            %PHIAT Phi(t, t0) as a 2n-by-2n matrix, from the stored columns.
+            if isempty(obj.Y)
+                error('gjToolbox:solution:noHistory', ...
+                    ['The state transition matrix needs the full column ' ...
+                     'history and the output policy discarded it.']);
+            end
+            map = obj.Columns;
+            n = map.StateSize;
+            k = obj.nearestNode(t);
+            cols = [map.PhiR, map.PhiV];
+            P = [obj.Y(:, cols, k); obj.Yv(:, cols, k)];
+        end
+    end
+end
+
+% =========================================================================
+function [r, v, a] = iInterpolate(sol, tq)
+%IINTERPOLATE Dense output, grouped by bracketing node.
+%   ONE MATRIX MULTIPLY PER GROUP, not per query: a thirty-day arc queried
+%   at every second is 2.6 million points, and one call each would be the
+%   dominant cost of the whole run.
+n = size(sol.R, 2);
+K = numel(tq);
+r = zeros(K, n);
+v = zeros(K, n);
+a = zeros(K, n);
+C = gjToolbox.coeffTables(sol.Coefficients.Order);
+M = C.M;
+
+k = sol.Grid.indexOf(tq);
+base = min(max(floor(k), M - 1), numel(sol.T) - 1);
+groups = unique(base);
+for g = groups.'
+    pick = base == g;
+    state = struct('Aw', reshape(sol.A((g - M + 2):(g + 1), :).', n, M), ...
+        'Slot', M, 'n', n, 'm', 1, 'M', M, 'h', sol.Grid.Step, ...
+        'R', sol.R(g + 1, :).', 'V', sol.V(g + 1, :).');
+    sigma = k(pick) - g;
+    [Rq, Vq, Aq] = gjToolbox.coreInterpolant(state, C, sigma);
+    r(pick, :) = reshape(Rq(:, 1, :), n, []).';
+    v(pick, :) = reshape(Vq(:, 1, :), n, []).';
+    a(pick, :) = reshape(Aq(:, 1, :), n, []).';
+end
+end
+
+% =========================================================================
+function E = iJoinEvents(a, b)
+%IJOINEVENTS Concatenate two event records.
+E = struct('T', [a.T, b.T], 'R', cat(3, a.R, b.R), ...
+    'V', cat(3, a.V, b.V), 'Index', [a.Index, b.Index]);
+end
+
+% =========================================================================
+function d = iJoinDiagnostics(a, b)
+%IJOINDIAGNOSTICS Sum what adds, take the worst of what does not.
+d = a;
+d.ForceEvals.total = a.ForceEvals.total + b.ForceEvals.total;
+fields = string(fieldnames(a.ForceEvals.byPhase)).';
+for f = fields
+    d.ForceEvals.byPhase.(f) = a.ForceEvals.byPhase.(f) + ...
+        b.ForceEvals.byPhase.(f);
+end
+d.LteMax = max(a.LteMax, b.LteMax);
+d.LteMean = (a.LteMean + b.LteMean) / 2;
+d.Contraction = max(a.Contraction, b.Contraction);
+d.StartupIterations = a.StartupIterations + b.StartupIterations;
+d.WallTime = a.WallTime + b.WallTime;
+d.DiscontinuitiesFlagged = a.DiscontinuitiesFlagged + ...
+    b.DiscontinuitiesFlagged;
+d.Warnings = [a.Warnings(:); b.Warnings(:)];
+end
+
+% =========================================================================
+function out = iTernary(cond, a, b)
+%ITERNARY A readable inline choice, for report text only.
+if cond
+    out = a;
+else
+    out = b;
+end
+end

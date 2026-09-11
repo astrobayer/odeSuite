@@ -67,7 +67,7 @@ classdef tStartup < matlab.unittest.TestCase
             h = 0.05;
             r0 = 1;
             v0 = 0;
-            [state, report] = tStartup.run(startupOrder, omega, r0, v0, h);
+            [state, report] = tStartup.runStartup(startupOrder, omega, r0, v0, h);
             C = gjToolbox.coeffTables(startupOrder);
             tc.verifyTrue(report.Converged);
 
@@ -90,7 +90,7 @@ classdef tStartup < matlab.unittest.TestCase
             %   kernel does not agree with.
             omega = 1.3;
             h = 0.05;
-            [state, ~] = tStartup.run(startupOrder, omega, 1, 0, h);
+            [state, ~] = tStartup.runStartup(startupOrder, omega, 1, 0, h);
             C = gjToolbox.coeffTables(startupOrder);
             sHalf = gjToolbox.compensated.value(state.sHalf);
             S = gjToolbox.compensated.value(state.S);
@@ -114,8 +114,8 @@ classdef tStartup < matlab.unittest.TestCase
             %   data begins at the start of the span.
             omega = 1;
             h = 0.02;
-            [cState, ~] = tStartup.run(8, omega, 1, 0, h, "centred");
-            [oState, ~] = tStartup.run(8, omega, 1, 0, h, "onesided");
+            [cState, ~] = tStartup.runStartup(8, omega, 1, 0, h, "centred");
+            [oState, ~] = tStartup.runStartup(8, omega, 1, 0, h, "onesided");
             % Compare the states both report at their newest node, mapped
             % back to the same instant through the analytic solution.
             cTop = gjToolbox.referenceTruthOscillator(omega, 1, 0, ...
@@ -131,8 +131,8 @@ classdef tStartup < matlab.unittest.TestCase
         function tNegativeStepMirrorsTheStencil(tc)
             % [PROPERTY] A backward arc starts as cleanly as a forward one.
             omega = 1;
-            [fwd, ~] = tStartup.run(8, omega, 1, 0, 0.02);
-            [bwd, ~] = tStartup.run(8, omega, 1, 0, -0.02);
+            [fwd, ~] = tStartup.runStartup(8, omega, 1, 0, 0.02);
+            [bwd, ~] = tStartup.runStartup(8, omega, 1, 0, -0.02);
             % The two newest nodes are at +4h and -4h; the oscillator is
             % even in time from this initial condition, so the positions
             % must agree.
@@ -148,7 +148,7 @@ classdef tStartup < matlab.unittest.TestCase
             %   A step outside the contraction region must ERROR, and the
             %   message must say that the STEP is the problem rather than
             %   the cap.
-            f = @() tStartup.run(12, 1, 1, 0, 1.1);
+            f = @() tStartup.runStartup(12, 1, 1, 0, 1.1);
             tc.verifyError(f, 'gjToolbox:startup:noConvergence');
             try
                 f();
@@ -189,7 +189,7 @@ classdef tStartup < matlab.unittest.TestCase
             %   iteration and reported 54 where the truth is 86. The
             %   assertion is a ratio to the stencil size, which is what
             %   P-13 asks to be small.
-            [~, report] = tStartup.run(8, 1, 1, 0, 0.05);
+            [~, report] = tStartup.runStartup(8, 1, 1, 0, 0.05);
             tc.verifyGreaterThan(report.ForceEvals, 60, ...
                 'the RK4 starter''s evaluations are not being counted');
             tc.verifyLessThan(report.ForceEvals / 9, 12);
@@ -241,8 +241,14 @@ classdef tStartup < matlab.unittest.TestCase
             dyn = dyn.prepare(struct());
         end
 
-        function [state, report] = run(order, omega, r0, v0, h, mode)
-            %RUN A startup on the one-dimensional oscillator.
+        function [state, report] = runStartup(order, omega, r0, v0, h, ...
+                mode)
+            %RUNSTARTUP A startup on the one-dimensional oscillator.
+            %   NOT CALLED "run". matlab.unittest seals a method of that
+            %   name on every TestCase, so a static helper called run stops
+            %   the whole class from LOADING - which the runner reports as
+            %   "nothing in this file ran", not as a failure. Found on the
+            %   MATLAB tier; no static check sees it.
             if nargin < 6
                 mode = "centred";
             end

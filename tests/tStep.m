@@ -380,10 +380,28 @@ classdef tStep < matlab.unittest.TestCase
             %   optimiser cannot remove it, and the term count is calibrated
             %   once at construction rather than assumed.
             terms = max(1, round(micros * 320));
+            % THE GRADIENT IS DECLARED, and it is not decoration: without
+            % it the source falls back to central differences and warns
+            % gjToolbox:dynamics:fdGradient once. The warning baseline is
+            % empty, so that single leak turned the whole gate red on the
+            % first run that ever executed this tag - and it was invisible
+            % until then because perf is outside the default tag set. The
+            % model's acceleration IS point-mass gravity (the harmonic sum
+            % is multiplied by zero), so the exact Jacobian applies.
             src = gjToolbox.FunctionHandleSource( ...
                 @(t, R, V) -tStep.Mu * R ./ vecnorm(R) .^ 3 + ...
                     0 * sum(sin((1:terms) * 1e-9)), ...
-                StateSize = 3, Vectorized = "on");
+                StateSize = 3, Vectorized = "on", ...
+                Gradient = @(t, r, v) tStep.twoBodyGradient(r));
+        end
+
+        function [Gr, Gv] = twoBodyGradient(r)
+            %TWOBODYGRADIENT The exact point-mass Jacobian, the same one
+            %   gjToolbox.referenceTwoBody declares. Gv is exactly zero:
+            %   point-mass gravity does not depend on velocity.
+            rn = norm(r);
+            Gr = tStep.Mu * (3 * (r * r.') / rn ^ 5 - eye(3) / rn ^ 3);
+            Gv = zeros(3);
         end
 
         function us = microsecondsPerStep(src, order, n)

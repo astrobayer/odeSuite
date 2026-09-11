@@ -38,7 +38,7 @@ c26df02ae3db  60012-1936733382     183  tests/mockDynamicsSource.m
 c6ee2f2c5b61  31586-1110081701    1529  tests/run_gjToolbox.m
 b606cb09da75  36006-1950159931     297  tests/tBudget.m
 6ce249112f52  35055-1639019405     507  tests/tCoeffGenerate.m
-d5adb274102a  58991-2049795776     314  tests/tCoeffTables.m
+1a9abb8fe62e  35864-0626274223     348  tests/tCoeffTables.m
 fab386de1ab2  65192-0245845410     284  tests/tCoeffVerify.m
 ca61f11d5c7a  08852-2023982739     171  tests/tCompensated.m
 65e9b2e7407e  47183-1682729834     409  tests/tEncke.m
@@ -61,7 +61,7 @@ ad3b1e286141  37440-1340169278     278  tests/tInterpolant.m
 0c1946ef5315  32572-1382225858     500  tests/tRunner.m
 3619b3ad7a02  55076-0692898998     204  tests/tSolution.m
 32f539a59d45  35205-1880038861     329  tests/tStartup.m
-f4f330cb0ca0  10973-1763626910     520  tests/tStep.m
+46554c90594b  24689-1503345990     538  tests/tStep.m
 b732bbdeb188  29152-1381450474     295  tests/tValidators.m
 cb852b3354e5  27427-1876355741     284  tests/tVariational.m
 5cfdb96d3e12  17845-0866903074     195  tests/tVersionInfo.m

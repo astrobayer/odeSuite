@@ -45,6 +45,14 @@
                                   closes before a_(n+1) does.
       .bCorrectT  double [M x 1]  pre-transposed corrector row, velocity
       .aCorrectT  double [M x 1]  pre-transposed corrector row, position
+      .bOrdPredictT .aOrdPredictT .bOrdCorrectT .aOrdCorrectT
+                  double [M x 1]  pre-transposed ORDINATE rows, for the
+                                  non-summed Stormer-Cowell recursion of
+                                  gjToolbox.altStormerCowell. No
+                                  Gauss-Jackson kernel reads them; they are
+                                  here so that both formulations fetch
+                                  their coefficients identically and only
+                                  the recursion differs.
       .interp     struct [1 x 1]  dense output, in the fractional step
                                   variable sigma in [0,1]:
         .b   double [M x (M+1)]  row k is int_0^sigma L_k(u) du as a

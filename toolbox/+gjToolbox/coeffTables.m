@@ -34,6 +34,14 @@ function C = coeffTables(order)
 %                                   closes before a_(n+1) does.
 %       .bCorrectT  double [M x 1]  pre-transposed corrector row, velocity
 %       .aCorrectT  double [M x 1]  pre-transposed corrector row, position
+%       .bOrdPredictT .aOrdPredictT .bOrdCorrectT .aOrdCorrectT
+%                   double [M x 1]  pre-transposed ORDINATE rows, for the
+%                                   non-summed Stormer-Cowell recursion of
+%                                   gjToolbox.altStormerCowell. No
+%                                   Gauss-Jackson kernel reads them; they are
+%                                   here so that both formulations fetch
+%                                   their coefficients identically and only
+%                                   the recursion differs.
 %       .interp     struct [1 x 1]  dense output, in the fractional step
 %                                   variable sigma in [0,1]:
 %         .b   double [M x (M+1)]  row k is int_0^sigma L_k(u) du as a
@@ -124,6 +132,16 @@ C.bPredictStepT = C.bPredictStep.';
 C.aPredictT = C.aPredict.';
 C.bCorrectT = C.bCorrect.';
 C.aCorrectT = C.aCorrect.';
+
+% THE ORDINATE ROWS, likewise. gjToolbox.altStormerCowell steps with these
+% and no Gauss-Jackson kernel touches them; they are transposed here rather
+% than there so that both formulations reach for their coefficients the same
+% way and only the RECURSION differs, which is the whole point of shipping
+% them at all.
+C.bOrdPredictT = C.bOrdPredict.';
+C.aOrdPredictT = C.aOrdPredict.';
+C.bOrdCorrectT = C.bOrdCorrect.';
+C.aOrdCorrectT = C.aOrdCorrect.';
 
 % Dense output, packed into one struct so a caller passes one thing around.
 interp = struct();

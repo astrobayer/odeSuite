@@ -55,6 +55,19 @@ classdef tCoeffVerify < matlab.unittest.TestCase
 
     properties (TestParameter)
         anyOrder = num2cell(2:14);
+        % THE ORDINATE ROWS ARE EXCLUDED DELIBERATELY, not by omission.
+        % This parameter drives tCorruptionIsDetected, which corrupts a row
+        % and asserts gjToolbox.coeffVerify notices. All eight of that
+        % function's properties are statements about the SUMMED recursion,
+        % so a corrupted bOrdPredict would sail through it and the test
+        % would fail for a true reason - the verifier does not read those
+        % rows. Their guard is elsewhere and is complete: the generator's
+        % iValidate checks their exactness on every monomial at every order
+        % and refuses to write when it fails, and the byte-for-byte gate in
+        % tCoeffGenerate compares the shipped file against a freshly
+        % validated generation. Adding a ninth property to coeffVerify is
+        % L1 work and is recorded in the handover rather than smuggled in
+        % here.
         rowTable = {'bSummed', 'aSummed', 'bPredict', 'bPredictStep', ...
             'aPredict', 'bCorrect', 'aCorrect'};
     end

@@ -90,6 +90,18 @@ ADAMS_MOULTON = {
     5: ["95/288", "1427/1440", "-133/240", "241/720", "-173/1440", "3/160"],
 }
 
+# The EXPLICIT twin, for the ordinate predictor row.  Same source, same
+# indexing: newest node first, so the stored row is this reversed.  An
+# external oracle for a coefficient set is worth more than any internal
+# identity, because it cannot share a mistake with the derivation.
+ADAMS_BASHFORTH = {
+    2: ["23/12", "-4/3", "5/12"],
+    3: ["55/24", "-59/24", "37/24", "-3/8"],
+    4: ["1901/720", "-1387/360", "109/30", "-637/360", "251/720"],
+    5: ["4277/1440", "-2641/480", "4991/720", "-3649/720", "959/480",
+        "-95/288"],
+}
+
 
 def quad_weights(nodes, lo, hi):
     """Exact interpolatory quadrature weights, w_k = int_lo^hi L_k(u) du."""
@@ -102,6 +114,35 @@ def quad_weights(nodes, lo, hi):
             den *= (k - j)
         val = sum(F(c[d]) * (F(hi) ** (d + 1) - F(lo) ** (d + 1)) / F(d + 1)
                   for d in range(len(c)))
+        out.append(val / den)
+    return out
+
+
+def double_quad_weights(nodes, lo, hi):
+    """w_k = int_lo^hi int_lo^tau L_k(u) du dtau, exactly.
+
+    CAUCHY'S REPEATED-INTEGRAL IDENTITY does this in one quadrature:
+    the inner integral of a function over [lo, tau], integrated again over
+    [lo, hi], equals int_lo^hi (hi - u) f(u) du.  Nesting two numeric
+    quadratures would work too and would be a second place to be wrong.
+
+    This is the POSITION half of the ordinate form.  The velocity half is
+    quad_weights: one integration for v, two for r, which is the whole
+    difference between an Adams method and a Stormer-Cowell one.
+    """
+    out = []
+    lo, hi = F(lo), F(hi)
+    for k in nodes:
+        others = [j for j in nodes if j != k]
+        c = LG.poly_from_roots(others)
+        den = 1
+        for j in others:
+            den *= (k - j)
+        val = F(0)
+        for d in range(len(c)):
+            m1 = (hi ** (d + 1) - lo ** (d + 1)) / F(d + 1)
+            m2 = (hi ** (d + 2) - lo ** (d + 2)) / F(d + 2)
+            val += F(c[d]) * (hi * m1 - m2)
         out.append(val / den)
     return out
 
@@ -187,6 +228,17 @@ def tables(order):
         "aSummed": [LG.row(nodes, p[:order + 1], n) for n in nodes],
         "bCorrect": LG.row(nodes, m[:order + 1], top),
         "aCorrect": LG.row(nodes, p[:order + 1], top),
+        # THE ORDINATE ROWS. Not used by the Gauss-Jackson kernel at all:
+        # they exist so that gjToolbox.altStormerCowell can run the NON-summed
+        # recursion on the same stencil, which is what makes the no-secular-
+        # drift claim falsifiable instead of merely asserted. Explicit rows
+        # integrate over [top, top+1] on a basis ending at top; implicit rows
+        # use a basis ending at top+1, which translation invariance turns into
+        # the same quadrature over [top-1, top].
+        "bOrdPredict": quad_weights(nodes, top, top + 1),
+        "aOrdPredict": double_quad_weights(nodes, top, top + 1),
+        "bOrdCorrect": quad_weights(nodes, top - 1, top),
+        "aOrdCorrect": double_quad_weights(nodes, top - 1, top),
         "bPredict": b_predict,
         "aPredict": LG.row(nodes, p[:order + 1], top + 1),
         # THE ROW THE STEPPER ACTUALLY USES FOR VELOCITY. See the header.
@@ -310,7 +362,43 @@ def validate(order, T) -> list[str]:
         if sum(r) != F(1, 12):
             problems.append(f"order {order}: a position row does not sum to 1/12")
 
-    # 5. everything must fit int64, or the file must not be written
+    # 5. the ordinate rows: exactness, and a published external oracle
+    #     EXACTNESS IS THE DEFINING PROPERTY and is checked on every
+    #     monomial the stencil can represent, for all four rows, against the
+    #     integral computed in closed form rather than against another row.
+    for deg in range(len(nodes)):
+        for name, shift, dbl in (("bOrdPredict", 0, False),
+                                 ("aOrdPredict", 0, True),
+                                 ("bOrdCorrect", 1, False),
+                                 ("aOrdCorrect", 1, True)):
+            basis = [k + shift for k in nodes]
+            got = sum(F(w) * F(k) ** deg
+                      for w, k in zip(T[name], basis))
+            lo_, hi_ = F(top), F(top + 1)
+            m1 = (hi_ ** (deg + 1) - lo_ ** (deg + 1)) / F(deg + 1)
+            if dbl:
+                m2 = (hi_ ** (deg + 2) - lo_ ** (deg + 2)) / F(deg + 2)
+                want = hi_ * m1 - m2
+            else:
+                want = m1
+            if got != want:
+                problems.append(
+                    f"order {order}: {name} is not exact on u^{deg}: "
+                    f"{got} vs {want}")
+    if order in ADAMS_BASHFORTH:
+        want = [F(x) for x in ADAMS_BASHFORTH[order]]
+        if list(reversed(T["bOrdPredict"])) != want:
+            problems.append(
+                f"order {order}: bOrdPredict is not the classical "
+                f"Adams-Bashforth row")
+    if order in ADAMS_MOULTON:
+        want = [F(x) for x in ADAMS_MOULTON[order]]
+        if list(reversed(T["bOrdCorrect"])) != want:
+            problems.append(
+                f"order {order}: bOrdCorrect is not the classical "
+                f"Adams-Moulton row")
+
+    # 6. everything must fit int64, or the file must not be written
     for name in ("bSummed", "aSummed"):
         for r in T[name]:
             for x in r:
@@ -419,7 +507,8 @@ def emit_order(T) -> str:
         lines.append(f"C.{name} = [ ...")
         lines.append(_mat(rows, _dbl) + "];")
     for name in ("bPredict", "bPredictStep", "aPredict", "bCorrect",
-                 "aCorrect"):
+                 "aCorrect", "bOrdPredict", "aOrdPredict", "bOrdCorrect",
+                 "aOrdCorrect"):
         r = T[name]
         lines.append(f"C.{name}Num = int64([ ...")
         lines.append(_vec(r, _num) + "]);")
@@ -499,6 +588,23 @@ HEADER = '''function C = coeffData(order)
 %                                     before a_(n+1) exists.
 %       .bCorrect    double  [1 x M]  velocity corrector row, n = +half
 %       .aCorrect    double  [1 x M]  position corrector row
+%       .bOrdPredict double  [1 x M]  ORDINATE rows. These belong to the
+%       .aOrdPredict double  [1 x M]  NON-summed Stormer-Cowell recursion
+%       .bOrdCorrect double  [1 x M]  and no Gauss-Jackson kernel reads
+%       .aOrdCorrect double  [1 x M]  them. They ship so that
+%                                     gjToolbox.altStormerCowell can run the
+%                                     ordinate form on this same stencil,
+%                                     which is what turns "the summed form
+%                                     does not drift and the ordinate form
+%                                     does" from an assertion into a
+%                                     measurement. b integrates once, a
+%                                     twice; Predict is explicit on a basis
+%                                     ending at the current node, Correct is
+%                                     implicit on one ending at the new node.
+%                                     The velocity rows are the classical
+%                                     Adams-Bashforth and Adams-Moulton
+%                                     coefficients and are checked against
+%                                     published values.
 %       .errorConst  struct  [1 x 1]  leading error constants: vPredict,
 %                                     vCorrect, rPredict, rCorrect
 %       plus <name>Num and <name>Den for every one of the above.

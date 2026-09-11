@@ -3667,10 +3667,11 @@ the code exists, the Python mirror validates its numerics, and the MATLAB verdic
 incomplete, one file did not load.** Three findings came out of it that no static check could have
 produced; they are D-41, D-42 and D-43 in §5a.3b and they are why running is not optional.
 
-**THE BRANCH IS GREEN, 2026-09-11.** Run 34551996700 on commit `0394009`, both jobs: the static
-gate and the mirror, and the MATLAB gate with `gate : GREEN` — zero failed, zero incomplete, all
-twenty-five classes loaded, the manifest verified, the static checks clean and the warning
-inventory empty. Tier: CI only. This session had no MATLAB and could not run the gate locally, so
+**THE BRANCH IS GREEN, 2026-09-11: 612 / 612 passed, 0 failed, 0 incomplete, `gate : GREEN`.**
+Run 34552356310 on commit `475e640`, both jobs — the static gate with the mirror, and the MATLAB
+gate — after run 34551996700 on `0394009` first turned both green. All twenty-five classes loaded,
+the manifest verified over 166 files, the static checks clean and the warning inventory empty.
+The count was predicted at 612 in writing before the run and came back 612. Tier: CI only. This session had no MATLAB and could not run the gate locally, so
 every claim below rests on the CI verdict and on `tools/python`, never on a local run.
 
 Getting there took seven rounds and cost twenty-one defects, recorded as D-55 to D-62 in §5a.3c.

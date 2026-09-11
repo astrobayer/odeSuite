@@ -424,8 +424,20 @@ state.m = m;
 state.h = h;
 state.Order = C.order;
 state.M = M;
-state.R = h ^ 2 * (STop + iContract(A, C.aSummed(top, :)));
-state.V = h * (sTop + iContract(A, C.bSummed(top, :)));
+if resumed
+    % A RESUME CONTINUES FROM THE STATE IT WAS HANDED, exactly. Rebuilding
+    % r and v from the sums here is algebraically the same and not the same
+    % to the last bit: the stepper produced this state with the CORRECTOR
+    % row and a different permutation of the window, and the summed row
+    % below reaches it by another route. Both are right; only one of them
+    % reproduces one long arc bit for bit, which is the whole claim the
+    % stored sums exist to support.
+    state.R = R0;
+    state.V = V0;
+else
+    state.R = h ^ 2 * (STop + iContract(A, C.aSummed(top, :)));
+    state.V = h * (sTop + iContract(A, C.bSummed(top, :)));
+end
 state.Epoch = grid.Epoch;
 
 keep = idx0:M;

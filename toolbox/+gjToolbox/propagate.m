@@ -282,7 +282,23 @@ for b = 1:numel(boundaries)
 
     if b < numel(boundaries)
         mode = modes(min(b, numel(modes)));
-        state = gjToolbox.coreReseed(dyn, grid, state, C, mode);
+        before = state.Node;
+        [state, reseedReport] = gjToolbox.coreReseed(dyn, grid, ...
+            state, C, mode);
+        % A RESTART ADVANCES THE NODE, and its stencil nodes are converged
+        % states rather than scaffolding (decisions D-56, D-57). Without
+        % this the arc would be missing M-1 nodes after every breakpoint
+        % that rebuilt its table, and the gap would be invisible: the
+        % times either side are both on the grid.
+        keep = reseedReport.Stencil.Offsets > before;
+        if any(keep)
+            out2 = struct('T', arrayfun(@(k) grid.offset(k), ...
+                    reseedReport.Stencil.Offsets(keep)), ...
+                'R', reseedReport.Stencil.R(:, :, keep), ...
+                'V', reseedReport.Stencil.V(:, :, keep), ...
+                'A', reseedReport.Stencil.A(:, :, keep));
+            history = iCollect(history, out2, grid);
+        end
     end
 end
 

@@ -131,7 +131,7 @@ startEvals = dyn.Budget.total;
 switch mode
     case "carry"
         report = struct('Mode', mode, 'ForceEvals', 0, 'Iterations', 0, ...
-            'SumsPreserved', true);
+            'SumsPreserved', true, 'Stencil', iNoStencil());
         return
 
     case "interpolate"
@@ -145,7 +145,8 @@ switch mode
         state = iInterpolateReseed(dyn, grid, state, C, newGrid);
         report = struct('Mode', mode, ...
             'ForceEvals', dyn.Budget.total - startEvals, ...
-            'Iterations', 0, 'SumsPreserved', false);
+            'Iterations', 0, 'SumsPreserved', false, ...
+            'Stencil', iNoStencil());
 
     otherwise
         newGrid = opt.NewGrid;
@@ -154,21 +155,37 @@ switch mode
         end
         R0 = state.R;
         V0 = state.V;
-        % BACKWARD FROM THE BOUNDARY, AND HUNG FROM THE BOUNDARY NODE.
-        % This used to ask for a FORWARD stencil based at node 0, which
-        % gets both halves of the answer wrong: the accelerations are
-        % evaluated at the start of the arc instead of at the breakpoint,
-        % and the state that comes back is the top of that stencil - M-1
-        % steps into the future of a state that was supposed to be carried
-        % through unchanged. The trajectory simply jumped. Decision D-57.
+        % FORWARD FROM THE BOUNDARY, AND HUNG FROM THE BOUNDARY NODE.
+        %
+        % FORWARD IS THE WHOLE POINT, and a backward stencil quietly is
+        % not a restart at all. "restart" exists for a GENUINE
+        % DISCONTINUITY: the difference table must be rebuilt out of
+        % accelerations from the NEW side of it, because a table spanning
+        % the jump is a polynomial fitted through a step. A stencil
+        % running backwards from the boundary samples only the OLD side -
+        % which is exactly what "interpolate" produces, and measured
+        % against a 1e-6 m/s^2 step it was indistinguishable from it
+        % (1.7e-8 against 7.4e-9, the restart marginally WORSE). Forward,
+        % every node is under the new forcing and the table is smooth.
+        %
+        % BASED AT THE BOUNDARY, which is the half the original got wrong:
+        % it asked for a forward stencil at node 0, so the accelerations
+        % were evaluated at the start of the arc rather than at the
+        % breakpoint, and the state came back from a stencil hung
+        % somewhere else entirely. Decision D-57.
+        %
+        % THE STATE THEREFORE ADVANCES BY M-1 NODES, by construction: the
+        % newest node of a forward stencil is the last one. Those nodes
+        % are converged states, not scaffolding, so the stencil comes back
+        % in the report and the driver keeps them (decision D-56 again).
         boundary = state.Node;
         [state, startupReport] = gjToolbox.coreStartup(dyn, newGrid, ...
-            R0, V0, C, Mode = "onesidedBack", MaxIter = opt.MaxIter, ...
+            R0, V0, C, Mode = "onesided", MaxIter = opt.MaxIter, ...
             BaseNode = boundary);
         report = struct('Mode', mode, ...
             'ForceEvals', dyn.Budget.total - startEvals, ...
             'Iterations', startupReport.Iterations, ...
-            'SumsPreserved', false);
+            'SumsPreserved', false, 'Stencil', startupReport.Stencil);
 end
 end
 
@@ -207,4 +224,13 @@ state.h = hNew;
 state.sHalf = gjToolbox.compensated.init(sTop - A(:, :, end) / 2);
 state.S = gjToolbox.compensated.init(STop);
 state.Node = 0;
+end
+
+% =========================================================================
+function stencil = iNoStencil()
+%INOSTENCIL The empty stencil the two non-restart modes report.
+%   EVERY MODE REPORTS THE SAME FIELDS. A struct whose shape depends on
+%   which branch produced it makes the caller test the mode again in order
+%   to know what it is holding, which is the mode being decided twice.
+stencil = struct('Offsets', zeros(1, 0), 'R', [], 'V', [], 'A', []);
 end

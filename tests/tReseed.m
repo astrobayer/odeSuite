@@ -162,12 +162,30 @@ classdef tReseed < matlab.unittest.TestCase
             %   backing it is rebuilt. Getting this wrong resets Phi to the
             %   identity at every bucket boundary and silently corrupts
             %   every later partial derivative.
+            % THE CLAIM IS CONTINUITY, NOT A STATIONARY NODE. A restart
+            % rebuilds the table on the NEW side of the breakpoint, so its
+            % stencil runs FORWARD and the state it hands back is at the
+            % newest node of that stencil, M-1 ahead (decision D-57). The
+            % earlier form asserted after.R == R, which a forward restart
+            % cannot satisfy and which a backward one satisfies while
+            % quietly sampling the old side of the discontinuity - the
+            % thing restart exists to avoid.
+            %
+            % What must be true is that the trajectory does not JUMP: on a
+            % smooth problem, where a restart changes nothing physical,
+            % the state at the restart's own node must be the state
+            % continuing the old table would have reached there. Getting
+            % this wrong is what resets Phi at every bucket boundary and
+            % corrupts every later partial derivative.
             [dyn, g, C, state] = tReseed.setup(8, 60, 100);
-            R = state.R;
-            V = state.V;
             after = gjToolbox.coreReseed(dyn, g, state, C, "restart");
-            tc.verifyEqual(after.R, R, 'RelTol', 1e-12);
-            tc.verifyEqual(after.V, V, 'RelTol', 1e-12);
+            tc.verifyEqual(after.Node, state.Node + C.M - 1, ...
+                'a forward restart must advance by the stencil width');
+            carried = gjToolbox.coreStep(dyn, g, state, C, ...
+                LastNode = after.Node, Collect = false);
+            tc.verifyEqual(after.R, carried.R, 'RelTol', 1e-10, ...
+                'the restart moved the trajectory');
+            tc.verifyEqual(after.V, carried.V, 'RelTol', 1e-10);
         end
     end
 
@@ -220,9 +238,14 @@ classdef tReseed < matlab.unittest.TestCase
             v0 = state.V;
             truth = tReseed.shiftedOscillator(r0, v0, jump, steps * h);
 
+            % ABSOLUTE, NOT RELATIVE TO THE RESTART'S OWN NODE. The
+            % restart's forward stencil already covers boundary to
+            % boundary + M - 1, so stepping "steps" further from there
+            % would land M - 1 nodes past the instant TRUTH is evaluated
+            % at, and the comparison would be measuring a different time.
             restarted = gjToolbox.coreReseed(dyn, g, state, C, "restart");
             restarted = gjToolbox.coreStep(dyn, g, restarted, C, ...
-                LastNode = restarted.Node + steps, Collect = false);
+                LastNode = boundary + steps, Collect = false);
             errRestart = abs(restarted.R - truth) / abs(truth);
 
             carried = gjToolbox.coreStep(dyn, g, state, C, ...

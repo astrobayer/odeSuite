@@ -4167,6 +4167,29 @@ at order 14 against the 59 the existing rows already reach and the 63 a signed
 int64 holds. They fit, and they do not raise the file's own ceiling - the
 reported peak widths, 16/28/48/59 at orders 4/8/12/14, are unchanged.
 
+**AND THE FIRST RUN FOUND A DEFECT IN THE CHECK, not in the coefficients.**
+The MATLAB `iValidate` ran the new exactness check at every order and
+overflowed: `78787040617557 * 124416 needs more than 63 bits`, from
+`gjToolbox.Rat`, which refuses to fall back to double and is right to.
+
+**The project had already measured this exact ceiling and written it down.**
+`tCoeffGenerate`'s own parameter comment says evaluating a row against `k^d`
+"forms intermediates reaching 59 bits at order 10 and 87 at order 14 … so the
+exhaustive exactness check simply cannot run here above order 10". That is a
+property of the stencil, not of which row, and the new check hits it in the
+same place: measured at 53 bits at order 10 and 66 at order 11. The check is
+now guarded at order 10, with the same division of labour the summed rows
+already use - `coeff_reference.py` runs the identical check in arbitrary
+precision at EVERY order and refuses to write on failure, and the
+byte-for-byte gate binds this generator to that file, so nothing above order
+10 is unchecked. The fix changes no emitted byte.
+
+The lesson is not about int64. It is that the constraint was already
+discovered, already measured, and already recorded one file away, and the new
+code was written without consulting it. **A repository that records its own
+measured limits only pays for that if they are read before the next thing is
+built on the same ground.**
+
 **One exclusion, deliberate and recorded rather than silent.** The ordinate
 rows are NOT in `tCoeffVerify`'s `rowTable`, which drives the fault-injection
 test that corrupts a row and asserts `gjToolbox.coeffVerify` notices. All

@@ -18,7 +18,7 @@
 0d400abbb098  09385-1855262219     446  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-d0de51f18d82  49359-0591314914    4881  GJT_Integrator_Handover.md
+54498397660c  44409-1914715236    4904  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
 1a5b03e353b3  41634-0787561645     348  buildfile.m
 108cdf7384e3  04799-0949253638     532  doc/theory.tex
@@ -80,7 +80,7 @@ f52ed15076bd  37806-1617059598     465  toolbox/+gjToolbox/Rat.m
 e062cd5f539e  21695-1750508585     531  toolbox/+gjToolbox/Solution.m
 055b00df219c  53825-0013660590     248  toolbox/+gjToolbox/VariationalSource.m
 ef4f579ff5d2  41572-1264607188    5008  toolbox/+gjToolbox/coeffData.m
-e9582110565e  00457-1886244423    1088  toolbox/+gjToolbox/coeffGenerate.m
+53c58ea0c426  62645-0515686964    1101  toolbox/+gjToolbox/coeffGenerate.m
 87966c4cc395  21929-1913416143     153  toolbox/+gjToolbox/coeffTables.m
 adb1986fcb3e  58519-0811281888     623  toolbox/+gjToolbox/coeffVerify.m
 f0c46b3e79d1  31870-0107856211     260  toolbox/+gjToolbox/compare.m

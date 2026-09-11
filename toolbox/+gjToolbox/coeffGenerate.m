@@ -462,29 +462,42 @@ end
 % 1b. THE ORDINATE ROWS, on every monomial the stencil can represent. The
 %     integral is formed in closed form here, not by comparison with another
 %     row, so a mistake shared with the derivation cannot hide.
-for deg = 0:numel(nodes) - 1
-    names = ["bOrdPredict", "aOrdPredict", "bOrdCorrect", "aOrdCorrect"];
-    shifts = [0 0 1 1];
-    doubles = [false true false true];
-    for f = 1:4
-        got = gjToolbox.Rat(0);
-        row = T.(names(f));
-        for i = 1:numel(nodes)
-            got = got + row(i) * gjToolbox.Rat(int64(nodes(i) + shifts(f))^deg);
-        end
-        m1 = gjToolbox.Rat(int64(top + 1)^(deg + 1) - int64(top)^(deg + 1), ...
-            int64(deg + 1));
-        if doubles(f)
-            m2 = gjToolbox.Rat(int64(top + 1)^(deg + 2) - int64(top)^(deg + 2), ...
-                int64(deg + 2));
-            want = gjToolbox.Rat(int64(top + 1)) * m1 - m2;
-        else
-            want = m1;
-        end
-        if got ~= want
-            problems(end + 1) = sprintf(...
-                '%s is not exact on u^%d: %s vs %s', names(f), deg, ...
-                string(got), string(want));                   %#ok<AGROW>
+%
+%     ORDER 10 IS A MEASURED CEILING, not a taste, and it is the same one
+%     tCoeffGenerate already records for the summed rows: evaluating a row
+%     against k^d forms intermediates that reach 53 bits at order 10 and 66
+%     at order 11, against the 63 a signed int64 holds. Rat refuses to fall
+%     back to double, correctly, so the check cannot run here above 10.
+%     THE COVERAGE IS NOT LOST. coeff_reference.py runs this identical check
+%     in arbitrary precision at EVERY order and refuses to write the file
+%     when it fails, and tCoeffGenerate's byte-for-byte test binds this
+%     generator to that file - so an error at order 11 or above is caught,
+%     just not here.
+if T.order <= 10
+    for deg = 0:numel(nodes) - 1
+        names = ["bOrdPredict", "aOrdPredict", "bOrdCorrect", "aOrdCorrect"];
+        shifts = [0 0 1 1];
+        doubles = [false true false true];
+        for f = 1:4
+            got = gjToolbox.Rat(0);
+            row = T.(names(f));
+            for i = 1:numel(nodes)
+                got = got + row(i) * gjToolbox.Rat(int64(nodes(i) + shifts(f))^deg);
+            end
+            m1 = gjToolbox.Rat(int64(top + 1)^(deg + 1) - int64(top)^(deg + 1), ...
+                int64(deg + 1));
+            if doubles(f)
+                m2 = gjToolbox.Rat(int64(top + 1)^(deg + 2) - int64(top)^(deg + 2), ...
+                    int64(deg + 2));
+                want = gjToolbox.Rat(int64(top + 1)) * m1 - m2;
+            else
+                want = m1;
+            end
+            if got ~= want
+                problems(end + 1) = sprintf(...
+                    '%s is not exact on u^%d: %s vs %s', names(f), deg, ...
+                    string(got), string(want));                   %#ok<AGROW>
+            end
         end
     end
 end

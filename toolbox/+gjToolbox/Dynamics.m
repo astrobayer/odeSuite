@@ -112,6 +112,8 @@ classdef Dynamics
 %     accelAndGradient  Counted acceleration and partials at column 1.
 %                   INPUTS t, R, V. OUTPUTS A [n x m]; Gr, Gv [n x n]; Gp
 %                   [n x p].
+%     withBudget    A copy counting into a FRESH counter. INPUT budget
+%                   gjToolbox.Budget (optional, one is made). OUTPUT dyn.
 %     withPhase     A copy counting against another phase. INPUT phase
 %                   (string | gjToolbox.Phase | double). OUTPUT dyn.
 %     withSource    A copy bound to a replacement source, rebound.
@@ -290,6 +292,24 @@ classdef Dynamics
                 phase
             end
             obj.Phase = gjToolbox.Budget.indexOf(phase);
+        end
+
+        function obj = withBudget(obj, budget)
+            %WITHBUDGET A copy counting into a counter of its OWN.
+            %   The opposite of withPhase, and it exists for the opposite
+            %   reason. The Budget is a handle and is normally SHARED, so
+            %   one run has one counter however many phase views of the
+            %   dynamics the kernel makes. gjToolbox.propagateBatch runs K
+            %   INDEPENDENT arcs from one model, and sharing the counter
+            %   across them would make every member's force-evaluation
+            %   count the running total of all the members before it -
+            %   silently, and only in the serial path, where the workers
+            %   are not separate processes to keep them apart.
+            arguments
+                obj (1, 1) gjToolbox.Dynamics
+                budget (1, 1) gjToolbox.Budget = gjToolbox.Budget()
+            end
+            obj.Budget = budget;
         end
 
         function obj = withSource(obj, src)

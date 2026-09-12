@@ -71,6 +71,18 @@ function sol = propagate(dyn, tspan, r0, v0, varargin)
 %     document is reachable through this function and is not restated here.
 %
 %   WARNINGS
+%     gjToolbox:propagate:parallelIgnored  opts.Parallel is not "off" and
+%                                        this is ONE ARC, which is
+%                                        sequential by construction: the
+%                                        sums step n+1 reads are the ones
+%                                        step n closed. The option is
+%                                        honoured by
+%                                        gjToolbox.propagateBatch, which
+%                                        divides a batch BETWEEN arcs.
+%                                        Accepting it here in silence is
+%                                        how a run gets budgeted for four
+%                                        workers and takes four times as
+%                                        long with nothing to point at.
 %     gjToolbox:propagate:discontinuity  The smoothness monitor flagged an
 %                                        UNDECLARED discontinuity. The force
 %                                        model should have declared it as a
@@ -230,6 +242,20 @@ rectifications = 0;
 userStopped = false;
 startEvals = dyn.Budget.total;
 warnings = strings(0, 1);
+
+% R4: AN OPTION THIS FUNCTION CANNOT HONOUR IS SAID OUT LOUD. Parallel was
+% accepted by gjToolbox.Options and read by nothing until
+% gjToolbox.propagateBatch existed; a single arc still cannot honour it, and
+% the difference between "ignored" and "not applicable here" is the whole
+% content of the warning.
+if opts.Parallel ~= "off"
+    msg = sprintf(['Parallel = "%s" was requested for a SINGLE ARC, ' ...
+        'which is sequential by construction and cannot use it. ' ...
+        'gjToolbox.propagateBatch divides a batch between arcs, which is ' ...
+        'where the option applies.'], opts.Parallel);
+    warning('gjToolbox:propagate:parallelIgnored', '%s', msg);
+    warnings(end + 1) = string(msg);
+end
 
 startupOpts = {};
 if ~isempty(resume)
@@ -458,8 +484,13 @@ end
 % rotation, and the last bit of a sum is order-dependent - so a resume that
 % rebuilt the buffer canonically reproduced the long arc to one ulp and no
 % further. Aw and Slot come across verbatim so the arithmetic is identical.
+%
+% AND IT SAYS WHICH FORMULATION PRODUCED IT. gjToolbox.altStormerCowell
+% returns the same Solution type with a window that carries NO sums; without
+% the marker, restart() would hand that window to this kernel and resume an
+% arc nobody computed. Decision D-87.
 window = state.Aw(:, mod(state.Slot + (0:state.M - 1), state.M) + 1);
-sums = struct('sHalf', state.sHalf, 'S', state.S, ...
+sums = struct('Formulation', "summed", 'sHalf', state.sHalf, 'S', state.S, ...
     'A', reshape(window, state.n, state.m, state.M), 'Node', state.Node, ...
     'Aw', state.Aw, 'Slot', state.Slot, 'R', state.R, 'V', state.V);
 

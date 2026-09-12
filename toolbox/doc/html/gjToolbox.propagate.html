@@ -82,7 +82,19 @@
     document is reachable through this function and is not restated here.
 </pre>
 <h2>WARNINGS</h2>
-<pre>    gjToolbox:propagate:discontinuity  The smoothness monitor flagged an
+<pre>    gjToolbox:propagate:parallelIgnored  opts.Parallel is not "off" and
+                                       this is ONE ARC, which is
+                                       sequential by construction: the
+                                       sums step n+1 reads are the ones
+                                       step n closed. The option is
+                                       honoured by
+                                       gjToolbox.propagateBatch, which
+                                       divides a batch BETWEEN arcs.
+                                       Accepting it here in silence is
+                                       how a run gets budgeted for four
+                                       workers and takes four times as
+                                       long with nothing to point at.
+    gjToolbox:propagate:discontinuity  The smoothness monitor flagged an
                                        UNDECLARED discontinuity. The force
                                        model should have declared it as a
                                        breakpoint; a multistep method

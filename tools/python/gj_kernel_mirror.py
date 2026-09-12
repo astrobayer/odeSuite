@@ -92,7 +92,8 @@ def tables(order):
         for name in ("bSummed", "aSummed", "interpB", "interpA"):
             C[name] = [[float(x) for x in row] for row in T[name]]
         for name in ("bPredict", "bPredictStep", "aPredict", "bCorrect",
-                     "aCorrect"):
+                     "aCorrect", "bOrdPredict", "aOrdPredict", "bOrdCorrect",
+                     "aOrdCorrect"):
             C[name] = [float(x) for x in T[name]]
         C["errorConst"] = {k: float(v) for k, v in T["errorConst"].items()}
         _TABLES[order] = C

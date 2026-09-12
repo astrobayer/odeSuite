@@ -50,7 +50,13 @@
                                       would be a reshape at every use.
     Columns       struct [1 x 1]      The ColumnMap, so Phi can be sliced
                                       back out.
-    Sums          struct [1 x 1]      Final sHalf and S with their
+    Sums          struct [1 x 1]      .Formulation, "summed" or
+                                      "ordinate", says WHICH KERNEL
+                                      produced the rest of this struct -
+                                      gjToolbox.altStormerCowell returns
+                                      the same Solution type and stores no
+                                      sums at all. Then, for a summed run,
+                                      final sHalf and S with their
                                       compensation terms, and the
                                       acceleration window, and the final
                                       state in the coordinates the kernel
@@ -111,6 +117,10 @@
     gjToolbox:solution:discontinuous  append() was given an arc that does
                                    not continue this one.
     gjToolbox:solution:export      An unsupported file extension.
+    gjToolbox:solution:formulation restart() or append() was given a
+                                   solution the summed kernel did not
+                                   produce, or two solutions from
+                                   different formulations.
     gjToolbox:encke:resume         restart() was given a dynamics whose
                                    Encke reference does not match the one
                                    that produced this solution - one has a

@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.propagateBatch</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.propagateBatch</h1>
+<p class="lead">K independent arcs from one model, in parallel where a pool exists.</p>
+<pre>PROPAGATEBATCH K independent arcs from one model, in parallel where a pool exists.
+  THE ONE PLACE IN THIS TOOLBOX WHERE PARALLELISM PAYS. A Gauss-Jackson
+  arc is sequential by construction - every step needs the sums the
+  previous step closed - so there is nothing inside one arc to divide.
+  Between arcs there is everything: an ensemble, a Monte-Carlo cloud, a
+  constellation, the members of a batch least-squares iteration. Each is
+  independent, each is minutes long, and the only shared object is the
+  force model, which is exactly the thing worth constructing once.
+
+  CONSTRUCT ONCE, PREPARE PER MEMBER. Building a spherical-harmonic model
+  parses a coefficient file; preparing it against a span does not. This
+  function takes ONE constructed gjToolbox.Dynamics and lets
+  gjToolbox.propagate prepare it per member, which is the split
+  gjToolbox.DynamicsSource was designed around.
+
+  ANTI-PATTERNS, NAMED SO THEY ARE NOT TRIED. None of these is a missing
+  feature; each is a measurement that has already been made.
+    parfor over STEPS. Impossible, not slow: step n+1 reads the sums step
+      n closed. Any "parallel multistep integrator" is either a different
+      method or a wrong one.
+    parfor over the three SPATIAL COMPONENTS. The work per component is a
+      dot product of order+1 terms - tens of nanoseconds - against a
+      parfor iteration overhead of microseconds. Three orders of
+      magnitude the wrong way.
+    gpuArray for n = 6. Kernel launch latency is tens of microseconds and
+      the whole step is tens of microseconds. A GPU pays when the FORCE
+      MODEL is a large field evaluated at many points, which is a
+      property of the model and not of the integrator.
+    STARTING A POOL inside this function. The caller owns the pool: its
+      size, its profile, its lifetime, and the fact that starting one
+      costs seconds. This function detects a pool and never creates one.
+
+  WHEN THE BATCH IS SLOWER THAN SERIAL. A parfor iteration costs on the
+  order of a millisecond in dispatch and result transfer. An arc of N
+  steps at a force-model cost of c seconds per evaluation costs about
+  2*N*c, so the batch pays when 2*N*c exceeds a millisecond - at N = 1440
+  (one day at h = 60 s) that is c &gt; 350 ns, which every real force model
+  exceeds by two orders of magnitude. It is the TOY models, and only
+  those, that run faster serially.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    sols = gjToolbox.propagateBatch(dyn, tspan, R0, V0)
+    sols = gjToolbox.propagateBatch(dyn, tspan, R0, V0, h)
+    sols = gjToolbox.propagateBatch(dyn, tspan, R0, V0, opts)
+    [sols, summary] = gjToolbox.propagateBatch(...)
+</pre>
+<h2>INPUTS</h2>
+<pre>    dyn    gjToolbox.Dynamics | gjToolbox.DynamicsSource | function_handle
+           The model, CONSTRUCTED ONCE and shared by every member.
+    tspan  double [1 x 2]  Offsets in seconds from opts.Epoch.
+    R0     double [n x K]  Initial positions, m. One COLUMN per member.
+    V0     double [n x K]  Initial velocities, m/s. Same size as R0.
+    h      double [1 x 1]  Step size, s, shared by every member.
+    opts   gjToolbox.Options [1 x 1] or [1 x K]  One option set shared by
+           every member, or one per member. A per-member array is what
+           makes a constellation of different step sizes one call.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    sols     cell [1 x K]  Member k holds a gjToolbox.Solution, or the
+             MException that member threw. A CELL AND NOT AN OBJECT
+             ARRAY, because a failed member has no Solution to put in the
+             slot and a NaN-filled one would be the exact silent
+             degradation this toolbox refuses (rule R4).
+    summary  struct [1 x 1]  The aggregate, measured from the members
+             rather than predicted. Fields:
+               .Members      double  K.
+               .Succeeded    double  how many returned a Solution.
+               .Failed       double [1 x F]  indices that threw.
+               .ForceEvals   double  total over the members that ran.
+               .WorstLte     double  largest .LteMax over those members.
+               .Warnings     string [W x 1]  every member warning, with
+                             its member index.
+               .Parallel     logical  whether parfor was actually used.
+               .Workers      double   pool size, 0 when serial.
+               .WallTime     double   seconds for the whole batch.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:propagateBatch:members  R0 and V0 disagree in size, or
+                                      there are no members.
+    gjToolbox:propagateBatch:options  The fifth argument is neither a step
+                                      size nor a gjToolbox.Options; an
+                                      options array is neither scalar nor
+                                      1-by-K; or the members disagree
+                                      about Parallel or Verbose, which
+                                      are batch-level and have no
+                                      per-member meaning.
+    A member's own error is NOT raised: it is caught and returned in that
+    member's slot, because one bad initial state must not cost the other
+    K-1 arcs. Every identifier gjToolbox.propagate documents can therefore
+    appear inside sols{k} rather than being thrown.
+</pre>
+<h2>WARNINGS</h2>
+<pre>    gjToolbox:propagateBatch:noPool      opts.Parallel is "batch" and
+                                         there is no pool to use - either
+                                         the Parallel Computing Toolbox is
+                                         absent or no pool is open. The
+                                         batch runs SERIALLY and says so
+                                         once, because silently running
+                                         serially is how a run that was
+                                         budgeted for four workers takes
+                                         four times as long with nothing
+                                         to point at.
+    gjToolbox:propagateBatch:memberFailed  At least one member threw. The
+                                         message names how many and the
+                                         first identifier; the details are
+                                         in sols and in summary.Failed.
+</pre>
+<h2>ACCURACY</h2>
+<pre>    NONE OF ITS OWN. Every member is one gjToolbox.propagate call on its
+    own grid with its own budget, so a batch result is bit-for-bit what
+    the same member computes alone - which is a test in tBatch, not a
+    claim here.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    1 Resolve the options to a 1-by-K array, one per member.
+    2 Decide ONCE whether a pool exists: opts.Parallel must be "batch",
+      the Parallel Computing Toolbox must be installed and licensed, and
+      gcp("nocreate") must return a pool. Any of the three missing means
+      serial, with the warning above.
+    3 Run the members, each with its OWN gjToolbox.Budget, catching a
+      member's error into its slot.
+    4 Aggregate. Every number in the summary is read from what came back.
+</pre>
+<h2>LIMITATIONS</h2>
+<pre>    The progress report under opts.Verbose is one line per member, written
+    where the member ran. Under parfor that is a worker, and MATLAB
+    relays worker output to the client as it arrives - so the lines come
+    in COMPLETION order and not in member order. A DataQueue would order
+    them and would also make this function name a Parallel Computing
+    Toolbox class in its own source, which the rule that this toolbox
+    runs without that toolbox forbids.
+
+    opts.Parallel and opts.Verbose are BATCH-LEVEL. With a per-member
+    options array they must agree across the members, because neither has
+    a per-member meaning; disagreement is refused rather than resolved.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    mu = 3.986004418e14;
+    r = [6878e3; 0; 0];
+    v = [0; sqrt(mu / 6878e3); 0];
+    R0 = r + [0 100 200; 0 0 0; 0 0 0];      % three members
+    V0 = repmat(v, 1, 3);
+    [sols, s] = gjToolbox.propagateBatch(gjToolbox.referenceTwoBody(mu), ...
+        [0 3600], R0, V0, gjToolbox.Options(Order = 8, Step = 60));
+    s.ForceEvals
+    sols{1}.report();
+
+  See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.DYNAMICS, GJTOOLBOX.OPTIONS,
+  GJTOOLBOX.COMPARE.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

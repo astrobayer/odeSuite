@@ -4223,6 +4223,81 @@ time a prompt's stated tolerance has been wrong in the same direction** - D-72
 was the along-track exponent band - and the response is the same: measure
 first, then write the band.
 
+**D-87 THE FORMULATION TRAVELS WITH THE SOLUTION.** `gjToolbox.altStormerCowell`
+returns the same `gjToolbox.Solution` type as `gjToolbox.propagate` - it has to,
+or `gjToolbox.compare` could not read it and the whole comparison would need a
+second set of tools. But the two store DIFFERENT THINGS in `.Sums`: the summed
+kernel stores `sHalf`, `S` and the window; the ordinate form has no sums at all,
+which is the entire content of the word "ordinate".
+
+Without a marker, `Solution.restart` on an ordinate arc would hand that window
+to a seeded startup, which would rebuild `sHalf` and `S` from it and continue
+with the SUMMED recursion. The result is convergent, plausible, correct-looking,
+and a continuation of a run nobody made. `Solution.append` has the same hole:
+two arcs can meet smoothly in time and space and still be two integrators'
+answers.
+
+So `.Sums.Formulation` is `"summed"` or `"ordinate"`, `restart` refuses anything
+but `"summed"`, `append` refuses a mismatched pair before it checks contiguity,
+and `report()` reads its own header from the field rather than printing
+"Gauss-Jackson solution" over an arc the Gauss-Jackson kernel did not produce
+(R3). **A missing field reads as `"summed"`**, in one place, because a Solution
+saved before the marker existed was produced by the only kernel there was.
+
+**D-88 THE t^2 ALONG-TRACK GROWTH IS NOT THE DISCRIMINATOR, and the L8.2 prompt
+says it is.** The component prompt asks for a test that the ordinate form's
+along-track error "grows as t^2 with a fitted exponent of 2.0 +- 0.2", listed as
+the executable form of the review's central finding. Measured on the mirror at
+order 8, h = 60 s, against the exact Kepler solution at 0.5, 1, 2, 3, 4 and 5
+days:
+
+| T, days | 0.5 | 1 | 2 | 3 | 4 | 5 |
+|---|---:|---:|---:|---:|---:|---:|
+| ordinate, m | 4.588e-03 | 1.842e-02 | 7.374e-02 | 1.660e-01 | 2.951e-01 | 4.612e-01 |
+| summed, m | 4.746e-06 | 1.880e-05 | 7.512e-05 | 1.687e-04 | 2.999e-04 | 4.688e-04 |
+| ratio | 967 | 980 | 982 | 984 | 984 | 984 |
+
+Fitted exponents: **ordinate 2.002, summed 1.995.** Both. The exponent is
+Kepler's along-track amplification of ANY per-step error - a property of the
+orbit - and asserting it of one form only would read as a discriminator and
+discriminate nothing. `tStormerCowell` therefore asserts it of BOTH and puts the
+discrimination in the CONSTANT, where the measurement actually is: a factor of
+about 980 in position and, at half a day, 5569 in relative energy (1.86e-11
+against 3.34e-15).
+
+**Third prompt band corrected by measurement** - D-72 was the along-track
+exponent, D-86 the summed-versus-ordinate agreement, this one the exponent's
+discriminating power. The rule holds: measure first, then write the band.
+
+**D-89 `Parallel` AND `Verbose` WERE ACCEPTED AND READ BY NOTHING.** Both are
+`gjToolbox.Options` fields that `Options` validated and no code ever looked at -
+a live R4 violation in shipped code, and the quiet kind: a run budgeted for four
+workers takes four times as long with nothing to point at. L8.5 closes both.
+
+`gjToolbox.propagateBatch` reads them; `gjToolbox.propagate` now WARNS
+(`gjToolbox:propagate:parallelIgnored`) that a single arc is sequential by
+construction and cannot honour `Parallel`. The batch passes `Parallel = "off"`
+to each member so that correct warning never becomes noise. Three further
+decisions inside that one:
+
+1. **The batch never starts a pool.** The caller owns its size, its profile and
+   the seconds it costs to start. No pool plus `Parallel = "batch"` is a
+   WARNING and a serial run, not a silent serial run and not an error.
+2. **`gcp` is never called until `versionInfo` says the Parallel Computing
+   Toolbox exists.** Calling it first is an error, not a `false`, and it would
+   take down a serial batch that never wanted a pool. CI is exactly that
+   machine.
+3. **`Parallel` and `Verbose` are BATCH-LEVEL.** With a per-member options
+   array they must agree across members: neither has a per-member meaning, and
+   taking member 1's and ignoring the rest is the silent resolution the
+   identifier refuses.
+
+And `gjToolbox.Dynamics.withBudget` exists because `Budget` is a HANDLE.
+`withPhase` deliberately shares it - one counter per run, many phase views.
+A batch needs the opposite, and without it every member of a SERIAL batch would
+report the running total of the members before it: correct under `parfor`, where
+the workers are separate processes, and wrong only where it could be debugged.
+
 ---
 
 ## 5a.4 Errata found while building L0
@@ -4313,12 +4388,12 @@ first, then write the band.
 | **L0** | Foundation | 01, 02, 03, 04 | ☑ **DONE** · `run_gjToolbox` GREEN on R2026a/Linux, 2026-08-01: 101/101, 0 failed, 0 incomplete, 2.18 s, manifest and static checks clean, warning inventory empty · see §5a |
 | **L1** | Coefficients | 05, 06, 07 | ☑ **BUILT and GREEN on CI 2026-09-11**, plus the four ORDINATE rows added 2026-09-11 for L8.2 (D-85); a ninth `coeffVerify` property covering them is owed · tCoeffGenerate 97/97, tCoeffTables 108/108, tCoeffVerify 41/41, tRat 26/26 |
 | **L2** | Time | 08 | ☑ **BUILT and GREEN on CI 2026-09-11** · tGrid 34/34 · the open failure was a leap-second adjustment added in days (D-60) |
-| **L3** | The dynamics interface | 09, 10, 11, 24 | ☑ **BUILT and GREEN on CI 2026-09-11, L3.4 included** · tGjDynamics 21/21, tReference 23/23, tVariational 12/12, tEncke 14/14 · the critical path is complete · decisions D-63 to D-66 |
+| **L3** | The dynamics interface | 09, 10, 11, 24 | ☑ **BUILT and GREEN on CI 2026-09-11, L3.4 included** · tGjDynamics 22/22 (withBudget added for L8.5, D-89), tReference 23/23, tVariational 12/12, tEncke 14/14 · the critical path is complete · decisions D-63 to D-66 |
 | **L4** | Numerical kernels | 12, 13, 14, 15, 16, 17, 18 | ☑ **BUILT and GREEN on CI 2026-09-11** · tCompensated 6/6, tStartup 16/16, tStep 18/18, tInterpolant 20/20, tLte 8/8, tEvents 6/6, tReseed 6/6 |
 | **L5** | Planning | 46 | ☑ **BUILT and GREEN on CI 2026-09-11** · tPlan 14/14, tGjOptions 9/9 |
 | **L6** | Driver and results | 19, 20, 21, 22 | ☑ **BUILT and GREEN on CI 2026-09-11** · tGjPropagate 20/20, tSolution 9/9, tGjSelectStep 5/5, tExamples 10/10 |
 | **L7** | Diagnostics | 27, 28, 29 | ☑ **BUILT and GREEN on CI 2026-09-11** · tInvariants 11/11, tFrames 9/9, tGjCompare 11/11 · decisions D-67 to D-75 · the C prototype in `csrc/` is measured and NOT shipped |
-| **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ☐ |
+| **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 BUILT, MATLAB verdict owed** · `gjToolbox.altStormerCowell` + tStormerCowell 20 tests, `gjToolbox.propagateBatch` + tBatch 13 tests, `gjToolbox.Dynamics.withBudget` · decisions D-87 to D-89 · L8.1 `altRkn1210`, L8.3 `altIrkGauss` and L8.4 remain |
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ◐ **L9.5 work-precision GREEN on CI 2026-09-11 (677 / 677), the rest waits on L8** · `gjToolbox.workPrecision` + tWorkPrecision 21 tests, `buildtool bench` is live · decisions D-80, D-81 · the other five components need the alternative integrators they compare against |
 | **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |
 
@@ -4440,6 +4515,26 @@ int64 ceiling of D-85, which this repository had already measured and recorded f
 **And the `perf` tag is green too, 2026-09-11: 690 / 690, `gate : GREEN`.** Run 34643068646, a
 `Full` dispatch on the same commit, tags `unit property contract precision regression perf`. It
 carries the work-precision deliverable (D-84) and confirms D-79's three repairs (D-83).
+
+### The L8.2 + L8.5 round: the count predicted before the run
+
+Written before anything was dispatched, reconciled three ways. Two new classes, neither
+parameterised, and one test added to an existing class:
+
+| class | unit | property | contract | precision | perf | declared |
+|---|---:|---:|---:|---:|---:|---:|
+| `tStormerCowell` (new) | 5 | 5 | 8 | 1 | 1 | **20** |
+| `tBatch` (new) | 3 | 2 | 7 | - | 1 | **13** |
+| `tGjDynamics` (+1) | - | - | +1 | - | - | 20 -> **21** declared, 21 -> 22 executed |
+
+`tGjDynamics` declares one fewer than it executes: `tBindingsAgreeBitForBit` is parameterised
+over `binding = {scalar, vectorized}` and runs twice.
+
+**Default tier (`unit property contract precision regression`): 678 + 19 + 12 + 1 = 710.**
+**`Full` tier (the same plus `perf`): 691 + 20 + 13 + 1 = 725.**
+
+The `Full` baseline is 691 and not the 690 that was measured, because the ordinate-coefficient
+round added one `unit` test after that dispatch.
 
 ---
 

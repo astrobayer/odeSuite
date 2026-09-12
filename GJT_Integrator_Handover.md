@@ -4105,6 +4105,124 @@ to read; the slope is a property of the sweep as much as of the integrator.**
 The function's own help says a slope near zero means the floor was reached
 inside the sweep, and this is that sentence in numbers.
 
+**D-85 THE ORDINATE COEFFICIENTS, AND THE SHORTCUT THAT DID NOT WORK.** L8.2
+`altStormerCowell` needs the NON-summed recursion on this stencil. The
+component prompt says to "share gjToolbox.coeffTables and do not duplicate
+them - the whole point is that only the STEPPING RECURSION differs", which
+reads as though the shipped rows suffice. They do not, and finding out why is
+the useful part.
+
+**The algebraic shortcut, and its falsification.** Differencing the summed
+corrector against node n and eliminating the running sums gives an exact
+rearrangement that needs no new coefficients at all:
+
+    base_v = v_n + h (a_n/2 - b_c . W_n)        ( = h * sHalf_(n+1) )
+    base_r = r_n + h * base_v - h^2 a_c . W_n   ( = h^2 * S_(n+1)   )
+
+The mirror refused it. Agreement held for ONE step (2.3e-10 m) and broke at
+the second (5.1e-06 m). The cause is PECE: the corrector is evaluated against
+a window ending in the PREDICTED-state acceleration, and the window is then
+refreshed with the CORRECTED-state one, so the invariant the rearrangement
+rests on - `v_n = h (s_n + b_c . W_n)` against the STORED window - is false by
+6.1e-08 m/s and 7.9e-07 m per step. Measured, not reasoned: the identity is
+exact in the mathematics and wrong in the implementation, and only running it
+says so.
+
+**So the rows are derived and shipped.** Four per order, in `coeffData`:
+
+| row | what | interval and basis |
+|---|---|---|
+| `bOrdPredict` | velocity, explicit | int over [top, top+1], basis ends at top |
+| `aOrdPredict` | position, explicit | double int, same |
+| `bOrdCorrect` | velocity, implicit | basis ends at top+1; translation invariance makes this the same quadrature over [top-1, top] |
+| `aOrdCorrect` | position, implicit | double int, same |
+
+The position rows use Cauchy's repeated-integral identity,
+`int_lo^hi int_lo^tau f = int_lo^hi (hi - u) f(u) du`, so one quadrature does
+the work of two and stays an exact rational. Nesting two would have been a
+second place to be wrong.
+
+**Three independent confirmations, none of them internal.**
+
+1. **Published oracles.** The velocity rows ARE the classical Adams-Bashforth
+   and Adams-Moulton coefficients. At order 4, `bOrdPredict` reversed is
+   `1901/720, -1387/360, 109/30, -637/360, 251/720` and `bOrdCorrect` reversed
+   is `251/720, 323/360, -11/30, 53/360, -19/720`. Both generators check
+   against the published tables and refuse to write on a mismatch.
+2. **Exactness on every monomial the stencil can represent**, for all four
+   rows at all thirteen orders, against the integral in closed form rather
+   than against another row - so a mistake shared with the derivation cannot
+   hide.
+3. **The measured penalty reproduces v1.8's.** The component prompt quotes
+   "~930x worse position error and ~1000x worse energy on a 5-day, 74-orbit
+   Kepler arc at h = 60 s, order 8", numbers that came from v1.8. Built on
+   these rows and run in the mirror: **980x position** (4.612e-01 m against
+   4.705e-04 m) and **1112x energy** (1.870e-10 against 1.682e-13 relative).
+   Agreement to within 5 and 11 per cent, from a derivation that never saw
+   v1.8. These are v1.8's coefficients.
+
+**The bit budget was checked before anything was written**, because §11.3
+records that it is tighter than the prompt assumed. The new rows reach 55 bits
+at order 14 against the 59 the existing rows already reach and the 63 a signed
+int64 holds. They fit, and they do not raise the file's own ceiling - the
+reported peak widths, 16/28/48/59 at orders 4/8/12/14, are unchanged.
+
+**AND THE FIRST RUN FOUND A DEFECT IN THE CHECK, not in the coefficients.**
+The MATLAB `iValidate` ran the new exactness check at every order and
+overflowed: `78787040617557 * 124416 needs more than 63 bits`, from
+`gjToolbox.Rat`, which refuses to fall back to double and is right to.
+
+**The project had already measured this exact ceiling and written it down.**
+`tCoeffGenerate`'s own parameter comment says evaluating a row against `k^d`
+"forms intermediates reaching 59 bits at order 10 and 87 at order 14 … so the
+exhaustive exactness check simply cannot run here above order 10". That is a
+property of the stencil, not of which row, and the new check hits it in the
+same place: measured at 53 bits at order 10 and 66 at order 11. The check is
+now guarded at order 10, with the same division of labour the summed rows
+already use - `coeff_reference.py` runs the identical check in arbitrary
+precision at EVERY order and refuses to write on failure, and the
+byte-for-byte gate binds this generator to that file, so nothing above order
+10 is unchecked. The fix changes no emitted byte.
+
+The lesson is not about int64. It is that the constraint was already
+discovered, already measured, and already recorded one file away, and the new
+code was written without consulting it. **A repository that records its own
+measured limits only pays for that if they are read before the next thing is
+built on the same ground.**
+
+**One exclusion, deliberate and recorded rather than silent.** The ordinate
+rows are NOT in `tCoeffVerify`'s `rowTable`, which drives the fault-injection
+test that corrupts a row and asserts `gjToolbox.coeffVerify` notices. All
+eight of that function's properties are statements about the summed
+recursion, so a corrupted ordinate row would sail past it and the test would
+fail for a true reason. Their guard is elsewhere and is complete: `iValidate`
+checks exactness at every order and refuses to write, and the byte-for-byte
+gate compares the shipped file against a freshly validated generation. **A
+ninth `coeffVerify` property covering them is owed L1 work**, noted here
+rather than smuggled into this round.
+
+**D-86 THE SUMMED AND ORDINATE FORMS DO NOT AGREE TO ROUNDOFF, and L8.2's
+first test must not say they do.** The component prompt asks for: "over a
+SHORT arc (a few orbits) it agrees with the summed form to within the expected
+roundoff difference - this validates the shared coefficients." Measured over
+two orbits at h = 60 s, the difference is **3.95e+01 m at order 4, 3.16e-04 m
+at order 8, 7.2e-08 m at order 12** - truncation, not roundoff, because the
+two methods share an ORDER and not an error constant.
+
+What is true, and what the test will assert instead, is that the difference
+**converges at the method order**. Order 8, two orbits, |summed - ordinate|:
+
+| h | 240 | 120 | 60 | 30 |
+|---|---:|---:|---:|---:|
+| difference, m | 5.330e+01 | 1.537e-01 | 3.160e-04 | 4.742e-07 |
+| rate | - | 8.44 | 8.93 | 9.38 |
+
+approaching the 10 that order 8 predicts. That validates the shared stencil
+and the derivation without asserting a false equality. **This is the second
+time a prompt's stated tolerance has been wrong in the same direction** - D-72
+was the along-track exponent band - and the response is the same: measure
+first, then write the band.
+
 ---
 
 ## 5a.4 Errata found while building L0
@@ -4193,7 +4311,7 @@ inside the sweep, and this is that sentence in numbers.
 | Level | Name | Components | Status |
 |---|---|---|---|
 | **L0** | Foundation | 01, 02, 03, 04 | ☑ **DONE** · `run_gjToolbox` GREEN on R2026a/Linux, 2026-08-01: 101/101, 0 failed, 0 incomplete, 2.18 s, manifest and static checks clean, warning inventory empty · see §5a |
-| **L1** | Coefficients | 05, 06, 07 | ☑ **BUILT and GREEN on CI 2026-09-11** · tCoeffGenerate 97/97, tCoeffTables 108/108, tCoeffVerify 41/41, tRat 26/26 |
+| **L1** | Coefficients | 05, 06, 07 | ☑ **BUILT and GREEN on CI 2026-09-11**, plus the four ORDINATE rows added 2026-09-11 for L8.2 (D-85); a ninth `coeffVerify` property covering them is owed · tCoeffGenerate 97/97, tCoeffTables 108/108, tCoeffVerify 41/41, tRat 26/26 |
 | **L2** | Time | 08 | ☑ **BUILT and GREEN on CI 2026-09-11** · tGrid 34/34 · the open failure was a leap-second adjustment added in days (D-60) |
 | **L3** | The dynamics interface | 09, 10, 11, 24 | ☑ **BUILT and GREEN on CI 2026-09-11, L3.4 included** · tGjDynamics 21/21, tReference 23/23, tVariational 12/12, tEncke 14/14 · the critical path is complete · decisions D-63 to D-66 |
 | **L4** | Numerical kernels | 12, 13, 14, 15, 16, 17, 18 | ☑ **BUILT and GREEN on CI 2026-09-11** · tCompensated 6/6, tStartup 16/16, tStep 18/18, tInterpolant 20/20, tLte 8/8, tEvents 6/6, tReseed 6/6 |
@@ -4305,6 +4423,19 @@ was fixed.
 One defect, and it is the kind only a contract test can see: `iRunCustom`'s contract errors were
 swallowed by `iRun`'s try/catch, which made a documented identifier unreachable and let a broken
 handed-in runner be filed as a failed configuration. D-82.
+
+**THE ORDINATE-COEFFICIENT ROUND IS GREEN, 2026-09-11: 678 / 678 passed, 0 failed, 0 incomplete,
+`gate : GREEN`, 85.32 s.** Run 34651293503 on commit `3f63ee1`, both jobs. Empty failure digest,
+empty warning inventory. Tier: CI only.
+
+**The prediction reconciles exactly.** Written before the run: one new test point,
+`tCoeffGenerate.tOrdinateRowsAreTheClassicalAdamsRows`, unparameterised, in the `unit` tag, with
+`scripts/count_tests.py` confirming the declared total moving 417 -> 418 and `unit` 127 -> 128 and
+nothing else touched. **Predicted 677 + 1 = 678; executed 678.** The `perf` total is therefore
+expected at 691 and has not been dispatched for this round - nothing here touches a `perf` test.
+
+**It took two rounds, and the first failure was in the CHECK rather than the coefficients** - the
+int64 ceiling of D-85, which this repository had already measured and recorded for the summed rows.
 
 **And the `perf` tag is green too, 2026-09-11: 690 / 690, `gate : GREEN`.** Run 34643068646, a
 `Full` dispatch on the same commit, tags `unit property contract precision regression perf`. It

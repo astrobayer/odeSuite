@@ -63,6 +63,23 @@
                                     before a_(n+1) exists.
       .bCorrect    double  [1 x M]  velocity corrector row, n = +half
       .aCorrect    double  [1 x M]  position corrector row
+      .bOrdPredict double  [1 x M]  ORDINATE rows. These belong to the
+      .aOrdPredict double  [1 x M]  NON-summed Stormer-Cowell recursion
+      .bOrdCorrect double  [1 x M]  and no Gauss-Jackson kernel reads
+      .aOrdCorrect double  [1 x M]  them. They ship so that
+                                    gjToolbox.altStormerCowell can run the
+                                    ordinate form on this same stencil,
+                                    which is what turns "the summed form
+                                    does not drift and the ordinate form
+                                    does" from an assertion into a
+                                    measurement. b integrates once, a
+                                    twice; Predict is explicit on a basis
+                                    ending at the current node, Correct is
+                                    implicit on one ending at the new node.
+                                    The velocity rows are the classical
+                                    Adams-Bashforth and Adams-Moulton
+                                    coefficients and are checked against
+                                    published values.
       .errorConst  struct  [1 x 1]  leading error constants: vPredict,
                                     vCorrect, rPredict, rCorrect
       plus &lt;name&gt;Num and &lt;name&gt;Den for every one of the above.

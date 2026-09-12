@@ -131,7 +131,9 @@ classdef tCoeffGenerate < matlab.unittest.TestCase
             tc.verifyEqual(C.M, T.M);
             tc.verifyEqual(C.nodes, T.nodes);
             for nm = ["bSummed", "aSummed", "bPredict", ...
-                      "bPredictStep", "aPredict", "bCorrect", "aCorrect"]
+                      "bPredictStep", "aPredict", "bCorrect", "aCorrect", ...
+                      "bOrdPredict", "aOrdPredict", "bOrdCorrect", ...
+                      "aOrdCorrect"]
                 exact = T.(nm);
                 num = C.(nm + "Num");
                 den = C.(nm + "Den");
@@ -268,7 +270,9 @@ classdef tCoeffGenerate < matlab.unittest.TestCase
             % answer about six per cent of the time.
             C = gjToolbox.coeffData(anyOrder);
             for nm = ["bSummed", "aSummed", "bPredict", ...
-                      "bPredictStep", "aPredict", "bCorrect", "aCorrect"]
+                      "bPredictStep", "aPredict", "bCorrect", "aCorrect", ...
+                      "bOrdPredict", "aOrdPredict", "bOrdCorrect", ...
+                      "aOrdCorrect"]
                 num = C.(nm + "Num");
                 den = C.(nm + "Den");
                 val = C.(nm);
@@ -371,6 +375,42 @@ classdef tCoeffGenerate < matlab.unittest.TestCase
     % =====================================================================
     methods (Test, TestTags = {'contract'})
 
+        function tOrdinateRowsAreTheClassicalAdamsRows(tc)
+            % [UNIT] AN EXTERNAL ORACLE, WHICH IS WORTH MORE THAN ANY
+            %   IDENTITY THIS FILE COULD CHECK: a published coefficient set
+            %   cannot share a mistake with the derivation that produced
+            %   these. The velocity halves of the ordinate rows ARE the
+            %   classical Adams-Bashforth (explicit) and Adams-Moulton
+            %   (implicit) coefficients, newest node last in our storage
+            %   order, so the published rows appear reversed.
+            %
+            %   Published values only exist for the low orders, which is why
+            %   this test stops at 5. Every order's rows are covered by the
+            %   exactness check inside the generator's own iValidate, which
+            %   runs on every call and refuses to write when it fails.
+            bashforth = { ...
+                2, {"23/12", "-4/3", "5/12"}; ...
+                3, {"55/24", "-59/24", "37/24", "-3/8"}; ...
+                4, {"1901/720", "-1387/360", "109/30", "-637/360", ...
+                    "251/720"}};
+            moulton = { ...
+                2, {"5/12", "2/3", "-1/12"}; ...
+                3, {"3/8", "19/24", "-5/24", "1/24"}; ...
+                4, {"251/720", "323/360", "-11/30", "53/360", "-19/720"}};
+            for k = 1:size(bashforth, 1)
+                order = bashforth{k, 1};
+                C = gjToolbox.coeffData(order);
+                want = tc.ratRow(bashforth{k, 2});
+                tc.verifyEqual(flip(C.bOrdPredict), want, 'AbsTol', 1e-15, ...
+                    sprintf('order %d bOrdPredict is not Adams-Bashforth', ...
+                    order));
+                want = tc.ratRow(moulton{k, 2});
+                tc.verifyEqual(flip(C.bOrdCorrect), want, 'AbsTol', 1e-15, ...
+                    sprintf('order %d bOrdCorrect is not Adams-Moulton', ...
+                    order));
+            end
+        end
+
         function tUnsupportedOrderIsRejected(tc)
             % [CONTRACT] Documented identifier, from both entry points.
             for bad = {1, 15, 16, 2.5, -4}
@@ -430,6 +470,21 @@ classdef tCoeffGenerate < matlab.unittest.TestCase
 
     % =====================================================================
     methods (Access = private)
+
+        function r = ratRow(~, cells)
+            % A published "a/b" row, as doubles. The literals in the test
+            % then read exactly as the printed table does, so checking them
+            % against the source is reading rather than arithmetic.
+            r = zeros(1, numel(cells));
+            for i = 1:numel(cells)
+                parts = split(string(cells{i}), "/");
+                if isscalar(parts)
+                    r(i) = double(parts(1));
+                else
+                    r(i) = double(parts(1)) / double(parts(2));
+                end
+            end
+        end
 
         function msg = firstDifference(~, produced, committed)
             % The first line on which the two texts differ, with both

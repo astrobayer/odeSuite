@@ -331,6 +331,17 @@ T.bPredictStep = repmat(gjToolbox.Rat(0), 1, T.M);
 for i = 1:T.M
     T.bPredictStep(i) = T.bPredict(i) + ext(i) / gjToolbox.Rat(2);
 end
+% THE ORDINATE ROWS. No Gauss-Jackson kernel reads these. They exist so that
+% gjToolbox.altStormerCowell can run the NON-summed recursion on this same
+% stencil, which is what turns "the summed form does not drift and the
+% ordinate form does" from an assertion into a measurement. The explicit
+% rows integrate over [top, top+1] on a basis ending at top; the implicit
+% rows need a basis ending at top+1, and translation invariance turns that
+% into the same quadrature over [top-1, top].
+T.bOrdPredict = iQuadWeights(nodes, top, top + 1);
+T.aOrdPredict = iDoubleQuadWeights(nodes, top, top + 1);
+T.bOrdCorrect = iQuadWeights(nodes, top - 1, top);
+T.aOrdCorrect = iDoubleQuadWeights(nodes, top - 1, top);
 % FULL moment vectors, not the truncated ones the rows use: see
 % iErrorConstants.
 T.errorConst = iErrorConstants(order, nodes, m, p);
@@ -405,7 +416,8 @@ function n = iPeakWidth(T)
 %IPEAKWIDTH Widest int64 in the derived tables, in bits. Instrumentation.
 n = 0;
 fields = ["bSummed", "aSummed", "bPredict", "bPredictStep", "aPredict", ...
-    "bCorrect", "aCorrect"];
+    "bCorrect", "aCorrect", "bOrdPredict", "aOrdPredict", "bOrdCorrect", ...
+    "aOrdCorrect"];
 for f = fields
     v = T.(f);
     for k = 1:numel(v)
@@ -443,6 +455,58 @@ if T.order == 2
         if w(i) ~= want(i)
             problems(end + 1) = ...
                 'order 2 quadrature is not Adams-Moulton';                %#ok<AGROW>
+        end
+    end
+end
+
+% 1b. THE ORDINATE ROWS, on every monomial the stencil can represent. The
+%     integral is formed in closed form here, not by comparison with another
+%     row, so a mistake shared with the derivation cannot hide.
+%
+%     ORDER 10 IS A MEASURED CEILING, not a taste, and it is the same one
+%     tCoeffGenerate already records for the summed rows: evaluating a row
+%     against k^d forms intermediates that reach 53 bits at order 10 and 66
+%     at order 11, against the 63 a signed int64 holds. Rat refuses to fall
+%     back to double, correctly, so the check cannot run here above 10.
+%     THE COVERAGE IS NOT LOST. coeff_reference.py runs this identical check
+%     in arbitrary precision at EVERY order and refuses to write the file
+%     when it fails, and tCoeffGenerate's byte-for-byte test binds this
+%     generator to that file - so an error at order 11 or above is caught,
+%     just not here.
+if T.order <= 10
+    for deg = 0:numel(nodes) - 1
+        names = ["bOrdPredict", "aOrdPredict", "bOrdCorrect", "aOrdCorrect"];
+        shifts = [0 0 1 1];
+        doubles = [false true false true];
+        for f = 1:4
+            got = gjToolbox.Rat(0);
+            row = T.(names(f));
+            for i = 1:numel(nodes)
+                got = got + row(i) * gjToolbox.Rat(int64(nodes(i) + shifts(f))^deg);
+            end
+            m1 = gjToolbox.Rat(int64(top + 1)^(deg + 1) - int64(top)^(deg + 1), ...
+                int64(deg + 1));
+            if doubles(f)
+                m2 = gjToolbox.Rat(int64(top + 1)^(deg + 2) - int64(top)^(deg + 2), ...
+                    int64(deg + 2));
+                want = gjToolbox.Rat(int64(top + 1)) * m1 - m2;
+            else
+                want = m1;
+            end
+            if got ~= want
+                problems(end + 1) = sprintf(...
+                    '%s is not exact on u^%d: %s vs %s', names(f), deg, ...
+                    string(got), string(want));                   %#ok<AGROW>
+            end
+        end
+    end
+end
+if T.order == 2
+    wantAB = [gjToolbox.Rat(5, 12), gjToolbox.Rat(-4, 3), gjToolbox.Rat(23, 12)];
+    for i = 1:3
+        if T.bOrdPredict(i) ~= wantAB(i)
+            problems(end + 1) = ...
+                'order 2 bOrdPredict is not Adams-Bashforth';  %#ok<AGROW>
         end
     end
 end
@@ -604,6 +668,40 @@ end
 end
 
 % =========================================================================
+function w = iDoubleQuadWeights(nodes, lo, hi)
+%IDOUBLEQUADWEIGHTS w_k = int_lo^hi int_lo^tau L_k(u) du dtau, exactly.
+%   CAUCHY'S REPEATED-INTEGRAL IDENTITY does this in one quadrature: the
+%   inner integral over [lo, tau], integrated again over [lo, hi], equals
+%   int_lo^hi (hi - u) f(u) du. Nesting two quadratures would work and would
+%   be a second place to be wrong.
+%
+%   This is the POSITION half of the ordinate form; iQuadWeights is the
+%   velocity half. One integration for v, two for r - which is the whole
+%   difference between an Adams method and a Stormer-Cowell one.
+M = numel(nodes);
+w = repmat(gjToolbox.Rat(0), 1, M);
+for i = 1:M
+    k = nodes(i);
+    others = nodes(nodes ~= k);
+    c = iPolyFromRoots(others);
+    den = int64(1);
+    for j = others
+        den = den * int64(k - j);
+    end
+    acc = gjToolbox.Rat(0);
+    for d = 1:numel(c)
+        if c(d) ~= 0
+            m1 = gjToolbox.Rat(int64(hi)^d - int64(lo)^d, int64(d));
+            m2 = gjToolbox.Rat(int64(hi)^(d + 1) - int64(lo)^(d + 1), ...
+                int64(d + 1));
+            acc = acc + gjToolbox.Rat(c(d)) * (gjToolbox.Rat(int64(hi)) * m1 - m2);
+        end
+    end
+    w(i) = acc / gjToolbox.Rat(den);
+end
+end
+
+% =========================================================================
 function b = iBinom(n, k)
 %IBINOM Binomial coefficient in int64, by the multiplicative recurrence.
 %   NCHOOSEK returns a double and would silently round past 2^53. n stays
@@ -745,6 +843,23 @@ lines = [
 "%                                     before a_(n+1) exists."
 "%       .bCorrect    double  [1 x M]  velocity corrector row, n = +half"
 "%       .aCorrect    double  [1 x M]  position corrector row"
+"%       .bOrdPredict double  [1 x M]  ORDINATE rows. These belong to the"
+"%       .aOrdPredict double  [1 x M]  NON-summed Stormer-Cowell recursion"
+"%       .bOrdCorrect double  [1 x M]  and no Gauss-Jackson kernel reads"
+"%       .aOrdCorrect double  [1 x M]  them. They ship so that"
+"%                                     gjToolbox.altStormerCowell can run the"
+"%                                     ordinate form on this same stencil,"
+"%                                     which is what turns ""the summed form"
+"%                                     does not drift and the ordinate form"
+"%                                     does"" from an assertion into a"
+"%                                     measurement. b integrates once, a"
+"%                                     twice; Predict is explicit on a basis"
+"%                                     ending at the current node, Correct is"
+"%                                     implicit on one ending at the new node."
+"%                                     The velocity rows are the classical"
+"%                                     Adams-Bashforth and Adams-Moulton"
+"%                                     coefficients and are checked against"
+"%                                     published values."
 "%       .errorConst  struct  [1 x 1]  leading error constants: vPredict,"
 "%                                     vCorrect, rPredict, rCorrect"
 "%       plus <name>Num and <name>Den for every one of the above."
@@ -825,7 +940,8 @@ for nm = ["bSummed", "aSummed"]
     L(end + 1) = "C." + nm + " = [ ...";                          %#ok<AGROW>
     L(end + 1) = iMatrix(v, @(x) iDbl(x)) + "];";                 %#ok<AGROW>
 end
-for nm = ["bPredict", "bPredictStep", "aPredict", "bCorrect", "aCorrect"]
+for nm = ["bPredict", "bPredictStep", "aPredict", "bCorrect", "aCorrect", ...
+        "bOrdPredict", "aOrdPredict", "bOrdCorrect", "aOrdCorrect"]
     v = T.(nm);
     L(end + 1) = "C." + nm + "Num = int64([ ...";                 %#ok<AGROW>
     L(end + 1) = iMatrix(v, @(x) iI64Literal(x.Num)) + "]);";          %#ok<AGROW>

@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.altStormerCowell</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.altStormerCowell</h1>
+<p class="lead">The non-summed ordinate form. NOT FOR PRODUCTION USE.</p>
+<pre>ALTSTORMERCOWELL The non-summed ordinate form. NOT FOR PRODUCTION USE.
+  NOT FOR PRODUCTION USE. This is the ordinate-form Stormer-Cowell
+  predictor-corrector - exactly what v1.8 shipped as its default - and it
+  is here to be MEASURED AGAINST, not to be run. On a 5-day, 74-orbit
+  Kepler arc at h = 60 s and order 8 it is 980x worse in position
+  (4.612e-01 m against 4.705e-04 m) and 1112x worse in relative energy
+  (1.870e-10 against 1.682e-13) than gjToolbox.propagate on the same grid,
+  from the same startup, at the same cost in force evaluations. Use
+  gjToolbox.propagate.
+
+  WHY IT EXISTS, and it is not a fallback.
+    1 THE CENTRAL CLAIM OF THIS TOOLBOX IS COMPARATIVE. Several tests
+      assert that the doubly summed form has no secular energy drift where
+      the non-summed form does. Without a real non-summed integrator to
+      run, those tests assert a property against nothing.
+    2 IT IS AN INDEPENDENT PATH THROUGH THE SAME STENCIL. The ordinate
+      rows integrate the same interpolating polynomial over the same
+      nodes, without the summed recurrences. A coefficient error that both
+      paths share is unlikely; one that only the kernel has shows up here.
+
+  WHAT THE DIFFERENCE ACTUALLY IS, because it is arithmetic and not
+  mathematics. Both forms are of the same order and have different error
+  constants, so over a SHORT arc they differ at TRUNCATION - and that
+  difference converges away at the method order (decision D-86). What
+  separates them over a long arc is where roundoff enters: the summed form
+  carries the second sum S as the primitive in a compensated accumulator,
+  so rounding enters at the scale of the per-step INCREMENT, while this
+  form re-forms the same quantity from r_n at every step, whose magnitude
+  is the orbit radius - seven million metres of significand spent to
+  express a metre of motion, 74 times an orbit.
+
+  WHAT IT SHARES, DELIBERATELY. The coefficient tables
+  (gjToolbox.coeffTables), the startup (gjToolbox.coreStartup), the grid
+  and the plan (gjToolbox.corePlan), the budget, and the return type. ONLY
+  THE STEPPING RECURSION DIFFERS, which is what makes the comparison mean
+  anything at all.
+
+  WHAT IT REFUSES, rather than ignoring. Events, variational columns, an
+  Encke reference, breakpoints and a seeded startup are all features of
+  gjToolbox.propagate that this file does not implement. It errors on each
+  of them; it never accepts one and integrates something else.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    sol = gjToolbox.altStormerCowell(dyn, tspan, r0, v0)
+    sol = gjToolbox.altStormerCowell(dyn, tspan, r0, v0, h)
+    sol = gjToolbox.altStormerCowell(dyn, tspan, r0, v0, opts)
+</pre>
+<h2>INPUTS</h2>
+<pre>    dyn    gjToolbox.Dynamics | gjToolbox.DynamicsSource | function_handle
+           The model. A bare @(t, r, v) is wrapped with no ceremony.
+    tspan  double [1 x 2]  Offsets in seconds from opts.Epoch.
+    r0     double [n x 1]  Initial position, m.
+    v0     double [n x 1]  Initial velocity, m/s.
+    h      double [1 x 1]  Step size, s. A shorthand for
+                           gjToolbox.Options(Step = h).
+    opts   gjToolbox.Options [1 x 1]  The full option set. Name-value
+                           trailing arguments are NOT accepted here: this
+                           is a comparison harness, and a harness builds
+                           ONE option set and hands the same object to
+                           both integrators.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    sol  gjToolbox.Solution [1 x 1]  The same type gjToolbox.propagate
+         returns, so gjToolbox.compare works on it directly. Its
+         sol.Sums.Formulation reads "ordinate", which is what stops
+         gjToolbox.Solution.restart from resuming it with the summed
+         kernel.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:altStormerCowell:state        r0 and v0 disagree in size.
+    gjToolbox:altStormerCowell:options      The fifth argument is neither
+                                            a step size nor an
+                                            gjToolbox.Options.
+    gjToolbox:altStormerCowell:unsupported  An option or a model asked for
+                                            a feature this formulation
+                                            does not implement: events,
+                                            variational columns, an Encke
+                                            reference, a breakpoint, or a
+                                            seeded startup. The message
+                                            names which, and says to use
+                                            gjToolbox.propagate.
+    Every identifier gjToolbox.corePlan, gjToolbox.coeffTables and
+    gjToolbox.coreStartup document is reachable through this function and
+    is not restated here.
+</pre>
+<h2>ACCURACY</h2>
+<pre>    WORSE THAN gjToolbox.propagate BY THE FACTORS IN THE FIRST PARAGRAPH,
+    which is the point of the file. The per-step truncation error is of
+    the same order as the summed kernel's with a different error constant;
+    the arc-length behaviour is not, and that is what is measured.
+
+    THE LOCAL ERROR ESTIMATE IS NOT AVAILABLE HERE and the diagnostics say
+    so with NaN rather than with a plausible number. Milne's device needs
+    the predictor and corrector error constants OF THE FORMULATION BEING
+    STEPPED; gjToolbox.coeffTables ships the summed pair, and reusing it
+    against ordinate increments would report an error estimate for an
+    integrator that did not run. Diagnostics.LteMax and .LteMean are
+    therefore NaN, always, whatever opts.EstimateError says.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    From the window W of the M = order+1 most recent accelerations, oldest
+    first, one PECE step is
+
+      [P] r* = r_n + h v_n + h^2 (aOrdPredict . W_n)
+          v* = v_n         + h   (bOrdPredict . W_n)
+      [E] a* = f(t_(n+1), r*, v*)
+      [C] r_(n+1) = r_n + h v_n + h^2 (aOrdCorrect . W_(n+1))
+          v_(n+1) = v_n         + h   (bOrdCorrect . W_(n+1))
+      [E] a_(n+1) = f(t_(n+1), r_(n+1), v_(n+1))
+
+    where W_(n+1) is W_n with its oldest entry dropped and a* appended, so
+    the corrector's stencil ENDS at the node being corrected. The velocity
+    rows are the classical Adams-Bashforth and Adams-Moulton coefficients;
+    the position rows are their twice-integrated twins, formed with
+    Cauchy's repeated-integral identity. Exactly two force evaluations per
+    step, the same as the summed kernel: the comparison is at equal cost.
+
+    THE FINAL [E] IS NOT OPTIONAL, for the same reason it is not optional
+    in gjToolbox.coreStep: what enters the window is the acceleration at
+    the CORRECTED state, not the one at the predicted state that was used
+    to correct it. Storing the latter costs an order and still looks like
+    a working integrator.
+</pre>
+<h2>LIMITATIONS</h2>
+<pre>    No events, no variational columns, no Encke, no breakpoints, no
+    restart, and no local error estimate. Each is refused rather than
+    ignored. It is not a drop-in substitute for gjToolbox.propagate and is
+    deliberately excluded from the substitutability contract test.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    mu = 3.986004418e14;
+    r0 = [6878e3; 0; 0];
+    v0 = [0; sqrt(mu / 6878e3); 0];
+    opts = gjToolbox.Options(Order = 8, Step = 60);
+    good = gjToolbox.propagate(gjToolbox.referenceTwoBody(mu), ...
+        [0 86400], r0, v0, opts);
+    bad  = gjToolbox.altStormerCowell(gjToolbox.referenceTwoBody(mu), ...
+        [0 86400], r0, v0, opts);
+    max(vecnorm(good.R - bad.R, 2, 2))    % the penalty, in metres
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson
+    integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357,
+    section 2, for the ordinate ("summed" versus "closed") distinction.
+    Hairer, E., Norsett, S. P. and Wanner, G. (1993). Solving Ordinary
+    Differential Equations I, III.10, for the Adams rows.
+
+  See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.COMPARE, GJTOOLBOX.CORESTEP,
+  GJTOOLBOX.COEFFTABLES.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

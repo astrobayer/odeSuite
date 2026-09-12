@@ -39,7 +39,13 @@ classdef Solution
 %                                       would be a reshape at every use.
 %     Columns       struct [1 x 1]      The ColumnMap, so Phi can be sliced
 %                                       back out.
-%     Sums          struct [1 x 1]      Final sHalf and S with their
+%     Sums          struct [1 x 1]      .Formulation, "summed" or
+%                                       "ordinate", says WHICH KERNEL
+%                                       produced the rest of this struct -
+%                                       gjToolbox.altStormerCowell returns
+%                                       the same Solution type and stores no
+%                                       sums at all. Then, for a summed run,
+%                                       final sHalf and S with their
 %                                       compensation terms, and the
 %                                       acceleration window, and the final
 %                                       state in the coordinates the kernel
@@ -100,6 +106,10 @@ classdef Solution
 %     gjToolbox:solution:discontinuous  append() was given an arc that does
 %                                    not continue this one.
 %     gjToolbox:solution:export      An unsupported file extension.
+%     gjToolbox:solution:formulation restart() or append() was given a
+%                                    solution the summed kernel did not
+%                                    produce, or two solutions from
+%                                    different formulations.
 %     gjToolbox:encke:resume         restart() was given a dynamics whose
 %                                    Encke reference does not match the one
 %                                    that produced this solution - one has a
@@ -252,7 +262,16 @@ classdef Solution
             %REPORT One call that says whether to trust the run.
             d = obj.Diagnostics;
             lines = strings(0, 1);
-            lines(end + 1) = "Gauss-Jackson solution";
+            % THE HEADER IS READ FROM THE RUN, not from the class name.
+            % gjToolbox.altStormerCowell returns this same type, and a
+            % report that called its output a Gauss-Jackson solution would
+            % be the one line of this file that is not measured (R3).
+            if iFormulationOf(obj.Sums) == "summed"
+                lines(end + 1) = "Gauss-Jackson solution, doubly summed";
+            else
+                lines(end + 1) = "Stormer-Cowell solution, ORDINATE " + ...
+                    "form - NOT the recommended kernel";
+            end
             lines(end + 1) = sprintf("  order %d, step %.17g s, %d nodes", ...
                 obj.Coefficients.Order, obj.Grid.Step, numel(obj.T));
             lines(end + 1) = sprintf("  span  [%.17g %.17g] s", ...
@@ -314,6 +333,22 @@ classdef Solution
                 obj (1, 1) gjToolbox.Solution
                 other (1, 1) gjToolbox.Solution
             end
+            % A FORMULATION MISMATCH IS A CATEGORY ERROR, and it is
+            % checked before contiguity because two such arcs CAN meet
+            % smoothly in time and space and still be two different
+            % integrators' answers. The joined Solution would carry one
+            % window and claim the other's provenance. Decision D-87.
+            mine = iFormulationOf(obj.Sums);
+            theirs = iFormulationOf(other.Sums);
+            if mine ~= theirs
+                error('gjToolbox:solution:formulation', ...
+                    ['These arcs were produced by different ' ...
+                     'formulations, "%s" and "%s". append() joins one ' ...
+                     'integrator''s arc to its own continuation; the ' ...
+                     'result here would be a trajectory neither kernel ' ...
+                     'computed, carrying one of the two windows.'], ...
+                    mine, theirs);
+            end
             gap = other.T(1) - obj.T(end);
             if abs(gap) > 4 * eps * max(abs(obj.T(end)), abs(obj.Grid.Step))
                 error('gjToolbox:solution:discontinuous', ...
@@ -364,6 +399,25 @@ classdef Solution
                 dyn (1, 1) gjToolbox.Dynamics
                 tspan (1, 2) double
             end
+            % THE STORED SUMS ARE THE SUMMED KERNEL'S, and only it can
+            % resume from them. gjToolbox.altStormerCowell stores an
+            % acceleration window and no sums, so a seeded startup would
+            % rebuild sHalf and S from that window and continue with the
+            % summed recursion - a perfectly convergent arc, and not a
+            % continuation of the one that was run. Refusing is the only
+            % honest answer; re-running the ordinate form from the final
+            % state is what the caller wants. Decision D-87.
+            form = iFormulationOf(obj.Sums);
+            if form ~= "summed"
+                error('gjToolbox:solution:formulation', ...
+                    ['This solution was produced by the "%s" ' ...
+                     'formulation, which stores no running sums. ' ...
+                     'restart() continues the summed Gauss-Jackson ' ...
+                     'kernel from ITS sums; there is nothing here for it ' ...
+                     'to continue. Call the same integrator again from ' ...
+                     'sol.R(end, :) and sol.V(end, :).'], form);
+            end
+
             % AN ENCKE SOLUTION'S CONIC TRAVELS WITH ITS SUMS. The stored
             % sums are expressed in the conic that was in force when the arc
             % ended - which, after a rectification, is not the one the
@@ -518,6 +572,20 @@ d.WallTime = a.WallTime + b.WallTime;
 d.DiscontinuitiesFlagged = a.DiscontinuitiesFlagged + ...
     b.DiscontinuitiesFlagged;
 d.Warnings = [a.Warnings(:); b.Warnings(:)];
+end
+
+% =========================================================================
+function f = iFormulationOf(sums)
+%IFORMULATIONOF The marker, or "summed" for a solution that predates it.
+%   BACKWARD COMPATIBILITY IS THE WHOLE REASON THIS IS A FUNCTION. A
+%   Solution saved before the marker existed has no field, and it was the
+%   summed kernel that produced it - there was no other kernel. Defaulting
+%   here, in one place, keeps that reading out of every caller.
+if isstruct(sums) && isfield(sums, 'Formulation')
+    f = string(sums.Formulation);
+else
+    f = "summed";
+end
 end
 
 % =========================================================================

@@ -123,6 +123,8 @@
     accelAndGradient  Counted acceleration and partials at column 1.
                   INPUTS t, R, V. OUTPUTS A [n x m]; Gr, Gv [n x n]; Gp
                   [n x p].
+    withBudget    A copy counting into a FRESH counter. INPUT budget
+                  gjToolbox.Budget (optional, one is made). OUTPUT dyn.
     withPhase     A copy counting against another phase. INPUT phase
                   (string | gjToolbox.Phase | double). OUTPUT dyn.
     withSource    A copy bound to a replacement source, rebound.

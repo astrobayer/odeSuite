@@ -291,6 +291,34 @@ classdef tGjDynamics < matlab.unittest.TestCase
             tc.verifyEqual(dyn.Budget.byPhase.predictor, 0);
         end
 
+        function tWithBudgetSeparatesTheCountersAndWithPhaseDoesNot(tc)
+            % [CONTRACT] The two "with" copies, and the difference between
+            % them is the whole point. The Budget is a HANDLE, so withPhase
+            % deliberately keeps it - one counter per run, many phase views
+            % of it. withBudget deliberately replaces it, because
+            % gjToolbox.propagateBatch runs K independent arcs from one
+            % model and a shared counter would make member k report the
+            % running total of members 1..k.
+            base = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
+            base = base.prepare(struct());
+            R = [7e6; 0; 0];
+            V = [0; 7e3; 0];
+            shared = base.withPhase(gjToolbox.Phase.Corrector);
+            shared.accel(0, R, V);
+            base.accel(0, R, V);
+            tc.verifyEqual(base.Budget.total, 2, ...
+                'withPhase must SHARE the counter');
+            apart = base.withBudget(gjToolbox.Budget());
+            apart.accel(0, R, V);
+            tc.verifyEqual(apart.Budget.total, 1);
+            tc.verifyEqual(base.Budget.total, 2, ...
+                'withBudget must not touch the counter it came from');
+            % The default argument makes a fresh one, so the common call
+            % needs no Budget of the caller's own.
+            fresh = base.withBudget();
+            tc.verifyEqual(fresh.Budget.total, 0);
+        end
+
         function tCountModeNoneChargesNothing(tc)
             % [CONTRACT] The variational columns must not distort the count.
             b = gjToolbox.Budget();

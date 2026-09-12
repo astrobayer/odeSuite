@@ -15,6 +15,7 @@
         <tocitem target="gjToolbox.Rat.html">gjToolbox.Rat - Exact rational number on a pair of int64, with overflow DETECTION.</tocitem>
         <tocitem target="gjToolbox.Solution.html">gjToolbox.Solution - The immutable result of a propagation, and everything about it.</tocitem>
         <tocitem target="gjToolbox.VariationalSource.html">gjToolbox.VariationalSource - The extended second-order system: trajectory plus partials.</tocitem>
+        <tocitem target="gjToolbox.altStormerCowell.html">gjToolbox.altStormerCowell - The non-summed ordinate form. NOT FOR PRODUCTION USE.</tocitem>
         <tocitem target="gjToolbox.coeffData.html">gjToolbox.coeffData - Exact Gauss-Jackson coefficient tables. GENERATED - DO NOT EDIT.</tocitem>
         <tocitem target="gjToolbox.coeffGenerate.html">gjToolbox.coeffGenerate - Derive the Gauss-Jackson coefficient tables in EXACT arithmetic.</tocitem>
         <tocitem target="gjToolbox.coeffTables.html">gjToolbox.coeffTables - Cached, hot-path access to the constant coefficient tables.</tocitem>
@@ -44,6 +45,7 @@
         <tocitem target="gjToolbox.mustBeStepSize.html">gjToolbox.mustBeStepSize - Validate a Gauss-Jackson step size.</tocitem>
         <tocitem target="gjToolbox.orderRange.html">gjToolbox.orderRange - Return the supported Gauss-Jackson order range.</tocitem>
         <tocitem target="gjToolbox.propagate.html">gjToolbox.propagate - THE entry point. Everything else is called by it or returned by it.</tocitem>
+        <tocitem target="gjToolbox.propagateBatch.html">gjToolbox.propagateBatch - K independent arcs from one model, in parallel where a pool exists.</tocitem>
         <tocitem target="gjToolbox.referenceInvariants.html">gjToolbox.referenceInvariants - Exact constants of two-body motion, for drift tests.</tocitem>
         <tocitem target="gjToolbox.referenceJ2.html">gjToolbox.referenceJ2 - Point-mass gravity plus the J2 zonal term.</tocitem>
         <tocitem target="gjToolbox.referenceJ2Secular.html">gjToolbox.referenceJ2Secular - First-order secular rates of the J2 problem.</tocitem>

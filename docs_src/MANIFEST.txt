@@ -18,7 +18,7 @@
 0d400abbb098  09385-1855262219     446  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-4df6ff65b6ee  37842-2006724451    5004  GJT_Integrator_Handover.md
+94aa93a7852d  22233-1481069223    5047  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
 1a5b03e353b3  41634-0787561645     348  buildfile.m
 108cdf7384e3  04799-0949253638     532  doc/theory.tex
@@ -63,7 +63,7 @@ ad3b1e286141  37440-1340169278     278  tests/tInterpolant.m
 3619b3ad7a02  55076-0692898998     204  tests/tSolution.m
 32f539a59d45  35205-1880038861     329  tests/tStartup.m
 46554c90594b  24689-1503345990     538  tests/tStep.m
-d4ec44b5dee5  32486-1245203616     566  tests/tStormerCowell.m
+bac52657a629  09690-0141865670     588  tests/tStormerCowell.m
 b732bbdeb188  29152-1381450474     295  tests/tValidators.m
 cb852b3354e5  27427-1876355741     284  tests/tVariational.m
 5cfdb96d3e12  17845-0866903074     195  tests/tVersionInfo.m

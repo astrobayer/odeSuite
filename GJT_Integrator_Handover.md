@@ -4298,6 +4298,35 @@ A batch needs the opposite, and without it every member of a SERIAL batch would
 report the running total of the members before it: correct under `parfor`, where
 the workers are separate processes, and wrong only where it could be debugged.
 
+**D-90 THE RE-BASED TIME CONVENTION SURFACED A THIRD TIME, and the first
+MATLAB run of L8.2 is where.** `tStormerCowell.tRestartRefusesAnOrdinateSolution`
+asserted that a continuation over `[3600 7200]` ends at `T = 7200`. It ends at
+**3600**: `Grid.fromSpan` re-bases every run onto `epoch + tspan(1)`, so every
+Solution's `T` starts at zero and a continuation reports seconds from the start
+of ITS arc.
+
+**This repository had already written that down twice** - D-65 for the Encke
+conic's epoch and D-76 for `compare`, which says in as many words that it is "a
+general property of the time convention rather than a quirk of either". The
+assertion was written without consulting it. That is the same failure as the
+int64 ceiling in D-85: *the constraint was already discovered, already measured
+and already recorded one file away.* Two rounds running. The rule that follows
+is narrow and mechanical: **before asserting anything about a `T`, an epoch or a
+bit width, grep the decisions for it.**
+
+**And it exposes a fourth surfacing, which is a real defect and is NOT fixed
+here.** `Solution.append` tests contiguity with `other.T(1) - obj.T(end)`. For
+the natural pairing - `first.append(first.restart(dyn, [3600 7200]))` - that is
+`60 - 3600 = -3540` against a tolerance of about 3e-12, so it raises
+`gjToolbox:solution:discontinuous`. **The two methods `restart` and `append` do
+not compose**, and nothing tests that they do: `tGjPropagate`'s restart test
+asserts only `R(end, :)` and never touches `T`.
+
+The fix belongs to L6 with `append`, not to L8: the contiguity check has to
+compare the two arcs' EPOCHS plus their offsets, exactly as `compare` was taught
+to in D-76, and that is a change to a shipped method with its own tests to
+write. Recorded as owed rather than smuggled into this round.
+
 ---
 
 ## 5a.4 Errata found while building L0
@@ -4535,6 +4564,20 @@ over `binding = {scalar, vectorized}` and runs twice.
 
 The `Full` baseline is 691 and not the 690 that was measured, because the ordinate-coefficient
 round added one `unit` test after that dispatch.
+
+**First dispatch, 2026-09-12: 709 / 710, `gate : NOT GREEN`, 98.98 s.** Run 34696630304 on
+commit `b858717`. **The prediction reconciled exactly - the executed total is 710** - and both
+defects are in the tests rather than in the integrators:
+
+1. `tStormerCowell.tRestartRefusesAnOrdinateSolution` asserted `T(end) = 7200` on a
+   continuation whose `T` starts at zero. D-90; the toolbox is right and the assertion was
+   wrong, for the second round running against a constraint this file already recorded.
+2. **Six leaked `gjToolbox:dynamics:fdGradient` warnings - NOT GREEN on an empty baseline
+   even with one failure fixed.** Five gradientless fixtures in `tStormerCowell` (three
+   constant-field runs, the two coupling models) and the `mockDynamicsSource` behind the
+   breakpoint refusal. Each now declares `FiniteDifferenceFallback = false`, which is R5's
+   answer - the fixture says it wants no gradient - rather than `warning('off')` muting a
+   statement that is correct wherever else it fires.
 
 ---
 

@@ -4422,7 +4422,7 @@ write. Recorded as owed rather than smuggled into this round.
 | **L5** | Planning | 46 | ☑ **BUILT and GREEN on CI 2026-09-11** · tPlan 14/14, tGjOptions 9/9 |
 | **L6** | Driver and results | 19, 20, 21, 22 | ☑ **BUILT and GREEN on CI 2026-09-11** · tGjPropagate 20/20, tSolution 9/9, tGjSelectStep 5/5, tExamples 10/10 |
 | **L7** | Diagnostics | 27, 28, 29 | ☑ **BUILT and GREEN on CI 2026-09-11** · tInvariants 11/11, tFrames 9/9, tGjCompare 11/11 · decisions D-67 to D-75 · the C prototype in `csrc/` is measured and NOT shipped |
-| **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 BUILT, MATLAB verdict owed** · `gjToolbox.altStormerCowell` + tStormerCowell 20 tests, `gjToolbox.propagateBatch` + tBatch 13 tests, `gjToolbox.Dynamics.withBudget` · decisions D-87 to D-89 · L8.1 `altRkn1210`, L8.3 `altIrkGauss` and L8.4 remain |
+| **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 GREEN on CI 2026-09-12 (710 / 710)**, the `perf` tier and the local MATLAB verdict owed · tStormerCowell 20/20, tBatch 13/13, `gjToolbox.Dynamics.withBudget` · decisions D-87 to D-90 · L8.1 `altRkn1210`, L8.3 `altIrkGauss` and L8.4 remain |
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ◐ **L9.5 work-precision GREEN on CI 2026-09-11 (677 / 677), the rest waits on L8** · `gjToolbox.workPrecision` + tWorkPrecision 21 tests, `buildtool bench` is live · decisions D-80, D-81 · the other five components need the alternative integrators they compare against |
 | **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |
 
@@ -4578,6 +4578,18 @@ defects are in the tests rather than in the integrators:
    breakpoint refusal. Each now declares `FiniteDifferenceFallback = false`, which is R5's
    answer - the fixture says it wants no gradient - rather than `warning('off')` muting a
    statement that is correct wherever else it fires.
+
+**Second dispatch, 2026-09-12: 710 / 710 passed, 0 failed, 0 incomplete, `gate : GREEN`,
+88.74 s.** Run 34697045467 on commit `ef3e117`, both jobs. Empty failure digest, empty warning
+inventory. **Tier: CI only, and only the default tag set.** Two of this round's 33 new tests
+are `perf` and were not in it; the `Full` tier is predicted at 725 and is owed, as is the
+local MATLAB verdict, which CI does not discharge (O37).
+
+**The integrators were right on the first run.** Both defects the first dispatch found were in
+the tests - a wrong assertion and six leaked warnings - and `gjToolbox.altStormerCowell` and
+`gjToolbox.propagateBatch` themselves ran clean from the start, on numbers pre-checked against
+the Python mirror. That is what the tier-B discipline is for; what it did NOT catch is the one
+thing a mirror cannot, a claim about MATLAB semantics this repository had already recorded.
 
 ---
 

@@ -28,6 +28,7 @@ from fractions import Fraction as F
 from pathlib import Path
 
 import gj_diag_mirror
+import gj_sc_mirror
 import gj_wp_mirror
 import gj_encke_mirror
 import gj_grid_mirror
@@ -50,6 +51,30 @@ from gjToolbox_mirror import (Budget, DynamicsStub, MatlabError, PHASE_NAMES, m,
 # REPO - static checks against the delivered MATLAB source
 # ===========================================================================
 class TestRepository(unittest.TestCase):
+
+    def test_every_mirror_module_is_imported_by_this_file(self):
+        """[CONTRACT] AN UNIMPORTED MIRROR IS DEAD CODE THAT LOOKS LIVE.
+
+        gj_sc_mirror.py shipped once in exactly that state: written against
+        an approach this mirror later refuted, then left in the tree
+        unreferenced and untested while its docstring presented the refuted
+        algebra as the design. Every gate here passed over it - the manifest
+        lists files without reading them, the structural lint parses MATLAB,
+        the documentation gates ignore .py entirely, and unittest cannot
+        fail a module nobody imports.
+
+        So the question none of them asked: is every mirror REACHABLE? A
+        module that no test imports has no evidence behind it and must not
+        be mistaken for part of the instrument.
+        """
+        here = Path(__file__).resolve().parent
+        text = (here / "test_l0_mirror.py").read_text(encoding="utf-8")
+        orphans = [f.name for f in sorted(here.glob("gj_*_mirror.py"))
+                   if f"import {f.stem}" not in text]
+        self.assertEqual(orphans, [], (
+            f"{orphans} sit in tools/python and no test imports them. "
+            f"Either import and exercise them, or delete them - an "
+            f"unexercised mirror is a claim with nothing behind it."))
 
     def test_no_hardcoded_version_literals(self):
         """[CONTRACT] The version literal exists only in gjToolbox.versionInfo.m (D-10)."""
@@ -1928,6 +1953,137 @@ class TestWorkPrecision(unittest.TestCase):
                        gj_wp_mirror.NOT_REACHED, gj_wp_mirror.INSUFFICIENT):
             self.assertIn(f'"{status}"', text,
                           f"{status} is not a literal in workPrecision.m")
+
+
+class TestStormerCowell(unittest.TestCase):
+    """The NON-SUMMED ordinate stepper, and the claim it exists to falsify.
+
+    Until this runs, "the summed form has no secular drift and the ordinate
+    form does" is asserted against nothing.  These are the measurements that
+    turn it into a statement, taken before MATLAB transcribes any of it.
+    """
+
+    MU = 3.986004418e14
+    A = 6.878e6
+
+    @classmethod
+    def kepler(cls):
+        r0 = [cls.A, 0.0, 0.0]
+        v0 = [0.0, math.sqrt(cls.MU / cls.A), 0.0]
+
+        def accel(t, r, v):
+            n = math.sqrt(sum(x * x for x in r))
+            c = -cls.MU / n ** 3
+            return [c * r[0], c * r[1], c * r[2]]
+
+        return accel, r0, v0
+
+    @staticmethod
+    def energy(r, v, mu):
+        return sum(x * x for x in v) / 2 - mu / math.sqrt(sum(x * x for x in r))
+
+    def test_constant_acceleration_is_integrated_exactly(self):
+        """[PRECISION] BITWISE, and it is the sharpest check available.
+
+        Under a constant acceleration the exact trajectory is
+        r0 + v0 t + g t^2/2, which the stencil represents with nothing left
+        over - so a correct ordinate recursion reproduces it to the LAST
+        BIT, with no tolerance to choose and nothing for a wrong coefficient
+        to hide behind. Measured: 0.0.
+        """
+        g = [0.3, -1.7, 0.9]
+
+        def accel(t, r, v):
+            return list(g)
+
+        r0, v0, h, n = [1000.0, -2000.0, 300.0], [5.0, 7.0, -3.0], 10.0, 40
+        r, v, _, _, _ = gj_sc_mirror.integrate(accel, 8, 0.0, r0, v0, h, n)
+        T = n * h
+        for i in range(3):
+            self.assertEqual(r[i], r0[i] + v0[i] * T + g[i] * T * T / 2)
+            self.assertEqual(v[i], v0[i] + g[i] * T)
+
+    def test_it_costs_the_same_evaluations_as_the_summed_form(self):
+        """[CONTRACT] Both are PECE on the same stencil, so the comparison
+        between them is at equal cost and any difference is the recursion,
+        never the budget."""
+        accel, r0, v0 = self.kepler()
+        _, _, _, ds, _ = gj_kernel_mirror.integrate(accel, 8, 0.0, r0, v0,
+                                                    60.0, 100)
+        _, _, _, do, _ = gj_sc_mirror.integrate(accel, 8, 0.0, r0, v0,
+                                                60.0, 100)
+        self.assertEqual(do["evals"], ds["evals"])
+
+    def test_the_two_forms_converge_to_each_other_at_the_method_order(self):
+        """[PROPERTY] NOT "they agree to roundoff" - decision D-86.
+
+        The component prompt asks for agreement to roundoff over a short
+        arc. They share an ORDER and not an error constant, so over two
+        orbits at h = 60 s they differ by 3.16e-04 m at order 8 - truncation,
+        a million times roundoff. What is true is that the difference falls
+        at the method order as h shrinks, which validates the shared stencil
+        without asserting something false. Measured rates: 8.44, 8.93, 9.38,
+        approaching the 10 that order 8 predicts.
+        """
+        accel, r0, v0 = self.kepler()
+        period = 2 * math.pi * math.sqrt(self.A ** 3 / self.MU)
+        prev, rates = None, []
+        for h in (240.0, 120.0, 60.0, 30.0):
+            n = int(round(2 * period / h))
+            rs, _, _, _, _ = gj_kernel_mirror.integrate(accel, 8, 0.0, r0, v0,
+                                                        h, n)
+            ro, _, _, _, _ = gj_sc_mirror.integrate(accel, 8, 0.0, r0, v0,
+                                                    h, n)
+            d = math.sqrt(sum((a - b) ** 2 for a, b in zip(rs, ro)))
+            if prev is not None:
+                rates.append(math.log2(prev / d))
+            prev = d
+        for rate in rates:
+            self.assertGreater(rate, 7.5, f"rates {rates}")
+            self.assertLess(rate, 11.0, f"rates {rates}")
+
+    def test_the_ordinate_form_drifts_where_the_summed_form_does_not(self):
+        """[PROPERTY] THE REASON THIS FILE EXISTS.
+
+        Half a day at h = 60 s, order 8, against the exact Kepler solution.
+        Measured: 4.59e-03 m for the ordinate form against 4.91e-06 m for
+        the summed one, a factor of 934, and the energy error 1.86e-11
+        against 3.34e-15. The ratio is stable across arc lengths - 934 at
+        half a day, 965 at one, 974 at two, 980 at five - and the five-day
+        figure is the one v1.8 published as ~930x, which is what says these
+        are v1.8's coefficients.
+
+        HALF A DAY, NOT FIVE: the ratio is already decisive at 720 steps and
+        this runs on every push. The five-day measurement lives in the
+        handover, where it is read rather than recomputed.
+        """
+        accel, r0, v0 = self.kepler()
+        span, h = 0.5 * 86400.0, 60.0
+        n = int(round(span / h))
+        rs, vs, _, _, _ = gj_kernel_mirror.integrate(accel, 8, 0.0, r0, v0,
+                                                     h, n)
+        ro, vo, _, _, _ = gj_sc_mirror.integrate(accel, 8, 0.0, r0, v0, h, n)
+        rt, vt, _, _ = gj_kepler_mirror.propagate(r0, v0, span, self.MU)
+        ds = math.sqrt(sum((a - b) ** 2 for a, b in zip(rs, rt)))
+        do = math.sqrt(sum((a - b) ** 2 for a, b in zip(ro, rt)))
+        self.assertGreater(do / ds, 100.0,
+                           f"ordinate {do:.3e} m, summed {ds:.3e} m")
+        e0 = self.energy(r0, v0, self.MU)
+        es = abs(self.energy(rs, vs, self.MU) - e0) / abs(e0)
+        eo = abs(self.energy(ro, vo, self.MU) - e0) / abs(e0)
+        self.assertGreater(eo / es, 100.0, f"energy {eo:.3e} vs {es:.3e}")
+
+    def test_the_seed_starts_both_forms_at_the_same_state(self):
+        """[CONTRACT] The ordinate run begins from the state the summed
+        run's own sums imply, so the comparison starts at zero difference
+        and everything after it is the stepping."""
+        accel, r0, v0 = self.kepler()
+        st, _ = gj_kernel_mirror.startup(accel, 8, 0.0, r0, v0, 60.0)
+        r, v = gj_sc_mirror.seed(st)
+        radius = math.sqrt(sum(x * x for x in r))
+        self.assertAlmostEqual(radius, self.A, delta=1e-3)
+        speed = math.sqrt(sum(x * x for x in v))
+        self.assertAlmostEqual(speed, math.sqrt(self.MU / self.A), delta=1e-6)
 
 
 if __name__ == "__main__":

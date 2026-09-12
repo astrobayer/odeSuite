@@ -4422,7 +4422,7 @@ write. Recorded as owed rather than smuggled into this round.
 | **L5** | Planning | 46 | ☑ **BUILT and GREEN on CI 2026-09-11** · tPlan 14/14, tGjOptions 9/9 |
 | **L6** | Driver and results | 19, 20, 21, 22 | ☑ **BUILT and GREEN on CI 2026-09-11** · tGjPropagate 20/20, tSolution 9/9, tGjSelectStep 5/5, tExamples 10/10 |
 | **L7** | Diagnostics | 27, 28, 29 | ☑ **BUILT and GREEN on CI 2026-09-11** · tInvariants 11/11, tFrames 9/9, tGjCompare 11/11 · decisions D-67 to D-75 · the C prototype in `csrc/` is measured and NOT shipped |
-| **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 GREEN on CI 2026-09-12 (710 / 710)**, the `perf` tier and the local MATLAB verdict owed · tStormerCowell 20/20, tBatch 13/13, `gjToolbox.Dynamics.withBudget` · decisions D-87 to D-90 · L8.1 `altRkn1210`, L8.3 `altIrkGauss` and L8.4 remain |
+| **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 GREEN on CI 2026-09-12, both tiers: 710 / 710 default and 725 / 725 `Full`**, the local MATLAB verdict owed · tStormerCowell 20/20, tBatch 13/13, `gjToolbox.Dynamics.withBudget` · decisions D-87 to D-90 · L8.1 `altRkn1210`, L8.3 `altIrkGauss` and L8.4 remain |
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ◐ **L9.5 work-precision GREEN on CI 2026-09-11 (677 / 677), the rest waits on L8** · `gjToolbox.workPrecision` + tWorkPrecision 21 tests, `buildtool bench` is live · decisions D-80, D-81 · the other five components need the alternative integrators they compare against |
 | **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |
 
@@ -4584,6 +4584,17 @@ defects are in the tests rather than in the integrators:
 inventory. **Tier: CI only, and only the default tag set.** Two of this round's 33 new tests
 are `perf` and were not in it; the `Full` tier is predicted at 725 and is owed, as is the
 local MATLAB verdict, which CI does not discharge (O37).
+
+**And the `perf` tier is green on the same commit: `gate : GREEN`, warning inventory `none`,
+every class 0 failed and 0 incomplete.** Run 34697257842, a `Full` dispatch on `d771937`, tags
+`unit property contract precision regression perf`. The per-class table sums to **725**, the
+number predicted before the round began. `tStormerCowell` 20/20 in 2.46 s, `tBatch` 13/13,
+`tGjDynamics` 22/22.
+
+Both new `perf` budgets held on the first dispatch, and both are ratios by construction: the
+ordinate stepper against the summed kernel, and the batch against K individual
+`gjToolbox.propagate` calls. Neither reports a number unless it fails, which is the point - an
+absolute figure on this runner would have been a measurement of the runner.
 
 **The integrators were right on the first run.** Both defects the first dispatch found were in
 the tests - a wrong assertion and six leaked warnings - and `gjToolbox.altStormerCowell` and

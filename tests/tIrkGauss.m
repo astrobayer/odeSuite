@@ -661,22 +661,36 @@ classdef tIrkGauss < matlab.unittest.TestCase
             % the arc happens to be. Decision D-99.
             span = [0 3600];
             h = 60;
-            N = span(2) / h;
             irk = tIrkGauss.kepler(span, 6, h);
             gj = gjToolbox.propagate( ...
                 gjToolbox.referenceTwoBody(tIrkGauss.Mu), span, ...
                 tIrkGauss.R0, tIrkGauss.velocity(), ...
                 gjToolbox.Options(Order = 8, Step = h));
-            % THE ONE ARC-LEVEL EVALUATION COMES OFF THE COLLOCATION SIDE:
-            % node 0's acceleration is not part of any step's cost.
-            irkPerStep = (irk.Diagnostics.ForceEvals.total - 1) / N;
+
+            % AND THE TWO KERNELS DO NOT TAKE THE SAME NUMBER OF STEPS OVER
+            % THE SAME GRID, which is what a second attempt at this test got
+            % wrong. A centred order-8 startup delivers nodes 0 to 4 of the
+            % arc, so the summed kernel STEPS 56 times across a 60-interval
+            % grid - its 112 stepping evaluations read 1.867 per interval and
+            % exactly 2 per step. Collocation is self-starting and steps all
+            % 60. Dividing both by the grid's N compares a per-step cost
+            % against a per-interval one. Decision D-101.
+            %
+            % SO EACH SIDE'S STEP COUNT COMES FROM THE PHASE COUNTER IT
+            % ALREADY REPORTS, and no node bookkeeping is assumed: PECE
+            % charges exactly one PREDICTOR evaluation per step, and this
+            % integrator exactly one node evaluation per node, which is one
+            % per step plus node zero.
+            irkBy = irk.Diagnostics.ForceEvals.byPhase;
             by = gj.Diagnostics.ForceEvals.byPhase;
-            gjPerStep = (by.predictor + by.corrector) / N;
-            % EXACTLY 2, and structurally so: PECE is one predictor and one
-            % corrector evaluation per step. If this ever moves, the ratio
-            % below is measuring the wrong thing and not a regression.
+            irkPerStep = (irk.Diagnostics.ForceEvals.total - 1) / ...
+                (irkBy.predictor - 1);
+            gjPerStep = (by.predictor + by.corrector) / by.predictor;
+            % EXACTLY 2, and structurally so: one corrector evaluation for
+            % each predictor one IS what PECE means. If this ever moves, the
+            % ratio below is measuring the wrong thing and not a regression.
             tc.verifyEqual(gjPerStep, 2, ...
-                'PECE is two per step, startup excluded');
+                'PECE is one corrector for each predictor');
             ratio = irkPerStep / gjPerStep;
             % 15.5 IS k = 4. The band admits k = 3 and k = 5 - 12.5 and
             % 18.5 - because the Newton count is a measurement and not a

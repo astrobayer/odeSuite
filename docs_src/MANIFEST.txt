@@ -18,7 +18,7 @@
 0d400abbb098  09385-1855262219     446  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-153e37cc9d6d  01000-0510401960    5667  GJT_Integrator_Handover.md
+accf0f59e67b  55079-2062908284    5697  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
 1a5b03e353b3  41634-0787561645     348  buildfile.m
 108cdf7384e3  04799-0949253638     532  doc/theory.tex
@@ -54,7 +54,7 @@ b4d9187ed7f4  57880-1419016086     146  tests/tGjSelectStep.m
 d75b524f6209  00084-2080201994     439  tests/tGrid.m
 ad3b1e286141  37440-1340169278     278  tests/tInterpolant.m
 82ae32e2a491  54429-0144868616     280  tests/tInvariants.m
-555a5c003c0c  19768-1087466784     781  tests/tIrkGauss.m
+589d5dffac95  20761-1608643694     795  tests/tIrkGauss.m
 d802cc2d23a8  07087-1278942201     351  tests/tIrkTables.m
 7621bc464468  04519-0974342386     270  tests/tLte.m
 1c6a616c0cc6  12374-1697830392     275  tests/tPlan.m

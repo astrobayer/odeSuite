@@ -4848,6 +4848,36 @@ onto a round whose subject is an integrator. **Owed: a structural-lint rule that
 flags two adjacent character literals joined only by a line continuation outside
 brackets, fault-injected both ways.**
 
+**D-101 THE TWO KERNELS DO NOT TAKE THE SAME NUMBER OF STEPS OVER THE SAME GRID,
+which is D-99's mistake one level deeper.** The corrected perf test divided both
+sides by the grid's interval count and read `gjPerStep = 1.86666666666667`
+against an expected 2.
+
+**1.8667 is 112 / 60.** The summed kernel spent 112 stepping evaluations, which
+is 2 x 56: a centred order-8 startup delivers nodes 0 to 4 of the arc, so it
+STEPS 56 times across a 60-interval grid. Collocation is self-starting and steps
+all 60. Normalising both by the same `N` compared a per-step cost on one side
+against a per-interval cost on the other - the same confusion as D-99, now in the
+divisor rather than in the numerator.
+
+**Fixed by taking each side's step count from the phase counter it already
+reports, so no node bookkeeping is assumed anywhere.** PECE charges exactly one
+PREDICTOR evaluation per step, so `(predictor + corrector) / predictor` is 2
+precisely when there is one corrector for each predictor - which IS what PECE
+means, and it holds without knowing the step count at all. This integrator
+charges one node evaluation per node, so `predictor - 1` is its step count, and
+`tIrkGauss` already asserts `predictor == N + 1` independently.
+
+**THREE ATTEMPTS ON ONE PERF ASSERTION, and the pattern is worth naming because
+it is not carelessness in the usual sense.** Each version was wrong about WHICH
+QUANTITY the recorded claim describes, never about the arithmetic: arc totals
+instead of per-step (D-99), then a syntax error in the fix (D-100), then a
+per-interval divisor instead of a per-step one. A ratio needs BOTH of its sides
+pinned to the same denominator, and "per step" is a claim about the denominator
+that this repository's diagnostics can settle - `ForceEvals.byPhase` was carrying
+the answer the whole time. The rule that comes out of it: **derive a normaliser
+from what the run reports, never from what the fixture was configured with.**
+
 ---
 
 ## 5a.4 Errata found while building L0
@@ -4943,7 +4973,7 @@ brackets, fault-injected both ways.**
 | **L5** | Planning | 46 | ☑ **BUILT and GREEN on CI 2026-09-11** · tPlan 14/14, tGjOptions 9/9 |
 | **L6** | Driver and results | 19, 20, 21, 22 | ☑ **BUILT and GREEN on CI 2026-09-11** · tGjPropagate 20/20, tSolution 9/9, tGjSelectStep 5/5, tExamples 10/10 |
 | **L7** | Diagnostics | 27, 28, 29 | ☑ **BUILT and GREEN on CI 2026-09-11** · tInvariants 11/11, tFrames 9/9, tGjCompare 11/11 · decisions D-67 to D-75 · the C prototype in `csrc/` is measured and NOT shipped |
-| **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 MERGED 2026-09-12** (green both CI tiers, 710 / 710 and 725 / 725; the local MATLAB verdict stays owed) · **L8.3 round A GREEN on CI 2026-09-13, both tiers: 724 / 724 default and 739 / 739 `Full`**, the Gauss-Legendre tableau: `gjToolbox.irkData`, `irkTables`, `irkStageRange`, tIrkTables 14 tests, derivation in `tools/python/irk_reference.py` · decisions D-87 to D-94 · **L8.3 round B BUILT 2026-09-13, MATLAB verdict OWED**: `gjToolbox.altIrkGauss` + tIrkGauss (24 tests), mirror `tools/python/gj_irk_mirror.py` 9/9 and the whole mirror suite 135/135, `gjToolbox.Solution` taught its third formulation · decisions D-96 to D-98 · **GREEN on CI 2026-09-13, default tier: `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`** on commit `a7b3d2e`, run 34780888267 - tIrkGauss 23/23, LOADED 34 of 34, WARNINGS none, MANIFEST OK, STATIC OK. **The count was predicted at 747 in writing before the run and came back 747.** The **`Full` tier's first dispatch (run 34781126758, same commit) was RED on one test** - the perf row's band compared arc totals where the claim it transcribed is per step, D-99; the integrator's cost measured exactly the 31 per step D-97 recorded - fixed, and the FIX ITSELF did not compile (D-100: an unbracketed two-literal `sprintf` format, caught by the load guard rather than by a total) - re-dispatched after both · **the local MATLAB verdict stays owed, and with it the two bands D-98 leaves at the requirement rather than at the mirror's measurement** · L8.1 `altRkn1210` (deferred, D-91) and L8.4 `altMcpi` remain |
+| **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 MERGED 2026-09-12** (green both CI tiers, 710 / 710 and 725 / 725; the local MATLAB verdict stays owed) · **L8.3 round A GREEN on CI 2026-09-13, both tiers: 724 / 724 default and 739 / 739 `Full`**, the Gauss-Legendre tableau: `gjToolbox.irkData`, `irkTables`, `irkStageRange`, tIrkTables 14 tests, derivation in `tools/python/irk_reference.py` · decisions D-87 to D-94 · **L8.3 round B BUILT 2026-09-13, MATLAB verdict OWED**: `gjToolbox.altIrkGauss` + tIrkGauss (24 tests), mirror `tools/python/gj_irk_mirror.py` 9/9 and the whole mirror suite 135/135, `gjToolbox.Solution` taught its third formulation · decisions D-96 to D-98 · **GREEN on CI 2026-09-13, default tier: `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`** on commit `a7b3d2e`, run 34780888267 - tIrkGauss 23/23, LOADED 34 of 34, WARNINGS none, MANIFEST OK, STATIC OK. **The count was predicted at 747 in writing before the run and came back 747.** The **`Full` tier's first dispatch (run 34781126758, same commit) was RED on one test** - the perf row's band compared arc totals where the claim it transcribed is per step, D-99; the integrator's cost measured exactly the 31 per step D-97 recorded - fixed, and the FIX ITSELF did not compile (D-100: an unbracketed two-literal `sprintf` format, caught by the load guard rather than by a total) - then a per-interval divisor where the claim is per step (D-101); the ratio now derives both step counts from `ForceEvals.byPhase` rather than from the fixture's N - re-dispatched after all three · **the local MATLAB verdict stays owed, and with it the two bands D-98 leaves at the requirement rather than at the mirror's measurement** · L8.1 `altRkn1210` (deferred, D-91) and L8.4 `altMcpi` remain |
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ◐ **L9.5 work-precision GREEN on CI 2026-09-11 (677 / 677), the rest waits on L8** · `gjToolbox.workPrecision` + tWorkPrecision 21 tests, `buildtool bench` is live · decisions D-80, D-81 · the other five components need the alternative integrators they compare against |
 | **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |
 

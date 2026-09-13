@@ -18,7 +18,7 @@
 0d400abbb098  09385-1855262219     446  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-0a77b1675587  33484-1197961557    5070  GJT_Integrator_Handover.md
+19f0b18095f9  56098-0061561374    5181  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
 1a5b03e353b3  41634-0787561645     348  buildfile.m
 108cdf7384e3  04799-0949253638     532  doc/theory.tex
@@ -203,6 +203,7 @@ b0826ca8e30f  28974-0373002677      99  tools/python/gj_reference_mirror.py
 7762d4ff08bb  44701-1245800928     143  tools/python/gj_sc_mirror.py
 3da4c4a4d6ef  32906-0437307565     305  tools/python/gj_verify_mirror.py
 3acc4afe7435  49701-0911386462     115  tools/python/gj_wp_mirror.py
+ff526f2df8f4  05593-2090337969     253  tools/python/irk_reference.py
 aceaf1847573  23300-0328753172      74  tools/python/lagrange.py
 83b007d5d213  18011-1449392221     258  tools/python/make_doc_html.py
 02df07ce2b66  58231-1128051511     221  tools/python/make_manifest.py
@@ -210,4 +211,4 @@ aceaf1847573  23300-0328753172      74  tools/python/lagrange.py
 1c57139f5883  60445-0020584177      14  tools/python/requirements.txt
 af43eadaa68f  51609-0100198210      48  tools/python/roundeddiv.py
 6bf294ac306e  59653-0670526989     102  tools/python/sync_header.py
-8635e205598a  51967-0505882503    2090  tools/python/test_l0_mirror.py
+8b2ae7f7f640  44553-1863264147    2218  tools/python/test_l0_mirror.py

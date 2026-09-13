@@ -4327,6 +4327,117 @@ compare the two arcs' EPOCHS plus their offsets, exactly as `compare` was taught
 to in D-76, and that is a change to a shipped method with its own tests to
 write. Recorded as owed rather than smuggled into this round.
 
+**D-91 L8.1 IS DEFERRED FOR A SOURCING REASON, NOT A TECHNICAL ONE, and the
+build order is departed from deliberately.** `altRkn1210` needs the Dormand,
+El-Mikkawy and Prince RKN12(10)17M coefficients, which are **not derivable**:
+they are the numerical solution of a large order-condition system, published in
+IMA J. Numer. Anal. (1987) 7, 423-430. Two routes exist and both were measured
+before anything was written:
+
+- the authors' own Fortran, `www.tampa.phys.ucl.ac.uk/rmat/test/rknint.f`, is
+  **blocked by this environment's egress allowlist** - the proxy answers "Host
+  not in allowlist", which is a policy refusal and not a dead server, and it
+  was not routed around;
+- `rodyo/FEX-RKN1210` carries the full tableau under **2-clause BSD**,
+  (c) 2018 Rody Oldenhuis - permissive, and it would put a third-party
+  copyright notice into a public repository.
+
+Matthias chose to build L8.3 first rather than settle that now. Nothing is
+blocked by the deferral: `coreStartup` guesses its stencil with a fixed-step
+RK4 today and is green, so L4.2's "use `altRkn1210` for the guess" stays owed
+rather than becoming urgent. **L8.1 is owed, with its two routes recorded, so
+the next session does not have to rediscover them.**
+
+**D-92 THE GAUSS-LEGENDRE TABLEAU IS NOT EXACTLY RATIONAL, and L8.3's prompt
+assumes it is.** The component prompt says: "Nodes and weights are the
+Gauss-Legendre points on [0,1]; GENERATE THEM EXACTLY in the P-05 generator
+alongside the GJ tables, not at run time (design rule R2)."
+
+The GJ tables are exact rationals because their stencil nodes are **integers**.
+The Gauss-Legendre nodes are roots of the shifted Legendre polynomial
+`P_s(2x - 1)` - algebraic IRRATIONALS. At s = 2 they are `(3 -+ sqrt(3))/6`.
+`gjToolbox.Rat` carries an int64 numerator over an int64 denominator and
+refuses to fall back to double; it cannot hold `sqrt(3)`, and it is right not
+to.
+
+So "exactly" must mean something else, and what it means is checkable:
+
+1. **Derived offline in ARBITRARY precision** and stored as correctly rounded
+   doubles. R2 is honoured in the part that matters - nothing is solved at run
+   time - and the part that cannot be honoured is named rather than faked.
+2. **No `Num`/`Den` pairs, because there are none.** `coeffVerify`'s
+   rational-versus-double comparison has no analogue here, and inventing one
+   would be a check that cannot fail.
+3. **What replaces it is stronger than a stored rational would be**, because a
+   stored rational only ever proves the CONVERSION. These identities prove the
+   NUMBERS, and every target on the right-hand side is rational:
+
+   | check | statement |
+   |---|---|
+   | quadrature exactness | `sum_i b_i c_i^k = 1/(k+1)`, k = 0 .. 2s-1 |
+   | simplifying assumption C(s) | `sum_j A_ij c_j^(k-1) = c_i^k / k`, k = 1 .. s |
+   | symmetry | `c_i + c_(s+1-i) = 1` and `b_i = b_(s+1-i)` |
+   | published closed forms | s = 2 and s = 3, as EXTERNAL oracles |
+
+**And the tableau gets its own file pair**, `gjToolbox.irkGenerate` ->
+`gjToolbox.irkData`, read through a cached `gjToolbox.irkTables(stages)`. NOT
+inside `coeffData`: that file is 5008 lines keyed by GJ ORDER, and a tableau
+keyed by STAGES has no meaning in `coeffData(order)`. "Alongside the GJ tables"
+is honoured as the same generator MECHANISM - the same generated-do-not-edit
+header, the same byte-for-byte regeneration gate - and not as the same file.
+
+**Scope frozen for this round, before implementation (rule S3).** L8.3 splits
+in two, for the reason L8.2 split in two: the coefficients were a round of
+their own there and they are here.
+
+- **Round A, this round.** `tools/python/irk_reference.py` (the derivation and
+  its four oracles, refusing to emit on any failure),
+  `gjToolbox.irkGenerate`, the generated `gjToolbox.irkData`,
+  the cached `gjToolbox.irkTables`, `tests/tIrkTables.m`, and a `buildtool`
+  drift gate mirroring `coeffTask`.
+- **Round B, next.** `gjToolbox.altIrkGauss` itself - simplified Newton on the
+  analytic Jacobian `M = I - h (A kron [0 I; Gr Gv])` factorised once per step,
+  collocation dense output, n-by-m with the linear variational columns solved
+  in one Newton step, honest cost accounting - and `tests/tIrkGauss.m`.
+
+**D-93 THREE OF THE FIVE TABLEAU CHECKS ARE TAUTOLOGIES OF THE CONSTRUCTION,
+and measuring which is which is what makes the other two evidence.** D-92 lists
+five families of check on the Gauss-Legendre tableau. They are not equal, and a
+validator that presented them as equal would be exactly the "check that cannot
+fail informatively" the discipline warns about.
+
+The tableau is built as `b_i = int_0^1 L_i`, `A[i,j] = int_0^c_i L_j`. So the
+realistic derivation failure is **a node in the wrong place with b and A derived
+consistently from it** - a Newton iteration landing in the wrong basin. Measured
+at s = 4 with one node moved by 1e-12 and everything downstream rebuilt from it:
+
+| check | residual | verdict |
+|---|---:|---|
+| quadrature exactness, k = 0 .. s-1 | **exactly 0** | blind |
+| quadrature exactness, k = s .. 2s-1 | 1.7e-14 .. 7.4e-14 | **CAUGHT** |
+| simplifying assumption C(s) | **exactly 0** | blind - a tautology |
+| row sums `A e = c`, `sum(b) = 1` | **exactly 0** | blind - same reason |
+| node symmetry | 1.0e-12 | **CAUGHT** |
+
+**Interpolatory quadrature is exact up to degree s-1 for ANY node set**, so those
+conditions say nothing whatever about where the nodes are. C(s) and the row sums
+hold identically because A *is* those integrals. What pins the nodes to the
+Legendre roots is the **Gauss property - exactness at degrees s .. 2s-1** - and
+nothing else in the algebra does.
+
+So the load-bearing checks are exactness at high degree, symmetry, and the
+published closed forms at s = 2 and 3. The other three are retained and
+relabelled as confirmations of the construction, because they DO catch a
+corrupted stored table (fault injection: perturbing `A[2,1]` by 1e-20 raises
+four findings), which is the failure mode the emitted `irkData` has and the
+derivation does not.
+
+**Measured on the healthy tableau at s = 6:** worst quadrature residual
+9.445e-59, worst C(s) residual exactly 0, node symmetry 1.369e-69, against a
+validator band of 1e-48 set from the node precision rather than chosen. Every
+check was fault-injected in the same round and every one fires, the
+node-convergence guard included.
+
 ---
 
 ## 5a.4 Errata found while building L0

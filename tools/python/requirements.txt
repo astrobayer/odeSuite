@@ -5,10 +5,17 @@
 # mirror whose numeric semantics drift underneath it stops being evidence
 # about the MATLAB it mirrors.
 #
-# numpy is used by gjToolbox_mirror.py ONLY, to model MATLAB array semantics:
-# shapes, finiteness, complexity, monotonicity. The exact-rational derivation
-# of the coefficients - derive.py, lagrange.py, bits.py, roundeddiv.py - uses
-# nothing but the standard library, on purpose. The mathematics that the whole
-# toolbox's correctness rests on should not be able to change because a wheel
-# did.
+# numpy has TWO users and the line between them is the point. gjToolbox_mirror.py
+# uses it to model MATLAB array semantics: shapes, finiteness, complexity,
+# monotonicity. gj_irk_mirror.py uses it for the 2ns-by-2ns linear solve inside
+# the collocation stage system - floating-point linear algebra, 36-by-36 at
+# s = 6 and n = 3, where pure Python would be both slower and a worse model of
+# what MATLAB's backslash does.
+#
+# The EXACT-RATIONAL derivations - derive.py, lagrange.py, bits.py,
+# roundeddiv.py, coeff_reference.py, irk_reference.py - use nothing but the
+# standard library, on purpose, and that is the part that matters. The
+# mathematics the whole toolbox's correctness rests on should not be able to
+# change because a wheel did. mpmath would have been the obvious tool for the
+# Gauss-Legendre nodes and is deliberately not here: fractions does it.
 numpy==2.4.4

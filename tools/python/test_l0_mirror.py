@@ -36,6 +36,7 @@ import gj_kepler_mirror
 import gj_kernel_mirror
 import gj_reference_mirror
 import coeff_reference
+import gj_irk_mirror
 import irk_reference
 import numpy as np
 
@@ -176,6 +177,289 @@ class TestIrkTableau(unittest.TestCase):
         finally:
             irk_reference.NODE_TOL = saved
         self.assertEqual(len(irk_reference.nodes_on_unit(4)), 4)
+
+
+# ===========================================================================
+# IRK - the collocation integrator itself (L8.3 round B)
+# ===========================================================================
+class TestIrkGauss(unittest.TestCase):
+    """The symplectic cross-check, measured before MATLAB transcribes it.
+
+    Every band below comes from decision D-97, which recorded what this mirror
+    measured rather than what the component prompt predicted - and the prompt
+    was wrong in three places: the symplecticity band by two decades, the cost
+    per step by a factor of two, and the stage count at which the method agrees
+    with gjToolbox.propagate.
+    """
+
+    MU = 3.986004418e14
+    A = 6.878e6
+
+    @classmethod
+    def kepler(cls):
+        r0 = np.array([cls.A, 0.0, 0.0])
+        v0 = np.array([0.0, math.sqrt(cls.MU / cls.A), 0.0])
+        accel, grad = gj_irk_mirror.two_body(cls.MU)
+        return accel, grad, r0, v0
+
+    def test_one_oscillator_step_is_exact(self):
+        """[PRECISION] BITWISE, and it is the sharpest check available: the
+        oscillator is exactly solvable and one step of an order-8 method on it
+        has nothing left over. Measured: 0.0 in both position and velocity."""
+        w, h = 1.3, 0.05
+        accel, grad = gj_irk_mirror.oscillator(w)
+        T = gj_irk_mirror.tableau(4)
+        r, v, _, _ = gj_irk_mirror.irk_step(accel, grad, 0.0,
+                                            np.array([1.0]), np.array([0.0]),
+                                            h, T, gj_irk_mirror.Counter())
+        self.assertEqual(r[0], math.cos(w * h))
+        self.assertEqual(v[0], -w * math.sin(w * h))
+
+    def test_the_order_of_convergence_is_twice_the_stages(self):
+        """[PROPERTY] 2s, and the roundoff floor is avoided rather than
+        averaged in. D-97: at s = 4 the fourth halving reaches 2.78e-16 and
+        its rate reads 4.02 - floor-limited, not a defect - so this sweeps
+        s = 2 and 3 where all four points are above the floor."""
+        w, T_end = 1.0, 2.0
+        accel, grad = gj_irk_mirror.oscillator(w)
+        r0, v0 = np.array([1.0]), np.array([0.0])
+        for s in (2, 3):
+            errs = []
+            for nsteps in (4, 8, 16, 32):
+                h = T_end / nsteps
+                r, _, _, _ = gj_irk_mirror.integrate(accel, grad, s, 0.0,
+                                                     r0, v0, h, nsteps)
+                errs.append(abs(r[0] - math.cos(w * T_end)))
+            rates = [math.log2(errs[i] / errs[i + 1])
+                     for i in range(len(errs) - 1)]
+            for rate in rates:
+                self.assertGreater(rate, 2 * s - 0.3, f"s={s} rates {rates}")
+                self.assertLess(rate, 2 * s + 0.3, f"s={s} rates {rates}")
+
+    def test_symplecticity_is_at_roundoff(self):
+        """[PROPERTY] THE REASON THIS INTEGRATOR EXISTS. Phi is assembled
+        EXACTLY by the linearity argument of D-96 - the one-step map of any
+        Runge-Kutta method on a linear problem IS its own Jacobian, so
+        stepping 2n unit initial conditions needs no differencing.
+
+        The prompt asks for 1e-14. Measured over s = 2..8 and h = 0.1, 0.5:
+        2.7e-18 to 1.1e-16, with det(Phi) = 1 to the last bit or two. The band
+        is 1e-14 - ninety times the measured worst - and the assertion that
+        matters is that it does not creep with s or h.
+        """
+        for s in (2, 3, 4, 6, 8):
+            for h in (0.1, 0.5):
+                Phi = gj_irk_mirror.one_step_map(s, 1.0, h, n=1)
+                self.assertLess(gj_irk_mirror.symplectic_defect(Phi), 1e-14,
+                                f"s={s} h={h}")
+                self.assertAlmostEqual(float(np.linalg.det(Phi)), 1.0,
+                                       delta=1e-14, msg=f"s={s} h={h}")
+
+    def test_the_secular_energy_slope_is_smaller_than_the_summed_kernels(self):
+        """[PROPERTY] THE INDEPENDENT CONFIRMATION L8.3 IS FOR, and the claim
+        is a RATIO because that is what the measurement supports.
+
+        AN EARLIER VERSION OF THIS TEST COMPARED TWO SAMPLES of the energy
+        error at two arc lengths and failed - correctly. The error OSCILLATES:
+        at a quarter day it was 1.3e-16 and at half a day 3.9e-15, a factor of
+        30, and neither number is a trend. Sampling twice measures the phase of
+        the oscillation, not its drift.
+
+        So this uses the idiom tGjPropagate.tFiveDayEnergyDrift already uses:
+        sample the energy error at EVERY node and fit a line. Measured over one
+        day at h = 60 s:
+
+            IRK s = 3   max 4.37e-15   slope +4.40e-20 /s   (30 d: 1.14e-13)
+            GJ-8        max 2.20e-14   slope +4.37e-19 /s   (30 d: 1.13e-12)
+
+        The symplectic method's secular slope is TEN TIMES SMALLER and its
+        excursion five times tighter. It is NOT zero, and this test does not
+        claim it is: with an oscillation of amplitude 4e-15 fitted over a
+        non-integer number of periods, a slope that small is not distinguishable
+        from the fit's own bias. What is solid is the ratio, and the band is 3x
+        against a measured 9.9x.
+        """
+        accel, grad, r0, v0 = self.kepler()
+
+        def k_accel(t, r, v):
+            d = math.sqrt(sum(x * x for x in r))
+            c = -self.MU / d ** 3
+            return [c * r[0], c * r[1], c * r[2]]
+
+        def energy(r, v):
+            return float(np.dot(v, v)) / 2 - self.MU / math.sqrt(
+                float(np.dot(r, r)))
+
+        e0 = energy(r0, v0)
+        h, nsteps = 60.0, 1440          # ONE DAY, which is what the numbers
+                                        # quoted above were measured over: at
+                                        # half a day the same run reads 7.9e-20
+                                        # against 4.3e-19, a ratio of 5.5. The
+                                        # RATIO ITSELF moves with arc length,
+                                        # which is the same caveat stated from
+                                        # the other side and the reason the band
+                                        # is 3x and not 9x.
+        _, _, _, hist = gj_irk_mirror.integrate(accel, grad, 3, 0.0, r0, v0,
+                                                h, nsteps, keep=True)
+        t = np.array([x[0] for x in hist])
+        d_irk = np.array([(energy(x[1], x[2]) - e0) / abs(e0) for x in hist])
+        _, _, _, _, histk = gj_kernel_mirror.integrate(
+            k_accel, 8, 0.0, list(r0), list(v0), h, nsteps, keep=True)
+        tk = np.array([x[0] for x in histk])
+        d_gj = np.array([(energy(np.array(x[1]), np.array(x[2])) - e0) / abs(e0)
+                         for x in histk])
+
+        slope_irk = abs(np.polyfit(t, d_irk, 1)[0])
+        slope_gj = abs(np.polyfit(tk, d_gj, 1)[0])
+        self.assertGreater(slope_gj, 3 * slope_irk,
+                           f"IRK slope {slope_irk:.3e}, GJ-8 {slope_gj:.3e}")
+        self.assertLess(np.max(np.abs(d_irk)), 1e-13,
+                        f"IRK excursion {np.max(np.abs(d_irk)):.3e}")
+
+    def test_it_agrees_with_the_summed_kernel_from_four_stages(self):
+        """[UNIT] The prompt asks for agreement with gjToolbox.propagate to
+        1e-10 on a one-day arc. D-97: that needs s >= 4, and past s = 4 the
+        residual is GJ-8'S OWN truncation error (1.88e-05 m, relative
+        2.6e-12) rather than a disagreement - the two stop converging toward
+        each other and converge toward truth at different rates. So the floor
+        here belongs to the summed kernel, and the test says so.
+        """
+        accel, grad, r0, v0 = self.kepler()
+
+        def k_accel(t, r, v):
+            d = math.sqrt(sum(x * x for x in r))
+            c = -self.MU / d ** 3
+            return [c * r[0], c * r[1], c * r[2]]
+
+        h, nsteps = 60.0, 480
+        rs, _, _, _, _ = gj_kernel_mirror.integrate(
+            k_accel, 8, 0.0, list(r0), list(v0), h, nsteps)
+        rs = np.array(rs)
+        ri, _, _, _ = gj_irk_mirror.integrate(accel, grad, 4, 0.0, r0, v0,
+                                              h, nsteps)
+        self.assertLess(np.linalg.norm(ri - rs) / np.linalg.norm(rs), 1e-10)
+
+    def test_the_dense_output_closes_on_both_ends_of_the_step(self):
+        """[METAMORPHIC] Two ways of asking for the same two states.
+
+        At sigma = 0 the agreement is BITWISE and by construction, not by
+        cancellation: every interpB and interpA row has a zero constant term
+        (coeff_reference.interp_tables builds them that way), so the sums
+        multiply zero and what is left is r_n and v_n themselves.
+
+        At sigma = 1 it is roundoff, and the identity behind it is the
+        SYMPLECTICITY condition of the Gauss tableau. The step advances
+        r by h*sum_i b_i V_i while the polynomial advances it by
+        h*v_n + h^2*sum_j interpA_j(1) a_j, and those agree only because
+        sum_i b_i A_ij = b_j (1 - c_j) - which follows from
+        b_i A_ij + b_j A_ji = b_i b_j. An A with a transposed row would break
+        this and nothing else in this class would notice.
+        """
+        accel, grad, r0, v0 = self.kepler()
+        h = 60.0
+        for s in (2, 3, 6):
+            T = gj_irk_mirror.tableau(s)
+            r1, v1, sa, _ = gj_irk_mirror.irk_step(
+                accel, grad, 0.0, r0, v0, h, T, gj_irk_mirror.Counter())
+            r00, v00, _ = gj_irk_mirror.dense(T, h, r0, v0, sa, 0.0)
+            self.assertTrue(np.array_equal(r00, r0), f"s={s}: r(0)")
+            self.assertTrue(np.array_equal(v00, v0), f"s={s}: v(0)")
+            rd, vd, _ = gj_irk_mirror.dense(T, h, r0, v0, sa, 1.0)
+            # 8 eps RELATIVE to the state, because the position is 6.9e6 m and
+            # an absolute band here would be a band on the orbit radius
+            self.assertLess(np.max(np.abs(rd - r1)),
+                            8 * np.finfo(float).eps * np.max(np.abs(r1)),
+                            f"s={s}: r(1) against the step")
+            self.assertLess(np.max(np.abs(vd - v1)),
+                            8 * np.finfo(float).eps * np.max(np.abs(v1)),
+                            f"s={s}: v(1) against the step")
+
+    def test_the_dense_output_is_two_orders_short_of_the_nodes(self):
+        """[PRECISION] s, s+1, s+2 in (a, v, r) - NOT 2s. Superconvergence is
+        a property of the Gauss NODES, not of the polynomial through them: P
+        interpolates s stage accelerations, so a is O(h^s) between them and its
+        two integrals pick up one order each. Measured at a generic phase:
+
+            s | a    v    r
+            2 | 1.98 2.93 3.95
+            3 | 3.05 4.03 5.06
+            4 | 3.99 4.96 5.99
+
+        THE PHASE IS NOT DECORATION. Started at phase 0 the same sweep reads
+        2/3/4, 4/5/6, 4/5/6 - s = 3 apparently gaining an order - because the
+        leading interpolation term carries a^(s)(t) and every ODD derivative of
+        a cosine vanishes at its crest. The fixture, not the method.
+        """
+        w, phase = 1.0, 0.7
+        accel, grad = gj_irk_mirror.oscillator(w)
+        r0 = np.array([math.cos(w * phase)])
+        v0 = np.array([-w * math.sin(w * phase)])
+        sigma = 0.37
+        for s in (2, 3, 4):
+            T = gj_irk_mirror.tableau(s)
+            errs = []
+            for h in (0.4, 0.2, 0.1, 0.05):
+                _, _, sa, _ = gj_irk_mirror.irk_step(
+                    accel, grad, 0.0, r0, v0, h, T, gj_irk_mirror.Counter())
+                r, v, a = gj_irk_mirror.dense(T, h, r0, v0, sa, sigma)
+                t = phase + sigma * h
+                errs.append((abs(a[0] + w * w * math.cos(w * t)),
+                             abs(v[0] + w * math.sin(w * t)),
+                             abs(r[0] - math.cos(w * t))))
+            for which, expect in ((0, s), (1, s + 1), (2, s + 2)):
+                rates = [math.log2(errs[k][which] / errs[k + 1][which])
+                         for k in range(len(errs) - 1)]
+                # 0.35 of an order: the sweep starts at h = 0.4 where the
+                # asymptotic term is not yet alone, and the rates approach
+                # the integer from BELOW as h halves (1.90, 1.95, 1.98)
+                self.assertAlmostEqual(
+                    rates[-1], expect, delta=0.35,
+                    msg=f"s={s}, component {which}: rates {rates}")
+
+    def test_newton_non_convergence_raises(self):
+        """[CONTRACT] R4: an unconverged stage is never returned quietly - it
+        would be a plausible trajectory solving nothing the caller asked for.
+
+        A LINEAR problem cannot trigger this and that is worth knowing: for
+        the oscillator the stage system IS linear, so the frozen Jacobian is
+        exact and Newton converges in one pass at any step size. The trigger
+        has to be nonlinear. D-97 measured the boundary on two-body: s = 3
+        raises from h = 0.2 of an orbital period and converges at 0.05, while
+        s = 6 tolerates 0.2 and raises at 0.5 - the higher order's wider
+        stability region, not a weaker guard.
+        """
+        accel, grad, r0, v0 = self.kepler()
+        period = 2 * math.pi * math.sqrt(self.A ** 3 / self.MU)
+        T = gj_irk_mirror.tableau(3)
+        with self.assertRaises(RuntimeError):
+            gj_irk_mirror.irk_step(accel, grad, 0.0, r0, v0, 0.5 * period, T,
+                                   gj_irk_mirror.Counter())
+        # and it converges below the boundary, or the test above proves only
+        # that something threw
+        r, v, _, _ = gj_irk_mirror.irk_step(accel, grad, 0.0, r0, v0,
+                                            0.05 * period, T,
+                                            gj_irk_mirror.Counter())
+        self.assertTrue(np.all(np.isfinite(r)))
+
+    def test_the_cost_per_step_is_one_plus_k_plus_one_times_s(self):
+        """[CONTRACT] The help must state the cost honestly. The prompt says
+        "~s*k, i.e. 12-24 for s = 6"; measured with k = 4 it is 1 + (k+1)s =
+        11, 16 and 31 at s = 2, 3, 6 - so 15.5x GJ's PECE pair of 2 at s = 6,
+        not 6-12x (D-97). One evaluation for the initial guess, k*s inside
+        Newton, and a final sweep over the converged stages.
+        """
+        accel, grad, r0, v0 = self.kepler()
+        n = 20
+        for s, expected in ((2, 11), (3, 16), (6, 31)):
+            _, _, cnt, _ = gj_irk_mirror.integrate(accel, grad, s, 0.0,
+                                                   r0, v0, 60.0, n)
+            # THE ARC PAYS ONE EXTRA, ONCE: the acceleration at node 0. Every
+            # later node's is the step's own closing evaluation, handed
+            # forward as the next step's initial guess, so the PER-STEP cost
+            # is the expected 1 + (k+1)s and the arc is 1 + n * that.
+            self.assertEqual(cnt.accel, 1 + n * expected, f"s={s}")
+            self.assertEqual(cnt.gradient / cnt.steps, 1.0,
+                             f"s={s}: the Jacobian is formed ONCE per step")
 
 
 # ===========================================================================

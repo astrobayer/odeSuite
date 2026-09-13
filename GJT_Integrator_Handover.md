@@ -3509,8 +3509,12 @@ without consulting `.gitignore`, so a local Help-browser index leaked into
 the ship list. Fixed in the next commit by removing the generated folder
 and regenerating (73 files); the tool's blind spot is an open item.
 
-**Debts and open items.** CI verdict on the corrected push, recorded below
-when it lands. `make_manifest.py` should skip git-ignored paths (or the
+**CI verdict, corrected push.** Run 34790238712 on `b820897` (again by
+`workflow_dispatch`: the `pull_request` trigger stayed silent a second time):
+static job success; MATLAB gate success, **353 / 353, manifest OK, GATE
+GREEN** on the self-hosted Windows runner. **L2 is green on both tiers.**
+
+**Debts and open items.** `make_manifest.py` should skip git-ignored paths (or the
 static job should assert the manifest lists only tracked files) - a
 static-tooling round of its own. Why `pull_request` did not fire for #24 is
 unexplained; a second silent PR makes it a workflow finding. L1.2's two absolute [PERF] budgets: convert to

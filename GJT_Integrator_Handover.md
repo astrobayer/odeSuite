@@ -3356,6 +3356,8 @@ numbering. **Two are OPEN and need a ruling before L1 closes.**
 | D-34 | **The dense-output tables live in `coeffData`, generated, not computed in `coeffTables`.** P-06 says the accessor solves nothing and R2 says coefficients are constants, so `int_0^sigma P` and its double integral are derived exactly with everything else and frozen. The alternative - computing them on first call - would have put a derivation on the hot path's first invocation and made them the only coefficients in the toolbox never verified exactly. Cost: `coeffData.m` grows from 2868 to 4338 lines and both emitters change again, under the byte-for-byte gate. Three exact identities gate them: at sigma = 1 the single integral reproduces the independently computed interpolatory weights over [0,1]; summing over the nodes gives exactly sigma; the double integral gives exactly sigma^2/2. The last two are asserted on the COEFFICIENTS, so they hold for all sigma rather than at sampled points. Widest intermediate 45 bits - no capability limit here. | settled |
 | D-35 | **The dense output spans `[0, 1]` in the local index, not the last step.** P-06 says `int_0^sigma`, so sigma runs between stencil nodes 0 and 1. The first test written against these tables compared them with the quadrature over `[top-1, top]` and passed at order 2 - where `top-1` IS 0 - and failed at every other order, which is what a wrong premise looks like when one case accidentally satisfies it. The identity now asserted is independent and holds exactly at every order: the interpolant at sigma = 1 equals `f_1 - f_0` plus the trapezoid term, taken from the SUMMED ROWS and never touching the interp tables. **Open for L4:** P-15 defines the dense output and has not been read here; if it wants the interpolant over the most recent step rather than over `[0,1]`, these tables need shifting and this decision is where to start. | settled, with an open question for L4 |
 
+| D-36 | **TAI is an UNZONED `datetime`; MATLAB has no `TimeZone "TAI"`.** Q5 and the L2 prompt say `Grid.Epoch` is a datetime with TimeZone "TAI"; `datetime(..., 'TimeZone', 'TAI')` errors ("Unable to create the specified time zone", measured R2026a). TAI has no leap seconds, so an unzoned datetime - proleptic Gregorian, 86400-second days - is exactly the TAI calendar: `Grid.Epoch` is unzoned and its numerals are the TAI clock reading, `Grid.TimeScale` says so, and a datetime carrying ANY TimeZone is refused with `gjToolbox:grid:timeScale` naming `Grid.fromUTC` (a zoned value is the one thing that could be silently misread as TAI). `Grid.fromUTC` is the single leap-second site and uses MATLAB's own `leapseconds` table: the input is converted to the `UTCLeapSeconds` zone, the elapsed seconds since 1972-01-01T00:00:00 UTC (which count inserted seconds) are added to 1972-01-01T00:00:10 TAI; dates before the table are refused (`gjToolbox:grid:beforeLeapTable`). Two-part storage is `EpochDay` (integer MJD) + `EpochSec` (seconds of day), and `offset(k)` returns the rounded product AND its exact residual (Dekker two-product), so a node time is `[t, e]` with `t + e = k*h` exactly. `Segments` is DERIVED from `Breakpoints` and is not an input (the prompt's `Segments = segTable` would be a second authority for one fact). A breakpoint at node 0 or N is dropped, documented, because no restart happens there; one outside the span is an error (`gjToolbox:grid:breakpointOutside`). L2 is built on **Tier A** (MATLAB MCP, R2026a Update 4, MATTHIASPC) by the orbitIntegration session under ruling 1a there (issue #23), so no Python mirror is shipped for it: the claims are measured in MATLAB directly and recorded in §5b. | settled |
+
 **What the byte-for-byte gate found on its first three executions**, having sat outside the default tag set since the CI was built (D-32): a 49-line prose drift between the two emitters (D-33), and an error constant wrong in **every order**, because the omega contraction was fed the row's truncated moment vector and silently dropped its leading term. Both were in the tree through three green verdicts, and neither was reachable by any instrument a Tier-B session can run. That is what a category outside the gate costs.
 
 ### 5a.4 Errata found while building L0
@@ -3439,13 +3441,79 @@ numbering. **Two are OPEN and need a ruling before L1 closes.**
 
 ---
 
+## 5b. L2 DELIVERY RECORD - Time *(added 2026-09-14)*
+
+**Tier A** - MATLAB MCP bridge to R2026a Update 4 on MATTHIASPC (Windows), the
+authoring session of astrobayer/orbitintegration under ruling 1a there
+(issue #23). This is the first level built with a live MATLAB in the loop:
+every number below is measured, none is UNVERIFIED.
+
+**Confirming run.** `run_gjToolbox("Label", ...)` (the default, deterministic
+gate: unit property contract precision regression), branch `l2/grid`:
+**353 / 353 passed, 0 failed, 0 incomplete; 8 of 8 classes; manifest 74
+files; static clean; warnings none; GATE GREEN; 23.40 s.** `tGrid` 19/19
+(unit 7, precision 3, property 2, contract 7).
+`run_gjToolbox("Full", true, ...)`: 358 / 360 - the two failures are
+`tCoeffTables/tCachedCallIsCheap` (5.9 us against a 1 us budget) and
+`tCoeffTables/tFirstCallIsUnderAMillisecond` (1.1-1.6 ms against 1 ms),
+**both [PERF] points with ABSOLUTE budgets, and both fail identically on a
+pristine worktree of `main` on this machine** (0/2, measured in the same
+session). They are L1.2's, not L2's, and they are the instrument D-16 and
+§12.3 already retired: an absolute wall-clock bound moves when the machine
+does. Open item below.
+
+**Prediction reconciliation.** Predicted 165 default / 172 Full from the
+declared counts of `count_tests.py`; executed 353 / 360. Wrong for the
+reason §12.2 recorded and this session repeated: the declared count does not
+multiply `TestParameter` cardinalities (`tCoeffTables` 14 declared, 108
+executed; `tCoeffGenerate` 17 / 97). The L2 increment itself was predicted
+exactly: +19. **Rule kept from §12.2: predict from the last executed log plus
+the increment, never from a declaration count, in this repository.**
+
+**L2 acceptance gate, measured.** `offset(1e7)` with h = 5 s and a 2026 epoch
+is 5e7 s with residual exactly 0; with h = 1 + 2^-40 and k = 2^20 + 1 the
+two parts are 2^20 + 1 + 2^-20 and 2^-40, both exact (a 61-bit product).
+`indexOf(offset(k)) == k` bitwise for 1e6 random k at h = 5, 0.1 and -30.
+An incommensurate span errors with `gjToolbox:grid:incommensurate` naming
+the two nearest admissible steps (100/14 and 100/15 s for span 100, h 7).
+`fromUTC` gives TAI - UTC = 37 s in 2026, 36 s on 2016-12-31T23:59:59, and
+maps the inserted second 23:59:60 to 2017-01-01T00:00:36 TAI.
+
+**Decisions.** D-36 (§5a.3): unzoned datetime as the TAI clock, `fromUTC`
+on MATLAB's `leapseconds`, two-part offsets with an exact residual, derived
+`Segments`, endpoint breakpoints dropped, no mirror on Tier A.
+
+**Findings.** (1) An `arguments` validator also validates the DEFAULT:
+`options.Span (1,1) double {mustBeFinite} = NaN` errors on every call; the
+default is `[]`. (2) The `UTCLeapSeconds` zone accepts exactly two display
+formats, both ending in a literal `'Z'`; any other `Format` errors at
+conversion. (3) The author's own MJD arithmetic for 2026-03-01 was off by
+one day (61101 written, 61100 true) and the run caught it - the class of
+error a mirror written by the same hand would have shared. (4) `rmpath` of a
+`genpath` that was never added prints one warning per folder; harmless,
+noisy, avoid. (5) `test_handover_records_this_revision` opens this file
+without an encoding and fails on Windows under the cp1252 default
+(`UnicodeDecodeError` on a byte of an em dash); it passes with
+`PYTHONUTF8=1` and on the ubuntu runner. Pre-existing, one line to fix
+(`encoding="utf-8"`), left for a static-tooling round.
+
+**Debts and open items.** CI verdict on the push of this branch (draft PR),
+recorded below when it lands. L1.2's two absolute [PERF] budgets: convert to
+the ratio form D-16 prescribes (cost against a raw-handle baseline timed in
+the same repeat) or record the machine they were measured on; until then
+`Full` is red on this machine for a reason unrelated to any level's logic.
+The MCP debt of §12.3 is **discharged for the default gate** by this run
+(R2026a Update 4, Windows, no Parallel Computing Toolbox involved).
+
+---
+
 ## 6. Progress tracker
 
 | Level | Name | Components | Status |
 |---|---|---|---|
 | **L0** | Foundation | 01, 02, 03, 04 | ☑ **DONE** · `run_gjToolbox` GREEN on R2026a/Linux, 2026-08-01: 101/101, 0 failed, 0 incomplete, 2.18 s, manifest and static checks clean, warning inventory empty · see §5a |
-| **L1** | Coefficients | 05, 06, 07 | ◐ **L1.1 and L1.2 DONE** · L1.1 GREEN on CI 2026-08-24: 226/226 with the byte-for-byte gate passing · L1.2 pending its first run · **MCP debt open** · L1.3 `coeffVerify` outstanding |
-| **L2** | Time | 08 | ☐ |
+| **L1** | Coefficients | 05, 06, 07 | ◐ **L1.1 and L1.2 DONE on the default gate** · L1.1 GREEN on CI 2026-08-24: 226/226 with the byte-for-byte gate passing · L1.2 first MCP run 2026-09-14 (§5b): default gate green, its two absolute [PERF] budgets fail on MATTHIASPC (open item in §5b) · L1.3 `coeffVerify` outstanding |
+| **L2** | Time | 08 | ◐ **built, Tier A GREEN** · default gate 353/353 on R2026a U4/Windows, 2026-09-14, `tGrid` 19/19 · CI verdict pending on the draft PR · see §5b |
 | **L3** | The dynamics interface | 09, 10, 11, 24 | ☐ |
 | **L4** | Numerical kernels | 12, 13, 14, 15, 16, 17, 18 | ☐ |
 | **L5** | Planning | 46 | ☐ |

@@ -3,6 +3,7 @@
     <tocitem target="index.html">Gauss-Jackson Toolbox
         <tocitem target="index.html">Reference</tocitem>
         <tocitem target="gjToolbox.Budget.html">gjToolbox.Budget - Count and limit force-model evaluations.</tocitem>
+        <tocitem target="gjToolbox.Grid.html">gjToolbox.Grid - Two-part time grid: a TAI epoch and an integer step index.</tocitem>
         <tocitem target="gjToolbox.Phase.html">gjToolbox.Phase - Enumerate the force-evaluation phases counted by gjToolbox.Budget.</tocitem>
         <tocitem target="gjToolbox.Rat.html">gjToolbox.Rat - Exact rational number on a pair of int64, with overflow DETECTION.</tocitem>
         <tocitem target="gjToolbox.coeffData.html">gjToolbox.coeffData - Exact Gauss-Jackson coefficient tables. GENERATED - DO NOT EDIT.</tocitem>

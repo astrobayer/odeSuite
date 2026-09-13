@@ -25,6 +25,17 @@ D-10), and `buildtool check` fails if any source file hard-codes one.
 
 ## [Unreleased]
 
+### Added - level L2, Time (2026-09-14)
+
+- `gjToolbox.Grid` - the two-part time grid: an unzoned `datetime` as the
+  TAI clock (decision D-36; MATLAB has no TAI zone), integer MJD plus
+  seconds of day, `offset(k)` as a rounded product with its exact residual,
+  `Segments` derived from node-aligned `Breakpoints`, `reverse`, `segment`,
+  `indexOf`, `contains`, and `Grid.fromUTC` as the single leap-second site
+  on MATLAB's `leapseconds` table.
+- `tests/tGrid.m` - 19 points; the L2 acceptance numbers are in handover
+  section 5b.
+
 ### Added - level L0, Foundation (2026-07-31)
 
 - `gjToolbox.versionInfo` - single source of version and provenance metadata, with

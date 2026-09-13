@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.Grid</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.Grid</h1>
+<p class="lead">Two-part time grid: a TAI epoch and an integer step index.</p>
+<pre>GRID Two-part time grid: a TAI epoch and an integer step index.
+  Design rule R3. Node k of the grid is the instant Epoch + k*Step, and
+  the two parts are never added in one double: the epoch is kept as a
+  calendar instant (integer MJD plus seconds of day), the node as an
+  integer index, and an offset is formed from the index alone. At a real
+  epoch (7.5e8 s past J2000) eps of one double is 1.2e-7 s - 0.9 mm along
+  track at 7.6 km/s - and v1.8 also scaled a tolerance by that magnitude
+  and snapped queries 75 ms away onto a node (375 m). Nothing here scales
+  by absolute time; every tolerance is in units of the step (decision Q5,
+  D-36).
+
+  TIME SCALE. The epoch is TAI, and only TAI. MATLAB has no TAI time zone,
+  so the epoch is an UNZONED datetime whose numerals are the TAI clock
+  reading (TAI has no leap seconds, so the unzoned proleptic Gregorian
+  calendar IS the TAI calendar). A datetime that carries a TimeZone is
+  refused: the grid never converts a time scale and never applies a leap
+  second. A caller holding UTC, GPS, TT or UT1 converts BEFORE building
+  the grid; gjToolbox.Grid.fromUTC is the one convenience that does the
+  UTC conversion, and it is the only place in the toolbox where a leap
+  second is applied.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    g = gjToolbox.Grid(epoch, h, N)
+    g = gjToolbox.Grid(epoch, h, Span = tEnd)
+    g = gjToolbox.Grid(..., Breakpoints = bp)
+    g = gjToolbox.Grid.fromUTC(utc, h, N)
+    [t, e] = g.offset(k)
+    d  = g.datetime(k)
+    k  = g.indexOf(t)
+    s  = g.segment(i)
+    r  = g.reverse()
+    tf = g.span()
+    ok = g.contains(t)
+</pre>
+<h2>PROPERTIES</h2>
+<pre>    Epoch        datetime [1 x 1]  Unzoned; the TAI instant of index 0.
+    TimeScale    string   [1 x 1]  "TAI", always.
+    EpochDay     double   [1 x 1]  Integer MJD (TAI) of the epoch day.
+    EpochSec     double   [1 x 1]  Seconds into that day, 0 &lt;= s &lt; 86400.
+    EpochMjd     double   [1 x 1]  EpochDay + EpochSec/86400, for interop
+                                   only (one double: 1e-6 s resolution).
+    Step         double   [1 x 1]  h, s. Negative for a backward arc.
+    N            double   [1 x 1]  Number of steps; nodes are 0..N.
+    Breakpoints  double   [1 x B]  Offsets, s, at which the difference
+                                   table restarts; every one lies exactly
+                                   on a node strictly inside the span.
+    Segments     table    [S x 6]  One row per constant-h segment:
+                                   Segment, FirstNode, LastNode, Steps,
+                                   StartOffset, EndOffset. Derived from
+                                   Breakpoints; S = B + 1.
+</pre>
+<h2>METHODS</h2>
+<pre>    Grid       Constructor. INPUTS epoch (unzoned datetime | double MJD |
+               double [mjdInt mjdFrac]), h double [1x1] nonzero finite
+               (gjToolbox.mustBeStepSize), N double [1x1] integer &gt;= 1 or
+               [] with Span. OPTIONS Span double [1x1] offset of the last
+               node (N = Span/h, which must be an integer to 1e-9
+               relative); Breakpoints double [1xB] offsets.
+    fromUTC    (Static) Same signature with a UTC epoch: an unzoned
+               datetime (taken as UTC), or one in zone "UTC" or
+               "UTCLeapSeconds". Applies TAI - UTC from MATLAB's
+               leapseconds table.
+    offset     INPUT k double [any shape], integer or fractional index.
+               OUTPUTS t double, the offset in s rounded to double, and e
+               double, the exact residual: t + e == k*h in exact
+               arithmetic (Dekker two-product). Same shape as k.
+    datetime   INPUT k as offset. OUTPUT datetime [same shape], unzoned
+               TAI, Epoch + t + e.
+    indexOf    INPUT t double [any shape], offsets in s. OUTPUT k double,
+               the index; an integer when t lies within the grid
+               tolerance of a node (see ALGORITHM), else fractional.
+    segment    INPUT i double [1x1] in 1..S. OUTPUT a Grid whose epoch is
+               the segment's first node and whose N is its step count,
+               with no breakpoints.
+    reverse    OUTPUT the same nodes traversed backwards: epoch at node
+               N, Step = -h, breakpoints mirrored.
+    span       OUTPUT [0, N*h] as offsets, s.
+    contains   INPUT t double [any shape]. OUTPUT logical [same shape]:
+               t within the span, to the grid tolerance.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:grid:timeScale          The epoch datetime carries a
+                                      TimeZone. Convert to TAI first, or
+                                      use gjToolbox.Grid.fromUTC.
+    gjToolbox:grid:epochForm          The epoch is none of the documented
+                                      forms (or is NaT / not finite).
+    gjToolbox:grid:steps              N is not an integer &gt;= 1, or N and
+                                      Span were both given or both
+                                      omitted.
+    gjToolbox:grid:incommensurate     Span/h is not an integer to 1e-9
+                                      relative. The message names the
+                                      two nearest step sizes that are.
+    gjToolbox:grid:breakpointOutside  A breakpoint lies outside the span.
+    gjToolbox:grid:segment            Segment index outside 1..S.
+    gjToolbox:grid:beforeLeapTable    fromUTC: the instant precedes
+                                      1972-01-01, before which TAI - UTC
+                                      is not an integer.
+  Warnings:
+    gjToolbox:grid:breakpointSnapped  A breakpoint was not on a node and
+                                      was moved to the nearest one; the
+                                      message gives the shift in seconds.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    offset: t = fl(k*h); e from Dekker's two-product with the 2^27+1
+    splitting constant, so t + e is the exact product (Dekker 1971,
+    Numer. Math. 18, eq. 5.5; no fma in MATLAB).
+    Grid tolerance: tol = 4*eps*|h|*max(1, N), i.e. eps-level in the
+    LARGEST OFFSET of the grid and independent of the epoch (R3). It is
+    the bound on |fl(k*h) - k*h| over the grid, so a node's own rounded
+    offset always maps back to its integer index.
+    Span: N = Span/h; accepted when |N - round(N)| &lt;= 1e-9*max(1,|N|),
+    the rule the L2 prompt fixes; otherwise the two nearest admissible
+    steps Span/floor(N) and Span/ceil(N) are named.
+    Breakpoints: k = bp/h; snapped to round(k) when |bp - round(k)*h| &gt;
+    tol, with a warning giving the shift; k = 0 and k = N are dropped;
+    duplicates merged; sorted.
+    fromUTC: the input in zone UTCLeapSeconds; elapsed = seconds since
+    1972-01-01T00:00:00 in that zone (which counts every inserted
+    second); TAI = 1972-01-01T00:00:10 + elapsed (IERS Bulletin C
+    convention: TAI - UTC = 10 s at 1972-01-01, +1 per leap second).
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    g = gjToolbox.Grid(datetime(2026, 3, 1), 5, Span = 86400);   % TAI
+    [t, e] = g.offset(17280);            % 86400, 0
+    g.datetime(720)                      % 2026-03-01 01:00:00 TAI
+    g2 = gjToolbox.Grid.fromUTC(datetime(2026, 3, 1), 5, 17280);
+    seconds(g2.Epoch - g.Epoch)          % 37: TAI - UTC in 2026
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Dekker, T. J. (1971). A floating-point technique for extending the
+    available precision. Numer. Math. 18, 224-242.
+    IERS Conventions (2010), Technical Note 36, chapter 5 (time scales).
+
+  See also GJTOOLBOX.MUSTBESTEPSIZE, GJTOOLBOX.PROPAGATE.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

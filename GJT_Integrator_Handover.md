@@ -4327,6 +4327,161 @@ compare the two arcs' EPOCHS plus their offsets, exactly as `compare` was taught
 to in D-76, and that is a change to a shipped method with its own tests to
 write. Recorded as owed rather than smuggled into this round.
 
+**D-91 L8.1 IS DEFERRED FOR A SOURCING REASON, NOT A TECHNICAL ONE, and the
+build order is departed from deliberately.** `altRkn1210` needs the Dormand,
+El-Mikkawy and Prince RKN12(10)17M coefficients, which are **not derivable**:
+they are the numerical solution of a large order-condition system, published in
+IMA J. Numer. Anal. (1987) 7, 423-430. Two routes exist and both were measured
+before anything was written:
+
+- the authors' own Fortran, `www.tampa.phys.ucl.ac.uk/rmat/test/rknint.f`, is
+  **blocked by this environment's egress allowlist** - the proxy answers "Host
+  not in allowlist", which is a policy refusal and not a dead server, and it
+  was not routed around;
+- `rodyo/FEX-RKN1210` carries the full tableau under **2-clause BSD**,
+  (c) 2018 Rody Oldenhuis - permissive, and it would put a third-party
+  copyright notice into a public repository.
+
+Matthias chose to build L8.3 first rather than settle that now. Nothing is
+blocked by the deferral: `coreStartup` guesses its stencil with a fixed-step
+RK4 today and is green, so L4.2's "use `altRkn1210` for the guess" stays owed
+rather than becoming urgent. **L8.1 is owed, with its two routes recorded, so
+the next session does not have to rediscover them.**
+
+**D-92 THE GAUSS-LEGENDRE TABLEAU IS NOT EXACTLY RATIONAL, and L8.3's prompt
+assumes it is.** The component prompt says: "Nodes and weights are the
+Gauss-Legendre points on [0,1]; GENERATE THEM EXACTLY in the P-05 generator
+alongside the GJ tables, not at run time (design rule R2)."
+
+The GJ tables are exact rationals because their stencil nodes are **integers**.
+The Gauss-Legendre nodes are roots of the shifted Legendre polynomial
+`P_s(2x - 1)` - algebraic IRRATIONALS. At s = 2 they are `(3 -+ sqrt(3))/6`.
+`gjToolbox.Rat` carries an int64 numerator over an int64 denominator and
+refuses to fall back to double; it cannot hold `sqrt(3)`, and it is right not
+to.
+
+So "exactly" must mean something else, and what it means is checkable:
+
+1. **Derived offline in ARBITRARY precision** and stored as correctly rounded
+   doubles. R2 is honoured in the part that matters - nothing is solved at run
+   time - and the part that cannot be honoured is named rather than faked.
+2. **No `Num`/`Den` pairs, because there are none.** `coeffVerify`'s
+   rational-versus-double comparison has no analogue here, and inventing one
+   would be a check that cannot fail.
+3. **What replaces it is stronger than a stored rational would be**, because a
+   stored rational only ever proves the CONVERSION. These identities prove the
+   NUMBERS, and every target on the right-hand side is rational:
+
+   | check | statement |
+   |---|---|
+   | quadrature exactness | `sum_i b_i c_i^k = 1/(k+1)`, k = 0 .. 2s-1 |
+   | simplifying assumption C(s) | `sum_j A_ij c_j^(k-1) = c_i^k / k`, k = 1 .. s |
+   | symmetry | `c_i + c_(s+1-i) = 1` and `b_i = b_(s+1-i)` |
+   | published closed forms | s = 2 and s = 3, as EXTERNAL oracles |
+
+**And the tableau gets its own file pair**, `gjToolbox.irkGenerate` ->
+`gjToolbox.irkData`, read through a cached `gjToolbox.irkTables(stages)`. NOT
+inside `coeffData`: that file is 5008 lines keyed by GJ ORDER, and a tableau
+keyed by STAGES has no meaning in `coeffData(order)`. "Alongside the GJ tables"
+is honoured as the same generator MECHANISM - the same generated-do-not-edit
+header, the same byte-for-byte regeneration gate - and not as the same file.
+
+**Scope frozen for this round, before implementation (rule S3).** L8.3 splits
+in two, for the reason L8.2 split in two: the coefficients were a round of
+their own there and they are here.
+
+- **Round A, this round.** `tools/python/irk_reference.py` (the derivation and
+  its four oracles, refusing to emit on any failure), the generated
+  `gjToolbox.irkData`, the cached `gjToolbox.irkTables`, `tests/tIrkTables.m`,
+  and the drift gate. **AMENDED MID-ROUND, see D-94: there is no
+  `gjToolbox.irkGenerate` and there cannot be.**
+- **Round B, next.** `gjToolbox.altIrkGauss` itself - simplified Newton on the
+  analytic Jacobian `M = I - h (A kron [0 I; Gr Gv])` factorised once per step,
+  collocation dense output, n-by-m with the linear variational columns solved
+  in one Newton step, honest cost accounting - and `tests/tIrkGauss.m`.
+
+**D-93 THREE OF THE FIVE TABLEAU CHECKS ARE TAUTOLOGIES OF THE CONSTRUCTION,
+and measuring which is which is what makes the other two evidence.** D-92 lists
+five families of check on the Gauss-Legendre tableau. They are not equal, and a
+validator that presented them as equal would be exactly the "check that cannot
+fail informatively" the discipline warns about.
+
+The tableau is built as `b_i = int_0^1 L_i`, `A[i,j] = int_0^c_i L_j`. So the
+realistic derivation failure is **a node in the wrong place with b and A derived
+consistently from it** - a Newton iteration landing in the wrong basin. Measured
+at s = 4 with one node moved by 1e-12 and everything downstream rebuilt from it:
+
+| check | residual | verdict |
+|---|---:|---|
+| quadrature exactness, k = 0 .. s-1 | **exactly 0** | blind |
+| quadrature exactness, k = s .. 2s-1 | 1.7e-14 .. 7.4e-14 | **CAUGHT** |
+| simplifying assumption C(s) | **exactly 0** | blind - a tautology |
+| row sums `A e = c`, `sum(b) = 1` | **exactly 0** | blind - same reason |
+| node symmetry | 1.0e-12 | **CAUGHT** |
+
+**Interpolatory quadrature is exact up to degree s-1 for ANY node set**, so those
+conditions say nothing whatever about where the nodes are. C(s) and the row sums
+hold identically because A *is* those integrals. What pins the nodes to the
+Legendre roots is the **Gauss property - exactness at degrees s .. 2s-1** - and
+nothing else in the algebra does.
+
+So the load-bearing checks are exactness at high degree, symmetry, and the
+published closed forms at s = 2 and 3. The other three are retained and
+relabelled as confirmations of the construction, because they DO catch a
+corrupted stored table (fault injection: perturbing `A[2,1]` by 1e-20 raises
+four findings), which is the failure mode the emitted `irkData` has and the
+derivation does not.
+
+**Measured on the healthy tableau at s = 6:** worst quadrature residual
+9.445e-59, worst C(s) residual exactly 0, node symmetry 1.369e-69, against a
+validator band of 1e-48 set from the node precision rather than chosen. Every
+check was fault-injected in the same round and every one fires, the
+node-convergence guard included.
+
+**D-94 THE IRK TABLEAU HAS ONE GENERATOR AND IT IS PYTHON, because MATLAB here
+cannot derive it. The scope frozen at the start of this round said
+`gjToolbox.irkGenerate`; that file cannot exist and the freeze is amended
+rather than quietly dropped.**
+
+Every other generated table in this toolbox has TWO generators bound
+byte-for-byte: `gjToolbox.coeffGenerate` is the authority, `coeff_reference.py`
+reproduces it, and `buildtool coeff` fails on any difference. That arrangement
+is only available when both languages can do the arithmetic. Measured:
+
+| | capacity | needed |
+|---|---|---|
+| `gjToolbox.Rat` | int64 over int64, ceiling 9223372036854775807 - **19 digits** | **60-digit** numerator and denominator, at every stage count from 2 to 8 |
+
+A factor of 10^41 past capacity, and `Rat` refuses to fall back to double
+rather than losing the exactness silently - which is the behaviour D-85 relied
+on and is right here too. The Symbolic Toolbox would do it and **is not
+available** (§ the dependency rules: no task may depend on it), so there is no
+second implementation to write.
+
+**What replaces the two-generator gate, and it is not weaker in the place that
+matters.** The integrity of the emitted file is covered twice over:
+
+1. `irk_reference.py --check` compares the committed `irkData.m` against a
+   fresh derivation and fails on any difference - the same mechanism
+   `coeff_reference.py --check` provides for `coeffData.m`, run from the
+   mirror suite in the Python CI job which needs no MATLAB.
+2. `tests/tIrkTables.m` re-checks the SHIPPED DOUBLES against the rational
+   identities of D-92, in MATLAB, at run time on the values the kernel will
+   actually multiply. A wrong digit in the file fails there whatever produced
+   the file.
+
+What is genuinely lost is the cross-language agreement on the DERIVATION, and
+it is recorded as lost rather than papered over: nobody has re-derived these
+nodes in a second language. The mitigation is that the derivation is checked
+against four oracles of which two are external (the published closed forms at
+s = 2 and 3) and one is the defining Gauss property (D-93), so the numbers rest
+on more than one implementation's say-so even though only one implementation
+exists.
+
+**And `buildtool` gains no `irk` task**, because there is nothing MATLAB-side to
+regenerate. Adding one that only re-read the committed file would be a gate
+that cannot fail - the exact shape this project keeps finding and deleting.
+
 ---
 
 ## 5a.4 Errata found while building L0
@@ -4422,7 +4577,7 @@ write. Recorded as owed rather than smuggled into this round.
 | **L5** | Planning | 46 | ☑ **BUILT and GREEN on CI 2026-09-11** · tPlan 14/14, tGjOptions 9/9 |
 | **L6** | Driver and results | 19, 20, 21, 22 | ☑ **BUILT and GREEN on CI 2026-09-11** · tGjPropagate 20/20, tSolution 9/9, tGjSelectStep 5/5, tExamples 10/10 |
 | **L7** | Diagnostics | 27, 28, 29 | ☑ **BUILT and GREEN on CI 2026-09-11** · tInvariants 11/11, tFrames 9/9, tGjCompare 11/11 · decisions D-67 to D-75 · the C prototype in `csrc/` is measured and NOT shipped |
-| **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 GREEN on CI 2026-09-12, both tiers: 710 / 710 default and 725 / 725 `Full`**, the local MATLAB verdict owed · tStormerCowell 20/20, tBatch 13/13, `gjToolbox.Dynamics.withBudget` · decisions D-87 to D-90 · L8.1 `altRkn1210`, L8.3 `altIrkGauss` and L8.4 remain |
+| **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 MERGED 2026-09-12** (green both CI tiers, 710 / 710 and 725 / 725; the local MATLAB verdict stays owed) · **L8.3 round A GREEN on CI 2026-09-13, both tiers: 724 / 724 default and 739 / 739 `Full`**, the Gauss-Legendre tableau: `gjToolbox.irkData`, `irkTables`, `irkStageRange`, tIrkTables 14 tests, derivation in `tools/python/irk_reference.py` · decisions D-87 to D-94 · L8.3 round B (`altIrkGauss` itself), L8.1 `altRkn1210` (deferred, D-91) and L8.4 `altMcpi` remain |
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ◐ **L9.5 work-precision GREEN on CI 2026-09-11 (677 / 677), the rest waits on L8** · `gjToolbox.workPrecision` + tWorkPrecision 21 tests, `buildtool bench` is live · decisions D-80, D-81 · the other five components need the alternative integrators they compare against |
 | **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |
 
@@ -4578,6 +4733,82 @@ defects are in the tests rather than in the integrators:
    breakpoint refusal. Each now declares `FiniteDifferenceFallback = false`, which is R5's
    answer - the fixture says it wants no gradient - rather than `warning('off')` muting a
    statement that is correct wherever else it fires.
+
+**D-95 THE ONE BAND I DID NOT MEASURE IS THE ONE THAT FAILED.** `tIrkTables`
+carries six tolerances. Five were set from measured residuals on the shipped
+doubles before the first dispatch. The sixth, on the antiderivative relation
+`d/dsigma interpA = interpB`, was set at `AbsTol 1e-14` **by analogy with its
+neighbours** - and it was the only test that failed, at index 6 of s = 8:
+residual 2.842e-14 against a coefficient of -169.4.
+
+The residual is a **relative** error of 1.68e-16. One ulp. Nothing was wrong
+with the tableau.
+
+What was wrong is that this is the only quantity in the file that is not
+O(1): the Lagrange basis coefficients of eight interior nodes reach **2275**,
+spanning three decades across s = 2..8, so an absolute band of 1e-14 sits below
+the roundoff of its own operands. Measured worst relative residual, flat in s
+exactly as one ulp should be:
+
+| s | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| worst relative | 0 | 0 | 1.20e-16 | 1.71e-16 | 1.83e-16 | 2.17e-16 | 2.08e-16 |
+| worst absolute | 0 | 0 | 4.44e-16 | 3.55e-15 | 1.42e-14 | 1.14e-13 | 2.27e-13 |
+| largest coefficient | 1.4 | 3.3 | 10.5 | 33.6 | 130.9 | 533.8 | **2274.9** |
+
+Now `RelTol 1e-14` with `AbsTol 1e-15` beside it for the leading coefficients,
+which are exactly zero and which a relative comparison cannot admit.
+
+**AND THE MEASUREMENT REPRODUCES THE FAILURE EXACTLY, which is what makes the
+fix more than a guess.** The absolute residuals above cross 1e-14 at s = 6 and
+stay above it at s = 7 and 8; below that they do not. CI failed at s = 6, 7 and
+8 and passed at s = 2 to 5 - three stage counts, several assertions each,
+inside the one test method the framework counted as one failure. The band was
+wrong exactly where the arithmetic says it had to be.
+
+**The other five were re-checked in the same pass and all hold**, 9x to 42x
+clear of their measured worst: Gauss property 1.11e-16 / 1e-14, symmetry exactly
+0 / 0, row sums 2.22e-16 / 1e-14, interpolant against the tableau 2.37e-13 /
+1e-11, published tableaux 1.11e-16 / 1e-15.
+
+This is R6 stated as a procedure rather than a principle: **measure the residual
+before writing the band, every band, and never carry one across from a
+neighbouring test** - the neighbour's quantity may not have the neighbour's
+scale.
+
+### The L8.3 round A count, predicted before any dispatch
+
+One new class, unparameterised, and no existing test class touched
+(`git diff origin/main -- tests/` names only `tIrkTables.m`):
+
+| class | unit | property | contract | declared |
+|---|---:|---:|---:|---:|
+| `tIrkTables` (new) | 4 | 5 | 5 | **14** |
+
+**Default tier 710 + 14 = 724. `Full` tier 725 + 14 = 739.**
+
+**First dispatch, 2026-09-13: `gate : NOT GREEN`, ONE test failed.** Run 34777066826 on
+`cf6c0c9`. The failing test is
+`tIrkTables.tTheDensePositionIsTheAntiderivativeOfTheVelocity` and nothing else; the failure
+was a tolerance, not a number, and D-95 records it.
+
+**Second dispatch, 2026-09-13: 724 / 724 passed, 0 failed, 0 incomplete, `gate : GREEN`,
+90.23 s.** Run 34777407284 on `ce34961`, both jobs. Empty failure digest, empty warning
+inventory. **The prediction reconciled exactly: 724 written before the round, 724 executed.**
+The first dispatch was therefore 723 / 724 - stated only now, and derived from a MEASURED
+total on an identical test set (the fix changed one tolerance and no test count), rather than
+from the prediction, which is what was refused an hour earlier.
+
+**And the `perf` tier is green on the same commit: 739 / 739, `gate : GREEN`.** Run 34777677254,
+a `Full` dispatch on `0fc3b5b`, tags `unit property contract precision regression perf`. Warning
+inventory `none`, every class 0 failed and 0 incomplete, `tIrkTables 14/14` in 0.96 s. **739
+predicted, 739 executed**, summed from the complete per-class table in the log - all
+thirty-three classes - rather than inferred from the default tier plus a remembered perf count.
+
+**Both tiers of L8.3 round A therefore reconcile exactly with the prediction written before the
+round began.** The local MATLAB verdict stays owed; CI does not discharge it (O37). No `perf` row in the new
+class, deliberately: the accessor's memoisation is asserted bitwise as a contract, and its
+SPEED is the same `containers.Map` pattern `tCoeffTables` already measures.
 
 **Second dispatch, 2026-09-12: 710 / 710 passed, 0 failed, 0 incomplete, `gate : GREEN`,
 88.74 s.** Run 34697045467 on commit `ef3e117`, both jobs. Empty failure digest, empty warning

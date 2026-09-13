@@ -34,6 +34,9 @@
         <tocitem target="gjToolbox.coreStep.html">gjToolbox.coreStep - The summed Gauss-Jackson stepping loop. THE HOT PATH.</tocitem>
         <tocitem target="gjToolbox.frames.html">gjToolbox.frames - Radial / along-track / cross-track geometry, for DIAGNOSTICS only.</tocitem>
         <tocitem target="gjToolbox.invariants.html">gjToolbox.invariants - Conserved quantities along an arc, and whether their drift is SECULAR.</tocitem>
+        <tocitem target="gjToolbox.irkData.html">gjToolbox.irkData - Exact Gauss-Legendre collocation tableaux. GENERATED - DO NOT EDIT.</tocitem>
+        <tocitem target="gjToolbox.irkStageRange.html">gjToolbox.irkStageRange - The supported Gauss-Legendre stage counts, in ONE place.</tocitem>
+        <tocitem target="gjToolbox.irkTables.html">gjToolbox.irkTables - Cached Gauss-Legendre tableau, ready for the stepper to multiply.</tocitem>
         <tocitem target="gjToolbox.modelEncke.html">gjToolbox.modelEncke - Integrate the deviation from an osculating conic, not the orbit.</tocitem>
         <tocitem target="gjToolbox.modelVariational.html">gjToolbox.modelVariational - Extend a dynamics with its state transition matrix.</tocitem>
         <tocitem target="gjToolbox.mustBeDynamics.html">gjToolbox.mustBeDynamics - Validate that a value is a dynamics source for the integrator.</tocitem>

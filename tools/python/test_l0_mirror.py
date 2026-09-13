@@ -35,6 +35,8 @@ import gj_grid_mirror
 import gj_kepler_mirror
 import gj_kernel_mirror
 import gj_reference_mirror
+import coeff_reference
+import irk_reference
 import numpy as np
 
 import repo_checks as rc
@@ -45,6 +47,135 @@ from gjToolbox_mirror import (Budget, DynamicsStub, MatlabError, PHASE_NAMES, m,
                         must_be_step_size, order_range, release_key,
                         value_summary, version_check, version_string,
                         VERSION_METADATA)
+
+
+# ===========================================================================
+# IRK - the Gauss-Legendre collocation tableau (L8.3 round A)
+# ===========================================================================
+class TestIrkTableau(unittest.TestCase):
+    """The tableau gjToolbox.altIrkGauss will step, and what pins it down.
+
+    DECISION D-92: these coefficients are NOT exactly rational. The nodes are
+    roots of the shifted Legendre polynomial - algebraic irrationals - so
+    gjToolbox.Rat cannot hold them and the exact-rational discipline the GJ
+    tables enjoy does not transfer. What transfers is the OBLIGATION: derive
+    offline, never at run time, and check against rational identities rather
+    than against a stored rational.
+
+    DECISION D-93: those identities are not equal in strength, and the tests
+    below say which is which rather than reporting five green ticks.
+    """
+
+    def test_every_stage_count_validates(self):
+        """[CONTRACT] s = 2..8 derive and pass every check, and the generator
+        refuses to emit otherwise - main() returns non-zero on any problem."""
+        self.assertEqual(irk_reference.main([]), 0)
+
+    def test_the_gauss_property_is_what_pins_the_nodes(self):
+        """[PROPERTY] D-93, and it decides what the MATLAB tests must assert.
+
+        Interpolatory quadrature is exact up to degree s-1 for ANY node set,
+        so those conditions say nothing about where the nodes are. Exactness
+        at degrees s .. 2s-1 is the GAUSS property and holds only because the
+        nodes are the Legendre roots. Measured at s = 4 with one node moved by
+        1e-12 and b and A rebuilt consistently from it: residual exactly 0 for
+        k = 0..3, and 1.7e-14 .. 7.4e-14 for k = 4..7.
+        """
+        s = 4
+        good = irk_reference.nodes_on_unit(s)
+        bad = list(good)
+        bad[1] += F(1, 10 ** 12)
+        b = coeff_reference.quad_weights(bad, 0, 1)
+        low = [abs(sum(bi * ci ** k for bi, ci in zip(b, bad)) - F(1, k + 1))
+               for k in range(s)]
+        high = [abs(sum(bi * ci ** k for bi, ci in zip(b, bad)) - F(1, k + 1))
+                for k in range(s, 2 * s)]
+        self.assertEqual(max(low), 0, "low-degree exactness should be BLIND")
+        self.assertGreater(float(min(high)), 1e-15, f"high {high}")
+
+    def test_cs_and_row_sums_are_tautologies_of_the_construction(self):
+        """[PROPERTY] D-93. A is DEFINED as int_0^c_i L_j, so C(s) and the row
+        sums hold identically whatever the nodes are. They are kept because
+        they catch a corrupted STORED table, which is the failure mode
+        irkData has and the derivation does not - but they are not evidence
+        about the nodes and this test says so out loud."""
+        s = 4
+        bad = list(irk_reference.nodes_on_unit(s))
+        bad[1] += F(1, 10 ** 12)
+        A = [coeff_reference.quad_weights(bad, 0, ci) for ci in bad]
+        worst = max(abs(sum(A[i][j] * bad[j] ** (k - 1) for j in range(s))
+                        - bad[i] ** k / F(k))
+                    for i in range(s) for k in range(1, s + 1))
+        self.assertEqual(worst, 0)
+        self.assertEqual(max(abs(sum(A[i]) - bad[i]) for i in range(s)), 0)
+
+    def test_the_published_closed_forms_agree(self):
+        """[REFERENCE] An oracle from outside this repository. Hairer, Norsett
+        and Wanner, Solving ODEs I, Table II.7.1: at s = 2 the nodes are
+        (3 -+ sqrt(3))/6 with b = [1/2, 1/2]; at s = 3 they are
+        (5 -+ sqrt(15))/10 and 1/2 with b = [5/18, 4/9, 5/18]."""
+        band = 1e-48
+        T2 = irk_reference.tableau(2)
+        r3 = irk_reference._sqrt_frac(3)
+        for got, want in zip(T2["c"], [(3 - r3) / 6, (3 + r3) / 6]):
+            self.assertLess(float(abs(got - want)), band)
+        # A BAND AND NOT EQUALITY, for the reason the whole file exists: the
+        # weights are derived from nodes truncated at PRECISION digits, so b
+        # is 1/2 to 59 digits and not exactly 1/2. Printing it as a float
+        # shows "0.5" and invites exactly the wrong assertion.
+        for got, want in zip(T2["b"], [F(1, 2), F(1, 2)]):
+            self.assertLess(float(abs(got - want)), band)
+        T3 = irk_reference.tableau(3)
+        for got, want in zip(T3["b"], [F(5, 18), F(4, 9), F(5, 18)]):
+            self.assertLess(float(abs(got - want)), band)
+
+    def test_each_check_fires_on_a_perturbed_tableau(self):
+        """[CONTRACT] Fault injection, every family. A validator that cannot
+        fail is not evidence, and this is the test that says it can."""
+        base = irk_reference.tableau(3)
+        for what, i, j in (("c", 0, None), ("b", 1, None), ("A", 2, 1)):
+            T = {"stages": base["stages"], "order": base["order"],
+                 "c": list(base["c"]), "b": list(base["b"]),
+                 "A": [list(r) for r in base["A"]],
+             "interpB": [list(r) for r in base["interpB"]],
+             "interpA": [list(r) for r in base["interpA"]]}
+            if j is None:
+                T[what][i] += F(1, 10 ** 20)
+            else:
+                T[what][i][j] += F(1, 10 ** 20)
+            self.assertNotEqual(irk_reference.validate(T), [],
+                                f"perturbing {what} went unnoticed")
+        self.assertEqual(irk_reference.validate(base), [])
+
+    def test_the_committed_tableau_matches_the_reference(self):
+        """[CONTRACT] THE DRIFT GATE, and it is the only one there can be.
+
+        Every other generated table here has two generators bound
+        byte-for-byte, the MATLAB one being the authority. irkData has one -
+        this reference - because the derivation needs 60-digit rationals and
+        gjToolbox.Rat holds nineteen digits while the Symbolic Toolbox is not
+        a permitted dependency (D-94). So "--check" is what stands between a
+        hand edit and a silently wrong tableau, and tests/tIrkTables.m
+        re-checks the shipped doubles in MATLAB independently of it.
+        """
+        self.assertEqual(irk_reference.main(["--check"]), 0)
+
+    def test_the_generator_self_test_fires(self):
+        """[CONTRACT] The validator fails on a perturbed tableau in every
+        family, so its silence on the real one means something."""
+        self.assertEqual(irk_reference.check_fires(), [])
+
+    def test_the_node_convergence_guard_is_not_decorative(self):
+        """[CONTRACT] A Legendre root that does not reach tolerance RAISES; it
+        is never returned as an approximation nobody checked (rule R4)."""
+        saved = irk_reference.NODE_TOL
+        try:
+            irk_reference.NODE_TOL = F(1, 10 ** 400)
+            with self.assertRaises(RuntimeError):
+                irk_reference.nodes_on_unit(4)
+        finally:
+            irk_reference.NODE_TOL = saved
+        self.assertEqual(len(irk_reference.nodes_on_unit(4)), 4)
 
 
 # ===========================================================================
@@ -66,11 +197,28 @@ class TestRepository(unittest.TestCase):
         So the question none of them asked: is every mirror REACHABLE? A
         module that no test imports has no evidence behind it and must not
         be mistaken for part of the instrument.
+
+        AND THE FIRST VERSION OF THIS CHECK INSPECTED LESS THAN IT APPEARED
+        TO. It globbed "gj_*_mirror.py", so coeff_reference.py, the exact
+        derivation the whole toolbox rests on, was outside it - imported, as
+        it happens, but not BECAUSE of this check - and irk_reference.py
+        would have been outside it too. An instrument's silence is evidence
+        only about what it inspects, so it now inspects every module in the
+        folder.
+
+        AND WIDENING IT RAISED TWO FALSE POSITIVES, which is the same lesson
+        a third time: it matched "import <name>" only, so gjToolbox_mirror
+        and roundeddiv - both brought in with "from <name> import ..." - read
+        as orphans when they are exercised. Python has two import syntaxes
+        and the check now knows both. A predicate is not a rule until it has
+        been run against the tree it describes.
         """
         here = Path(__file__).resolve().parent
         text = (here / "test_l0_mirror.py").read_text(encoding="utf-8")
-        orphans = [f.name for f in sorted(here.glob("gj_*_mirror.py"))
-                   if f"import {f.stem}" not in text]
+        orphans = [f.name for f in sorted(here.glob("*.py"))
+                   if f.name != "test_l0_mirror.py"
+                   and f"import {f.stem}" not in text
+                   and f"from {f.stem} import" not in text]
         self.assertEqual(orphans, [], (
             f"{orphans} sit in tools/python and no test imports them. "
             f"Either import and exercise them, or delete them - an "

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.irkData</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.irkData</h1>
+<p class="lead">Exact Gauss-Legendre collocation tableaux. GENERATED - DO NOT EDIT.</p>
+<pre>IRKDATA Exact Gauss-Legendre collocation tableaux. GENERATED - DO NOT EDIT.
+  The Butcher tableau of the s-stage Gauss-Legendre implicit Runge-Kutta
+  collocation method, for s = 2 to 8, derived once offline and frozen here.
+  Design rule R2: coefficients are constants, not something solved at run
+  time.
+
+  THIS FILE IS GENERATED, AND BY PYTHON RATHER THAN BY MATLAB. Regenerate
+  with "python3 tools/python/irk_reference.py"; verify with the same command
+  and "--check", which the mirror suite runs. There is no
+  gjToolbox.irkGenerate and there cannot be: the derivation needs 60-digit
+  rational arithmetic and gjToolbox.Rat holds int64 over int64, nineteen
+  digits, while the Symbolic Toolbox is not a permitted dependency.
+  Decision D-94.
+
+  WHY THERE ARE NO Num/Den PAIRS HERE, unlike gjToolbox.coeffData. The
+  Gauss-Legendre nodes are roots of the shifted Legendre polynomial -
+  ALGEBRAIC IRRATIONALS, (3 -+ sqrt(3))/6 at s = 2 - so there is no exact
+  rational to store beside the double. Storing one would be a check that
+  cannot fail. What replaces it is a set of RATIONAL identities the tableau
+  must satisfy, asserted in tests/tIrkTables.m; decision D-92 lists them and
+  decision D-93 records which of them are load-bearing and which are
+  tautologies of the construction.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    T = gjToolbox.irkData(stages)
+</pre>
+<h2>INPUTS</h2>
+<pre>    stages  double  [1 x 1]  Number of stages, 2 to 8.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    T  struct  [1 x 1]  Fields:
+      .stages  double  [1 x 1]  s
+      .order   double  [1 x 1]  2*s, the classical order of the method
+      .c       double  [1 x s]  the collocation nodes on [0, 1], ascending
+      .b       double  [1 x s]  the quadrature weights, int_0^1 L_i
+      .A       double  [s x s]  the Butcher matrix, A(i,j) = int_0^c_i L_j
+      .interpB double  [s x (s+1)]  dense output in sigma in [0,1]: row k is
+                       int_0^sigma L_k as a polynomial in sigma, ascending
+      .interpA double  [s x (s+2)]  its antiderivative, so dense position
+                       and velocity are consistent by construction rather
+                       than by a Hermite patch applied afterwards
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:irk:stages  STAGES is outside 2 to 8. The floor is that one
+                          stage is the implicit midpoint rule and is not
+                          what this file is for; the ceiling is where the
+                          order, 2s = 16, already exceeds anything the
+                          double-precision arithmetic downstream can use.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    The nodes are the roots of P_s(2x - 1) and the tableau follows from
+    collocation. Both were computed in exact rational arithmetic on nodes
+    pinned to 60 digits; see tools/python/irk_reference.py for the
+    derivation and the four oracles it refuses to emit without.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    T = gjToolbox.irkData(6);
+    T.order                    % 12
+    sum(T.b)                   % 1, to roundoff
+    max(abs(sum(T.A, 2) - T.c(:)))   % 0, to roundoff
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Hairer, E., Norsett, S. P. and Wanner, G. (1993). Solving Ordinary
+    Differential Equations I, Table II.7.1, for the tableaux at s = 2 and 3
+    and for the collocation construction.
+    Butcher, J. C. (1964). Implicit Runge-Kutta processes. Math. Comp. 18,
+    50-64.
+
+  See also GJTOOLBOX.IRKTABLES, GJTOOLBOX.COEFFDATA.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

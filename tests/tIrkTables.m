@@ -29,11 +29,21 @@ classdef tIrkTables < matlab.unittest.TestCase
 %   degrees s to 2s-1 - and nothing else in the algebra does. The tests below
 %   say which is which instead of reporting a row of green ticks.
 %
-%   EVERY BAND HERE WAS MEASURED, not chosen. The worst residual over
-%   s = 2..8 on the shipped doubles: Gauss property 1.11e-16, node symmetry
-%   EXACTLY ZERO, row sums 2.22e-16, interpolant against the tableau
-%   1.47e-13 - the last one larger because it sums s+1 polynomial
-%   coefficients of alternating sign.
+%   EVERY BAND HERE WAS MEASURED, not chosen - and the one that was not is
+%   the one that failed the first dispatch, which is the whole argument for
+%   the rule. Worst residual over s = 2..8 on the shipped doubles:
+%     Gauss property                    1.11e-16   against AbsTol 1e-14
+%     node symmetry                     EXACTLY 0  against AbsTol 0
+%     row sums                          2.22e-16   against AbsTol 1e-14
+%     interpolant against the tableau   2.37e-13   against AbsTol 1e-11
+%     published tableaux                1.11e-16   against AbsTol 1e-15
+%     antiderivative relation           2.17e-16   against RelTol 1e-14
+%   The last one is RELATIVE and the rest absolute, because it is the only
+%   quantity here that is not O(1): the Lagrange coefficients of eight
+%   interior nodes reach 2275. Set absolutely at 1e-14 by analogy with its
+%   neighbours, it was below the roundoff of its own operands and failed at
+%   s = 8. Design rule R6 - a tolerance is a claim about which error
+%   dominates, and here that error is relative.
 %
 %   NO [PERF] ROW, DELIBERATELY. The accessor's memoisation is asserted
 %   functionally below, bitwise, which is the contract. Its SPEED is the same
@@ -236,13 +246,32 @@ classdef tIrkTables < matlab.unittest.TestCase
             % [PROPERTY] What makes dense position and velocity CONSISTENT -
             % v is exactly dr/dt - rather than two interpolants that happen to
             % be close. interpA differentiated term by term must be interpB.
+            %
+            % A RELATIVE BAND, AND THE FIRST DISPATCH IS WHY. This test first
+            % carried AbsTol 1e-14, by analogy with its neighbours, and was
+            % the only band in this file NOT measured first. It failed on CI
+            % at index 6 of s = 8: residual 2.842e-14 on a coefficient of
+            % -169.4, which is a RELATIVE error of 1.68e-16 - one ulp, and
+            % below the roundoff of a number that size.
+            %
+            % These coefficients are not O(1) like everything else here. The
+            % Lagrange basis of eight interior nodes has coefficients reaching
+            % 2275, spanning three decades across s = 2..8, so the dominant
+            % error is the rounding of large numbers and the claim a tolerance
+            % makes about it has to be relative (design rule R6). Measured
+            % worst relative residual over s = 2..8: 2.166e-16, flat in s
+            % exactly as one ulp should be, against the 1e-14 below - forty-six
+            % times the headroom. The AbsTol rides alongside for the leading
+            % coefficients, which are EXACTLY zero and which a relative
+            % comparison cannot admit.
             [sMin, sMax] = gjToolbox.irkStageRange();
             for s = sMin:sMax
                 T = gjToolbox.irkTables(s);
                 for k = 1:s
                     a = T.interpA(k, :);
                     d = a(2:end) .* (1:(numel(a) - 1));
-                    tc.verifyEqual(d, T.interpB(k, :), 'AbsTol', 1e-14, ...
+                    tc.verifyEqual(d, T.interpB(k, :), ...
+                        'RelTol', 1e-14, 'AbsTol', 1e-15, ...
                         sprintf('d/dsigma interpA = interpB, s = %d, k = %d', ...
                             s, k));
                 end

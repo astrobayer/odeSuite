@@ -4734,6 +4734,48 @@ defects are in the tests rather than in the integrators:
    answer - the fixture says it wants no gradient - rather than `warning('off')` muting a
    statement that is correct wherever else it fires.
 
+**D-95 THE ONE BAND I DID NOT MEASURE IS THE ONE THAT FAILED.** `tIrkTables`
+carries six tolerances. Five were set from measured residuals on the shipped
+doubles before the first dispatch. The sixth, on the antiderivative relation
+`d/dsigma interpA = interpB`, was set at `AbsTol 1e-14` **by analogy with its
+neighbours** - and it was the only test that failed, at index 6 of s = 8:
+residual 2.842e-14 against a coefficient of -169.4.
+
+The residual is a **relative** error of 1.68e-16. One ulp. Nothing was wrong
+with the tableau.
+
+What was wrong is that this is the only quantity in the file that is not
+O(1): the Lagrange basis coefficients of eight interior nodes reach **2275**,
+spanning three decades across s = 2..8, so an absolute band of 1e-14 sits below
+the roundoff of its own operands. Measured worst relative residual, flat in s
+exactly as one ulp should be:
+
+| s | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| worst relative | 0 | 0 | 1.20e-16 | 1.71e-16 | 1.83e-16 | 2.17e-16 | 2.08e-16 |
+| worst absolute | 0 | 0 | 4.44e-16 | 3.55e-15 | 1.42e-14 | 1.14e-13 | 2.27e-13 |
+| largest coefficient | 1.4 | 3.3 | 10.5 | 33.6 | 130.9 | 533.8 | **2274.9** |
+
+Now `RelTol 1e-14` with `AbsTol 1e-15` beside it for the leading coefficients,
+which are exactly zero and which a relative comparison cannot admit.
+
+**AND THE MEASUREMENT REPRODUCES THE FAILURE EXACTLY, which is what makes the
+fix more than a guess.** The absolute residuals above cross 1e-14 at s = 6 and
+stay above it at s = 7 and 8; below that they do not. CI failed at s = 6, 7 and
+8 and passed at s = 2 to 5 - three stage counts, several assertions each,
+inside the one test method the framework counted as one failure. The band was
+wrong exactly where the arithmetic says it had to be.
+
+**The other five were re-checked in the same pass and all hold**, 9x to 42x
+clear of their measured worst: Gauss property 1.11e-16 / 1e-14, symmetry exactly
+0 / 0, row sums 2.22e-16 / 1e-14, interpolant against the tableau 2.37e-13 /
+1e-11, published tableaux 1.11e-16 / 1e-15.
+
+This is R6 stated as a procedure rather than a principle: **measure the residual
+before writing the band, every band, and never carry one across from a
+neighbouring test** - the neighbour's quantity may not have the neighbour's
+scale.
+
 ### The L8.3 round A count, predicted before any dispatch
 
 One new class, unparameterised, and no existing test class touched
@@ -4743,7 +4785,15 @@ One new class, unparameterised, and no existing test class touched
 |---|---:|---:|---:|---:|
 | `tIrkTables` (new) | 4 | 5 | 5 | **14** |
 
-**Default tier 710 + 14 = 724. `Full` tier 725 + 14 = 739.** No `perf` row in the new
+**Default tier 710 + 14 = 724. `Full` tier 725 + 14 = 739.**
+
+**First dispatch, 2026-09-13: `gate : NOT GREEN`, ONE test failed.** Run 34777066826 on
+`cf6c0c9`, the `MATLAB gate` job. The failing test is
+`tIrkTables.tTheDensePositionIsTheAntiderivativeOfTheVelocity` and nothing else; the failure
+was a tolerance, not a number, and D-95 records it. **The executed total is not stated here
+because it was not read** - the verdict line sits above the window of the log that was
+retrieved, and the count will be quoted from the next dispatch rather than inferred from the
+prediction. No `perf` row in the new
 class, deliberately: the accessor's memoisation is asserted bitwise as a contract, and its
 SPEED is the same `containers.Map` pattern `tCoeffTables` already measures.
 

@@ -4805,6 +4805,49 @@ operands. The pattern is the same and worth naming - a number copied out of a
 decision is not yet a measurement of the thing the new test measures. Both were
 caught by running, neither by reading.
 
+**D-100 THE FIX FOR D-99 DID NOT COMPILE, AND THE LOAD GUARD IS WHY THAT WAS A
+SENTENCE RATHER THAN A GREEN TOTAL.** The corrected perf assertion split a
+`sprintf` format across two lines as two adjacent character literals with no
+brackets around them. **MATLAB has no juxtaposition concatenation**, so that is a
+syntax error, and a syntax error in a test file costs the whole CLASS:
+
+    LOAD ERROR: MATLAB:m_missing_operator: tIrkGauss.m Line 687 Column 17
+    NOTHING IN THIS FILE RAN. The totals EXCLUDE it, so a green total does
+    not mean the class is green.
+
+**That message is the gate condition "every discovered class loaded" earning its
+place.** Without it the run would have reported a total that simply omitted
+twenty-four tests, and every one of the round's claims would have rested on a
+count nobody could tell was short. Fixed by bracketing the format, which is the
+repository's own dominant idiom - `error('id', ['a ' ... 'b'], args)`.
+
+**AND THE STATIC TIER CANNOT CATCH THIS CLASS OF DEFECT, which is now recorded
+rather than assumed away.** `repo_checks.structural_lint` checks bracket balance,
+block/`end` balance, line length, encoding and the provenance footer. It is not a
+parser, no MATLAB-syntax parser is installed in the authoring container (no
+`matlab`, no `octave`), and the Python mirror cannot parse MATLAB by
+construction. So a syntax error in MATLAB source reaches CI.
+
+**A LINT RULE FOR IT IS OWED, AND DELIBERATELY NOT IN THIS ROUND.** Two attempts
+inside this session, both wrong, and each wrong in a way worth recording because
+the failure mode is the same one this repository keeps meeting:
+
+1. The first tested the line AFTER `strip_code` had removed the literals - that
+   is, after the evidence had been deleted. It reported **zero hits on a tree
+   containing the defect**, and I had already read that zero as reassurance
+   before fault-injecting it. An instrument's silence is evidence only about what
+   it inspects.
+2. The second read the raw line and fired correctly on the defect - and also on
+   the HEALTHY form and on 235 places across the green tree, because the opening
+   `[` sits on the same line as the first literal and the bracket depth was read
+   before that line was processed.
+
+Two dead or crying instruments in ten minutes is the argument for giving the
+check its own round with fault injection in BOTH directions, not for bolting it
+onto a round whose subject is an integrator. **Owed: a structural-lint rule that
+flags two adjacent character literals joined only by a line continuation outside
+brackets, fault-injected both ways.**
+
 ---
 
 ## 5a.4 Errata found while building L0
@@ -4900,7 +4943,7 @@ caught by running, neither by reading.
 | **L5** | Planning | 46 | ☑ **BUILT and GREEN on CI 2026-09-11** · tPlan 14/14, tGjOptions 9/9 |
 | **L6** | Driver and results | 19, 20, 21, 22 | ☑ **BUILT and GREEN on CI 2026-09-11** · tGjPropagate 20/20, tSolution 9/9, tGjSelectStep 5/5, tExamples 10/10 |
 | **L7** | Diagnostics | 27, 28, 29 | ☑ **BUILT and GREEN on CI 2026-09-11** · tInvariants 11/11, tFrames 9/9, tGjCompare 11/11 · decisions D-67 to D-75 · the C prototype in `csrc/` is measured and NOT shipped |
-| **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 MERGED 2026-09-12** (green both CI tiers, 710 / 710 and 725 / 725; the local MATLAB verdict stays owed) · **L8.3 round A GREEN on CI 2026-09-13, both tiers: 724 / 724 default and 739 / 739 `Full`**, the Gauss-Legendre tableau: `gjToolbox.irkData`, `irkTables`, `irkStageRange`, tIrkTables 14 tests, derivation in `tools/python/irk_reference.py` · decisions D-87 to D-94 · **L8.3 round B BUILT 2026-09-13, MATLAB verdict OWED**: `gjToolbox.altIrkGauss` + tIrkGauss (24 tests), mirror `tools/python/gj_irk_mirror.py` 9/9 and the whole mirror suite 135/135, `gjToolbox.Solution` taught its third formulation · decisions D-96 to D-98 · **GREEN on CI 2026-09-13, default tier: `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`** on commit `a7b3d2e`, run 34780888267 - tIrkGauss 23/23, LOADED 34 of 34, WARNINGS none, MANIFEST OK, STATIC OK. **The count was predicted at 747 in writing before the run and came back 747.** The **`Full` tier's first dispatch (run 34781126758, same commit) was RED on one test** - the perf row's band compared arc totals where the claim it transcribed is per step, D-99; the integrator's cost measured exactly the 31 per step D-97 recorded - fixed and re-dispatched · **the local MATLAB verdict stays owed, and with it the two bands D-98 leaves at the requirement rather than at the mirror's measurement** · L8.1 `altRkn1210` (deferred, D-91) and L8.4 `altMcpi` remain |
+| **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 MERGED 2026-09-12** (green both CI tiers, 710 / 710 and 725 / 725; the local MATLAB verdict stays owed) · **L8.3 round A GREEN on CI 2026-09-13, both tiers: 724 / 724 default and 739 / 739 `Full`**, the Gauss-Legendre tableau: `gjToolbox.irkData`, `irkTables`, `irkStageRange`, tIrkTables 14 tests, derivation in `tools/python/irk_reference.py` · decisions D-87 to D-94 · **L8.3 round B BUILT 2026-09-13, MATLAB verdict OWED**: `gjToolbox.altIrkGauss` + tIrkGauss (24 tests), mirror `tools/python/gj_irk_mirror.py` 9/9 and the whole mirror suite 135/135, `gjToolbox.Solution` taught its third formulation · decisions D-96 to D-98 · **GREEN on CI 2026-09-13, default tier: `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`** on commit `a7b3d2e`, run 34780888267 - tIrkGauss 23/23, LOADED 34 of 34, WARNINGS none, MANIFEST OK, STATIC OK. **The count was predicted at 747 in writing before the run and came back 747.** The **`Full` tier's first dispatch (run 34781126758, same commit) was RED on one test** - the perf row's band compared arc totals where the claim it transcribed is per step, D-99; the integrator's cost measured exactly the 31 per step D-97 recorded - fixed, and the FIX ITSELF did not compile (D-100: an unbracketed two-literal `sprintf` format, caught by the load guard rather than by a total) - re-dispatched after both · **the local MATLAB verdict stays owed, and with it the two bands D-98 leaves at the requirement rather than at the mirror's measurement** · L8.1 `altRkn1210` (deferred, D-91) and L8.4 `altMcpi` remain |
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ◐ **L9.5 work-precision GREEN on CI 2026-09-11 (677 / 677), the rest waits on L8** · `gjToolbox.workPrecision` + tWorkPrecision 21 tests, `buildtool bench` is live · decisions D-80, D-81 · the other five components need the alternative integrators they compare against |
 | **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |
 

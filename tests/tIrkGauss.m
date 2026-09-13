@@ -682,10 +682,17 @@ classdef tIrkGauss < matlab.unittest.TestCase
             % 18.5 - because the Newton count is a measurement and not a
             % constant of the method; it excludes both the arc-total
             % confusion above and a Newton that has stopped contracting.
+            % THE FORMAT IS BRACKETED, because MATLAB has no juxtaposition
+            % concatenation: two character literals joined only by a line
+            % continuation are a syntax error, and a syntax error in a test
+            % file means the whole CLASS does not load. The runner says so
+            % in as many words - "NOTHING IN THIS FILE RAN" - which is why
+            % "every discovered class loaded" is one of the gate conditions
+            % and not an afterthought.
             tc.verifyEqual(ratio, 15.5, 'AbsTol', 3.5, sprintf( ...
-                '%.2f per-step evaluations against the summed kernel''s ' ...
-                '2 (collocation %.1f, summed %.1f)', ratio, irkPerStep, ...
-                gjPerStep));
+                ['%.2f per-step evaluations against the summed ' ...
+                 'kernel''s 2 (collocation %.1f, summed %.1f)'], ...
+                ratio, irkPerStep, gjPerStep));
         end
     end
 

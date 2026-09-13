@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.ReferenceProblem</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.ReferenceProblem</h1>
+<p class="lead">The three analytic test problems, as one dynamics source.</p>
+<pre>REFERENCEPROBLEM The three analytic test problems, as one dynamics source.
+  TEST FIXTURES, NOT A FORCE LIBRARY (rule R9). Exactly three problems,
+  each with an analytic gradient and a companion truth, built through
+  gjToolbox.referenceOscillator, gjToolbox.referenceTwoBody and
+  gjToolbox.referenceJ2 (the L3.2 prompt's three files, flattened per
+  D-24). No data, no I/O, no configuration; real gravity fields, drag,
+  tides and empirical accelerations belong in the force-model toolbox.
+
+    "oscillator"  a = -omega.^2 .* r                 truth: closed form
+    "twoBody"     a = -mu r / |r|^3                  truth: universal-
+                                                     variable Kepler
+    "j2"          two-body + J2 (the zonal term only) truth: none; the
+                                                     secular rates of
+                                                     Omega, omega, M are
+                                                     a WEAK truth
+
+  Fully vectorised over n-by-m columns (this is the reference for what
+  Binding = "vectorized" means); value semantics; no handle state.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    src = gjToolbox.referenceTwoBody(mu)          % see the three constructors
+    [R, V] = src.truth(t, r0, v0)
+    E = src.energy(R, V)
+    H = src.angularMomentum(R, V)
+    rates = src.secularRates(r0, v0)              % j2 only
+    c = gjToolbox.ReferenceProblem.constants()
+</pre>
+<h2>PROPERTIES</h2>
+<pre>    Kind       string  [1 x 1]  "oscillator" | "twoBody" | "j2".
+    Mu         double  [1 x 1]  GM, m^3/s^2 (twoBody, j2).
+    Re         double  [1 x 1]  Equatorial radius, m (j2).
+    J2         double  [1 x 1]  Zonal coefficient, 1 (j2).
+    Omega      double  [1 x 3]  Angular frequencies, rad/s (oscillator).
+    StateSize  double  [1 x 1]  3.
+    ParameterRule       string  "none".
+</pre>
+<h2>METHODS</h2>
+<pre>    prepare          Materialises an empty ParameterSpec. OUTPUT the copy.
+    accel            INPUTS t, R, V [3 x m]. OUTPUT A [3 x m], m/s^2.
+    hasGradient      OUTPUT true.
+    gradient         INPUTS t, r, v [3 x 1]. OUTPUTS Gr [3 x 3] analytic,
+                     Gv zeros(3), Gp zeros(3, 0).
+    truth            INPUTS t double [1 x K] offsets s, r0 and v0 [3 x 1].
+                     OUTPUTS R, V [3 x K]. Oscillator: closed form.
+                     twoBody: universal variables with Stumpff series
+                     and argument reduction, ~1e-13 relative. j2:
+                     error gjToolbox:reference:noTruth.
+    energy           INPUTS R, V [3 x m]. OUTPUT [1 x m], J/kg: v^2/2 -
+                     mu/r (twoBody, j2: the J2 potential is included for
+                     j2), or v^2/2 + sum omega^2 r^2 / 2 (oscillator).
+    angularMomentum  INPUTS R, V [3 x m]. OUTPUT cross(R, V) [3 x m].
+    secularRates     INPUTS r0, v0 [3 x 1]. OUTPUT struct .OmegaDot
+                     .omegaDot .MDot (rad/s), the first-order J2 secular
+                     rates from the osculating elements of (r0, v0); j2
+                     only, else gjToolbox:reference:noTruth.
+    kepler           (Static) INPUTS mu, r0, v0 [3 x 1], dt double [1x1].
+                     OUTPUTS r, v [3 x 1]: the universal-variable solver
+                     behind the twoBody truth, for gjToolbox.modelEncke.
+    constants        (Static) OUTPUT struct .mu 3.986004418e14 (IERS
+                     Conventions 2010, Table 1.1, TT-compatible GM), .Re
+                     6378136.3, .J2 1.0826359e-3 (the EGM96-era values
+                     the L3.2 prompt fixes; test fixtures, not a
+                     standard).
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:reference:kind       Kind is not one of the three.
+    gjToolbox:reference:noTruth    truth or secularRates asked of a
+                                   problem that has none.
+    gjToolbox:reference:kepler     The universal-variable iteration did
+                                   not converge in 60 steps (a degenerate
+                                   state: r0 = 0, or v0 parallel to r0
+                                   with e = 1 exactly).
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    twoBody truth: Vallado (2013) Algorithm 8. alpha = 2/r0 - v0^2/mu;
+    Newton on the universal anomaly chi with the Stumpff functions c2, c3
+    evaluated by their power series for |psi| &lt; 1 (twelve terms, all
+    below eps) and by the closed forms otherwise; f, g, fdot, gdot from
+    chi. J2 gradient: differentiate a_i = k x_i (5 z^2 r^-7 - c_i r^-5),
+    k = 1.5 J2 mu Re^2, c = [1 1 3], which gives k [delta_ij (5 z^2 r^-7
+    - c_i r^-5) + x_i (10 z delta_jz r^-7 - 35 z^2 x_j r^-9 + 5 c_i x_j
+    r^-7)], plus the two-body mu (3 r r' / r^5 - I / r^3). Secular
+    rates: Vallado (2013) eq. 9-37 to 9-41.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    src = gjToolbox.referenceTwoBody();
+    r0 = [7e6; 0; 0]; v0 = [0; 7.5e3; 1e3];
+    [R, V] = src.truth(0:60:3600, r0, v0);
+    max(abs(src.energy(R, V) - src.energy(r0, v0)))    % ~1e-16 relative
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Vallado, D. A. (2013). Fundamentals of Astrodynamics and
+    Applications, 4th ed., Microcosm Press. Algorithm 8, section 9.6.
+    IERS Conventions (2010), Technical Note 36, Table 1.1.
+
+  See also GJTOOLBOX.REFERENCEOSCILLATOR, GJTOOLBOX.REFERENCETWOBODY,
+  GJTOOLBOX.REFERENCEJ2, GJTOOLBOX.DYNAMICSSOURCE.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

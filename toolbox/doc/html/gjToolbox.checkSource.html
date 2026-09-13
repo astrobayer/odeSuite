@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.checkSource</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.checkSource</h1>
+<p class="lead">Conformance harness for a gjToolbox.DynamicsSource subclass.</p>
+<pre>CHECKSOURCE Conformance harness for a gjToolbox.DynamicsSource subclass.
+  Runs the checks the frozen interface promises (handover L3.1, D-37,
+  D-39) against ONE source object and ONE context, and reports them as a
+  table rather than throwing, so a force-model author sees every finding
+  at once. This is the harness the force-model toolbox runs on its own
+  Source class; tGjDynamics proves that each check fires on a planted
+  defect and stays silent on a conforming source.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    ok = gjToolbox.checkSource(source, context)
+    [ok, report] = gjToolbox.checkSource(source, context)
+</pre>
+<h2>INPUTS</h2>
+<pre>    source   gjToolbox.DynamicsSource [1 x 1]  Constructed, NOT prepared.
+    context  struct  [1 x 1]  From gjToolbox.DynamicsSource.context, with
+                              a ProbeState (.t .r .v) - the checks
+                              evaluate there.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    ok       logical [1 x 1]  Every check passed.
+    report   table   [c x 3]  Variables Check (string), Passed (logical),
+                              Detail (string): one row per check, in the
+                              order below.
+
+  CHECKS (the Check column)
+    "value class"        not a handle class (Rule 5).
+    "no handle state"    no public property holds a handle object.
+    "unprepared"         IsPrepared is false on the constructed object.
+    "prepare copy"       prepare returns a prepared copy and leaves the
+                         original unprepared (value semantics).
+    "parameter spec"     the five fields, consistent sizes, windows.
+    "breakpoints"        node-aligned, inside the span, kinds valid.
+    "accel shape"        n-by-1 and n-by-3 finite, with the three equal
+                         columns of a repeated state agreeing bitwise
+                         when isVectorized is true.
+    "repeatable"         accel at t, then at an earlier t, then at t
+                         again returns the first value bitwise (no
+                         cursor, no cache assuming forward time).
+    "gradient honesty"   hasGradient true: gradient shapes and agreement
+                         with central differences to 1e-6 relative (the
+                         gjToolbox.Dynamics limit); false: gradient()
+                         errors rather than returning zeros.
+    "param columns"      Gp has one column per parameter active at t.
+    "needsRestart"       returns a logical scalar.
+    "release"            returns an object of the same class.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:checkSource:notASource   source is not a
+                                       gjToolbox.DynamicsSource.
+    gjToolbox:checkSource:noProbe      context has no ProbeState.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    Each check runs in a try/catch and records the error message as its
+    Detail, so one failing check never hides the next. The gradient
+    comparison uses the same central-difference rule as
+    gjToolbox.Dynamics (cbrt(eps) steps).
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    g   = gjToolbox.Grid(0, 60, 100);
+    ctx = gjToolbox.DynamicsSource.context(g, StateSize = 3, ...
+        ProbeState = struct('t', 0, 'r', [7e6; 0; 0], 'v', [0; 7.5e3; 0]));
+    [ok, rep] = gjToolbox.checkSource(mySource, ctx);
+    disp(rep(~rep.Passed, :))
+
+  See also GJTOOLBOX.DYNAMICSSOURCE, GJTOOLBOX.DYNAMICS.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

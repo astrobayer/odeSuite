@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.VariationalSource</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.VariationalSource</h1>
+<p class="lead">The extended second-order system behind gjToolbox.modelVariational.</p>
+<pre>VARIATIONALSOURCE The extended second-order system behind gjToolbox.modelVariational.
+  Wraps a prepared gjToolbox.Dynamics whose source has a gradient and
+  turns it into the n-by-m system whose columns are the trajectory, the
+  state transition matrix and the parameter sensitivities (handover L3.3,
+  design rule R4). Build it through gjToolbox.modelVariational, which
+  documents the theory, the column layout and the windowed scheme.
+
+  With Gr = da/dr, Gv = da/dv and Gp = da/dp evaluated ONCE per call at
+  the trajectory column, accel(t, R, V) returns
+    column 1           a(t, R(:,1), V(:,1))
+    columns 2..2n+1    Gr R(:,j) + Gv V(:,j)              (Phi blocks)
+    columns 2n+2..m    Gr R(:,j) + Gv V(:,j) + Gp(:, j - 2n - 1)
+                       for the first pA slots, pA the windowed parameters
+                       ACTIVE at t in ParameterSpec order; the remaining
+                       slots get the homogeneous equation.
+  The wrapper is stateless: WHICH parameter a slot holds is the driver's
+  activation schedule (L5); the convention it must honour is that at any
+  t the active parameters occupy the first slots in spec order.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    src = gjToolbox.VariationalSource(inner, mode, pMax)
+    map = src.ColumnMap
+    [R0, V0] = gjToolbox.VariationalSource.initialColumns(map, r0, v0)
+    Phi = gjToolbox.VariationalSource.stmFromColumns(map, R, V)
+</pre>
+<h2>PROPERTIES</h2>
+<pre>    Inner          gjToolbox.Dynamics [1 x 1]  The wrapped adapter; its
+                                   bound accel and its (counting) gradient
+                                   are what this source calls.
+    Mode           string  [1 x 1]  "stm" | "stm+params".
+    ColumnMap      struct  [1 x 1]  .n, .m, .mode, .trajectory (1),
+                                   .stmPosition (1 x n), .stmVelocity
+                                   (1 x n), .params (1 x pMax) column
+                                   indices, .pMax.
+    StateSize      double  [1 x 1]  n.
+    ParameterRule  any              The inner source's.
+</pre>
+<h2>METHODS</h2>
+<pre>    VariationalSource  INPUTS inner (a gjToolbox.Dynamics), mode, pMax
+                       double (slots for parameter columns; 0 for "stm").
+    prepare            Prepares Inner with the context (MaxColumns 1 for
+                       the inner call), copies its ParameterSpec and
+                       Breakpoints, sets the map. OUTPUT the copy.
+    accel              As above. INPUTS t, R, V [n x m] with m =
+                       map.m. OUTPUT A [n x m].
+    gradient           The inner gradient at the trajectory column.
+    hasGradient        true.
+    countsColumns      false: one force evaluation per call (D-40).
+    needsRestart       The inner source's, on the trajectory column.
+    release            Releases Inner.
+    initialColumns     (Static) INPUTS map, r0, v0 [n x 1]. OUTPUTS R0,
+                       V0 [n x m]: [r0, I, 0, 0], [v0, 0, I, 0].
+    stmFromColumns     (Static) INPUTS map, R, V [n x m]. OUTPUT Phi
+                       [2n x 2n] = [R(:, stmP) R(:, stmV); V(:, stmP)
+                       V(:, stmV)].
+    sensitivityFromColumns  (Static) INPUTS map, R, V, k. OUTPUT the
+                       [2n x 1] column of slot k.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:variational:columns    accel was given other than map.m
+                                     columns.
+    gjToolbox:variational:notPrepared  accel before prepare.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    One inner Bound.accel, one inner gradient, two matrix products on the
+    n-by-(m-1) blocks, one addition of Gp into the active slots.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    See gjToolbox.modelVariational.
+
+  See also GJTOOLBOX.MODELVARIATIONAL, GJTOOLBOX.DYNAMICS.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

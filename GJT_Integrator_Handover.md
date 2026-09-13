@@ -2,7 +2,7 @@
 ## Document 1 of 2: the INTEGRATOR toolbox
 
 **Companion to:** `GJT_v3_Review_and_Redesign.md` (read §5 and §6 of that document first)
-**Sister document:** `OFM_ForceModel_Handover.md` — the force-model toolbox, developed separately
+**Sister document:** `HANDOVER.md` of astrobayer/orbitintegration (formerly planned as `OFM_ForceModel_Handover.md`) — the force-model toolbox, developed separately
 **Scope boundary:** this document contains **no force modelling whatsoever**. It specifies the
 numerical integrator and the *interface* that force models must satisfy. The only dynamics inside
 this toolbox are three analytic reference problems used as test fixtures.
@@ -396,11 +396,13 @@ classdef DragTerm < ofm.force.Term
             obj.workspace = zeros(3, context.MaxColumns);   % no per-step alloc
         end
 
-        function a = accel(obj, t, R, V, p)
+        function a = accel(obj, t, R, V)
             % ---- EVALUATE: 2-3x per step. Allocation-free. Physics only.
+            %      No parameter argument (interface Rule 1, D-37 I3): the
+            %      value is bound inside the object.
             rho  = obj.densityInterpolant(t);            % prepared; no rebuild
             Vrel = V - crossOmega(R);
-            a    = -0.5 * p(1) * obj.AoverM .* rho .* vecnorm(Vrel) .* Vrel;
+            a    = -0.5 * obj.Values(1) * obj.AoverM .* rho .* vecnorm(Vrel) .* Vrel;
         end
     end
 end
@@ -3358,6 +3360,11 @@ numbering. **Two are OPEN and need a ruling before L1 closes.**
 
 | D-36 | **TAI is an UNZONED `datetime`; MATLAB has no `TimeZone "TAI"`.** Q5 and the L2 prompt say `Grid.Epoch` is a datetime with TimeZone "TAI"; `datetime(..., 'TimeZone', 'TAI')` errors ("Unable to create the specified time zone", measured R2026a). TAI has no leap seconds, so an unzoned datetime - proleptic Gregorian, 86400-second days - is exactly the TAI calendar: `Grid.Epoch` is unzoned and its numerals are the TAI clock reading, `Grid.TimeScale` says so, and a datetime carrying ANY TimeZone is refused with `gjToolbox:grid:timeScale` naming `Grid.fromUTC` (a zoned value is the one thing that could be silently misread as TAI). `Grid.fromUTC` is the single leap-second site and uses MATLAB's own `leapseconds` table: the input is converted to the `UTCLeapSeconds` zone, the elapsed seconds since 1972-01-01T00:00:00 UTC (which count inserted seconds) are added to 1972-01-01T00:00:10 TAI; dates before the table are refused (`gjToolbox:grid:beforeLeapTable`). Two-part storage is `EpochDay` (integer MJD) + `EpochSec` (seconds of day), and `offset(k)` returns the rounded product AND its exact residual (Dekker two-product), so a node time is `[t, e]` with `t + e = k*h` exactly. `Segments` is DERIVED from `Breakpoints` and is not an input (the prompt's `Segments = segTable` would be a second authority for one fact). A breakpoint at node 0 or N is dropped, documented, because no restart happens there; one outside the span is an error (`gjToolbox:grid:breakpointOutside`). L2 is built on **Tier A** (MATLAB MCP, R2026a Update 4, MATTHIASPC) by the orbitIntegration session under ruling 1a there (issue #23), so no Python mirror is shipped for it: the claims are measured in MATLAB directly and recorded in §5b. | settled |
 
+| D-37 | **The nine L3 interface gaps of issue #22, settled** (each a handover edit; the L3 prompt text stands and these rows amend it). **I1 shapes:** `Gr` and `Gv` are n-by-n (`da/dr`, `da/dv` at the trajectory column, column 1); `Gp` is n-by-pA where pA is the number of parameters ACTIVE at t under the half-open windows `[ActiveFrom, ActiveTo)`, in the order of their ParameterSpec indices. A source never returns the inactive columns; the integrator knows pA from the activation schedule (L5) and refuses a mismatch (`gjToolbox:Dynamics:paramColumns`). **I2 `want`:** a 1-by-3 logical `[accel, gradient, params]`; the base class's `evaluate` calls `accel` and `gradient` accordingly, and a fused source may compute only what is asked. **I3:** the §4a example is corrected to bind the parameter value inside the object (`obj.Values(1)`); its `accel(obj, t, R, V, p)` contradicted Rule 1. **I4 metadata:** `ParameterSpec` gains a FIFTH field, `.Meta`, opaque (any struct or table the source chooses: names, units, owning term), which the integrator never reads and hands back in `Solution.Columns`; "exactly four fields" becomes "exactly these five". **I5 breakpoint metadata:** `Breakpoints` stays 1-by-B offsets, node-aligned; a second property `BreakpointKinds` (1-by-B string, `"discontinuity"` or `"marker"`, default all `"discontinuity"` when absent) is what the planner reads: discontinuity -> `"restart"`, marker -> `"carry"`, a step change from `opts.Step` -> `"interpolate"` unless it coincides with a discontinuity. **I6 run-time breakpoints:** one optional method `tf = needsRestart(obj, t, R, V)`, default false in the base class, polled by `coreStep` once per ACCEPTED step (allocation-free, no force evaluation); true means "restart the table at this node", and the planner records it with origin `"source"`. This is the only run-time route; `modelEncke` uses it for rectification. **I7 off-node evaluations:** the reverse contract promises that t is a node offset except (a) in the startup's initial-guess stage (RK stage times inside `StencilSpan`) and (b) during event refinement (fractional sigma inside the current step); both lie within `StencilSpan`, and `context.OffNodeEvaluations` (logical) tells a source at `prepare` whether either can occur in this run, so a source that tabulates time-only quantities at nodes can decide to add an interpolant or refuse (`gjToolbox:dynamics:offNodeUnsupported`). **I8:** "rotated to the integration frame" is struck; `Gp` is in whatever frame the source works in (Q8) and any rotation is the source's. **I9 global parameters:** a parameter with `ActiveFrom = -Inf` AND `ActiveTo = +Inf` is GLOBAL and is NEVER an integrator column; its sensitivity is the force-model toolbox's business through the variation-of-parameters integral over the STM the integrator does deliver (`S(t) = int Phi(t, tau) [0; Gp(tau)] dtau`, orbitIntegration P4). Only windowed parameters become columns; the "~10 carried columns" arithmetic of P-11 counts them alone. | Each gap blocked the force-model `Source` class (orbitIntegration P4) and none was answerable from the prompt text; the choices minimise what the integrator has to know (Rules 1, 2 and 5 of the interface) and keep the hot path branch-free (`want` as logicals, `needsRestart` as one predicate call). Settled by the orbitIntegration session under ruling 1a; Matthias may overrule any row before L3 merges. | settled |
+| D-38 | **L3's STM identity tests run on an in-test fixed-step reference integrator at L3, and are re-asserted on the Gauss-Jackson kernel at L6.** The L3 prompt asks for symplecticity and composition to 1e-12 "with analytic gradients", which needs an integrator that L3 does not have (it depends on L0 and L2 only). At L3 a Stormer-Verlet / RK4 stepper inside `tVariational` with a tolerance derived from its own error bound proves the WRAPPER (column layout, Gr/Gv application, windowing, hand-off); the 1e-12 figures are measured at L6 where `propagate` exists, and the L3 gate row records the tolerance actually achieved by the reference stepper. | The alternative - postponing every L3 test that integrates until L6 - leaves the level's core arithmetic untested for two levels. | settled |
+
+| D-39 | **L3 spellings and additions.** (a) The L3 prompt writes identifiers as `gjToolbox.Dynamics:shapeChanged`; the project's form (§2.2, every L0-L2 file) is `gjToolbox:<unit>:<reason>`, so L3 raises `gjToolbox:dynamics:notPrepared`, `:shapeChanged`, `:nonFinite`, `:gradientMismatch`, `:noGradient`, `:paramColumns`, `:offNodeUnsupported`, `:spanUnavailable` (the last two are the CONVENTION a source follows when it refuses at `prepare`), and the one-time warning `gjToolbox:dynamics:fdGradient`. (b) The conformance harness the prompt asks to be "exportable" SHIPS as `gjToolbox.checkSource(source, context)`: it returns a findings table and is what the force-model toolbox runs on its own `Source` class; `tGjDynamics` asserts it fires on each planted defect. (c) The `context` struct gains `StateSize` (n; a bare handle cannot know it before the arc), `ProbeState` (`.t .r .v`, where `Dynamics.prepare` validates a declared gradient against central differences - eager validation cannot happen at construction because an unprepared source may not be evaluated), and `OffNodeEvaluations` (D-37 I7); `gjToolbox.DynamicsSource.context(grid, ...)` builds it, so the field list has one authority (R1) that L5's planner also uses. (d) `DynamicsSource` gains a non-abstract `isVectorized` (default true - the interface's `accel` IS n-by-m); only `FunctionHandleSource` can answer false (a plain `@(t,r,v)` with `norm(r)` is not column-safe), and `Dynamics(Binding = "auto")` resolves from it, `"scalar"` forcing the column loop and `"vectorized"`/`"mex"` the direct call. | Spellings that differ from every existing file would fail the identifier test's expectations and the reader's; a harness in `tests/` cannot be called from another toolbox; a source cannot be probed before it is prepared. | settled |
+
 **What the byte-for-byte gate found on its first three executions**, having sat outside the default tag set since the CI was built (D-32): a 49-line prose drift between the two emitters (D-33), and an error constant wrong in **every order**, because the omega contraction was fed the row's truncated moment vector and silently dropped its leading term. Both were in the tree through three green verdicts, and neither was reachable by any instrument a Tier-B session can run. That is what a category outside the gate costs.
 
 ### 5a.4 Errata found while building L0
@@ -3522,6 +3529,88 @@ The MCP debt of §12.3 is **discharged for the default gate** by this run
 
 ---
 
+## 5c. L3 DELIVERY RECORD - The dynamics interface *(added 2026-09-14)*
+
+**Tier A** - MATLAB MCP bridge to R2026a Update 4 on MATTHIASPC (Windows), the
+orbitIntegration session under ruling 1a (issue #23). Branch `l3/dynamics`,
+stacked on `l2/grid`.
+
+**Confirming run.** Default gate: **394 / 394 passed, 0 failed, 0 incomplete;
+12 of 12 classes; manifest 105 files; static clean; warnings none; GATE GREEN;
+27.50 s.** Predicted 394 = 353 (L2 log) + 16 + 12 + 7 + 6. Full: 402 / 403 -
+predicted 403, the one failure `tCoeffTables/tCachedCallIsCheap` (L1.2's
+absolute budget, §5b). New classes: `tGjDynamics` 17 (16 + 1 perf),
+`tReference` 12, `tVariational` 8 (7 + 1 perf), `tEncke` 6.
+
+**Delivered.** `DynamicsSource` (the frozen interface, D-37/D-39/D-40),
+`FunctionHandleSource`, `Dynamics` (adapter: budget, binding, validation, FD
+fallback, `Bound` callers, `swapSource`), `checkSource` (the shipped
+conformance harness), `ReferenceProblem` + `referenceOscillator` /
+`referenceTwoBody` / `referenceJ2` (D-24 flattening of the prompt's
+`+reference/{...}`), `VariationalSource` + `modelVariational`, `EnckeSource`
++ `modelEncke`; test doubles under `tests/+gjTestSupport/` (OscillatorSource
+with plantable defects, RecordingSource, CallLog, the RK4 reference stepper
+of D-38). Twelve reference pages generated on Tier A and committed.
+
+**L3 acceptance gate, measured.**
+- Every analytic gradient matches central differences to 8 digits (asserted
+  1e-8 relative for all three reference problems).
+- A third-party source written from the interface alone
+  (`gjTestSupport.OscillatorSource`) passes `checkSource`; each of seven
+  planted defects (zero / sign / transpose gradient, all-column Gp, a
+  forward cursor, an off-node breakpoint, handle state) fires the check made
+  for it.
+- STM identities on the RK4 reference stepper (D-38): composition
+  Phi(t2,t0) = Phi(t2,t1) Phi(t1,t0) to 1e-12 (exact for a linear scheme up to
+  product order); inverse and symplecticity to 1e-7 = 10 x the stepper's own
+  global error N (h omega)^4 at h = 2 s on LEO; Phi columns against a
+  five-point finite difference of the trajectory to 1e-8 relative. The 1e-12
+  inverse/symplectic figures are re-asserted at L6 on the kernel.
+- Windowed scheme: a sensitivity is bitwise zero at every node before its
+  window opens; a closed bucket reconstructed as Phi(t,t0) Phi(tj,t0)^-1
+  S(tj) equals the carried column to 1e-10.
+- Encke on a J2 LEO day at h = 60 s: Cowell 1.79e3 m, Encke 5.19 m against an
+  RK4 h = 2 s reference - **gain 345x**, 72 rectifications at threshold 1e-3;
+  over 1800 s at h = 30 s: Cowell 0.212 m, Encke 3.4e-4 m, 1 rectification.
+  f(q) exact to 1e-11 against (1+q)^(3/2) - 1 where that form has digits and
+  to 1e-12 against its series down to q = 1e-16.
+- Dispatch: the BOUND caller costs 0 % (-0.9 .. +0.7 %, noise) over a raw
+  handle for a 30 us model in all three binding modes - the prompt's < 5 %;
+  the validated `accel` method costs 1.0-1.7 us per call (+3-5 %), which is
+  why the stepping loop uses `Bound` (D-39). The extended system with m = 10
+  costs 1.41x m = 1 (prompt: < 2x). Kepler truth conserves angular momentum to
+  1e-14 and energy to 1.4e-14 (prompt 1e-14; the energy cancels two terms
+  twice its size - asserted at 4e-14, recorded as measured).
+
+**Decisions.** D-37 (nine interface gaps), D-38 (reference stepper at L3),
+D-39 (spellings, `checkSource`, context fields, `isVectorized`), D-40
+(`countsColumns`: a wrapper's linear-algebra columns are not force
+evaluations, so `Dynamics` counts one per call for it).
+
+**Findings.** (1) The Encke term is -mu/rho^3 (d + f r) with f = (1+q)^(3/2)
+- 1, q = d.(d - 2r)/r^2, rho = r - d: derived, then verified numerically
+against mu (r/r^3 - rho/rho^3); the sign as first typed (d - f r) gave 1.7e4 m
+over 1800 s and the test caught it. (2) A parameter window opening at t_j
+touches the RK4 stage AT t_j, so "zero before the window" holds at every node
+< t_j and the node at t_j is excluded from the bitwise claim. (3) The
+structural lint counts `for ..., ...; end` on one line as an opener without
+an end; write loops on three lines. (4) A `verifyEqual` with `AbsTol Inf` is
+refused by the framework (tolerances must be finite). (5) `pull_request` did
+not fire for PR #24 twice (§5b); the workflow was dispatched by hand both
+times - Matthias to look at the repository's Actions settings.
+
+**Deferred to L4/L6 (the prompt's tests that need the kernel).** The
+non-monotonic-call proof (a mock records that the kernel evaluates repeatedly
+at one t and backwards during event refinement), the mismatched-`Id` rejection
+in `Solution`, cond(Phi) reporting, and the 1e-12 STM identities on the
+Gauss-Jackson kernel.
+
+**Debts.** CI verdict on the push of this branch (draft PR, stacked on
+`l2/grid`), recorded below when it lands. The L1.2 absolute perf budgets
+(§5b) still make `Full` red on this machine.
+
+---
+
 ## 6. Progress tracker
 
 | Level | Name | Components | Status |
@@ -3529,7 +3618,7 @@ The MCP debt of §12.3 is **discharged for the default gate** by this run
 | **L0** | Foundation | 01, 02, 03, 04 | ☑ **DONE** · `run_gjToolbox` GREEN on R2026a/Linux, 2026-08-01: 101/101, 0 failed, 0 incomplete, 2.18 s, manifest and static checks clean, warning inventory empty · see §5a |
 | **L1** | Coefficients | 05, 06, 07 | ◐ **L1.1 and L1.2 DONE on the default gate** · L1.1 GREEN on CI 2026-08-24: 226/226 with the byte-for-byte gate passing · L1.2 first MCP run 2026-09-14 (§5b): default gate green, its two absolute [PERF] budgets fail on MATTHIASPC (open item in §5b) · L1.3 `coeffVerify` outstanding |
 | **L2** | Time | 08 | ◐ **built, Tier A GREEN** · default gate 353/353 on R2026a U4/Windows, 2026-09-14, `tGrid` 19/19 · CI verdict pending on the draft PR · see §5b |
-| **L3** | The dynamics interface | 09, 10, 11, 24 | ☐ |
+| **L3** | The dynamics interface | 09, 10, 11, 24 | ◐ **built, Tier A GREEN** · default gate 394/394 on R2026a U4/Windows, 2026-09-14; 43 new points across `tGjDynamics`, `tReference`, `tVariational`, `tEncke` · CI verdict pending on the draft PR · see §5c, D-37..D-40 |
 | **L4** | Numerical kernels | 12, 13, 14, 15, 16, 17, 18 | ☐ |
 | **L5** | Planning | 46 | ☐ |
 | **L6** | Driver and results | 19, 20, 21, 22 | ☐ |
@@ -3752,7 +3841,7 @@ b  = gjToolbox.Budget(maxEvals)          % b.count(phase), b.count(phase, k), .t
 
 **Nothing from L0 is open.** D-16 closed on a measured 0.062 us/call; D-19 closed as MIT, copyright Matthias Weigelt. L1 can start.
 
-**One obligation that is NOT L1's:** `OFM_ForceModel_Handover.md` still names `gj.DynamicsSource` and `gjDynamics`, which §10 renamed. That document must be brought across **before L3**, not before L1 - the coefficient level touches no part of the dynamics interface.
+**One obligation that is NOT L1's:** ~~`OFM_ForceModel_Handover.md` still names `gj.DynamicsSource` and `gjDynamics`, which §10 renamed. That document must be brought across **before L3**~~ - **discharged 2026-09-14**: the sister document is `HANDOVER.md` of astrobayer/orbitintegration, written against the renamed interface (`gjToolbox.DynamicsSource`, `gjToolbox.Dynamics`) from the start; the L3 gaps it found are settled in D-37.
 
 ---
 
@@ -3804,10 +3893,11 @@ keeps the layer visible in the name, which is what `+core` and `+coeff` were act
 
 ### What this obliges elsewhere
 
-`OFM_ForceModel_Handover.md` specifies the force-model side of the **frozen interface**, which names
+~~`OFM_ForceModel_Handover.md` specifies the force-model side of the **frozen interface**, which names
 `gj.DynamicsSource` and `gjDynamics`. Those names have changed here. **The sister document must be
-renamed in lockstep before L3**, or the two toolboxes will not meet. Nothing else in this project
-depends on the old names.
+renamed in lockstep before L3**, or the two toolboxes will not meet.~~ Discharged 2026-09-14: the
+sister document is astrobayer/orbitintegration `HANDOVER.md`, written against the renamed names
+(see §9). Nothing else in this project depends on the old names.
 
 ---
 

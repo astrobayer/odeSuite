@@ -25,6 +25,27 @@ D-10), and `buildtool check` fails if any source file hard-codes one.
 
 ## [Unreleased]
 
+### Added - level L3, The dynamics interface (2026-09-14)
+
+- `gjToolbox.DynamicsSource` - the frozen interface (five rules, the
+  three-phase lifecycle, the five-field `ParameterSpec`, `BreakpointKinds`,
+  `needsRestart`, `isVectorized`, `countsColumns`; decisions D-37, D-39,
+  D-40) with `context` and `parameterSpec` builders.
+- `gjToolbox.FunctionHandleSource`, `gjToolbox.Dynamics` (budget counting,
+  binding resolved once into `Bound` callers, shape and NaN validation, eager
+  gradient validation at the probe state, finite-difference fallback,
+  `swapSource`), `gjToolbox.checkSource` (the conformance harness that
+  ships).
+- `gjToolbox.ReferenceProblem` with `referenceOscillator`, `referenceTwoBody`
+  (universal-variable Kepler truth) and `referenceJ2` (analytic gradient,
+  secular rates).
+- `gjToolbox.modelVariational` + `VariationalSource` (STM and time-windowed
+  sensitivity columns), `gjToolbox.modelEncke` + `EnckeSource` (Encke
+  formulation with rectification through `needsRestart` / `rectify`).
+- Tests: `tGjDynamics`, `tReference`, `tVariational`, `tEncke`, the test
+  doubles under `tests/+gjTestSupport/`; the measured numbers are in
+  handover section 5c.
+
 ### Added - level L2, Time (2026-09-14)
 
 - `gjToolbox.Grid` - the two-part time grid: an unzoned `datetime` as the

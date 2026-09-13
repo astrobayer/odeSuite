@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.EnckeSource</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.EnckeSource</h1>
+<p class="lead">The Encke formulation behind gjToolbox.modelEncke.</p>
+<pre>ENCKESOURCE The Encke formulation behind gjToolbox.modelEncke.
+  Integrates the DEVIATION d = r - r_ref from an osculating reference
+  conic propagated analytically, instead of r itself (handover L3.4).
+  With rho = r_ref = r - d and |rho|^2 = |r|^2 (1 + q),
+    q = d . (d - 2 r) / |r|^2,
+    mu (r/|r|^3 - rho/|rho|^3) = mu/|rho|^3 (d + f(q) r),
+    f(q) = (1+q)^(3/2) - 1 = q (3 + 3q + q^2) / (1 + (1+q)^(3/2)),
+  so  d'' = [a_total(r) + mu r/|r|^3] - mu/|rho|^3 (d + f(q) r).
+  The second form of f(q) is the well-conditioned one (Battin 1999,
+  section 10.2): it avoids the catastrophic cancellation in
+  mu (r/|r|^3 - rho/|rho|^3) and in (1+q)^(3/2) - 1 for small q. The
+  first bracket is the perturbing acceleration, taken from the wrapped
+  dynamics as the total minus the two-body part. Every column of the
+  state is a deviation from the SAME reference, so column 1 is the
+  trajectory and further columns are variational or ensemble members near
+  it. The gradient of the Encke system with respect to d is the total
+  gradient at r (r_ref does not depend on d).
+
+  RECTIFICATION. When |d|/|r_ref| exceeds Threshold the reference must be
+  re-osculated; that is a DISCONTINUITY in the integrated variable, so
+  needsRestart reports it (D-37 I6) and the driver calls rectify, which
+  moves the reference to the current total state and zeroes column 1's
+  deviation; the difference table restarts there (coreReseed "restart").
+</pre>
+<h2>SYNTAX</h2>
+<pre>    src = gjToolbox.EnckeSource(inner, mu, Threshold = 1e-3)
+    src = src.osculate(t, r, v)
+    [src, D, Dd] = src.rectify(t, D, Dd)
+    [R, V] = src.total(t, D, Dd)
+    f = gjToolbox.EnckeSource.fq(q)
+</pre>
+<h2>PROPERTIES</h2>
+<pre>    Inner       gjToolbox.Dynamics [1 x 1]  The wrapped total dynamics.
+    Mu          double  [1 x 1]  GM of the reference conic, m^3/s^2.
+    Threshold   double  [1 x 1]  |d|/|r_ref| that triggers rectification.
+    RefEpoch    double  [1 x 1]  Offset s of the osculation.
+    RefR, RefV  double  [3 x 1]  The osculating state; [] until osculate.
+    StateSize   double  [1 x 1]  3.
+    ParameterRule                The inner source's.
+</pre>
+<h2>METHODS</h2>
+<pre>    EnckeSource   INPUTS inner gjToolbox.Dynamics, mu &gt; 0. OPTIONS
+                  Threshold (1e-3).
+    prepare       Prepares Inner, copies its spec and breakpoints.
+    osculate      INPUTS t, r, v: set the reference conic. OUTPUT the copy.
+    accel         INPUTS t, D, Dd [3 x m] deviations. OUTPUT d'' [3 x m].
+    gradient      INPUTS t, d, dd [3 x 1]. OUTPUTS the inner gradient at
+                  the total state.
+    hasGradient   The inner's.
+    needsRestart  INPUTS t, D, Dd. OUTPUT |D(:,1)| / |r_ref(t)| &gt; Threshold.
+    rectify       INPUTS t, D, Dd. OUTPUTS the re-osculated copy and the
+                  columns with D(:,1) = Dd(:,1) = 0.
+    total         INPUTS t, D, Dd. OUTPUTS R, V [3 x m] = reference +
+                  deviation (every column).
+    reference     INPUT t. OUTPUTS r_ref, v_ref [3 x 1].
+    fq            (Static) INPUT q double [any]. OUTPUT f(q) = (1+q)^(3/2)
+                  - 1, exact to roundoff for q down to eps (no
+                  cancellation).
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:encke:noReference   accel, needsRestart, rectify or total
+                                  before osculate.
+    gjToolbox:encke:notPrepared   accel before prepare.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    Reference by gjToolbox.ReferenceProblem.kepler (universal variables)
+    per call; q and f(q) per column; the perturbation as a_total + mu
+    R/|R|^3 (its two-body part cancels at the 1e-15 |a| level, the same
+    roundoff Cowell carries; the gain of the formulation is in the
+    truncation error, which scales with |d|).
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    See gjToolbox.modelEncke.
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Battin, R. H. (1999). An Introduction to the Mathematics and Methods
+    of Astrodynamics, revised ed., AIAA, section 10.2.
+
+  See also GJTOOLBOX.MODELENCKE, GJTOOLBOX.REFERENCEPROBLEM.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

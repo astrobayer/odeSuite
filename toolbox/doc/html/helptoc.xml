@@ -3,12 +3,21 @@
     <tocitem target="index.html">Gauss-Jackson Toolbox
         <tocitem target="index.html">Reference</tocitem>
         <tocitem target="gjToolbox.Budget.html">gjToolbox.Budget - Count and limit force-model evaluations.</tocitem>
+        <tocitem target="gjToolbox.Dynamics.html">gjToolbox.Dynamics - The adapter between a DynamicsSource and the kernels.</tocitem>
+        <tocitem target="gjToolbox.DynamicsSource.html">gjToolbox.DynamicsSource - The frozen interface between the integrator and a force model.</tocitem>
+        <tocitem target="gjToolbox.EnckeSource.html">gjToolbox.EnckeSource - The Encke formulation behind gjToolbox.modelEncke.</tocitem>
+        <tocitem target="gjToolbox.FunctionHandleSource.html">gjToolbox.FunctionHandleSource - Wrap a plain @(t, r, v) acceleration handle as a source.</tocitem>
         <tocitem target="gjToolbox.Grid.html">gjToolbox.Grid - Two-part time grid: a TAI epoch and an integer step index.</tocitem>
         <tocitem target="gjToolbox.Phase.html">gjToolbox.Phase - Enumerate the force-evaluation phases counted by gjToolbox.Budget.</tocitem>
         <tocitem target="gjToolbox.Rat.html">gjToolbox.Rat - Exact rational number on a pair of int64, with overflow DETECTION.</tocitem>
+        <tocitem target="gjToolbox.ReferenceProblem.html">gjToolbox.ReferenceProblem - The three analytic test problems, as one dynamics source.</tocitem>
+        <tocitem target="gjToolbox.VariationalSource.html">gjToolbox.VariationalSource - The extended second-order system behind gjToolbox.modelVariational.</tocitem>
+        <tocitem target="gjToolbox.checkSource.html">gjToolbox.checkSource - Conformance harness for a gjToolbox.DynamicsSource subclass.</tocitem>
         <tocitem target="gjToolbox.coeffData.html">gjToolbox.coeffData - Exact Gauss-Jackson coefficient tables. GENERATED - DO NOT EDIT.</tocitem>
         <tocitem target="gjToolbox.coeffGenerate.html">gjToolbox.coeffGenerate - Derive the Gauss-Jackson coefficient tables in EXACT arithmetic.</tocitem>
         <tocitem target="gjToolbox.coeffTables.html">gjToolbox.coeffTables - Cached, hot-path access to the constant coefficient tables.</tocitem>
+        <tocitem target="gjToolbox.modelEncke.html">gjToolbox.modelEncke - Wrap a dynamics in the Encke formulation.</tocitem>
+        <tocitem target="gjToolbox.modelVariational.html">gjToolbox.modelVariational - Extend a dynamics with the state transition matrix and sensitivities.</tocitem>
         <tocitem target="gjToolbox.mustBeDynamics.html">gjToolbox.mustBeDynamics - Validate that a value is a dynamics source for the integrator.</tocitem>
         <tocitem target="gjToolbox.mustBeFiniteHandle.html">gjToolbox.mustBeFiniteHandle - Validate a resolvable function handle of a given arity.</tocitem>
         <tocitem target="gjToolbox.mustBeMonotonicTime.html">gjToolbox.mustBeMonotonicTime - Validate a strictly monotonic vector of time offsets.</tocitem>
@@ -17,6 +26,9 @@
         <tocitem target="gjToolbox.mustBeStateVector.html">gjToolbox.mustBeStateVector - Validate a single state or position/velocity vector.</tocitem>
         <tocitem target="gjToolbox.mustBeStepSize.html">gjToolbox.mustBeStepSize - Validate a Gauss-Jackson step size.</tocitem>
         <tocitem target="gjToolbox.orderRange.html">gjToolbox.orderRange - Return the supported Gauss-Jackson order range.</tocitem>
+        <tocitem target="gjToolbox.referenceJ2.html">gjToolbox.referenceJ2 - The two-body plus J2 reference problem.</tocitem>
+        <tocitem target="gjToolbox.referenceOscillator.html">gjToolbox.referenceOscillator - The harmonic-oscillator reference problem, r'' = -omega.^2 .* r.</tocitem>
+        <tocitem target="gjToolbox.referenceTwoBody.html">gjToolbox.referenceTwoBody - The two-body reference problem, r'' = -mu r / |r|^3.</tocitem>
         <tocitem target="gjToolbox.valueSummary.html">gjToolbox.valueSummary - Render a value compactly for a validator error message.</tocitem>
         <tocitem target="gjToolbox.versionInfo.html">gjToolbox.versionInfo - Return version and provenance metadata for the Gauss-Jackson Toolbox.</tocitem>
     </tocitem>

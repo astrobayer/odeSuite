@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.FunctionHandleSource</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.FunctionHandleSource</h1>
+<p class="lead">Wrap a plain @(t, r, v) acceleration handle as a source.</p>
+<pre>FUNCTIONHANDLESOURCE Wrap a plain @(t, r, v) acceleration handle as a source.
+  The one concrete gjToolbox.DynamicsSource the integrator ships: it makes
+  the minimal call work with zero ceremony and is the reference example for
+  force-model authors. A bare handle knows nothing about the arc, so its
+  prepare only records the state size the context carries; it declares no
+  parameters and no breakpoints.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    src = gjToolbox.FunctionHandleSource(f)
+    src = gjToolbox.FunctionHandleSource(f, Gradient = g, Vectorized = tf)
+</pre>
+<h2>PROPERTIES</h2>
+<pre>    StateSize      double  [1 x 1]  n; [] until prepare, or given.
+    ParameterRule  string  [1 x 1]  "none".
+    Accel          function_handle  @(t, r, v) -&gt; a.
+    Gradient       function_handle  @(t, r, v) -&gt; [Gr, Gv], or [].
+    (inherited)    ParameterSpec, Breakpoints, BreakpointKinds, IsPrepared.
+</pre>
+<h2>METHODS</h2>
+<pre>    FunctionHandleSource  INPUTS f function_handle of arity 3
+                          (gjToolbox.mustBeFiniteHandle). OPTIONS Gradient
+                          function_handle of arity 3 returning [Gr, Gv]
+                          (default [], no gradient); Vectorized logical
+                          (default false: the handle is called one column
+                          at a time by gjToolbox.Dynamics); StateSize
+                          double (default [], taken from the context).
+    prepare               Records context.StateSize when none was given,
+                          materialises an empty ParameterSpec, sets
+                          IsPrepared. OUTPUT the prepared copy.
+    accel                 INPUTS t, R, V. OUTPUT the handle's value.
+    gradient              INPUTS t, r, v. OUTPUTS Gr, Gv from the
+                          Gradient handle, Gp = zeros(n, 0).
+    hasGradient           OUTPUT ~isempty(Gradient).
+    isVectorized          OUTPUT the Vectorized option.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:dynamics:noGradient   gradient called with no Gradient
+                                    handle (hasGradient is false).
+    gjToolbox:validator:finiteHandle   f or Gradient is not a resolvable
+                                    handle of arity 3.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    Pure delegation; the column loop for a non-vectorized handle lives in
+    gjToolbox.Dynamics, so this class stays a value object with no logic.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    mu  = 3.986004418e14;
+    src = gjToolbox.FunctionHandleSource(@(t, r, v) -mu * r / norm(r)^3);
+    ctx = gjToolbox.DynamicsSource.context(gjToolbox.Grid(0, 60, 10));
+    src = src.prepare(ctx);
+    a   = src.accel(0, [7e6; 0; 0], [0; 7.5e3; 0]);
+
+  See also GJTOOLBOX.DYNAMICSSOURCE, GJTOOLBOX.DYNAMICS.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

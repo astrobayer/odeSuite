@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.referenceTwoBody</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.referenceTwoBody</h1>
+<p class="lead">The two-body reference problem, r'' = -mu r / |r|^3.</p>
+<pre>REFERENCETWOBODY The two-body reference problem, r'' = -mu r / |r|^3.
+  A test fixture with a universal-variable Kepler truth accurate to
+  ~1e-13 relative (gjToolbox.ReferenceProblem "twoBody"). Use it for
+  long-arc energy drift, POD-realistic scales, benchmarks and the external
+  cross-validation. Not a force model (rule R9).
+</pre>
+<h2>SYNTAX</h2>
+<pre>    src = gjToolbox.referenceTwoBody()
+    src = gjToolbox.referenceTwoBody(mu)
+</pre>
+<h2>INPUTS</h2>
+<pre>    mu  double  [1 x 1]  GM, m^3/s^2, positive. Default
+                         gjToolbox.ReferenceProblem.constants().mu,
+                         3.986004418e14 (IERS 2010 Table 1.1).
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    src  gjToolbox.ReferenceProblem [1 x 1]  With truth, energy and
+                                           angularMomentum.
+</pre>
+<h2>ERRORS</h2>
+<pre>    (none beyond the arguments block: mu must be positive)
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    Delegates to gjToolbox.ReferenceProblem("twoBody", Mu = mu).
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    src = gjToolbox.referenceTwoBody();
+    [R, V] = src.truth(86400, [7e6; 0; 0], [0; 7.5e3; 0]);
+
+  See also GJTOOLBOX.REFERENCEPROBLEM, GJTOOLBOX.REFERENCEOSCILLATOR,
+  GJTOOLBOX.REFERENCEJ2.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

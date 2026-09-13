@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.referenceJ2</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.referenceJ2</h1>
+<p class="lead">The two-body plus J2 reference problem.</p>
+<pre>REFERENCEJ2 The two-body plus J2 reference problem.
+  A test fixture with a non-trivial, exactly differentiable gradient and
+  no closed-form truth (gjToolbox.ReferenceProblem "j2"): the analytic
+  secular rates of Omega, omega and M are its weak truth. Use it for
+  gradient, STM and symplecticity tests. Not a force model (rule R9).
+</pre>
+<h2>SYNTAX</h2>
+<pre>    src = gjToolbox.referenceJ2()
+    src = gjToolbox.referenceJ2(mu, Re, J2)
+</pre>
+<h2>INPUTS</h2>
+<pre>    mu  double  [1 x 1]  GM, m^3/s^2. Default 3.986004418e14.
+    Re  double  [1 x 1]  Equatorial radius, m. Default 6378136.3.
+    J2  double  [1 x 1]  Zonal coefficient. Default 1.0826359e-3.
+                         All three from gjToolbox.ReferenceProblem.constants.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    src  gjToolbox.ReferenceProblem [1 x 1]  With energy, angularMomentum
+                                           and secularRates.
+</pre>
+<h2>ERRORS</h2>
+<pre>    (none beyond the arguments block)
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    Delegates to gjToolbox.ReferenceProblem("j2", Mu = mu, Re = Re, J2 = J2).
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    src = gjToolbox.referenceJ2();
+    rates = src.secularRates([7e6; 0; 0], [0; 6.5e3; 3.8e3]);
+    rates.OmegaDot * 86400 * 180 / pi        % deg/day
+
+  See also GJTOOLBOX.REFERENCEPROBLEM, GJTOOLBOX.REFERENCEOSCILLATOR,
+  GJTOOLBOX.REFERENCETWOBODY.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

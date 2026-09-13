@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.modelEncke</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.modelEncke</h1>
+<p class="lead">Wrap a dynamics in the Encke formulation.</p>
+<pre>MODELENCKE Wrap a dynamics in the Encke formulation.
+  Returns a gjToolbox.Dynamics that integrates the deviation from an
+  osculating two-body reference instead of the state itself (handover
+  L3.4). Same force-evaluation count as Cowell; on near-Keplerian arcs the
+  truncation error scales with the deviation rather than with |r|, which
+  buys one to three digits at the same step (measured in tEncke on a J2
+  LEO day, section 5c). The wrapper is transparent to the integrator: it
+  sees a normal gjToolbox.Dynamics whose columns are deviations; the
+  driver adds the reference back through the source's total() so that a
+  Solution returns TOTAL r and v, never deviations.
+
+  RECTIFICATION is the one real cost: when |d| / |r_ref| exceeds Threshold
+  the source reports needsRestart, the driver calls rectify (the
+  reference moves to the current state, the deviation resets to zero) and
+  the difference table restarts there with gjToolbox.coreReseed
+  "restart". It is not hidden, because it interacts with the planner.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    edyn = gjToolbox.modelEncke(dyn, mu)
+    edyn = gjToolbox.modelEncke(dyn, mu, Threshold = 1e-3)
+</pre>
+<h2>INPUTS</h2>
+<pre>    dyn  gjToolbox.Dynamics [1 x 1]  The TOTAL dynamics (two-body plus
+                                   perturbations), unprepared or prepared.
+    mu   double  [1 x 1]           GM of the reference conic, m^3/s^2.
+                                   Must be the mu inside dyn, or the
+                                   "perturbation" carries the difference.
+</pre>
+<h2>OPTIONS</h2>
+<pre>    Threshold  double  [1 x 1]  |d| / |r_ref| that triggers rectification.
+                               Default 1e-3 (the L3.4 prompt).
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    edyn  gjToolbox.Dynamics [1 x 1]  Wraps a gjToolbox.EnckeSource;
+                                    shares dyn's Budget. Before the first
+                                    accel the driver must set the
+                                    reference: edyn.swapSource(
+                                    edyn.Source.osculate(t0, r0, v0)).
+</pre>
+<h2>ERRORS</h2>
+<pre>    (none beyond the arguments block: mu and Threshold must be positive;
+    the source raises gjToolbox:encke:noReference before osculate)
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    See gjToolbox.EnckeSource.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    dyn  = gjToolbox.Dynamics(gjToolbox.referenceJ2());
+    edyn = gjToolbox.modelEncke(dyn, gjToolbox.ReferenceProblem.constants().mu);
+    g = gjToolbox.Grid(0, 5, 100);
+    edyn.prepare(gjToolbox.DynamicsSource.context(g, StateSize = 3));
+    edyn.swapSource(edyn.Source.osculate(0, [7e6; 0; 0], [0; 7.5e3; 0]));
+    a = edyn.accel(0, zeros(3, 1), zeros(3, 1));   % the J2 term alone
+
+  See also GJTOOLBOX.ENCKESOURCE, GJTOOLBOX.MODELVARIATIONAL,
+  GJTOOLBOX.DYNAMICS.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

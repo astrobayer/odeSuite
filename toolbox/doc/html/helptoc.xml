@@ -15,6 +15,7 @@
         <tocitem target="gjToolbox.Rat.html">gjToolbox.Rat - Exact rational number on a pair of int64, with overflow DETECTION.</tocitem>
         <tocitem target="gjToolbox.Solution.html">gjToolbox.Solution - The immutable result of a propagation, and everything about it.</tocitem>
         <tocitem target="gjToolbox.VariationalSource.html">gjToolbox.VariationalSource - The extended second-order system: trajectory plus partials.</tocitem>
+        <tocitem target="gjToolbox.altIrkGauss.html">gjToolbox.altIrkGauss - s-stage Gauss-Legendre collocation. THE SYMPLECTIC CROSS-CHECK.</tocitem>
         <tocitem target="gjToolbox.altStormerCowell.html">gjToolbox.altStormerCowell - The non-summed ordinate form. NOT FOR PRODUCTION USE.</tocitem>
         <tocitem target="gjToolbox.coeffData.html">gjToolbox.coeffData - Exact Gauss-Jackson coefficient tables. GENERATED - DO NOT EDIT.</tocitem>
         <tocitem target="gjToolbox.coeffGenerate.html">gjToolbox.coeffGenerate - Derive the Gauss-Jackson coefficient tables in EXACT arithmetic.</tocitem>

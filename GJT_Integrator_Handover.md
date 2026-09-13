@@ -3497,8 +3497,23 @@ without an encoding and fails on Windows under the cp1252 default
 `PYTHONUTF8=1` and on the ubuntu runner. Pre-existing, one line to fix
 (`encoding="utf-8"`), left for a static-tooling round.
 
-**Debts and open items.** CI verdict on the push of this branch (draft PR),
-recorded below when it lands. L1.2's two absolute [PERF] budgets: convert to
+**CI verdict, first attempt.** Draft PR #24 on `428f4bb` produced NO
+`pull_request` run at all (0 runs on the branch after ten minutes; the
+`gates` workflow is active and every earlier PR ran) - dispatched by hand
+as run 34789705681. Tests **353 / 353 on the runner**, `tGrid` 19/19, but
+GATE NOT GREEN and the static job red for one reason: the committed
+manifest listed `toolbox/doc/html/helpsearch-v4_en/index_meta.json`, a
+generated file that `.gitignore` excludes (`helpsearch-v*/`) and that
+existed only on the authoring machine. `make_manifest.py` walks the tree
+without consulting `.gitignore`, so a local Help-browser index leaked into
+the ship list. Fixed in the next commit by removing the generated folder
+and regenerating (73 files); the tool's blind spot is an open item.
+
+**Debts and open items.** CI verdict on the corrected push, recorded below
+when it lands. `make_manifest.py` should skip git-ignored paths (or the
+static job should assert the manifest lists only tracked files) - a
+static-tooling round of its own. Why `pull_request` did not fire for #24 is
+unexplained; a second silent PR makes it a workflow finding. L1.2's two absolute [PERF] budgets: convert to
 the ratio form D-16 prescribes (cost against a raw-handle baseline timed in
 the same repeat) or record the machine they were measured on; until then
 `Full` is red on this machine for a reason unrelated to any level's logic.

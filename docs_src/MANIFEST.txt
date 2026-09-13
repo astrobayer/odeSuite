@@ -18,7 +18,7 @@
 cad502fc7d0a  04286-0527230433     258  .github/workflows/ci.yml
 0ecec5ebd194  07223-0472881703     185  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-6b31b5044f81  36338-0065947129    4003  GJT_Integrator_Handover.md
+31586d6e316a  63481-1872933710    4018  GJT_Integrator_Handover.md
 ab7230be091e  57907-1930446412     150  README.md
 b9838b6b15a3  47890-0030680999     337  buildfile.m
 7741e6704f7b  31187-1557746055     168  gjToolboxSetup.m
@@ -66,7 +66,6 @@ fe27e534575d  12632-0128332080      46  toolbox/doc/html/gjToolbox.mustBeStateMa
 1ff0f7cdcb6e  48465-0198261112      57  toolbox/doc/html/gjToolbox.orderRange.html
 5e2b73468a66  14423-0131513121      47  toolbox/doc/html/gjToolbox.valueSummary.html
 8e8e442127bc  10732-0772598812      89  toolbox/doc/html/gjToolbox.versionInfo.html
-52bc32cf01f1  09304-0000480759       1  toolbox/doc/html/helpsearch-v4_en/index_meta.json
 927cf6fe041f  39011-0307055270      23  toolbox/doc/html/helptoc.xml
 34442f4c91a5  08714-0406659362      35  toolbox/doc/html/index.html
 85f9fdddbbe6  41853-0009891137      11  toolbox/info.xml

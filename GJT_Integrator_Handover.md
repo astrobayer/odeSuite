@@ -4577,7 +4577,7 @@ that cannot fail - the exact shape this project keeps finding and deleting.
 | **L5** | Planning | 46 | ☑ **BUILT and GREEN on CI 2026-09-11** · tPlan 14/14, tGjOptions 9/9 |
 | **L6** | Driver and results | 19, 20, 21, 22 | ☑ **BUILT and GREEN on CI 2026-09-11** · tGjPropagate 20/20, tSolution 9/9, tGjSelectStep 5/5, tExamples 10/10 |
 | **L7** | Diagnostics | 27, 28, 29 | ☑ **BUILT and GREEN on CI 2026-09-11** · tInvariants 11/11, tFrames 9/9, tGjCompare 11/11 · decisions D-67 to D-75 · the C prototype in `csrc/` is measured and NOT shipped |
-| **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 MERGED 2026-09-12** (green both CI tiers, 710 / 710 and 725 / 725; the local MATLAB verdict stays owed) · **L8.3 round A GREEN on CI 2026-09-13, 724 / 724**, the Gauss-Legendre tableau: `gjToolbox.irkData`, `irkTables`, `irkStageRange`, tIrkTables 14 tests, derivation in `tools/python/irk_reference.py` · decisions D-87 to D-94 · L8.3 round B (`altIrkGauss` itself), L8.1 `altRkn1210` (deferred, D-91) and L8.4 `altMcpi` remain |
+| **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 MERGED 2026-09-12** (green both CI tiers, 710 / 710 and 725 / 725; the local MATLAB verdict stays owed) · **L8.3 round A GREEN on CI 2026-09-13, both tiers: 724 / 724 default and 739 / 739 `Full`**, the Gauss-Legendre tableau: `gjToolbox.irkData`, `irkTables`, `irkStageRange`, tIrkTables 14 tests, derivation in `tools/python/irk_reference.py` · decisions D-87 to D-94 · L8.3 round B (`altIrkGauss` itself), L8.1 `altRkn1210` (deferred, D-91) and L8.4 `altMcpi` remain |
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ◐ **L9.5 work-precision GREEN on CI 2026-09-11 (677 / 677), the rest waits on L8** · `gjToolbox.workPrecision` + tWorkPrecision 21 tests, `buildtool bench` is live · decisions D-80, D-81 · the other five components need the alternative integrators they compare against |
 | **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |
 
@@ -4797,7 +4797,16 @@ was a tolerance, not a number, and D-95 records it.
 inventory. **The prediction reconciled exactly: 724 written before the round, 724 executed.**
 The first dispatch was therefore 723 / 724 - stated only now, and derived from a MEASURED
 total on an identical test set (the fix changed one tolerance and no test count), rather than
-from the prediction, which is what was refused an hour earlier. No `perf` row in the new
+from the prediction, which is what was refused an hour earlier.
+
+**And the `perf` tier is green on the same commit: 739 / 739, `gate : GREEN`.** Run 34777677254,
+a `Full` dispatch on `0fc3b5b`, tags `unit property contract precision regression perf`. Warning
+inventory `none`, every class 0 failed and 0 incomplete, `tIrkTables 14/14` in 0.96 s. **739
+predicted, 739 executed**, summed from the complete per-class table in the log - all
+thirty-three classes - rather than inferred from the default tier plus a remembered perf count.
+
+**Both tiers of L8.3 round A therefore reconcile exactly with the prediction written before the
+round began.** The local MATLAB verdict stays owed; CI does not discharge it (O37). No `perf` row in the new
 class, deliberately: the accessor's memoisation is asserted bitwise as a contract, and its
 SPEED is the same `containers.Map` pattern `tCoeffTables` already measures.
 

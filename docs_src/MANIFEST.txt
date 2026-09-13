@@ -18,7 +18,7 @@
 0d400abbb098  09385-1855262219     446  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-19f0b18095f9  56098-0061561374    5181  GJT_Integrator_Handover.md
+99a9bb5c79a1  09534-2029119645    5238  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
 1a5b03e353b3  41634-0787561645     348  buildfile.m
 108cdf7384e3  04799-0949253638     532  doc/theory.tex
@@ -54,6 +54,7 @@ b4d9187ed7f4  57880-1419016086     146  tests/tGjSelectStep.m
 d75b524f6209  00084-2080201994     439  tests/tGrid.m
 ad3b1e286141  37440-1340169278     278  tests/tInterpolant.m
 82ae32e2a491  54429-0144868616     280  tests/tInvariants.m
+bf5b0f9c955a  56483-0921883549     322  tests/tIrkTables.m
 7621bc464468  04519-0974342386     270  tests/tLte.m
 1c6a616c0cc6  12374-1697830392     275  tests/tPlan.m
 10b496bbaf2a  01933-2146299681     336  tests/tRat.m
@@ -100,6 +101,9 @@ baf444cf7a6c  14041-1060784267     117  toolbox/+gjToolbox/coreSmoothness.m
 948a61f1d9e3  05204-0644024372     392  toolbox/+gjToolbox/coreStep.m
 f4813b079eb7  50173-0782102510     188  toolbox/+gjToolbox/frames.m
 e51283b2761d  05095-1191322215     489  toolbox/+gjToolbox/invariants.m
+6bfc62e669dd  39087-2076922435     511  toolbox/+gjToolbox/irkData.m
+07d20bbe3fa0  51234-0088019664      44  toolbox/+gjToolbox/irkStageRange.m
+9efbb29ec4fa  40051-0594722253      92  toolbox/+gjToolbox/irkTables.m
 47989285a1df  47098-0505348154     162  toolbox/+gjToolbox/modelEncke.m
 4d990096568a  22597-0730846736     197  toolbox/+gjToolbox/modelVariational.m
 6d844a328ab3  40529-0347441898      67  toolbox/+gjToolbox/mustBeDynamics.m
@@ -156,6 +160,9 @@ e9c539fde8ed  46958-0564941012     153  toolbox/doc/html/gjToolbox.coreStartup.h
 c28888c1ed22  11999-0037793945      18  toolbox/doc/html/gjToolbox.css
 2a6ed8946a01  37054-1191362234     110  toolbox/doc/html/gjToolbox.frames.html
 2195b74b1ec8  09348-0218063577     146  toolbox/doc/html/gjToolbox.invariants.html
+a9e57fe63bcf  51395-0633890696      85  toolbox/doc/html/gjToolbox.irkData.html
+f9aab58660be  15405-0133004748      51  toolbox/doc/html/gjToolbox.irkStageRange.html
+f90dbf6e4b25  28751-0327926618      64  toolbox/doc/html/gjToolbox.irkTables.html
 8501afeb012e  19189-1929550924     135  toolbox/doc/html/gjToolbox.modelEncke.html
 d49f4005510e  36931-1155244729     110  toolbox/doc/html/gjToolbox.modelVariational.html
 bf58f75e10b1  36770-0175479799      50  toolbox/doc/html/gjToolbox.mustBeDynamics.html
@@ -179,8 +186,8 @@ ac8f5cf755dd  22031-0153426123      53  toolbox/doc/html/gjToolbox.referenceTrut
 5e2b73468a66  14423-0131513121      47  toolbox/doc/html/gjToolbox.valueSummary.html
 8e8e442127bc  10732-0772598812      89  toolbox/doc/html/gjToolbox.versionInfo.html
 81fc80d2a443  16408-0011722090     257  toolbox/doc/html/gjToolbox.workPrecision.html
-e61324b10960  25426-0931402023      61  toolbox/doc/html/helptoc.xml
-53421ef490cf  05997-1308217615      73  toolbox/doc/html/index.html
+2af53b13420e  64571-1267239943      64  toolbox/doc/html/helptoc.xml
+b3ec81050a98  46000-1670003897      76  toolbox/doc/html/index.html
 85f9fdddbbe6  41853-0009891137      11  toolbox/info.xml
 70f940a07ecd  21699-0990477235     253  tools/+gjToolboxBuild/exportHelpHtml.m
 9f7305659da2  50030-0216855477      84  tools/+gjToolboxBuild/helpBlock.m
@@ -203,7 +210,7 @@ b0826ca8e30f  28974-0373002677      99  tools/python/gj_reference_mirror.py
 7762d4ff08bb  44701-1245800928     143  tools/python/gj_sc_mirror.py
 3da4c4a4d6ef  32906-0437307565     305  tools/python/gj_verify_mirror.py
 3acc4afe7435  49701-0911386462     115  tools/python/gj_wp_mirror.py
-ff526f2df8f4  05593-2090337969     253  tools/python/irk_reference.py
+572a1ab402a3  21041-2043510789     496  tools/python/irk_reference.py
 aceaf1847573  23300-0328753172      74  tools/python/lagrange.py
 83b007d5d213  18011-1449392221     258  tools/python/make_doc_html.py
 02df07ce2b66  58231-1128051511     221  tools/python/make_manifest.py
@@ -211,4 +218,4 @@ aceaf1847573  23300-0328753172      74  tools/python/lagrange.py
 1c57139f5883  60445-0020584177      14  tools/python/requirements.txt
 af43eadaa68f  51609-0100198210      48  tools/python/roundeddiv.py
 6bf294ac306e  59653-0670526989     102  tools/python/sync_header.py
-8b2ae7f7f640  44553-1863264147    2218  tools/python/test_l0_mirror.py
+28d3a9728631  03366-0626916422    2238  tools/python/test_l0_mirror.py

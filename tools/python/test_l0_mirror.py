@@ -136,7 +136,9 @@ class TestIrkTableau(unittest.TestCase):
         for what, i, j in (("c", 0, None), ("b", 1, None), ("A", 2, 1)):
             T = {"stages": base["stages"], "order": base["order"],
                  "c": list(base["c"]), "b": list(base["b"]),
-                 "A": [list(r) for r in base["A"]]}
+                 "A": [list(r) for r in base["A"]],
+             "interpB": [list(r) for r in base["interpB"]],
+             "interpA": [list(r) for r in base["interpA"]]}
             if j is None:
                 T[what][i] += F(1, 10 ** 20)
             else:
@@ -144,6 +146,24 @@ class TestIrkTableau(unittest.TestCase):
             self.assertNotEqual(irk_reference.validate(T), [],
                                 f"perturbing {what} went unnoticed")
         self.assertEqual(irk_reference.validate(base), [])
+
+    def test_the_committed_tableau_matches_the_reference(self):
+        """[CONTRACT] THE DRIFT GATE, and it is the only one there can be.
+
+        Every other generated table here has two generators bound
+        byte-for-byte, the MATLAB one being the authority. irkData has one -
+        this reference - because the derivation needs 60-digit rationals and
+        gjToolbox.Rat holds nineteen digits while the Symbolic Toolbox is not
+        a permitted dependency (D-94). So "--check" is what stands between a
+        hand edit and a silently wrong tableau, and tests/tIrkTables.m
+        re-checks the shipped doubles in MATLAB independently of it.
+        """
+        self.assertEqual(irk_reference.main(["--check"]), 0)
+
+    def test_the_generator_self_test_fires(self):
+        """[CONTRACT] The validator fails on a perturbed tableau in every
+        family, so its silence on the real one means something."""
+        self.assertEqual(irk_reference.check_fires(), [])
 
     def test_the_node_convergence_guard_is_not_decorative(self):
         """[CONTRACT] A Legendre root that does not reach tolerance RAISES; it

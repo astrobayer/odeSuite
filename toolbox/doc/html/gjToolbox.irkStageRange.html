@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.irkStageRange</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.irkStageRange</h1>
+<p class="lead">The supported Gauss-Legendre stage counts, in ONE place.</p>
+<pre>IRKSTAGERANGE The supported Gauss-Legendre stage counts, in ONE place.
+  The bounds are needed by gjToolbox.irkTables to validate a request, by
+  gjToolbox.irkData to refuse one, and by the tests to sweep the range.
+  Design rule R1: one authority per fact. gjToolbox.orderRange does exactly
+  this job for the Gauss-Jackson order bounds and this is its sibling.
+
+  WHY THE BOUNDS ARE WHERE THEY ARE. One stage is the implicit midpoint
+  rule - a fine method, and not a Gauss-Legendre COLLOCATION family member
+  worth a tableau file. Eight stages is order 16, already past what the
+  double-precision force model and state downstream can exploit; the
+  derivation itself would go further and there would be no use for it.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    [sMin, sMax] = gjToolbox.irkStageRange()
+</pre>
+<h2>INPUTS</h2>
+<pre>    (none)
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    sMin  double  [1 x 1]  2
+    sMax  double  [1 x 1]  8
+</pre>
+<h2>ERRORS</h2>
+<pre>    (none) It takes no arguments and returns two constants.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    None. Two literals, in the only place they appear.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    [lo, hi] = gjToolbox.irkStageRange();
+    for s = lo:hi
+        T = gjToolbox.irkTables(s);
+    end
+
+  See also GJTOOLBOX.IRKTABLES, GJTOOLBOX.ORDERRANGE.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

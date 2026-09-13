@@ -645,20 +645,47 @@ classdef tIrkGauss < matlab.unittest.TestCase
             % not - and force evaluations are the currency a precise-orbit
             % user pays in anyway. D-97 measured 31 per step at s = 6
             % against the summed kernel's 2, so 15.5x, where the component
-            % prompt predicted 6-12x. The band is 10 to 20: below 10 the
-            % method is not doing the sweeps it claims, above 20 Newton is
-            % taking iterations the mirror did not need.
+            % prompt predicted 6-12x.
+            %
+            % AND IT IS A PER-STEP RATIO, WHICH THE FIRST VERSION OF THIS
+            % TEST GOT WRONG. Dividing arc TOTALS read 9.40 and failed its
+            % own band, and the failing number was the diagnosis:
+            % 9.398989898989900 is exactly 1861 / 198, and 1861 is
+            % 1 + 60 * 31 - the integrator's cost to the evaluation. What
+            % diluted it was the DENOMINATOR. The summed kernel's arc total
+            % carries its startup, 78 evaluations on top of 120 of stepping
+            % over 60 steps, which is 39% of overhead on an hour-long arc
+            % and nothing on a five-day one. So the comparison is made per
+            % STEPPING evaluation on both sides, which is the quantity the
+            % help quotes and the only one that does not depend on how long
+            % the arc happens to be. Decision D-99.
             span = [0 3600];
             h = 60;
+            N = span(2) / h;
             irk = tIrkGauss.kepler(span, 6, h);
             gj = gjToolbox.propagate( ...
                 gjToolbox.referenceTwoBody(tIrkGauss.Mu), span, ...
                 tIrkGauss.R0, tIrkGauss.velocity(), ...
                 gjToolbox.Options(Order = 8, Step = h));
-            ratio = irk.Diagnostics.ForceEvals.total / ...
-                gj.Diagnostics.ForceEvals.total;
-            tc.verifyGreaterThan(ratio, 10, sprintf('ratio %.2f', ratio));
-            tc.verifyLessThan(ratio, 20, sprintf('ratio %.2f', ratio));
+            % THE ONE ARC-LEVEL EVALUATION COMES OFF THE COLLOCATION SIDE:
+            % node 0's acceleration is not part of any step's cost.
+            irkPerStep = (irk.Diagnostics.ForceEvals.total - 1) / N;
+            by = gj.Diagnostics.ForceEvals.byPhase;
+            gjPerStep = (by.predictor + by.corrector) / N;
+            % EXACTLY 2, and structurally so: PECE is one predictor and one
+            % corrector evaluation per step. If this ever moves, the ratio
+            % below is measuring the wrong thing and not a regression.
+            tc.verifyEqual(gjPerStep, 2, ...
+                'PECE is two per step, startup excluded');
+            ratio = irkPerStep / gjPerStep;
+            % 15.5 IS k = 4. The band admits k = 3 and k = 5 - 12.5 and
+            % 18.5 - because the Newton count is a measurement and not a
+            % constant of the method; it excludes both the arc-total
+            % confusion above and a Newton that has stopped contracting.
+            tc.verifyEqual(ratio, 15.5, 'AbsTol', 3.5, sprintf( ...
+                '%.2f per-step evaluations against the summed kernel''s ' ...
+                '2 (collocation %.1f, summed %.1f)', ratio, irkPerStep, ...
+                gjPerStep));
         end
     end
 

@@ -4770,6 +4770,41 @@ and the one-step roundoff at 1e-14 against a measured exact zero. **Tightening
 them is owed to the first green MATLAB run**, which is the first measurement of
 this arithmetic; widening either would be a finding (rule R6).
 
+**D-99 THE `Full` TIER CAUGHT ONE BAND, AND THE FAILING NUMBER WAS THE WHOLE
+DIAGNOSIS.** `tIrkGauss.tItCostsTheDocumentedMultipleOfTheSummedKernel` asserted
+the force-evaluation ratio against the summed kernel is between 10 and 20, from
+D-97's measured 15.5x at `s = 6`. It read **9.398989898989900** and failed.
+
+**That number is exactly 1861 / 198, and 1861 is 1 + 60 * 31** - which is
+`1 + N*(1 + (k+1)s)` with `N = 60`, `s = 6` and `k = 4`, the cost D-97 measured,
+to the evaluation. **So the integrator was right and the band was wrong**, and it
+was wrong for a nameable reason rather than by a hair: D-97's 15.5x is a
+**PER-STEP** ratio, 31 against 2, and the test divided **ARC TOTALS**. The summed
+kernel's arc total carries its startup - 78 evaluations on top of 120 of stepping
+over these 60 steps - so 39% of overhead on an hour-long arc diluted 15.5 to 9.4.
+Over five days the same overhead is under one per cent and the test would have
+passed while measuring the wrong quantity, which is the worse outcome.
+
+Fixed by comparing per STEPPING evaluation on both sides: the collocation side's
+one arc-level node evaluation comes off the top, the summed side's startup phase
+is excluded by reading `byPhase.predictor + byPhase.corrector`, and `gjPerStep`
+is asserted EXACTLY 2 because PECE's two-per-step is structural - if that ever
+moves, the ratio is measuring the wrong thing and not a regression. The ratio
+band is 15.5 +- 3.5, which admits `k = 3` and `k = 5` because the Newton count is
+a measurement and not a constant of the method.
+
+**THE BAND WAS NOT WIDENED (rule R6).** 10-to-20 would have passed at 9.4 only by
+becoming 9-to-20, and the quantity would still have been the wrong one. What
+changed is WHICH NUMBER is compared, and the help's claim - per step - is now the
+claim the test makes.
+
+**AND IT IS THE SECOND TIME IN THIS COMPONENT that a band was transcribed from a
+recorded claim without checking the claim's denominator.** D-95 was the first: a
+tolerance set by analogy with its neighbours, below the roundoff of its own
+operands. The pattern is the same and worth naming - a number copied out of a
+decision is not yet a measurement of the thing the new test measures. Both were
+caught by running, neither by reading.
+
 ---
 
 ## 5a.4 Errata found while building L0
@@ -4865,7 +4900,7 @@ this arithmetic; widening either would be a finding (rule R6).
 | **L5** | Planning | 46 | ☑ **BUILT and GREEN on CI 2026-09-11** · tPlan 14/14, tGjOptions 9/9 |
 | **L6** | Driver and results | 19, 20, 21, 22 | ☑ **BUILT and GREEN on CI 2026-09-11** · tGjPropagate 20/20, tSolution 9/9, tGjSelectStep 5/5, tExamples 10/10 |
 | **L7** | Diagnostics | 27, 28, 29 | ☑ **BUILT and GREEN on CI 2026-09-11** · tInvariants 11/11, tFrames 9/9, tGjCompare 11/11 · decisions D-67 to D-75 · the C prototype in `csrc/` is measured and NOT shipped |
-| **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 MERGED 2026-09-12** (green both CI tiers, 710 / 710 and 725 / 725; the local MATLAB verdict stays owed) · **L8.3 round A GREEN on CI 2026-09-13, both tiers: 724 / 724 default and 739 / 739 `Full`**, the Gauss-Legendre tableau: `gjToolbox.irkData`, `irkTables`, `irkStageRange`, tIrkTables 14 tests, derivation in `tools/python/irk_reference.py` · decisions D-87 to D-94 · **L8.3 round B BUILT 2026-09-13, MATLAB verdict OWED**: `gjToolbox.altIrkGauss` + tIrkGauss (24 tests), mirror `tools/python/gj_irk_mirror.py` 9/9 and the whole mirror suite 135/135, `gjToolbox.Solution` taught its third formulation · decisions D-96 to D-98 · **GREEN on CI 2026-09-13, default tier: `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`** on commit `a7b3d2e`, run 34780888267 - tIrkGauss 23/23, LOADED 34 of 34, WARNINGS none, MANIFEST OK, STATIC OK. **The count was predicted at 747 in writing before the run and came back 747.** The `Full` tier was predicted at 763 and is dispatched separately, `full = true` being a `workflow_dispatch` input by design · **the local MATLAB verdict stays owed, and with it the two bands D-98 leaves at the requirement rather than at the mirror's measurement** · L8.1 `altRkn1210` (deferred, D-91) and L8.4 `altMcpi` remain |
+| **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 MERGED 2026-09-12** (green both CI tiers, 710 / 710 and 725 / 725; the local MATLAB verdict stays owed) · **L8.3 round A GREEN on CI 2026-09-13, both tiers: 724 / 724 default and 739 / 739 `Full`**, the Gauss-Legendre tableau: `gjToolbox.irkData`, `irkTables`, `irkStageRange`, tIrkTables 14 tests, derivation in `tools/python/irk_reference.py` · decisions D-87 to D-94 · **L8.3 round B BUILT 2026-09-13, MATLAB verdict OWED**: `gjToolbox.altIrkGauss` + tIrkGauss (24 tests), mirror `tools/python/gj_irk_mirror.py` 9/9 and the whole mirror suite 135/135, `gjToolbox.Solution` taught its third formulation · decisions D-96 to D-98 · **GREEN on CI 2026-09-13, default tier: `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`** on commit `a7b3d2e`, run 34780888267 - tIrkGauss 23/23, LOADED 34 of 34, WARNINGS none, MANIFEST OK, STATIC OK. **The count was predicted at 747 in writing before the run and came back 747.** The **`Full` tier's first dispatch (run 34781126758, same commit) was RED on one test** - the perf row's band compared arc totals where the claim it transcribed is per step, D-99; the integrator's cost measured exactly the 31 per step D-97 recorded - fixed and re-dispatched · **the local MATLAB verdict stays owed, and with it the two bands D-98 leaves at the requirement rather than at the mirror's measurement** · L8.1 `altRkn1210` (deferred, D-91) and L8.4 `altMcpi` remain |
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ◐ **L9.5 work-precision GREEN on CI 2026-09-11 (677 / 677), the rest waits on L8** · `gjToolbox.workPrecision` + tWorkPrecision 21 tests, `buildtool bench` is live · decisions D-80, D-81 · the other five components need the alternative integrators they compare against |
 | **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |
 

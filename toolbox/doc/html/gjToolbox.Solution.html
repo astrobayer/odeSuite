@@ -50,12 +50,17 @@
                                       would be a reshape at every use.
     Columns       struct [1 x 1]      The ColumnMap, so Phi can be sliced
                                       back out.
-    Sums          struct [1 x 1]      .Formulation, "summed" or
-                                      "ordinate", says WHICH KERNEL
-                                      produced the rest of this struct -
-                                      gjToolbox.altStormerCowell returns
-                                      the same Solution type and stores no
-                                      sums at all. Then, for a summed run,
+    Sums          struct [1 x 1]      .Formulation, "summed",
+                                      "ordinate" or "collocation", says
+                                      WHICH KERNEL produced the rest of
+                                      this struct -
+                                      gjToolbox.altStormerCowell and
+                                      gjToolbox.altIrkGauss return the
+                                      same Solution type and store no
+                                      sums at all; the collocation form
+                                      stores its stage count instead, the
+                                      one number a continuation of it
+                                      would need. Then, for a summed run,
                                       final sHalf and S with their
                                       compensation terms, and the
                                       acceleration window, and the final
@@ -120,7 +125,12 @@
     gjToolbox:solution:formulation restart() or append() was given a
                                    solution the summed kernel did not
                                    produce, or two solutions from
-                                   different formulations.
+                                   different formulations; or eval() was
+                                   given a solution whose order is above
+                                   gjToolbox.orderRange, which only a
+                                   collocation run reaches and which the
+                                   Gauss-Jackson stencil cannot be built
+                                   for.
     gjToolbox:encke:resume         restart() was given a dynamics whose
                                    Encke reference does not match the one
                                    that produced this solution - one has a

@@ -39,12 +39,17 @@ classdef Solution
 %                                       would be a reshape at every use.
 %     Columns       struct [1 x 1]      The ColumnMap, so Phi can be sliced
 %                                       back out.
-%     Sums          struct [1 x 1]      .Formulation, "summed" or
-%                                       "ordinate", says WHICH KERNEL
-%                                       produced the rest of this struct -
-%                                       gjToolbox.altStormerCowell returns
-%                                       the same Solution type and stores no
-%                                       sums at all. Then, for a summed run,
+%     Sums          struct [1 x 1]      .Formulation, "summed",
+%                                       "ordinate" or "collocation", says
+%                                       WHICH KERNEL produced the rest of
+%                                       this struct -
+%                                       gjToolbox.altStormerCowell and
+%                                       gjToolbox.altIrkGauss return the
+%                                       same Solution type and store no
+%                                       sums at all; the collocation form
+%                                       stores its stage count instead, the
+%                                       one number a continuation of it
+%                                       would need. Then, for a summed run,
 %                                       final sHalf and S with their
 %                                       compensation terms, and the
 %                                       acceleration window, and the final
@@ -109,7 +114,12 @@ classdef Solution
 %     gjToolbox:solution:formulation restart() or append() was given a
 %                                    solution the summed kernel did not
 %                                    produce, or two solutions from
-%                                    different formulations.
+%                                    different formulations; or eval() was
+%                                    given a solution whose order is above
+%                                    gjToolbox.orderRange, which only a
+%                                    collocation run reaches and which the
+%                                    Gauss-Jackson stencil cannot be built
+%                                    for.
 %     gjToolbox:encke:resume         restart() was given a dynamics whose
 %                                    Encke reference does not match the one
 %                                    that produced this solution - one has a
@@ -191,6 +201,26 @@ classdef Solution
             % arc, the arc being one instant wide. That is a true statement
             % and the wrong diagnosis: what they gave up is the history,
             % and the error that names it is the one they can act on.
+            % THE STENCIL THIS INTERPOLANT USES IS THE GAUSS-JACKSON ONE,
+            % whatever ran. That is legitimate - it interpolates the stored
+            % node history and does not care which integrator produced it -
+            % but it is only CONSTRUCTIBLE for an order inside
+            % gjToolbox.orderRange, and a collocation solution reports 2s,
+            % which reaches 16. Refusing here names the formulation and the
+            % alternative; letting coeffTables refuse would report a bad
+            % order for a run whose order is perfectly good.
+            [~, orderMax] = gjToolbox.orderRange();
+            if obj.Coefficients.Order > orderMax
+                error('gjToolbox:solution:formulation', ...
+                    ['This solution was produced by the "%s" ' ...
+                     'formulation at order %d, and eval interpolates ' ...
+                     'with the Gauss-Jackson stencil, which exists only ' ...
+                     'up to order %d. Use the integrator''s own dense ' ...
+                     'output - gjToolbox.altIrkGauss returns it as a ' ...
+                     'second output - or re-run at a lower order.'], ...
+                    iFormulationOf(obj.Sums), obj.Coefficients.Order, ...
+                    orderMax);
+            end
             width = gjToolbox.coeffTables(obj.Coefficients.Order).M;
             if size(obj.A, 1) < width
                 error('gjToolbox:solution:noHistory', ...
@@ -263,15 +293,10 @@ classdef Solution
             d = obj.Diagnostics;
             lines = strings(0, 1);
             % THE HEADER IS READ FROM THE RUN, not from the class name.
-            % gjToolbox.altStormerCowell returns this same type, and a
-            % report that called its output a Gauss-Jackson solution would
-            % be the one line of this file that is not measured (R3).
-            if iFormulationOf(obj.Sums) == "summed"
-                lines(end + 1) = "Gauss-Jackson solution, doubly summed";
-            else
-                lines(end + 1) = "Stormer-Cowell solution, ORDINATE " + ...
-                    "form - NOT the recommended kernel";
-            end
+            % Three integrators return this same type, and a report that
+            % called any of their outputs a Gauss-Jackson solution would be
+            % the one line of this file that is not measured (R3).
+            lines(end + 1) = iHeaderFor(iFormulationOf(obj.Sums));
             lines(end + 1) = sprintf("  order %d, step %.17g s, %d nodes", ...
                 obj.Coefficients.Order, obj.Grid.Step, numel(obj.T));
             lines(end + 1) = sprintf("  span  [%.17g %.17g] s", ...
@@ -572,6 +597,28 @@ d.WallTime = a.WallTime + b.WallTime;
 d.DiscontinuitiesFlagged = a.DiscontinuitiesFlagged + ...
     b.DiscontinuitiesFlagged;
 d.Warnings = [a.Warnings(:); b.Warnings(:)];
+end
+
+% =========================================================================
+function line = iHeaderFor(form)
+%IHEADERFOR The one place a formulation becomes a sentence.
+%   ONE AUTHORITY (rule R1): a second integrator's name spelled in a second
+%   place is how a report comes to describe the wrong method. An unknown
+%   marker is NAMED rather than guessed at, because a solution written by a
+%   newer version than this one is exactly the case where a guess would be
+%   confidently wrong.
+switch form
+    case "summed"
+        line = "Gauss-Jackson solution, doubly summed";
+    case "ordinate"
+        line = "Stormer-Cowell solution, ORDINATE form - NOT the " + ...
+            "recommended kernel";
+    case "collocation"
+        line = "Gauss-Legendre collocation solution, SYMPLECTIC - a " + ...
+            "cross-check, not the cheaper kernel";
+    otherwise
+        line = "Solution of unrecognised formulation """ + form + """";
+end
 end
 
 % =========================================================================

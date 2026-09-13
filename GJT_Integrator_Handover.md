@@ -4482,6 +4482,402 @@ exists.
 regenerate. Adding one that only re-read the committed file would be a gate
 that cannot fail - the exact shape this project keeps finding and deleting.
 
+**D-96 L8.3 ROUND B: THE SCOPE, AND THE TWO SPEC REQUIREMENTS IT DEFERS WITH
+REASONS.** Frozen before implementation (rule S3).
+
+**In scope.** `gjToolbox.altIrkGauss` - the s-stage Gauss-Legendre collocation
+integrator, s = 2..8, fixed step, on the tableau round A shipped - plus
+`tests/tIrkGauss.m`. Simplified Newton on the ANALYTIC Jacobian, with
+`M = I - h (A kron [0 I; Gr Gv])` formed and factorised ONCE per step; the
+collocation polynomial itself as the dense output, from the `interpB`/`interpA`
+rows already in `irkData`; Newton non-convergence an ERROR with a documented
+identifier, never an unconverged stage returned quietly (R4); the same
+`gjToolbox.Solution` return type, so `gjToolbox.compare` reads it directly.
+
+**Deferred, with the reason stated rather than the requirement dropped.**
+
+1. **Variational columns.** The component prompt asks for n-by-m awareness with
+   the linear variational columns solved in one Newton step against the same
+   factorised `M` - "nearly free STM propagation", and it is a real advantage.
+   It is also a second machine (the `modelVariational` wrapper, the plan's
+   column map, a second solve path) on top of a first one, and L8.2 taught
+   that a round carrying two machines is a round that reviews badly. Refused
+   for now with a documented identifier, as `altStormerCowell` refuses it, and
+   recorded as owed.
+2. **Step control "from the embedded estimate".** There is no embedded
+   estimate. Gauss-Legendre collocation is **not an embedded pair**: no
+   lower-order formula shares its stages, which is precisely why RADAU5 uses
+   Radau IIA - whose stiffly accurate structure admits one - rather than Gauss.
+   The estimators that do exist for this family are step doubling and an
+   s-versus-(s-1) stage comparison, and neither is free or "embedded". So the
+   requirement as written cannot be met; fixed step is what ships, and a
+   deliberate estimator is a later decision rather than a line item silently
+   skipped.
+
+**AND THE SYMPLECTICITY TEST IS RESTRUCTURED, because the prompt's version
+needs machinery this round defers.** It asks that "for the two-body problem the
+discrete flow satisfies `Phi' J Phi = J` to 1e-14". `Phi` to 1e-14 needs the
+ANALYTIC state transition matrix - finite differences reach about 1e-8 - and
+that is the variational support deferred above.
+
+What replaces it is better, not weaker. **For the harmonic oscillator the
+one-step map is LINEAR**, so its Jacobian IS the map: stepping `2n` unit
+initial conditions assembles `Phi` EXACTLY, with no differencing and no
+variational machinery. Symplecticity is a property of the map, and
+`gjToolbox.referenceOscillator` is exactly solvable, so the test becomes sharper
+rather than looser. The two-body version is recorded as owed alongside the
+variational columns it needs.
+
+**D-97 WHAT THE MIRROR MEASURED BEFORE MATLAB SAW ANY OF IT, and the three
+prompt numbers it corrects.**
+
+**1. Order of convergence is 2s, cleanly.** Oscillator, exact truth, fixed
+interval, four halvings:
+
+| s | order | fitted rates |
+|---|---:|---|
+| 2 | 4 | 3.98, 4.00, 4.00 |
+| 3 | 6 | 5.99, 6.00, 6.00 |
+| 4 | 8 | 7.99, 7.92, *(4.02)* |
+
+The parenthesised rate is **floor-limited, not a defect**: the error had reached
+2.78e-16 and there is nothing left to halve. The MATLAB test must stop before
+that point rather than average it in.
+
+**2. SYMPLECTICITY IS AT ROUNDOFF, two decades better than the prompt asks.**
+The prompt wants `Phi' J Phi = J` to 1e-14. Measured with Phi assembled EXACTLY
+by the linearity argument of D-96, over s = 2..8 and h = 0.1 and 0.5:
+**2.7e-18 to 1.1e-16**, with `det(Phi) = 1` to the last bit or two. The band in
+the test is set from that, not from the prompt.
+
+**3. THE ENERGY CLAIM HOLDS, AND THE POSITION CLAIM MUST NOT BE OVERSOLD.**
+Two-body, h = 60 s, relative energy error:
+
+| arc | IRK s = 3 | GJ-8 |
+|---|---:|---:|
+| 0.5 d | 3.86e-15 | 3.34e-15 |
+| 1 d | 3.60e-15 | 1.57e-14 |
+| 2 d | 5.14e-15 | 5.40e-14 |
+| 5 d | 1.03e-15 | 1.68e-13 |
+
+**AND MY FIRST READING OF THAT TABLE WAS WRONG, which the test caught.** The
+non-monotone values above are the PHASE of an oscillation, not a trend: sampled
+at a quarter day the IRK error is 1.3e-16 and at half a day 3.9e-15, a factor of
+30 between two points of the same bounded wobble. "No secular component at all"
+is not what four samples can say.
+
+Re-measured with the idiom this repository already uses for exactly this -
+`tGjPropagate.tFiveDayEnergyDrift` fits a line through the energy error at every
+node - over one day at h = 60 s:
+
+| | max relative error | fitted slope | extrapolated to 30 d |
+|---|---:|---:|---:|
+| IRK s = 3 | 4.37e-15 | +4.40e-20 /s | 1.14e-13 |
+| GJ-8 | 2.20e-14 | +4.37e-19 /s | 1.13e-12 |
+
+**The symplectic method's secular slope is ten times smaller and its excursion
+five times tighter.** It is not zero, and the test does not claim it is: an
+oscillation of amplitude 4e-15 fitted over a non-integer number of periods
+cannot distinguish a slope that small from the fit's own bias. The claim that
+survives is the RATIO, asserted at 3x against a measured 9.9x. That is still the
+independent confirmation L8.3 exists to provide - it is just the confirmation the
+measurement supports rather than the one the prompt's wording invited.
+
+**And in POSITION the same run is worse**: 5.59e-02 m against GJ-8's 4.69e-04 m
+at five days. Symplecticity bounds the INVARIANT, not the phase error, and the
+help says so rather than implying the method is better at everything.
+
+**4. THE COST IS HIGHER THAN THE PROMPT'S ESTIMATE, and the reason is
+load-bearing.** The prompt says "~s*k force evaluations per step with k = 2-4,
+i.e. 12-24 for s = 6". Measured with k = 4: **11 at s = 2, 16 at s = 3, 31 at
+s = 6**, against GJ PECE's 2 - so **15.5x at s = 6**, not 6-12x. The shape is
+`1 + (k+1)s`: one evaluation for the initial guess, `k*s` inside Newton, and a
+final sweep over the converged stages.
+
+**The final sweep was measured rather than assumed, and it is kept.** One day
+at h = 60:
+
+| | own position error | without the sweep | verdict |
+|---|---:|---:|---|
+| s = 3 | 1.101e-02 m | 1.101e-02 m (differs by 3.1e-06) | the sweep is **waste** |
+| s = 6 | **4.63e-07 m** | 2.13e-06 m | the sweep is **4.6x more accurate** |
+
+At low order the sweep changes nothing that matters; at the orders this method
+exists for, dropping it lets the leftover Newton correction dominate and the
+method no longer delivers its own order. Kept uniformly - a stage-count-
+dependent branch would make the answer depend on s in a way no caller could
+predict.
+
+**5. "AGREES WITH gjToolbox.propagate TO 1e-10" NEEDS s >= 4, and past that the
+residual is GJ-8'S error, not a disagreement.** One day at h = 60, against the
+summed GJ-8 kernel:
+
+| s | 2 | 3 | 4 | 6 | 8 |
+|---|---:|---:|---:|---:|---:|
+| relative difference | 3.58e-05 | 1.60e-09 | **2.62e-12** | **2.67e-12** | **2.37e-12** |
+
+The plateau at 2.6e-12 is GJ-8's own truncation error, 1.88e-05 m: beyond s = 4
+the two stop converging toward each other and converge toward truth at
+different rates. So the test asserts agreement for s >= 4 with a band set by
+GJ-8's accuracy, and says which side the floor belongs to.
+
+**D-98 L8.3 ROUND B AS BUILT: THE SIX DECISIONS THE MATLAB HALF FORCED, and
+the one measurement that corrected me a second time.**
+
+**1. THE STAGE COUNT IS AN ARGUMENT, NOT AN OPTION, AND `opts.Order` IS NOT
+READ.** `gjToolbox.altIrkGauss(dyn, tspan, r0, v0, stages, opts)` - the stage
+count fifth, the options sixth, which is one position later than
+`gjToolbox.propagate` and `gjToolbox.altStormerCowell` put theirs.
+
+The alternative was `stages = opts.Order / 2`, and it is wrong for the reason
+D-92 already gave when it kept the two coefficient files apart: `coeffTables(8)`
+is a stencil of nine equally spaced INTEGER nodes and `irkTables(4)` a tableau of
+four irrational ones, and one key cannot index both families. Reading `Order`
+would also have capped the integrator at `s = 7`, because `gjToolbox.orderRange`
+stops at 14 and `2s` reaches 16 - so a tableau the toolbox ships and
+`tIrkTables` sweeps would have had nothing able to run it.
+
+Three consequences, each handled rather than left:
+  - **The swapped call is refused by name.** An `gjToolbox.Options` in the fifth
+    position raises `gjToolbox:altIrkGauss:arguments` with a sentence about the
+    difference, not "Stages must be an integer in [2, 8]" about an object that is
+    not a number.
+  - **The unread options are PROVEN unread.** `Order`, `CorrectorIters`,
+    `MaxCorrectorIters`, `SmoothnessMonitor` and `EstimateError` are not refused,
+    because refusing them would stop one option set from serving both
+    integrators - which is the whole point of a comparison harness. So the claim
+    is mechanical instead: two runs differing only in those five fields are
+    asserted BITWISE equal. A warning would have been noise on every default
+    call and weaker evidence.
+  - **The reported order is measured.** `sol.Coefficients.Order` is `2*stages`
+    read from the tableau that ran, never `opts.Order`.
+
+**2. ONE COUNTED EVALUATION PER NODE, SERVING THREE PURPOSES - and without it
+the cost D-97 measured would have been wrong by one.** The Gauss nodes are
+strictly interior, `0 < c_i < 1`, so `a(t_(n+1))` is not one of the stages;
+guardrail 2 requires it in every solution; and the next step's initial guess
+and its Jacobian are both taken at exactly that point. `accelAndGradient` is
+called ONCE there and charged once, so the per-step cost stays the
+`1 + (k+1)s` D-97 measured rather than becoming `2 + (k+1)s`. The mirror was
+restructured to match before MATLAB was written, and its numbers came back
+unchanged - which is what "the mirror first" is for.
+
+The arc therefore costs `1 + N*(1 + (k+1)s)`, and `k` is RECOVERABLE from the
+run rather than reported as a new diagnostics field:
+`ForceEvals.byPhase.corrector` is exactly `N*(k+1)*s`. A new field would also
+have been silently wrong under `Solution.append`, which starts from the first
+arc's struct and overwrites only the fields it knows.
+
+**WITH A FINITE-DIFFERENCED GRADIENT ADD 4n PER STEP**, because
+`gjToolbox.Dynamics` bills the fallback's central differences - twelve more per
+step for a three-vector, which nearly doubles the `s = 2` cost. The converged
+answer is unaffected: the Jacobian enters only the iteration matrix, so unlike
+the state transition matrix this method's accuracy does NOT inherit the
+fallback's 1e-8. That is worth stating because it is the opposite of the rule
+Q2 established everywhere else.
+
+**3. THE NEWTON CAP IS A CONSTANT 12 AND NOT `opts.MaxCorrectorIters`, while
+`opts.CorrectorTol` IS reused.** The tolerance is the same fact in the same
+units - how hard to push an implicit solve - so R1 says share it. The CAP is
+not: `MaxCorrectorIters` bounds a Picard corrector on a multistep formula and
+this bounds simplified Newton on a stage system, and their counts are not
+comparable. A caller who set `MaxCorrectorIters = 1` to make
+`gjToolbox.propagate` run PECE would otherwise have got a Newton refusal that
+had nothing to do with what they asked for.
+
+**4. AN UNUSABLE ITERATION MATRIX IS A REFUSAL, `gjToolbox:altIrkGauss:iterationMatrix`,
+AND IT DOCUMENTS A REAL HOLE.** `I - h (A kron J)` can be unusable two ways and
+MATLAB's answer to either is a warning out of the solve followed by non-finite
+stages - a plausible-looking trajectory solving nothing, which is precisely what
+R4 forbids.
+  - **Not finite**, which happens when the model's gradient is not. AND
+    `gjToolbox.Dynamics` DOES NOT CHECK FOR THAT: `validateGradient` compares the
+    gradient's VALUES against central differences, and `ValidateGradient = false`
+    is what a caller with an expensive model sets. So the finiteness test comes
+    first and before the factorisation, and the contract test injects exactly
+    that case - a finite acceleration with an infinite Gr - because it is a hole
+    and not a contrivance.
+  - **Singular to working precision**, which is this stage count's stability
+    boundary on this model and the most informative thing the run can say.
+    Unreachable by construction on the fixtures here (it needs sixteen digits of
+    coincidence between `h`, an eigenvalue of `A` and one of `J`), so it is
+    documented and guarded but not fault-injected; the finiteness branch is what
+    proves the guard is live.
+
+**5. THE DENSE OUTPUT IS THE SECOND RETURN VALUE, AND IT IS TWO ORDERS SHORT OF
+THE NODES.** `[sol, dense] = gjToolbox.altIrkGauss(...)`; asking for it makes the
+run keep the `s` stage accelerations of every step, `n*s` doubles per step, and a
+one-output call keeps none of it. It is the collocation polynomial itself, from
+the `interpB` and `interpA` rows round A shipped, with the Lagrange basis
+recovered by DIFFERENTIATING `interpB` rather than from a second table - one
+authority for these coefficients and one rounding.
+
+**Measured, against the exactly solvable oscillator, one step from exact data:**
+
+| s | a | v | r |
+|---|---:|---:|---:|
+| 2 | 1.98 | 2.93 | 3.95 |
+| 3 | 3.05 | 4.03 | 5.06 |
+| 4 | 3.99 | 4.96 | 5.99 |
+
+so `s`, `s+1`, `s+2` - NOT `2s`. Superconvergence is a property of the Gauss
+NODES, not of the polynomial through them: `P` interpolates `s` stage
+accelerations, so `a` is `O(h^s)` between them and its two integrals pick up one
+order each.
+
+**AND THE FIRST SWEEP READ ONE ORDER HIGH AT s = 3, WHICH IS THE FIXTURE AND NOT
+THE METHOD.** Started at the cosine's crest the same measurement gives 2/3/4,
+4/5/6, 4/5/6 - `s = 3` apparently gaining an order - because the leading
+interpolation term carries `a^(s)` and every ODD derivative of a cosine vanishes
+there. The sweep runs at phase 0.7 now, and the trap is recorded because it is
+the second time in this component that a fixture's symmetry flattered a result
+(the first was D-95's band).
+
+**6. THE MIRROR'S ENERGY TEST WAS MEASURING HALF A DAY AND QUOTING D-97's ONE-DAY
+NUMBERS.** 720 steps at h = 60 is 43200 s. The numbers in D-97 - slope 4.40e-20
+against 4.37e-19, ratio 9.9 - are the 1440-step run; at 720 steps the same
+comparison reads 7.88e-20 against 4.33e-19, a ratio of **5.5**. Both clear the
+3x band, so nothing was ever asserted falsely, and the docstring was still
+describing a run it was not making. Fixed to 1440.
+
+**AND THE RATIO MOVING FROM 5.5 TO 9.9 WITH ARC LENGTH IS THE SAME CAVEAT SEEN
+FROM THE OTHER SIDE.** A slope of 4e-20 fitted through an oscillation of
+amplitude 4e-15 carries the fit's own bias; that is exactly why the assertion is
+3x and not 9x. The MATLAB transcription also had to be corrected before it ran
+once: my first `energyDrift` helper fitted a line through `abs(e - e0)`, and
+fitting a rectified quantity measures the folding rather than the trend. The fit
+is on the SIGNED relative error and the excursion on its magnitude, as the mirror
+does it.
+
+**AND `gjToolbox.Solution` LEARNED A THIRD FORMULATION, which is three small
+changes and one of them was a live defect.** `Sums.Formulation` is
+`"collocation"`; `restart` and `append` already refused anything but `"summed"`
+generically and needed nothing. But `report` hard-coded a BINARY: its else branch
+called every non-summed run a Stormer-Cowell solution, so a collocation arc would
+have been reported as the ordinate harness's output - false, with no number
+wrong. It is one `iHeaderFor` now, which names an unrecognised marker instead of
+guessing at it. And `eval`, which interpolates any arc with the GAUSS-JACKSON
+stencil on its node history, now refuses an order above `gjToolbox.orderRange`
+before reaching `coeffTables` - because `s = 8` reports order 16 and the old path
+would have complained about a bad order for a run whose order is perfectly good.
+
+**TWO BANDS IN `tIrkGauss` ARE DELIBERATELY LOOSER THAN THE MIRROR'S
+MEASUREMENT, AND SAY SO.** The mirror INVERTS the iteration matrix where the
+MATLAB factorises it with `lu`, so the rounding sequence differs and a band
+copied to the last digit would be a claim about numpy. The symplectic defect is
+asserted at the 1e-14 the component prompt asked for against a measured 1.1e-16,
+and the one-step roundoff at 1e-14 against a measured exact zero. **Tightening
+them is owed to the first green MATLAB run**, which is the first measurement of
+this arithmetic; widening either would be a finding (rule R6).
+
+**D-99 THE `Full` TIER CAUGHT ONE BAND, AND THE FAILING NUMBER WAS THE WHOLE
+DIAGNOSIS.** `tIrkGauss.tItCostsTheDocumentedMultipleOfTheSummedKernel` asserted
+the force-evaluation ratio against the summed kernel is between 10 and 20, from
+D-97's measured 15.5x at `s = 6`. It read **9.398989898989900** and failed.
+
+**That number is exactly 1861 / 198, and 1861 is 1 + 60 * 31** - which is
+`1 + N*(1 + (k+1)s)` with `N = 60`, `s = 6` and `k = 4`, the cost D-97 measured,
+to the evaluation. **So the integrator was right and the band was wrong**, and it
+was wrong for a nameable reason rather than by a hair: D-97's 15.5x is a
+**PER-STEP** ratio, 31 against 2, and the test divided **ARC TOTALS**. The summed
+kernel's arc total carries its startup - 78 evaluations on top of 120 of stepping
+over these 60 steps - so 39% of overhead on an hour-long arc diluted 15.5 to 9.4.
+Over five days the same overhead is under one per cent and the test would have
+passed while measuring the wrong quantity, which is the worse outcome.
+
+Fixed by comparing per STEPPING evaluation on both sides: the collocation side's
+one arc-level node evaluation comes off the top, the summed side's startup phase
+is excluded by reading `byPhase.predictor + byPhase.corrector`, and `gjPerStep`
+is asserted EXACTLY 2 because PECE's two-per-step is structural - if that ever
+moves, the ratio is measuring the wrong thing and not a regression. The ratio
+band is 15.5 +- 3.5, which admits `k = 3` and `k = 5` because the Newton count is
+a measurement and not a constant of the method.
+
+**THE BAND WAS NOT WIDENED (rule R6).** 10-to-20 would have passed at 9.4 only by
+becoming 9-to-20, and the quantity would still have been the wrong one. What
+changed is WHICH NUMBER is compared, and the help's claim - per step - is now the
+claim the test makes.
+
+**AND IT IS THE SECOND TIME IN THIS COMPONENT that a band was transcribed from a
+recorded claim without checking the claim's denominator.** D-95 was the first: a
+tolerance set by analogy with its neighbours, below the roundoff of its own
+operands. The pattern is the same and worth naming - a number copied out of a
+decision is not yet a measurement of the thing the new test measures. Both were
+caught by running, neither by reading.
+
+**D-100 THE FIX FOR D-99 DID NOT COMPILE, AND THE LOAD GUARD IS WHY THAT WAS A
+SENTENCE RATHER THAN A GREEN TOTAL.** The corrected perf assertion split a
+`sprintf` format across two lines as two adjacent character literals with no
+brackets around them. **MATLAB has no juxtaposition concatenation**, so that is a
+syntax error, and a syntax error in a test file costs the whole CLASS:
+
+    LOAD ERROR: MATLAB:m_missing_operator: tIrkGauss.m Line 687 Column 17
+    NOTHING IN THIS FILE RAN. The totals EXCLUDE it, so a green total does
+    not mean the class is green.
+
+**That message is the gate condition "every discovered class loaded" earning its
+place.** Without it the run would have reported a total that simply omitted
+twenty-four tests, and every one of the round's claims would have rested on a
+count nobody could tell was short. Fixed by bracketing the format, which is the
+repository's own dominant idiom - `error('id', ['a ' ... 'b'], args)`.
+
+**AND THE STATIC TIER CANNOT CATCH THIS CLASS OF DEFECT, which is now recorded
+rather than assumed away.** `repo_checks.structural_lint` checks bracket balance,
+block/`end` balance, line length, encoding and the provenance footer. It is not a
+parser, no MATLAB-syntax parser is installed in the authoring container (no
+`matlab`, no `octave`), and the Python mirror cannot parse MATLAB by
+construction. So a syntax error in MATLAB source reaches CI.
+
+**A LINT RULE FOR IT IS OWED, AND DELIBERATELY NOT IN THIS ROUND.** Two attempts
+inside this session, both wrong, and each wrong in a way worth recording because
+the failure mode is the same one this repository keeps meeting:
+
+1. The first tested the line AFTER `strip_code` had removed the literals - that
+   is, after the evidence had been deleted. It reported **zero hits on a tree
+   containing the defect**, and I had already read that zero as reassurance
+   before fault-injecting it. An instrument's silence is evidence only about what
+   it inspects.
+2. The second read the raw line and fired correctly on the defect - and also on
+   the HEALTHY form and on 235 places across the green tree, because the opening
+   `[` sits on the same line as the first literal and the bracket depth was read
+   before that line was processed.
+
+Two dead or crying instruments in ten minutes is the argument for giving the
+check its own round with fault injection in BOTH directions, not for bolting it
+onto a round whose subject is an integrator. **Owed: a structural-lint rule that
+flags two adjacent character literals joined only by a line continuation outside
+brackets, fault-injected both ways.**
+
+**D-101 THE TWO KERNELS DO NOT TAKE THE SAME NUMBER OF STEPS OVER THE SAME GRID,
+which is D-99's mistake one level deeper.** The corrected perf test divided both
+sides by the grid's interval count and read `gjPerStep = 1.86666666666667`
+against an expected 2.
+
+**1.8667 is 112 / 60.** The summed kernel spent 112 stepping evaluations, which
+is 2 x 56: a centred order-8 startup delivers nodes 0 to 4 of the arc, so it
+STEPS 56 times across a 60-interval grid. Collocation is self-starting and steps
+all 60. Normalising both by the same `N` compared a per-step cost on one side
+against a per-interval cost on the other - the same confusion as D-99, now in the
+divisor rather than in the numerator.
+
+**Fixed by taking each side's step count from the phase counter it already
+reports, so no node bookkeeping is assumed anywhere.** PECE charges exactly one
+PREDICTOR evaluation per step, so `(predictor + corrector) / predictor` is 2
+precisely when there is one corrector for each predictor - which IS what PECE
+means, and it holds without knowing the step count at all. This integrator
+charges one node evaluation per node, so `predictor - 1` is its step count, and
+`tIrkGauss` already asserts `predictor == N + 1` independently.
+
+**THREE ATTEMPTS ON ONE PERF ASSERTION, and the pattern is worth naming because
+it is not carelessness in the usual sense.** Each version was wrong about WHICH
+QUANTITY the recorded claim describes, never about the arithmetic: arc totals
+instead of per-step (D-99), then a syntax error in the fix (D-100), then a
+per-interval divisor instead of a per-step one. A ratio needs BOTH of its sides
+pinned to the same denominator, and "per step" is a claim about the denominator
+that this repository's diagnostics can settle - `ForceEvals.byPhase` was carrying
+the answer the whole time. The rule that comes out of it: **derive a normaliser
+from what the run reports, never from what the fixture was configured with.**
+
 ---
 
 ## 5a.4 Errata found while building L0
@@ -4577,7 +4973,7 @@ that cannot fail - the exact shape this project keeps finding and deleting.
 | **L5** | Planning | 46 | ☑ **BUILT and GREEN on CI 2026-09-11** · tPlan 14/14, tGjOptions 9/9 |
 | **L6** | Driver and results | 19, 20, 21, 22 | ☑ **BUILT and GREEN on CI 2026-09-11** · tGjPropagate 20/20, tSolution 9/9, tGjSelectStep 5/5, tExamples 10/10 |
 | **L7** | Diagnostics | 27, 28, 29 | ☑ **BUILT and GREEN on CI 2026-09-11** · tInvariants 11/11, tFrames 9/9, tGjCompare 11/11 · decisions D-67 to D-75 · the C prototype in `csrc/` is measured and NOT shipped |
-| **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 MERGED 2026-09-12** (green both CI tiers, 710 / 710 and 725 / 725; the local MATLAB verdict stays owed) · **L8.3 round A GREEN on CI 2026-09-13, both tiers: 724 / 724 default and 739 / 739 `Full`**, the Gauss-Legendre tableau: `gjToolbox.irkData`, `irkTables`, `irkStageRange`, tIrkTables 14 tests, derivation in `tools/python/irk_reference.py` · decisions D-87 to D-94 · L8.3 round B (`altIrkGauss` itself), L8.1 `altRkn1210` (deferred, D-91) and L8.4 `altMcpi` remain |
+| **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 MERGED 2026-09-12** (green both CI tiers, 710 / 710 and 725 / 725; the local MATLAB verdict stays owed) · **L8.3 round A GREEN on CI 2026-09-13, both tiers: 724 / 724 default and 739 / 739 `Full`**, the Gauss-Legendre tableau: `gjToolbox.irkData`, `irkTables`, `irkStageRange`, tIrkTables 14 tests, derivation in `tools/python/irk_reference.py` · decisions D-87 to D-94 · **L8.3 round B BUILT 2026-09-13, MATLAB verdict OWED**: `gjToolbox.altIrkGauss` + tIrkGauss (24 tests), mirror `tools/python/gj_irk_mirror.py` 9/9 and the whole mirror suite 135/135, `gjToolbox.Solution` taught its third formulation · decisions D-96 to D-98 · **GREEN on CI 2026-09-13, default tier: `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`** on commit `a7b3d2e`, run 34780888267 - tIrkGauss 23/23, LOADED 34 of 34, WARNINGS none, MANIFEST OK, STATIC OK. **The count was predicted at 747 in writing before the run and came back 747.** The **`Full` tier's first dispatch (run 34781126758, same commit) was RED on one test** - the perf row's band compared arc totals where the claim it transcribed is per step, D-99; the integrator's cost measured exactly the 31 per step D-97 recorded - fixed, and the FIX ITSELF did not compile (D-100: an unbracketed two-literal `sprintf` format, caught by the load guard rather than by a total) - then a per-interval divisor where the claim is per step (D-101); the ratio now derives both step counts from `ForceEvals.byPhase` rather than from the fixture's N · **BOTH TIERS GREEN ON CI 2026-09-13 on commit `f690c0a`, and both reconciled with the prediction**: default `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`, 92.90 s, empty failure digest (run 34782335100); `Full` **763 / 763**, summed over the per-class table's 34 classes with every row at 0 failed and 0 incomplete, `tIrkGauss 24/24` in 3.70 s and `WARNING INVENTORY: none` (run 34782335694) · **the local MATLAB verdict stays owed, and with it the two bands D-98 leaves at the requirement rather than at the mirror's measurement** · L8.1 `altRkn1210` (deferred, D-91) and L8.4 `altMcpi` remain |
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ◐ **L9.5 work-precision GREEN on CI 2026-09-11 (677 / 677), the rest waits on L8** · `gjToolbox.workPrecision` + tWorkPrecision 21 tests, `buildtool bench` is live · decisions D-80, D-81 · the other five components need the alternative integrators they compare against |
 | **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |
 

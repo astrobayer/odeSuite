@@ -18,7 +18,7 @@
 0d400abbb098  09385-1855262219     446  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-fe2be56eedf3  64983-1164588277    5301  GJT_Integrator_Handover.md
+86e2a938f322  19457-0275117337    5697  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
 1a5b03e353b3  41634-0787561645     348  buildfile.m
 108cdf7384e3  04799-0949253638     532  doc/theory.tex
@@ -54,6 +54,7 @@ b4d9187ed7f4  57880-1419016086     146  tests/tGjSelectStep.m
 d75b524f6209  00084-2080201994     439  tests/tGrid.m
 ad3b1e286141  37440-1340169278     278  tests/tInterpolant.m
 82ae32e2a491  54429-0144868616     280  tests/tInvariants.m
+589d5dffac95  20761-1608643694     795  tests/tIrkGauss.m
 d802cc2d23a8  07087-1278942201     351  tests/tIrkTables.m
 7621bc464468  04519-0974342386     270  tests/tLte.m
 1c6a616c0cc6  12374-1697830392     275  tests/tPlan.m
@@ -80,8 +81,9 @@ d04f9320f470  25016-1895335797     389  toolbox/+gjToolbox/Options.m
 a8e14382ddda  15016-0299728913      75  toolbox/+gjToolbox/Phase.m
 3bb68638f6c6  49670-1949766876     170  toolbox/+gjToolbox/Plan.m
 f52ed15076bd  37806-1617059598     465  toolbox/+gjToolbox/Rat.m
-7fb55cef2f1a  41612-0351521604     599  toolbox/+gjToolbox/Solution.m
+7f20fa503ca3  42221-1671597765     646  toolbox/+gjToolbox/Solution.m
 055b00df219c  53825-0013660590     248  toolbox/+gjToolbox/VariationalSource.m
+cf19cbddae2c  48656-0943707092     727  toolbox/+gjToolbox/altIrkGauss.m
 1d31021925ff  14460-0819069765     463  toolbox/+gjToolbox/altStormerCowell.m
 ef4f579ff5d2  41572-1264607188    5008  toolbox/+gjToolbox/coeffData.m
 53c58ea0c426  62645-0515686964    1101  toolbox/+gjToolbox/coeffGenerate.m
@@ -138,8 +140,9 @@ cd8b57a46f8f  17603-2103658012     187  toolbox/doc/html/gjToolbox.Grid.html
 d331c8af51af  08646-0259273952      64  toolbox/doc/html/gjToolbox.Phase.html
 b3f8c63ef1d7  17597-0508894480      78  toolbox/doc/html/gjToolbox.Plan.html
 852ddaf0850e  52504-1245925205     111  toolbox/doc/html/gjToolbox.Rat.html
-13b8a78b9ed9  59117-0228415618     151  toolbox/doc/html/gjToolbox.Solution.html
+dcc8186d014b  33770-0606281664     161  toolbox/doc/html/gjToolbox.Solution.html
 c04ea5641653  20173-1120566935     107  toolbox/doc/html/gjToolbox.VariationalSource.html
+9039be5ec233  63244-1180487836     283  toolbox/doc/html/gjToolbox.altIrkGauss.html
 b95b16edd0f9  30580-0830884641     165  toolbox/doc/html/gjToolbox.altStormerCowell.html
 6988e330e580  31082-1233855296     106  toolbox/doc/html/gjToolbox.coeffData.html
 da975c0b1532  43196-2021984137     131  toolbox/doc/html/gjToolbox.coeffGenerate.html
@@ -186,8 +189,8 @@ ac8f5cf755dd  22031-0153426123      53  toolbox/doc/html/gjToolbox.referenceTrut
 5e2b73468a66  14423-0131513121      47  toolbox/doc/html/gjToolbox.valueSummary.html
 8e8e442127bc  10732-0772598812      89  toolbox/doc/html/gjToolbox.versionInfo.html
 81fc80d2a443  16408-0011722090     257  toolbox/doc/html/gjToolbox.workPrecision.html
-2af53b13420e  64571-1267239943      64  toolbox/doc/html/helptoc.xml
-b3ec81050a98  46000-1670003897      76  toolbox/doc/html/index.html
+de32eb0b3a41  12041-1382703065      65  toolbox/doc/html/helptoc.xml
+5fc50f2a457a  59277-1794325898      77  toolbox/doc/html/index.html
 85f9fdddbbe6  41853-0009891137      11  toolbox/info.xml
 70f940a07ecd  21699-0990477235     253  tools/+gjToolboxBuild/exportHelpHtml.m
 9f7305659da2  50030-0216855477      84  tools/+gjToolboxBuild/helpBlock.m
@@ -204,6 +207,7 @@ ca127552b519  29887-2036317367     735  tools/python/coeff_reference.py
 152b5ec5824b  09449-1944231414     192  tools/python/gj_diag_mirror.py
 ad4861b6c1e3  58004-1326989225     161  tools/python/gj_encke_mirror.py
 72793fa49b32  02484-0260654517      70  tools/python/gj_grid_mirror.py
+394eb5d505d1  38276-1845344415     330  tools/python/gj_irk_mirror.py
 dd9fdc95f90d  06014-1470699624     160  tools/python/gj_kepler_mirror.py
 680e6b716225  46339-2074243106     361  tools/python/gj_kernel_mirror.py
 b0826ca8e30f  28974-0373002677      99  tools/python/gj_reference_mirror.py
@@ -215,7 +219,7 @@ aceaf1847573  23300-0328753172      74  tools/python/lagrange.py
 83b007d5d213  18011-1449392221     258  tools/python/make_doc_html.py
 02df07ce2b66  58231-1128051511     221  tools/python/make_manifest.py
 49f44636296a  03707-1185165313     365  tools/python/repo_checks.py
-1c57139f5883  60445-0020584177      14  tools/python/requirements.txt
+acc635ce03ce  36268-0058442985      21  tools/python/requirements.txt
 af43eadaa68f  51609-0100198210      48  tools/python/roundeddiv.py
 6bf294ac306e  59653-0670526989     102  tools/python/sync_header.py
-28d3a9728631  03366-0626916422    2238  tools/python/test_l0_mirror.py
+9e861b6a83ec  29696-1685991099    2522  tools/python/test_l0_mirror.py

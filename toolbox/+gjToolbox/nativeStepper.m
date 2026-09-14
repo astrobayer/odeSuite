@@ -7,35 +7,42 @@ function varargout = nativeStepper(command, varargin)
 %   gjToolbox.coreStep, the C one in csrc/gj_arc.c, and a MATLAB shim that
 %   "just" reshaped something on the way past.
 %
-%   IT IS NOT WIRED INTO gjToolbox.propagate YET. Issue #31 round 2 builds the
-%   kernel and proves it compiles and loads; the comparison against
-%   gjToolbox.coreStep and the Binding = "native" path are round 3. Until then
-%   this is how the kernel is reached, and gjToolbox.Dynamics still refuses
-%   Binding = "native" by name.
+%   IT IS NOT WIRED INTO gjToolbox.propagate YET. Round 2 built the kernel and
+%   proved it compiles and loads; round 3 adds the evaluation call and the
+%   comparison against gjToolbox.coreStep. The Binding = "native" path is
+%   round 4, and until it lands gjToolbox.Dynamics still refuses that word by
+%   name.
 %
 %   SYNTAX
-%     tf  = gjToolbox.nativeStepper("available")
-%     ptr = gjToolbox.nativeStepper("model")
-%     out = gjToolbox.nativeStepper("run", state, coeff, entry, iters, steps)
+%     tf    = gjToolbox.nativeStepper("available")
+%     entry = gjToolbox.nativeStepper("model")
+%     A     = gjToolbox.nativeStepper("accel", entry, t, R, V)
+%     out   = gjToolbox.nativeStepper("run", state, coeff, entry, ...
+%                 iters, steps)
 %
 %   INPUTS
-%     command  string [1 x 1]  "available", "model" or "run".
-%     varargin                 The remaining arguments of "run":
-%                              state struct [1x1] with fields n, m, M, h, t0,
-%                              node, slot, R, V, sHalf, sHalfComp, S, SComp,
-%                              Aw; coeff struct [1x1] with aPredict,
-%                              bPredictStep, aCorrect, bCorrect; entry struct
-%                              [1x1] as gjToolbox.DynamicsSource.NativeEntry
-%                              describes; iters double [1x1]; steps double
-%                              [1x1].
+%     command  string [1 x 1]  "available", "model", "accel" or "run".
+%     varargin                 The remaining arguments. For "accel": entry
+%                              struct [1x1]; t double [1x1]; R, V double
+%                              [n x m]. For "run": state struct [1x1] with
+%                              fields n, m, M, h, t0, node, slot, R, V,
+%                              sHalf, sHalfComp, S, SComp, Aw, which is what
+%                              gjToolbox.nativeState("pack", ...) produces;
+%                              coeff struct [1x1] carrying aPredict,
+%                              bPredictStep, aCorrect, bCorrect, which
+%                              gjToolbox.coeffTables returns among its other
+%                              rows; entry struct [1x1]; iters double [1x1];
+%                              steps double [1x1].
 %
 %   OUTPUTS
-%     varargout  For "available", tf logical [1x1]. For "model", ptr uint64
-%                [1x1], the address of a built-in J2 test model published
-%                through csrc/gj_native.h - a fixture and a worked example,
-%                never a force model a run should use. For "run", out struct
-%                [1x1] with fields R, V, A (each [n*m x steps]), State and
-%                Report.
+%     varargout  For "available", tf logical [1x1]. For "model", entry struct
+%                [1x1] with exactly the fields
+%                gjToolbox.DynamicsSource.checkNativeEntry demands, naming a
+%                built-in J2 test model published through csrc/gj_native.h -
+%                a fixture and a worked example, never a force model a run
+%                should use. For "accel", A double [n x m]. For "run", out
+%                struct [1x1] with fields R, V, A (each [n*m x steps]), State
+%                and Report.
 %
 %   ERRORS
 %     gjToolbox:native:notBuilt  The MEX gateway has not been built. Run
@@ -43,9 +50,15 @@ function varargout = nativeStepper(command, varargin)
 %                                than letting MATLAB report an undefined
 %                                function, which sends the reader looking for
 %                                a spelling mistake.
-%     gjToolbox:native:usage     The command is unknown, or "run" was given
-%                                the wrong number of arguments. Raised by the
-%                                gateway.
+%     gjToolbox:native:usage     The command is unknown, or "accel" or "run"
+%                                was given the wrong number of arguments.
+%                                Raised by the gateway.
+%     gjToolbox:native:accel     The model refused the evaluation, or wrote a
+%                                non-finite acceleration. The message names
+%                                the time and the reason, because a NaN
+%                                caught at the source names the model and a
+%                                NaN caught at the end of an arc names
+%                                nothing. Raised by the gateway.
 %     gjToolbox:native:entry     The native entry is unusable: a version skew,
 %                                a null pointer, or a shape the model does not
 %                                serve. Raised by the gateway, applying the
@@ -54,7 +67,9 @@ function varargout = nativeStepper(command, varargin)
 %     gjToolbox:native:field     A state or coefficient field is missing or
 %                                the wrong length. Raised by the gateway.
 %     gjToolbox:native:shape     n, m, M or slot is outside what the kernel
-%                                holds. Raised by the gateway.
+%                                holds, or "accel" was given an R and a V
+%                                that do not describe the same block. Raised
+%                                by the gateway.
 %
 %   ALGORITHM
 %     The kernel is csrc/gj_arc.c around csrc/gj_step.c, both plain C99 with
@@ -70,19 +85,23 @@ function varargout = nativeStepper(command, varargin)
 %
 %   EXAMPLE
 %     if gjToolbox.nativeStepper("available")
-%         ptr = gjToolbox.nativeStepper("model");
-%         fprintf('the test model lives at %s\n', num2str(ptr));
+%         entry = gjToolbox.nativeStepper("model");
+%         gjToolbox.DynamicsSource.checkNativeEntry(entry, 3);
+%         A = gjToolbox.nativeStepper("accel", entry, 0, ...
+%             [6878e3; 0; 100e3], [0; 7.613e3; 0]);
+%         fprintf('radial acceleration %.6f m/s^2\n', norm(A));
 %     end
 %
 %   LIMITATIONS
-%     Not wired into gjToolbox.propagate. The pointer "model" returns is a
+%     Not wired into gjToolbox.propagate. The entry "model" returns is a
 %     fixture: a real force model is compiled by its own toolbox and hands
 %     its entry across through gjToolbox.DynamicsSource.NativeEntry.
 %
 %   REFERENCES
 %     (none) The contract it serves is csrc/gj_native.h.
 %
-%   See also GJTOOLBOX.DYNAMICSSOURCE, GJTOOLBOX.CORESTEP, GJTOOLBOX.DYNAMICS.
+%   See also GJTOOLBOX.NATIVESTATE, GJTOOLBOX.DYNAMICSSOURCE,
+%   GJTOOLBOX.CORESTEP, GJTOOLBOX.DYNAMICS.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.

@@ -7,16 +7,25 @@
  * struct in, mxArray out. It is the only part that cannot be gated without
  * MATLAB, so it is kept as small as a gateway can be.
  *
- * TWO COMMANDS, AND THE SECOND ONE IS A TEST FIXTURE.
- *   p = gj_stepper('model')            a uint64 pointer to a built-in J2
- *                                      model published through gj_native.h.
- *                                      It exists so the stepper can be
- *                                      exercised end to end without the
- *                                      force-model toolbox, and it doubles
- *                                      as the worked example a consumer
- *                                      copies. A REAL model is compiled by
- *                                      its own toolbox and hands its pointer
- *                                      across through DynamicsSource.
+ * THREE COMMANDS, AND THE FIRST ONE IS A TEST FIXTURE.
+ *   e = gj_stepper('model')            the entry struct of a built-in J2
+ *                                      model published through gj_native.h,
+ *                                      carrying EXACTLY the four fields
+ *                                      DynamicsSource.checkNativeEntry
+ *                                      demands. It exists so the stepper can
+ *                                      be exercised end to end without the
+ *                                      force-model toolbox, and it doubles as
+ *                                      the worked example a consumer copies.
+ *                                      A REAL model is compiled by its own
+ *                                      toolbox and hands its entry across
+ *                                      through DynamicsSource.
+ *   A = gj_stepper('accel', e, t, R, V)   one evaluation of a native entry,
+ *                                      from MATLAB. The comparison in tNative
+ *                                      needs both kernels driven by the SAME
+ *                                      model bitwise, and Binding = "native"
+ *                                      needs it wherever the STEPPER is
+ *                                      MATLAB - a startup, an event bisection,
+ *                                      a gradient probe.
  *   out = gj_stepper('run', state, coeff, entry, iters, steps)
  *
  * mxGetData AND NOT mxGetDoubles, deliberately. The typed accessors need the
@@ -30,6 +39,7 @@
 #include "mex.h"
 
 #include "gj_arc.h"
+#include "gj_model.h"
 #include "gj_native.h"
 #include "gj_step.h"
 
@@ -39,35 +49,11 @@
 
 /* ------------------------------------------------------------------ model */
 
-static const double MODEL_MU = 3.986004418e14;
-static const double MODEL_RE = 6378136.3;
-static const double MODEL_J2 = 1.0826359e-3;
-
-/* THE SAME EXPRESSIONS AS gj_check.c AND gj_conform.c, so that a number this
- * returns can be compared with one the mirror already checked. A test model
- * that computed J2 its own way would make every comparison below a comparison
- * of two unknowns. */
-static int model_accel(double t, const double *R, const double *V, double *A,
-                       int n, int m, void *user)
-{
-    const double k = 1.5 * MODEL_J2 * MODEL_MU * MODEL_RE * MODEL_RE;
-    int c;
-    (void)t; (void)V; (void)user;
-    for (c = 0; c < m; ++c) {
-        const double *r = R + (size_t)c * n;
-        double *a = A + (size_t)c * n;
-        const double r2 = r[0] * r[0] + r[1] * r[1] + r[2] * r[2];
-        const double rn = sqrt(r2);
-        const double f = 5.0 * r[2] * r[2] / r2;
-        int i;
-        for (i = 0; i < 3; ++i) {
-            const double shape = (i == 2) ? (f - 3.0) : (f - 1.0);
-            a[i] = -MODEL_MU * r[i] / (rn * r2) + k / (r2 * r2 * rn) * r[i] *
-                shape;
-        }
-    }
-    return GJ_NATIVE_OK;
-}
+/* THE MODEL IS gj_model.h's, which every harness in csrc/ compiles and the
+ * Python mirror gates on every push. It used to be a local copy kept in step
+ * with the others by a comment; the comparison in tNative claims the MATLAB
+ * kernel and this one evaluate the same force BITWISE, and a claim about two
+ * programs agreeing is empty when each brought its own arithmetic. */
 
 /* STATIC STORAGE, AND THE LIFETIME RULE IS WHY. The contract requires the
  * entry not to move between prepare() and release(); a static object in a
@@ -75,7 +61,7 @@ static int model_accel(double t, const double *R, const double *V, double *A,
  * what `clear mex` ends. A real model allocates its own and frees it in
  * release(); this one has nothing to free. */
 static gj_native_entry g_model = {
-    GJ_NATIVE_ABI_VERSION, 3, GJ_MAX_M, model_accel, NULL
+    GJ_NATIVE_ABI_VERSION, 3, GJ_MAX_M, gj_model_j2, NULL
 };
 
 /* -------------------------------------------------------------- marshalling */
@@ -201,6 +187,73 @@ static const gj_native_entry *load_entry(const mxArray *e, int n, int m)
 
 /* ------------------------------------------------------------------ gateway */
 
+static void do_accel(int nlhs, mxArray *plhs[], int nrhs,
+                     const mxArray *prhs[])
+{
+    const gj_native_entry *entry;
+    const mxArray *Rin, *Vin;
+    mxArray *Aout;
+    double t;
+    int n, m, status;
+
+    if (nrhs != 5) {
+        mexErrMsgIdAndTxt("gjToolbox:native:usage",
+            "gj_stepper('accel', entry, t, R, V) takes five arguments; "
+            "got %d.", nrhs);
+    }
+    if (nlhs > 1) {
+        mexErrMsgIdAndTxt("gjToolbox:native:usage",
+            "gj_stepper returns exactly one output; %d were requested.",
+            nlhs);
+    }
+    Rin = prhs[3];
+    Vin = prhs[4];
+    if (!mxIsDouble(Rin) || mxIsComplex(Rin) || !mxIsDouble(Vin) ||
+            mxIsComplex(Vin)) {
+        mexErrMsgIdAndTxt("gjToolbox:native:shape",
+            "R and V must both be real double arrays.");
+    }
+    if (mxGetM(Rin) != mxGetM(Vin) || mxGetN(Rin) != mxGetN(Vin)) {
+        mexErrMsgIdAndTxt("gjToolbox:native:shape",
+            "R is %d-by-%d and V is %d-by-%d; a model is handed one block "
+            "of each and they describe the same columns.",
+            (int)mxGetM(Rin), (int)mxGetN(Rin),
+            (int)mxGetM(Vin), (int)mxGetN(Vin));
+    }
+    n = (int)mxGetM(Rin);
+    m = (int)mxGetN(Rin);
+    if (n < 1 || m < 1) {
+        mexErrMsgIdAndTxt("gjToolbox:native:shape",
+            "R is empty; there is nothing to evaluate.");
+    }
+    if (!mxIsDouble(prhs[2]) || mxIsComplex(prhs[2]) ||
+            mxGetNumberOfElements(prhs[2]) != 1) {
+        mexErrMsgIdAndTxt("gjToolbox:native:usage",
+            "t must be a real double scalar.");
+    }
+    t = mxGetScalar(prhs[2]);
+
+    /* THE SHAPE IS CHECKED AGAINST THE ENTRY BEFORE THE CALL, by the one rule
+     * both halves compile. n-by-m is what the model writes into, so a block
+     * wider than m_max is a heap overrun and not a warning. */
+    entry = load_entry(prhs[1], n, m);
+
+    Aout = mxCreateDoubleMatrix((mwSize)n, (mwSize)m, mxREAL);
+    status = gj_native_call(entry, t, (const double *)mxGetData(Rin),
+                            (const double *)mxGetData(Vin),
+                            (double *)mxGetData(Aout), n, m);
+    if (status != GJ_NATIVE_OK) {
+        /* R4: refuse, and name what refused. A model that could not evaluate
+         * has not returned an acceleration of zero, and the MATLAB caller
+         * must not be able to mistake one for the other. */
+        mxDestroyArray(Aout);
+        mexErrMsgIdAndTxt("gjToolbox:native:accel",
+            "The native model refused the evaluation at t = %.17g: %s.",
+            t, gj_native_status(status));
+    }
+    plhs[0] = Aout;
+}
+
 static void do_run(int nlhs, mxArray *plhs[], int nrhs,
                    const mxArray *prhs[])
 {
@@ -305,9 +358,28 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     }
 
     if (strcmp(command, "model") == 0) {
+        /* THE FIXTURE IS THE REAL SHAPE, not a lookalike: exactly the four
+         * fields DynamicsSource.checkNativeEntry demands, with every value
+         * read back out of g_model rather than written twice. A MATLAB caller
+         * spelling MaxColumns = 16 for itself would be a second authority for
+         * GJ_MAX_M (rule R1). */
+        const char *entryFields[] = {"AbiVersion", "EntryPtr", "StateSize",
+                                     "MaxColumns"};
+        mxArray *e = mxCreateStructMatrix(1, 1, 4, entryFields);
         mxArray *p = mxCreateNumericMatrix(1, 1, mxUINT64_CLASS, mxREAL);
         *(uint64_T *)mxGetData(p) = (uint64_T)(uintptr_t)&g_model;
-        plhs[0] = p;
+        mxSetField(e, 0, "AbiVersion",
+                   mxCreateDoubleScalar((double)g_model.abi_version));
+        mxSetField(e, 0, "EntryPtr", p);
+        mxSetField(e, 0, "StateSize",
+                   mxCreateDoubleScalar((double)g_model.n));
+        mxSetField(e, 0, "MaxColumns",
+                   mxCreateDoubleScalar((double)g_model.m_max));
+        plhs[0] = e;
+        return;
+    }
+    if (strcmp(command, "accel") == 0) {
+        do_accel(nlhs, plhs, nrhs, prhs);
         return;
     }
     if (strcmp(command, "run") == 0) {
@@ -315,6 +387,6 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         return;
     }
     mexErrMsgIdAndTxt("gjToolbox:native:usage",
-        "Unknown command '%s'; this gateway knows 'model' and 'run'.",
-        command);
+        "Unknown command '%s'; this gateway knows 'model', 'accel' and "
+        "'run'.", command);
 }

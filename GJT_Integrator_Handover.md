@@ -5441,7 +5441,7 @@ the comparison against `coreStep` (issue #31 part 3) and the `Binding =
 
 ---
 
-## 5a.3h ISSUE #31 ROUND 3 - THE COMPARISON INSTRUMENT, D-122 to D-128
+## 5a.3h ISSUE #31 ROUND 3 - THE COMPARISON INSTRUMENT, D-122 to D-130
 ## *(2026-09-14)*
 
 *These were first written as D-121 to D-126 and renumbered before anyone read
@@ -5555,8 +5555,10 @@ loop. **Two summation orders, so bitwise agreement is not available and asking
 for it would be asking the wrong question.** The bound is D-73's measurement -
 10.2 ulp over 200 steps against the mirror - carried with a factor of about six
 for the different pairing, and the ulp figure is REPORTED in the diagnostic on a
-pass as well as a fail, so a drift from 10 to 63 is visible in the log rather
-than only at the moment it crosses.
+pass as well as a fail, so a drift is visible in the log rather than only at the
+moment it crosses. *(The band was 64 when this was written. The first green run
+measured 1.00 and D-130 replaced it with 8; D-73 turned out to be the wrong
+anchor, for the reason recorded there.)*
 
 **AND THE ULP IS MEASURED PER BLOCK, NOT PER ELEMENT, which the first draft of
 the instrument got wrong.** A Cartesian component crosses zero twice an orbit,
@@ -5591,6 +5593,55 @@ accepting a silent 1e-8 substitute. A gradient requested anyway now raises
 **Turning the WARNING off would have passed the gate with the assumption still
 in place** - and that option was available, which is what makes this a decision
 rather than a repair.
+
+**D-129 BOTH TIERS ARE GREEN ON COMMIT `04237c0`.** Quoted from the verdict
+block, not summed from the per-class table.
+
+Default tier, run 34885926788: `tags : unit property contract precision
+regression`, `result : 773 / 773 passed, 0 failed, 0 incomplete`, `wall :
+94.71 s`, `gate : GREEN`.
+
+`Full` tier, run 34885924650, same commit: `tags : unit property contract
+precision regression perf`, `result : 789 / 789 passed, 0 failed, 0
+incomplete`, `wall : 98.85 s`, `gate : GREEN`.
+
+**35 of 35 classes loaded**, `tNative 9/9 pass, 0 fail, 0 incomplete, 0.79 s`,
+223 files verified against the manifest, version literals clean, help
+conformance clean, `WARNING INVENTORY` empty, failure digest empty. Predicted
+773 and 789 before both runs, and before the red one that preceded them; three
+predictions, one count each time.
+
+**AND THE LINE D-122 ADDED IS LIVE**, between the two it was modelled on:
+
+    help conformance   : clean
+    native kernel      : BUILT. tNative exercised the native arithmetic and
+                         compared it with gjToolbox.coreStep.
+    documentation sync : NOT JUDGED HERE. ...
+
+**D-130 THE TWO KERNELS AGREE TO 1.00 ULP, AND THE BAND WAS EIGHT TIMES TOO
+LOOSE BEFORE THAT WAS KNOWN - so it is tightened here rather than next
+round.** `tNative: the two kernels agree to 1.00 ulp`, over 200 steps at order
+8, across position, velocity and acceleration.
+
+**One ulp is what the arithmetic predicts, which is why this is a tightening
+and not a curve fitted to one observation.** The window contribution is O(1)
+where `h^2 S` is O(1900), so a few eps of disagreement in a nine-term
+contraction is about 5e-4 ulp of position per step and a little over 1 ulp over
+200 of them. The measurement and the derivation agree; D-73's 10.2 was never
+the right anchor, because that pairing is C against an exactly-rounded
+`math.fsum` mirror whose Python model also forms `r2` differently. **A band 64
+times the quantity it bounds is not a tolerance, it is a placeholder**: it
+would have passed a sixty-fold regression without a word.
+
+The new band is **8**, and the factor of eight is for the one thing not fixed
+here: `gjToolbox.coreStep` contracts the window with a matrix product, which
+goes through BLAS, whose association differs between machines and thread
+counts. **The local MATLAB verdict is the second observation that would justify
+going tighter still**, and until it exists eight is headroom taken deliberately
+rather than out of caution about a number nobody has explained.
+
+Tightening a tolerance costs a CI cycle and leaving it costs nothing today,
+which is exactly how a placeholder becomes permanent. The cycle was spent.
 
 **THE COUNT, PREDICTED BEFORE THE RUN.** `tNative` goes from 3 tests to 9:
 three `unit` (availability, the pack/unpack round trip, the ring convention),

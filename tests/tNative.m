@@ -79,13 +79,25 @@ classdef tNative < matlab.unittest.TestCase
         % stencil with a matrix product; csrc/gj_step.c contracts it with a
         % Neumaier-compensated loop. With the force model identical bitwise,
         % THE SUMMATION ORDER IS THE ONLY DIFFERENCE LEFT, and that is what
-        % this number bounds. D-73 measured 10.2 ulp over exactly this arc
-        % for the C-versus-mirror pair, which is a difference of the same
-        % kind; 64 carries a factor of about six for the different pairing.
-        % The MEASURED figure is reported in the diagnostic either way, so a
-        % run that drifts is visible in the log and not only in a verdict.
-        % Widening this to pass would be a finding (rule R6).
-        UlpBand = 64
+        % this number bounds.
+        %
+        % EIGHT, BECAUSE THE ARITHMETIC SAYS ONE AND THE MEASUREMENT AGREES.
+        % The window contribution is O(1) where h^2*S is O(1900), so a few
+        % eps of disagreement in a nine-term contraction is about 5e-4 ulp of
+        % position per step and a little over 1 ulp across 200 of them. CI
+        % measured 1.00 (D-130). The factor of eight is for the one thing
+        % that is not fixed here: MATLAB's matrix product goes through BLAS,
+        % whose association differs between machines and thread counts, and
+        % the local MATLAB verdict has not yet given a second observation.
+        %
+        % It was 64 for the first run - a figure carried over from D-73's
+        % C-versus-mirror pairing, which is a DIFFERENT comparison and was
+        % the wrong anchor. A band 64 times the quantity it bounds would not
+        % notice a sixty-fold regression, which is not a tolerance but a
+        % placeholder. The MEASURED figure is in the diagnostic on a pass as
+        % well as a fail, so a drift is readable in the log. Widening this to
+        % make a run pass would be a finding (rule R6).
+        UlpBand = 8
     end
 
     methods (TestClassSetup)

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.coreStartup</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.coreStartup</h1>
+<p class="lead">Seed the Gauss-Jackson difference table and running sums self-consistently.</p>
+<pre>CORESTARTUP Seed the Gauss-Jackson difference table and running sums self-consistently.
+  Gauss-Jackson is not self-starting: the summed form needs the
+  accelerations at a whole stencil of M = order+1 nodes and the two
+  running sums seeded so that the corrector rows reproduce the initial
+  state exactly. This is where the accuracy of the arc is won or lost -
+  the startup error is a floor under everything that follows - so the
+  stencil is iterated to self-consistency against the coefficient tables
+  (handover L4.2, decision D-41 for the conventions).
+</pre>
+<h2>MODES</h2>
+<pre>    "centred"   nodes -half..top about the initial node (top = half for
+                even orders, half+1 for odd - the extra node TRAILS). What
+                Berry and Healy prescribe; needs force evaluations BEFORE
+                t0, which real accelerometer data do not offer.
+    "onesided"  nodes 0..order, all at or after t0. The normal case in
+                GRACE processing. Accuracy cost: about one digit against
+                centred on a smooth problem (measured in tStartup).
+    "seeded"    the caller supplies r and v at the M nodes of the
+                one-sided stencil (opts.Seed.R, .V); only the sums are
+                seeded, no iteration.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    [state, out] = gjToolbox.coreStartup(dyn, grid, R0, V0, C, opts)
+</pre>
+<h2>INPUTS</h2>
+<pre>    dyn   gjToolbox.Dynamics [1 x 1]  Prepared.
+    grid  gjToolbox.Grid     [1 x 1]  The node grid; opts.StartNode is the
+                                    grid index of the initial state.
+    R0    double  [n x m]           Position columns at the start node.
+    V0    double  [n x m]           Velocity columns.
+    C     struct  [1 x 1]           gjToolbox.coeffTables(order).
+    opts  struct  [1 x 1]           Fields, all optional:
+      .Mode       string  "centred" (default) | "onesided" | "seeded"
+      .MaxIter    double  12 (default). NOT converging is an error.
+      .Tol        double  8*eps (default), relative: converged when
+                          max|a_new - a_old| &lt;= Tol * max(max|a|, Floor).
+      .Floor      double  1e-30 m/s^2 (default): the explicit floor of the
+                          relative test, so a field that is identically
+                          zero converges at once instead of never.
+      .Guess      string  "taylor" (default) | "rk4": the first stencil
+                          guess, r0 + v0 tau + a0 tau^2/2 (one evaluation)
+                          or fixed-step RK4 at h (4 per step). The
+                          iteration is a contraction either way; the
+                          Taylor guess costs fewer evaluations at every
+                          step this toolbox targets (measured, tStartup).
+      .StartNode  double  0 (default). Grid index of R0, V0.
+      .Seed       struct  .R, .V double [n x m x M] for "seeded".
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    state  struct  [1 x 1]  The kernel's working state at the NEWEST node
+                            of the stencil, what gjToolbox.coreStep takes:
+      .order .M .half .top .nodes   from C (top = nodes(end))
+      .h        double  [1 x 1]  grid.Step
+      .n .m     double            state size and columns
+      .node     double  [1 x 1]  grid index of the newest table node
+      .A        double  [n*m x M]  acceleration ring buffer, one column
+                                  per slot; the newest node is in slot
+                                  .head, the oldest in the next slot
+      .head     double  [1 x 1]  slot of the newest node
+      .s .sc    double  [n x m]  first sum at the newest node and its
+                                  TwoSum compensation (D-42)
+      .S .Sc    double  [n x m]  second sum and compensation
+      .r .v     double  [n x m]  state at the newest node
+      .stencil  struct           .nodes (1 x M grid indices), .R, .V, .A
+                                  double [n x m x M], the converged stencil
+    out    struct  [1 x 1]  Diagnostics: .mode, .iterations, .residual
+                            (the last max|a_new - a_old| relative), .evals
+                            (force evaluations counted in phase startup),
+                            .guess.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:startup:noConvergence   MaxIter reached; the message gives
+                                      the residual, the iteration count
+                                      and the evaluations spent (v1.8
+                                      exited a 50-iteration loop
+                                      silently).
+    gjToolbox:startup:mode            Mode is not one of the three, or
+                                      Guess not one of the two.
+    gjToolbox:startup:seed            "seeded" without a Seed of size
+                                      [n x m x M].
+    gjToolbox:startup:nonFinite       A force evaluation returned NaN or
+                                      Inf during the iteration.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    With local nodes k (from C.nodes), a_k the accelerations, b and A the
+    summed rows: the seed node j (local 0 for centred, the first node for
+    onesided and seeded) gives s_j = v_j/h - b[j,:].a, S_j = r_j/h^2 -
+    A[j,:].a; s and S propagate to the other nodes with s_k = s_{k-1} +
+    (a_{k-1} + a_k)/2, S_k = S_{k-1} + s_{k-1} + a_{k-1}/2 (and the
+    inverses backwards); every other node is reconstructed as v_k = h(s_k
+    + b[k,:].a), r_k = h^2(S_k + A[k,:].a); the accelerations are
+    re-evaluated and the loop repeats until the change satisfies the
+    test. The seed node's state is never touched. Negative h mirrors the
+    stencil in time through grid.offset.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
+    g = gjToolbox.Grid(0, 60, 1000);
+    dyn.prepare(gjToolbox.DynamicsSource.context(g, StateSize = 3, ...
+        StencilSpan = [-240 60000]));
+    C = gjToolbox.coeffTables(8);
+    [state, out] = gjToolbox.coreStartup(dyn, g, [7e6; 0; 0], [0; 7.5e3; 0], C, ...
+        struct('Mode', "centred"));
+    out.iterations, out.evals
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson
+    integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
+
+  See also GJTOOLBOX.CORESTEP, GJTOOLBOX.COEFFTABLES, GJTOOLBOX.GRID.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

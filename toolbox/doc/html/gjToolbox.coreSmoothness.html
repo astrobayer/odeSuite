@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.coreSmoothness</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.coreSmoothness</h1>
+<p class="lead">Smoothness monitor: flag undeclared discontinuities in the</p>
+<pre>CORESMOOTHNESS Smoothness monitor: flag undeclared discontinuities in the
+accelerations.
+  The highest-order backward difference of the acceleration history,
+  Delta^order a_k, is proportional to h^order a^(order)(t): for a smooth
+  force model it varies slowly from node to node, at a DISCONTINUITY -
+  a thruster firing, an empirical-acceleration bucket boundary, an
+  accelerometer gap, an eclipse entry - it jumps by orders of magnitude,
+  because a step of size da in one acceleration enters the difference
+  with a binomial weight (70 da at the centre of an order-8 stencil)
+  while the smooth background is h^order a^(order). This is the guard
+  against the single most under-appreciated limitation of multistep
+  methods (handover L4.5, review Limitation 1): a declared breakpoint
+  restores full order through gjToolbox.coreReseed; an undeclared one is
+  only ever seen here.
+
+  THRESHOLD. The ratio of the current difference to the LARGEST
+  difference over the previous Window nodes is compared with Threshold,
+  default 10. Justification: for a smooth force the difference changes
+  by a factor (1 + O(h omega)) per node, so against the trailing maximum
+  the ratio of a smooth arc stays near or below 1 (measured over a J2
+  day at h = 60 s in tLte, printed there), while a discontinuity of the
+  size of the smallest force a POD models (1e-9 m/s^2) enters an order-8
+  difference at h = 5 s as 70 x 1e-9 against a background of h^8 |a^(8)|
+  ~ 1e-20 - a ratio above 1e9. A factor 10 therefore separates the two
+  populations by many decades in either direction and still tolerates
+  the smooth-but-fast events (eclipse penumbra, ~2 min) that change the
+  difference by a factor of 2-3. The reference is a maximum, not a
+  median, because the order-th difference of an orbital acceleration
+  oscillates through zero twice per revolution, and a median taken near
+  those phases is small enough to flag the smooth signal itself
+  (measured: ratio 5.6 on the J2 day with a 36-node median).
+</pre>
+<h2>SYNTAX</h2>
+<pre>    flag = gjToolbox.coreSmoothness(A, C)
+    flag = gjToolbox.coreSmoothness(A, C, Threshold = 10, Window = 4 * M)
+</pre>
+<h2>INPUTS</h2>
+<pre>    A  double  [n x m x K]   Acceleration history at K consecutive nodes
+                             (gjToolbox.coreStep's out.A), or [n*m x K].
+    C  struct  [1 x 1]       gjToolbox.coeffTables(order).
+</pre>
+<h2>OPTIONS</h2>
+<pre>    Threshold  double  [1 x 1]  Ratio that flags a node. Default 10.
+    Window     double  [1 x 1]  Nodes of the trailing reference maximum
+                                (the Window nodes BEFORE the current
+                                one). Default 4 M.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    flag  struct  [1 x 1]
+      .difference  double  [1 x K]  max over the columns of
+                                    |Delta^order a| at each node (NaN
+                                    for the first order nodes, which
+                                    have no full stencil behind them).
+      .reference   double  [1 x K]  trailing maximum of the previous
+                                    Window differences (NaN where fewer
+                                    than one previous value exists).
+      .ratio       double  [1 x K]  difference / reference.
+      .suspect     logical [1 x K]  ratio &gt; Threshold.
+      .suspectDiscontinuity  logical [1 x 1]  any(suspect).
+      .threshold   double  [1 x 1]  the threshold used.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:smoothness:history   Fewer than order + 1 nodes.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    Binomial weights (-1)^j C(order, j), j = 0..order, applied to the
+    trailing order + 1 nodes (a convolution along the history); the
+    running maximum over the Window nodes before each one (movmax with a
+    one-sided window, shifted by one); no force evaluation, no
+    allocation per node.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    [~, out] = gjToolbox.coreStep(dyn, g, state, C, struct());
+    flag = gjToolbox.coreSmoothness(out.A, C);
+    find(flag.suspect)
+
+  See also GJTOOLBOX.CORELTE, GJTOOLBOX.CORESTEP, GJTOOLBOX.CORERESEED.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

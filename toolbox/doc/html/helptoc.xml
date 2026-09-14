@@ -16,6 +16,14 @@
         <tocitem target="gjToolbox.coeffData.html">gjToolbox.coeffData - Exact Gauss-Jackson coefficient tables. GENERATED - DO NOT EDIT.</tocitem>
         <tocitem target="gjToolbox.coeffGenerate.html">gjToolbox.coeffGenerate - Derive the Gauss-Jackson coefficient tables in EXACT arithmetic.</tocitem>
         <tocitem target="gjToolbox.coeffTables.html">gjToolbox.coeffTables - Cached, hot-path access to the constant coefficient tables.</tocitem>
+        <tocitem target="gjToolbox.compensated.html">gjToolbox.compensated - Compensated summation for the running sums (rule R7).</tocitem>
+        <tocitem target="gjToolbox.coreEvents.html">gjToolbox.coreEvents - Locate events within the last step on the native interpolant.</tocitem>
+        <tocitem target="gjToolbox.coreInterpolant.html">gjToolbox.coreInterpolant - Dense output from the integrator's own interpolating polynomial.</tocitem>
+        <tocitem target="gjToolbox.coreLte.html">gjToolbox.coreLte - Milne estimate of the local truncation error of a corrected step.</tocitem>
+        <tocitem target="gjToolbox.coreReseed.html">gjToolbox.coreReseed - Restart the difference table at a boundary without a full startup.</tocitem>
+        <tocitem target="gjToolbox.coreSmoothness.html">gjToolbox.coreSmoothness - Smoothness monitor: flag undeclared discontinuities in the</tocitem>
+        <tocitem target="gjToolbox.coreStartup.html">gjToolbox.coreStartup - Seed the Gauss-Jackson difference table and running sums self-consistently.</tocitem>
+        <tocitem target="gjToolbox.coreStep.html">gjToolbox.coreStep - Advance the summed Gauss-Jackson table to a node: the hot path.</tocitem>
         <tocitem target="gjToolbox.modelEncke.html">gjToolbox.modelEncke - Wrap a dynamics in the Encke formulation.</tocitem>
         <tocitem target="gjToolbox.modelVariational.html">gjToolbox.modelVariational - Extend a dynamics with the state transition matrix and sensitivities.</tocitem>
         <tocitem target="gjToolbox.mustBeDynamics.html">gjToolbox.mustBeDynamics - Validate that a value is a dynamics source for the integrator.</tocitem>

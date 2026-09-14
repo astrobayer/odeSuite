@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.coreStep</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.coreStep</h1>
+<p class="lead">Advance the summed Gauss-Jackson table to a node: the hot path.</p>
+<pre>CORESTEP Advance the summed Gauss-Jackson table to a node: the hot path.
+  Steps the working state of gjToolbox.coreStartup from its newest node to
+  opts.StopNode (default the end of the grid), predictor-corrector with a
+  fixed step (rule R5), TwoSum-compensated running sums (rule R7, D-42),
+  the acceleration history in a ring buffer that is never shifted, and
+  every force evaluation counted (rule R6). This is the only place in the
+  toolbox where per-step cost matters; everything that can be hoisted out
+  of the loop is, and the interpreter overhead per step is measured in
+  tStep (handover L4.3).
+
+  PER STEP (n = the newest node, window = the M accelerations a_{n-M+1..n})
+    S_{n+1} = S_n + s_n + a_n/2                                   (compensated)
+    v_pred  = h   (s_n + a_n/2 + window . bPredictExplicit)         (D-41)
+    r_pred  = h^2 (S_{n+1}     + window . aPredict)
+    a_{n+1} = accel(t_{n+1}, r_pred, v_pred)                         [E]
+    repeat k times:                                               [C][E]
+      s_{n+1} = s_n + (a_n + a_{n+1})/2                              (compensated)
+      v_corr  = h   (s_{n+1} + window' . bCorrect)     window' holds a_{n+1}
+      r_corr  = h^2 (S_{n+1} + window' . aCorrect)
+      a_{n+1} = accel(t_{n+1}, r_corr, v_corr)
+    accept: the corrected state, the last evaluation in the ring.
+  k = 1 is PECE (2 evaluations per step), k = 2 PECEC (3), "auto"
+  iterates until the correction is below CorrectorTol relative, at most
+  MaxCorrectorIters, and records the contraction factor.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    [state, out] = gjToolbox.coreStep(dyn, grid, state, C, opts)
+</pre>
+<h2>INPUTS</h2>
+<pre>    dyn    gjToolbox.Dynamics [1 x 1]  Prepared; its Bound.accel is called.
+    grid   gjToolbox.Grid     [1 x 1]  Node times are (k) * grid.Step.
+    state  struct  [1 x 1]           From gjToolbox.coreStartup (or a
+                                     previous coreStep / coreReseed).
+    C      struct  [1 x 1]           gjToolbox.coeffTables(state.order).
+    opts   struct  [1 x 1]           Fields, all optional:
+      .StopNode           double  grid.N (default). Steps until
+                                  state.node == StopNode.
+      .CorrectorIters     double | "auto"   1 (default) = PECE.
+      .CorrectorTol       double  8*eps (default), relative, for "auto".
+      .MaxCorrectorIters  double  4 (default).
+      .EstimateError      logical true (default): the Milne estimate of
+                                  the local error, per step.
+      .Store              string  "all" (default) | "none": keep R, V, A
+                                  at every accepted node in out.
+      .CheckRestart       logical true (default): after each accepted
+                                  step, ask dyn.needsRestart (only polled
+                                  when the source overrides it) and stop
+                                  at that node with out.restartAt set.
+      .Compensated        logical true (default). false disables the
+                                  compensation of s and S - a TEST HOOK
+                                  for tStep's precision comparison, never
+                                  for production.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    state  struct  [1 x 1]  Advanced to the last accepted node (fields as
+                            in coreStartup, .stencil dropped).
+    out    struct  [1 x 1]
+      .nodes      double  [1 x K]        grid indices of the stored nodes
+      .R .V .A    double  [n x m x K]    stored history ("all"), else []
+      .lte        struct                 .position, .velocity double
+                                         [1 x K] max over the columns of
+                                         the Milne estimate, m and m/s
+                                         (NaN when EstimateError is off);
+                                         .max, .mean of position
+      .theta      double  [1 x K]        contraction factor per step
+                                         (NaN for fixed 1 corrector pass)
+      .thetaMax   double  [1 x 1]
+      .evals      struct                 .predictor, .corrector
+      .steps      double  [1 x 1]        steps taken
+      .restartAt  double  [1 x 1] | []   node at which needsRestart fired
+      .stoppedAt  double  [1 x 1]        state.node on return
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:step:nonFinite         A force evaluation returned NaN or
+                                     Inf; the message names t.
+    gjToolbox:step:options           CorrectorIters is neither a positive
+                                     integer nor "auto", or StopNode is
+                                     not beyond state.node in the step
+                                     direction.
+  Warnings:
+    gjToolbox:step:weakContraction   Once per call: the measured
+                                     contraction factor exceeded 0.5.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    The ring buffer is an (n*m)-by-M matrix; slot head holds the newest
+    node and slot head+1 (mod M) the oldest. The two contractions per
+    stage are ONE product of the ring with a [M x 2] block of coefficient
+    rows permuted to the current slot order, so no acceleration is ever
+    copied. Node times are index * h (rule R3). Milne: lte = c_c / (c_p -
+    c_c) (y_corr - y_pred) with the error constants of C.errorConst (see
+    gjToolbox.coreLte, whose formula this loop inlines).
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    C = gjToolbox.coeffTables(8);
+    su = struct('Mode', "onesided");
+    [state, diag] = gjToolbox.coreStartup(dyn, g, r0, v0, C, su);
+    [state, out] = gjToolbox.coreStep(dyn, g, state, C, struct('StopNode', g.N));
+    out.evals.predictor + out.evals.corrector     % 2 * steps for PECE
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson
+    integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
+
+  See also GJTOOLBOX.CORESTARTUP, GJTOOLBOX.CORELTE, GJTOOLBOX.COEFFTABLES.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

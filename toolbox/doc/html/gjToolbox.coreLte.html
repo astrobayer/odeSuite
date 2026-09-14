@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.coreLte</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.coreLte</h1>
+<p class="lead">Milne estimate of the local truncation error of a corrected step.</p>
+<pre>CORELTE Milne estimate of the local truncation error of a corrected step.
+  Fixed step is preserved (rule R5): the local error is ESTIMATED and
+  reported, never used to adapt h (design decision D-07). For a
+  predictor-corrector pair whose leading error constants are c_p and c_c
+  (shipped in C.errorConst, derived exactly with the coefficients), the
+  local truncation error of the corrected value is
+      lte ~= c_c / (c_p - c_c) * (y_corr - y_pred)
+  for position and velocity separately, with their own constants. This
+  function is the tested reference; gjToolbox.coreStep inlines the same
+  two lines per step (a call per step would cost more than the estimate)
+  and tLte asserts the two agree bitwise.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    est = gjToolbox.coreLte(rPred, rCorr, vPred, vCorr, C, h)
+</pre>
+<h2>INPUTS</h2>
+<pre>    rPred, rCorr  double  [n x m]  Predicted and corrected position, m.
+    vPred, vCorr  double  [n x m]  Predicted and corrected velocity, m/s.
+    C             struct  [1 x 1]  gjToolbox.coeffTables(order).
+    h             double  [1 x 1]  Step, s (its sign is irrelevant).
+
+  ACCURACY (measured 2026-09-14, handover section 5d). With the error
+  constants L1 ships, which are the defects of the individual rows on
+  u^(order+1), the estimate is 0.27 x the true local defect of the
+  summed recursions for the position at order 8 (0.16 and 0.22 at orders
+  2 and 4) and 5-10 x for the velocity, on the oscillator with the sums
+  seeded consistently from the exact solution. The device is right and
+  the constants are the wrong ones for the summed form; re-deriving them
+  is L1.3's (coeffVerify property 5). Until then treat .position as a
+  lower bound within a factor of 4 and .velocity as an upper bound.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    est  struct  [1 x 1]
+      .position  double  [n x m]  |lte| of the position, m.
+      .velocity  double  [n x m]  |lte| of the velocity, m/s.
+      .relative  double  [1 x 1]  max over columns of ||lte_r|| / (|h|
+                                  ||v_corr||): the position error per
+                                  step relative to the distance covered
+                                  in that step, dimensionless.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:lte:shape   The four arrays are not all the same size.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    Two elementwise differences scaled by the two Milne factors; the
+    factors come from C.errorConst.rPredict, .rCorrect, .vPredict,
+    .vCorrect and are never typed here. No force evaluation, no
+    allocation beyond the outputs.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    C = gjToolbox.coeffTables(8);
+    est = gjToolbox.coreLte(rPred, rCorr, vPred, vCorr, C, 60);
+    max(est.position(:))
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Milne, W. E. (1926). Numerical integration of ordinary differential
+    equations. Amer. Math. Monthly 33, 455-460.
+    Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson
+    integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
+
+  See also GJTOOLBOX.CORESTEP, GJTOOLBOX.CORESMOOTHNESS, GJTOOLBOX.COEFFTABLES.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

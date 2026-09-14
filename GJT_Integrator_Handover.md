@@ -3365,6 +3365,15 @@ numbering. **Two are OPEN and need a ruling before L1 closes.**
 
 | D-39 | **L3 spellings and additions.** (a) The L3 prompt writes identifiers as `gjToolbox.Dynamics:shapeChanged`; the project's form (§2.2, every L0-L2 file) is `gjToolbox:<unit>:<reason>`, so L3 raises `gjToolbox:dynamics:notPrepared`, `:shapeChanged`, `:nonFinite`, `:gradientMismatch`, `:noGradient`, `:paramColumns`, `:offNodeUnsupported`, `:spanUnavailable` (the last two are the CONVENTION a source follows when it refuses at `prepare`), and the one-time warning `gjToolbox:dynamics:fdGradient`. (b) The conformance harness the prompt asks to be "exportable" SHIPS as `gjToolbox.checkSource(source, context)`: it returns a findings table and is what the force-model toolbox runs on its own `Source` class; `tGjDynamics` asserts it fires on each planted defect. (c) The `context` struct gains `StateSize` (n; a bare handle cannot know it before the arc), `ProbeState` (`.t .r .v`, where `Dynamics.prepare` validates a declared gradient against central differences - eager validation cannot happen at construction because an unprepared source may not be evaluated), and `OffNodeEvaluations` (D-37 I7); `gjToolbox.DynamicsSource.context(grid, ...)` builds it, so the field list has one authority (R1) that L5's planner also uses. (d) `DynamicsSource` gains a non-abstract `isVectorized` (default true - the interface's `accel` IS n-by-m); only `FunctionHandleSource` can answer false (a plain `@(t,r,v)` with `norm(r)` is not column-safe), and `Dynamics(Binding = "auto")` resolves from it, `"scalar"` forcing the column loop and `"vectorized"`/`"mex"` the direct call. | Spellings that differ from every existing file would fail the identifier test's expectations and the reader's; a harness in `tests/` cannot be called from another toolbox; a source cannot be probed before it is prepared. | settled |
 
+| D-40 | **A wrapper's linear-algebra columns are not force evaluations.** `DynamicsSource.countsColumns` (default true) lets `VariationalSource` answer false, and `Dynamics` then counts ONE evaluation per call instead of m; the FD gradient inside still counts its 4n through the inner adapter's `gradient`. | Budget totals are the project's cost metric (R6); counting Phi columns as force evaluations would inflate every POD budget by 1 + 2n. | settled |
+| D-41 | **The explicit velocity predictor is `bPredict + ell/2`, packed in `coeffTables`.** Measured against the shipped tables with polynomial accelerations (2026-09-14): the corrector rows and the position predictor are exact under `s_n = s_{n-1} + (a_{n-1}+a_n)/2`, `S_n = S_{n-1} + s_{n-1} + a_{n-1}/2`, `v_n = h(s_n + b.a)`, `r_n = h^2(S_n + A.a)`, `r_pred = h^2(S_{n+1} + aPredict.a)`; the shipped `bPredict` row is exact only relative to the FULL `s_{n+1}`, which contains the unknown `a_{n+1}` (7e-15 with the true value; 2e5 with `s_n + a_n/2`). The classical remedy folds the Lagrange extrapolation of the window to the new node, `ell_k = L_k(top+1)`, into the row: `v_pred = h(s_n + a_n/2 + (bPredict + ell/2).a)`, exact for every polynomial of degree <= order (5.7e-14 at order 8, 0 at order 3). `coeffTables` computes `ell` once per order as closed-form products of integer node differences (no linear solve, R2's letter kept; the double rounding of the weights, 5e-13 on their sum at order 14, lives only in the predictor, which the corrector overwrites) and exposes `.extrap` and `.bPredictExplicit(T)`. Emitting that row exactly from the generator is an L1 improvement, noted, not taken here. Odd orders: the window trails (`nodes = [-1 0 1 2]` at order 3) and the corrector node is `nodes(end)`, not `+half`. | The L4 prompt's per-step algorithm writes `v_pred = h(s_n + a_n/2 + A_win bPredict)`, which does not hold for the rows L1 shipped; without the measurement the first step would have been wrong by 1e5 and the corrector would have hidden most of it. | settled |
+
+| D-42 | **The compensation is Knuth's TwoSum, not Neumaier's branch.** L4.1 asks for Neumaier "not plain Kahan" so that a term larger than the running sum is handled; TwoSum recovers the exact rounding error of every addition for ANY magnitudes in six branch-free operations, so it gives the same guarantee. Measured on a 6-by-10 array (2026-09-14): naive add 0.05-0.1 us, TwoSum inline 2.6x, Neumaier's vectorised form (abs, compare, two masked products) 6.5-8x, Kahan 1.6x. The prompt's "< 4x a naive add" is met by TwoSum and not by Neumaier in MATLAB, where the mask costs more than the arithmetic. | Same accuracy, cheaper, no branch to vectorise. | settled |
+
+| D-43 | **Three L4 criteria are replaced by measured ones** (each recorded in §5d). (a) The ring-buffer wrap test against a shifted-window reference is eps-level (64 eps after 28 steps, measured 1.2e-15), not bit-for-bit: the ring's BLAS contraction sums the same M terms in the rotated slot order, and the difference feeds the next step (D-15's reasoning). The wrap itself is proven at O(1) by polynomial exactness over M, M+1 and 3M+1 steps, which is exact to 2e-16. (b) The convergence order of the POSITION error with a converged corrector is order + 3 (slopes 6.7-7.0, 8.9, 10.8-10.9, 13.0 for orders 4-10 on the oscillator, arcs 16-256 s), not "order": the tables' order is the exactness degree of the rows, the two integrations add two, the symmetric corrector one more on this problem. Asserted as order + 3 within 0.5; to be derived in the theory document (L10). (c) The 5-day Kepler energy drift at h = 60 s, order 8, is 2.6e-12 with a SECULAR trend under PECE (one corrector pass leaves a systematic O(theta) error at h omega = 0.07) and 2.1e-13, trend below 3 x scatter, with the corrector iterated to convergence; the prompt's 1e-13 is asserted at 3 x the converged measurement, and PECE's own margin at the project's h = 5 s (theta ~ 100x smaller) is measured at L6, where it decides the default of CorrectorIters. | A criterion that a correct kernel cannot meet measures the criterion, not the kernel; each replacement names its measured origin. | settled |
+
+| D-44 | **L4 spellings and one finding for L1.** (a) The prompt's `gjToolbox.coreLte.smoothness(...)` cannot exist beside a function called `gjToolbox.coreLte(...)`; the monitor is the sibling function `gjToolbox.coreSmoothness`, and its reference is a trailing MAXIMUM, not a median (the order-th difference of an orbital acceleration passes through zero twice per revolution; a 36-node median near those phases flagged the smooth J2 day at ratio 5.6, the maximum reads 1.3). (b) The `coreInterpolant` history form takes two-part queries `(node, sigma)`, never absolute offsets (R3; a 7.5e8 s offset in one double resolves 1.2e-7 s = 0.8 mm along track, measured), and anchors every window at its newest node so the kernel state alone suffices. (c) **The shipped error constants are the wrong ones for the summed form's Milne device.** With the sums seeded consistently from the exact solution, the true local defect of the summed recursions (which equals the corrected position's one-step error to three digits) is 3.7 x the Milne estimate at order 8 (6 x at order 2, 4.5 x at order 4) for the position, and the velocity estimate is 5-10 x too LARGE. `errorConst` holds the defects of the individual rows on u^(order+1); the recursions (1), (2) of §11.1 need their own constants. `coreLte` implements the documented device and says so in its ACCURACY block; `coeffVerify` (L1.3, outstanding) property 5 - "the error constants reproduce the measured order of convergence" - is where the re-derivation lands, under the byte-for-byte gate. | (a), (b): mechanical. (c): recorded rather than patched with an empirical factor, because "the error constants must come from the coefficient tables, not be hard-coded" (L4.5) and a factor measured on one problem is exactly that. | settled; (c) open for L1.3 |
+
 **What the byte-for-byte gate found on its first three executions**, having sat outside the default tag set since the CI was built (D-32): a 49-line prose drift between the two emitters (D-33), and an error constant wrong in **every order**, because the omega contraction was fed the row's truncated moment vector and silently dropped its leading term. Both were in the tree through three green verdicts, and neither was reachable by any instrument a Tier-B session can run. That is what a category outside the gate costs.
 
 ### 5a.4 Errata found while building L0
@@ -3615,6 +3624,108 @@ machine.
 
 ---
 
+## 5d. L4 DELIVERY RECORD - Numerical kernels *(added 2026-09-14)*
+
+**Tier A** - MATLAB MCP bridge to R2026a Update 4 on MATTHIASPC (Windows), the
+orbitIntegration session under ruling 1a (issue #23). Branch `l4/kernels`,
+stacked on `l3/dynamics`.
+
+**Confirming run.** Default gate: **444 / 444 passed, 0 failed, 0 incomplete;
+19 of 19 classes; manifest 130 files; static clean; warnings none; GATE GREEN;
+32.82 s.** Predicted 444 = 394 (L3 log) + 5 + 8 + 15 + 7 + 5 + 5 + 5 (the seven
+new classes without their one `perf` point each; `tStep` is parameterised,
+counted from its own last run). Full: **458 / 460, predicted 460** = 444 + 16
+`perf` points by tag sum; the two failures are L1.2's absolute budgets
+`tCoeffTables/tCachedCallIsCheap` (5.85 us vs 1 us) and `tFirstCallIsUnderAMillisecond`
+(1.60 ms vs 1 ms), open in §5b. New classes: `tCompensated` 6, `tStartup` 9,
+`tStep` 16 (12 declared, `tPolynomialExactness` x 4 orders), `tInterpolant` 8,
+`tLte` 6, `tEvents` 6, `tReseed` 6 - one `perf` point each.
+
+**Delivered.** `compensated` (TwoSum, D-42), `coeffTables` extended with the
+explicit velocity predictor row and the Lagrange extrapolation weights (D-41),
+`coreStartup` (centred / onesided / seeded, Taylor or RK4 first guess),
+`coreStep` (the hot path: ring buffer, PECE or converged corrector, inline
+Milne, restart poll, store all/none), `coreInterpolant` (state and history
+forms, D-44b), `coreLte` + `coreSmoothness` (D-44a), `coreEvents` (Brent on
+the interpolant, budgeted), `coreReseed` (interpolate / restart / carry);
+`tests/+gjTestSupport/naiveStep.m` (the uncompensated reference stepper).
+Eight reference pages generated on Tier A and committed.
+
+**L4 acceptance gate, measured (Full run, this machine).**
+- Polynomial exactness: degree <= order-1 reproduced to 2e-16 relative at
+  orders 4, 8, 9, 12 (the odd order trails, D-41).
+- Order of convergence of the global position error on the two-body arc,
+  h = 0.8 .. 0.05 s: slopes 8.90 / 10.80 / 12.58 at orders 6 / 8 / 10 -
+  **order + 3** for the summed form (D-43), asserted +-0.5.
+- Time reversibility 8.9e-13 relative; the ring-buffer wrap equals the naive
+  reference bitwise across 3 M steps.
+- Force-evaluation counts exact: PECE 2 per step, the centred order-8 startup
+  57 evaluations in 6 iterations (RK4 first guess 81).
+- 5-day Kepler energy, converged corrector: max |dE/E| 2.09e-13, secular trend
+  1.58e-13 against a scatter of 6.47e-14 (trend < 3 x scatter: non-secular);
+  PECE 2.6e-12 secular, which is why "auto" exists.
+- Compensation: 42 eps |S| drift after 3e5 steps against 1.5e-10 naive (ratio
+  14 on the sums); the inline TwoSum costs 5.3 x a naive add (0.029 us), the
+  method form 22 x - hence inline (D-42).
+- Interpreter overhead 3.83 us per step (n = 6, m = 1, zero-cost model), O(N)
+  ratio 1.01; m = 13 costs 5.16 x m = 1 bare and 1.88 x with a 34 us model
+  (prompt: < 2 x).
+- Interpolant: 2e5 queries in 65.9 ms; errors first / interior / last interval
+  6.9e-15 / 7.0e-14 / 7.0e-14 relative - the boundary intervals are as good as
+  the interior because every window is anchored at its newest node.
+- Milne estimate (D-44c): estimate / true defect 0.19-0.22 at order 8 over
+  three decades of h, slope 11.22 (order + 3); costs 1.3 % of a 65 us step
+  (75 % of a 3.6 us bare step - the prompt's 2 % is a C figure).
+- Smoothness monitor on a J2 day: max ratio 1.27 to the trailing maximum, no
+  suspect; a 1e-5 m/s^2 step is flagged within M nodes and nowhere before.
+- Events: apsides of an e = 0.3 orbit located to 2.6e-9 / 5.7e-9 s (the
+  trajectory's error at h = 30 s, not the locator's); ten ascending nodes to
+  1e-8 s; |g| at every located event < 1e-12 of its scale; **4.0 event
+  evaluations per event beyond the bracket** (prompt: < 12).
+- Reseed: "interpolate" costs exactly order + 1 evaluations at orders 4, 8,
+  12; a step change 60 -> 30 s ends at 1.23e-8 m against 2.13e-9 m for the
+  pure h = 30 arc and 1.58e-7 m coarsened - all three at the Kepler truth's
+  own 1e-9 .. 1e-7 m roundoff floor, so the L4.7 "factor of 2" is asserted
+  against a 1e-6 m floor, not the ratio; "restart" at a side-aware 1e-5
+  m/s^2 discontinuity: 5.78e-7 m against 0.314 m stepping across (543 x);
+  Phi continuous through a restart to 1e-9 relative; **restart overhead at
+  h = 5 s and 15-minute buckets: 41 evaluations x 96 = 11.4 %** of the PECE
+  base cost (acceptance: < 15 %).
+
+**Decisions.** D-41 (summed-form conventions, the explicit velocity
+predictor), D-42 (TwoSum inline), D-43 (order + 3 convergence of the summed
+form), D-44 (spellings; the shipped error constants are the wrong ones for the
+summed form's Milne device - open for L1.3).
+
+**Findings.** (1) The Milne constants, D-44c: found by seeding the sums
+consistently from the exact solution and measuring the one-step defect. (2) A
+discontinuity test must switch the force SIDE-AWARE between legs (a `t >= t0`
+inside the force puts the jump into the boundary node's own corrector and
+"restart" reads 0.18 m instead of 5.8e-7 m); the L5 driver switches segment
+models the same way. (3) `events` is a block opener for the structural lint
+(`classdef` event blocks): never a variable name. (4) The version-literal scan
+matches `4.2.2` in a Knuth section reference; cite chapters and theorems in
+words. (5) The apsides figure of 1e-9 s in L4.6 asks more of the integration
+than of the locator; asserted at 1e-8 s with the measured values in the
+comment. (6) The history form of `coreInterpolant` loses 1.2e-7 s at 7.5e8 s
+when the query is one absolute double: two-part queries (node, sigma), D-44b.
+(7) A smoothness reference by median flags smooth orbits twice per revolution;
+by trailing maximum it does not, D-44a. (8) `iBusy` must be contracting
+(-1e-6 r) or the seeded startup does not converge; a zero force does not
+exercise the corrector at all.
+
+**Deferred to L5/L6.** The non-monotonic-call proof, cond(Phi), the 1e-12 STM
+identities on the kernel, the `Solution`-level epoch invariance (0 vs 7.5e8 s
+through `Grid.offset`); the CI verdict for this branch (below, once the run
+exists).
+
+**CI verdict.** Pending: recorded here when the run on `l4/kernels` completes.
+
+**Debts.** D-44c (the error constants) stays open until L1.3 `coeffVerify`;
+the L1.2 absolute perf budgets (§5b) still make `Full` red on this machine.
+
+---
+
 ## 6. Progress tracker
 
 | Level | Name | Components | Status |
@@ -3623,7 +3734,7 @@ machine.
 | **L1** | Coefficients | 05, 06, 07 | ◐ **L1.1 and L1.2 DONE on the default gate** · L1.1 GREEN on CI 2026-08-24: 226/226 with the byte-for-byte gate passing · L1.2 first MCP run 2026-09-14 (§5b): default gate green, its two absolute [PERF] budgets fail on MATTHIASPC (open item in §5b) · L1.3 `coeffVerify` outstanding |
 | **L2** | Time | 08 | ☑ **DONE, both tiers** · default gate 353/353 on R2026a U4/Windows (MCP) and on CI run 34790238712, 2026-09-14, `tGrid` 19/19 · see §5b |
 | **L3** | The dynamics interface | 09, 10, 11, 24 | ☑ **DONE, both tiers** · default gate 394/394 on R2026a U4/Windows (MCP) and on CI run 34790861171, 2026-09-14; 43 new points across `tGjDynamics`, `tReference`, `tVariational`, `tEncke` · see §5c, D-37..D-40 |
-| **L4** | Numerical kernels | 12, 13, 14, 15, 16, 17, 18 | ☐ |
+| **L4** | Numerical kernels | 12, 13, 14, 15, 16, 17, 18 | ◐ **DONE on Tier A, CI pending** · default gate 444/444 on R2026a U4/Windows (MCP), 2026-09-14; 57 new points across seven classes; the Milne error constants stay open for L1.3 (D-44c) · see §5d, D-41..D-44 |
 | **L5** | Planning | 46 | ☐ |
 | **L6** | Driver and results | 19, 20, 21, 22 | ☐ |
 | **L7** | Diagnostics | 27, 28, 29 | ☐ |

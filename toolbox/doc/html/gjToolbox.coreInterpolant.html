@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.coreInterpolant</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.coreInterpolant</h1>
+<p class="lead">Dense output from the integrator's own interpolating polynomial.</p>
+<pre>COREINTERPOLANT Dense output from the integrator's own interpolating polynomial.
+  Between the nodes the trajectory is given by the polynomial P through
+  the M accelerations of a window, integrated once for the velocity and
+  twice for the position from an anchor node j of that window (handover
+  L4.4, decision D-08):
+    v(u) = v_j + h   [F(u) - F(j)] . a
+    r(u) = r_j + h (u - j) v_j + h^2 [G(u) - G(j) - (u - j) F(j)] . a
+  with F_k(u) = int_0^u L_k, G_k(u) = int_0^u F_k the exact polynomials of
+  C.interp (local index u from the window's node 0, D-35), L_k the
+  Lagrange basis on the window nodes, and A(u) = P(u) = L(u) . a. The
+  result is CONSISTENT (v is exactly dr/dt and a exactly dv/dt), of the
+  same order as the integration, O(1) per query and needs no force
+  evaluation. Exact reproduction at the nodes needs no snapping: at u = j
+  the brackets vanish identically.
+</pre>
+<h2>TWO FORMS</h2>
+<pre>    From a KERNEL STATE (gjToolbox.coreStartup / coreStep): the window is
+    the state's ring buffer, the anchor its newest node, and the query
+    is sigma in the LAST step, node (n-1) + sigma. Extrapolation up to
+    one step beyond either end of the window is allowed for event
+    refinement; further out is a warning, never an error.
+    From a HISTORY (the .nodes .R .V .A of coreStep's out, plus .h): the
+    query is TWO-PART, an integer node k and a fraction sigma, never an
+    absolute time (rule R3: a query at 7.5e8 s held in one double has a
+    resolution of 1.2e-7 s, 0.8 mm along track; the driver converts a
+    two-part time through gjToolbox.Grid.indexOf). Each interval [k, k+1]
+    is served by the window ending at k + top, i.e. centred on the
+    interval, where the Lebesgue constant of the M-node polynomial is
+    smallest; the first and last intervals of the history, where no such
+    window exists, use the nearest available one (the regression against
+    v1.8's defect F-02 is measured in tInterpolant).
+</pre>
+<h2>SYNTAX</h2>
+<pre>    [R, V, A] = gjToolbox.coreInterpolant(state, C, sigma)
+    [R, V, A] = gjToolbox.coreInterpolant(hist, C, k, sigma)
+    [R, V, A] = gjToolbox.coreInterpolant(..., Extrapolation = steps)
+</pre>
+<h2>INPUTS</h2>
+<pre>    source  struct  [1 x 1]  A kernel state (fields .A .head .r .v .node
+                             .h .M .nodes) or a history (fields .nodes
+                             [1 x K] grid indices, .R .V .A [n x m x K],
+                             .h). Which one is decided by the presence
+                             of .head.
+    C       struct  [1 x 1]  gjToolbox.coeffTables(order), matching.
+    query   double  [1 x Q]  State form: sigma, fractional position in
+                             the last step (0 = node n-1, 1 = node n).
+                             History form: k, the integer grid index of
+                             each query's node.
+    sigma   double  [1 x Q]  History form only: the fraction of the step
+                             after node k, 0 &lt;= sigma &lt; 1 normally
+                             (values outside are served as extrapolation
+                             of that node's window, see Extrapolation).
+</pre>
+<h2>OPTIONS</h2>
+<pre>    Extrapolation  double  [1 x 1]  Steps beyond the window's span that
+                                    are served without a warning.
+                                    Default 1.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    R, V, A  double  [n x m x Q]  Position, velocity, acceleration at the
+                                  queries, m, m/s, m/s^2. V and A are
+                                  computed only when requested.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:interpolant:order     C.M does not match the source's window.
+    gjToolbox:interpolant:history   The history has fewer than M nodes,
+                                    k is not integer or sigma missing, or
+                                    a query lies outside the history by
+                                    more than Extrapolation steps.
+  Warnings:
+    gjToolbox:interpolant:extrapolation   A state-form query lies more
+                                          than Extrapolation steps beyond
+                                          the window (rule: the
+                                          polynomial is still evaluated).
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    One Horner evaluation of the M polynomials F and G at every u
+    (matrix form, all queries at once), then one product with the
+    (n*m)-by-M window per group of queries sharing a window. History
+    queries are grouped by their bracketing interval; each group uses one
+    window and one anchor.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    [state, out] = gjToolbox.coreStep(dyn, g, state, C, struct());
+    [R, V] = gjToolbox.coreInterpolant(state, C, [0.25 0.5 0.75]);
+    hist = struct('nodes', out.nodes, 'R', out.R, 'V', out.V, 'A', out.A, ...
+        'h', g.Step);
+    k = g.indexOf([100 250 333.3]);              % fractional grid indices
+    [R, V] = gjToolbox.coreInterpolant(hist, C, floor(k), k - floor(k));
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson
+    integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
+
+  See also GJTOOLBOX.CORESTEP, GJTOOLBOX.COEFFTABLES, GJTOOLBOX.COREEVENTS.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

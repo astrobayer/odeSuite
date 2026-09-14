@@ -30,6 +30,13 @@ function C = coeffTables(order)
 %         .a   double [M x (M+2)]  row k is the double integral, likewise
 %         .bT  double [(M+1) x M]  pre-transposed, so the interpolant is one
 %         .aT  double [(M+2) x M]  matrix multiply and no transpose per call
+%       .extrap             double [1 x M]  Lagrange weights extrapolating
+%                                   the window's accelerations to the node
+%                                   after it (closed-form products, D-41)
+%       .bPredictExplicit   double [1 x M]  bPredict + extrap/2: the row the
+%                                   stepper uses with s_n + a_n/2, exact for
+%                                   polynomials of degree <= order (D-41)
+%       .bPredictExplicitT  double [M x 1]  pre-transposed
 %
 %     THE PRE-TRANSPOSED COPIES EXIST BECAUSE OF WHERE THEY ARE USED. A
 %     transpose is cheap; a transpose inside the step loop is paid once per
@@ -120,4 +127,22 @@ interp.a = C.interpA;
 interp.bT = C.interpB.';
 interp.aT = C.interpA.';
 C.interp = interp;
+
+% The EXPLICIT velocity predictor (decision D-41). The shipped bPredict row
+% is exact relative to the full s_{n+1}, which contains the unknown
+% a_{n+1}; folding half the Lagrange extrapolation of the window to the new
+% node into the row makes the predictor explicit and still exact for every
+% polynomial of degree <= order. Closed-form products of integer node
+% differences: nothing is solved.
+nodes = C.nodes;
+M = C.M;
+target = nodes(end) + 1;
+ell = zeros(1, M);
+for k = 1:M
+    others = nodes([1:k - 1, k + 1:M]);
+    ell(k) = prod((target - others) ./ (nodes(k) - others));
+end
+C.extrap = ell;
+C.bPredictExplicit = C.bPredict + 0.5 * ell;
+C.bPredictExplicitT = C.bPredictExplicit.';
 end

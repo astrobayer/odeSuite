@@ -25,6 +25,24 @@ D-10), and `buildtool check` fails if any source file hard-codes one.
 
 ## [Unreleased]
 
+### Added - level L4, Numerical kernels (2026-09-14)
+
+- `gjToolbox.compensated` (TwoSum, decision D-42), `gjToolbox.coeffTables`
+  extended with the explicit velocity predictor and the extrapolation weights
+  (D-41).
+- `gjToolbox.coreStartup` (centred, one-sided and seeded startup),
+  `gjToolbox.coreStep` (the summed Gauss-Jackson step: ring buffer, PECE or
+  converged corrector, inline Milne estimate, restart poll),
+  `gjToolbox.coreInterpolant` (dense output from the kernel state or a stored
+  history), `gjToolbox.coreLte` and `gjToolbox.coreSmoothness` (D-44),
+  `gjToolbox.coreEvents` (Brent on the interpolant, budgeted),
+  `gjToolbox.coreReseed` (interpolate / restart / carry at a boundary).
+- Tests: `tCompensated`, `tStartup`, `tStep`, `tInterpolant`, `tLte`,
+  `tEvents`, `tReseed`, the test double `gjTestSupport.naiveStep`; the
+  measured numbers are in handover section 5d.
+- Open: the shipped error constants are the per-row defects, not the summed
+  form's (D-44c); `coreLte` says so in its ACCURACY block.
+
 ### Added - level L3, The dynamics interface (2026-09-14)
 
 - `gjToolbox.DynamicsSource` - the frozen interface (five rules, the

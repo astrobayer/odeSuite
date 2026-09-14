@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.coreEvents</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.coreEvents</h1>
+<p class="lead">Locate events within the last step on the native interpolant.</p>
+<pre>COREEVENTS Locate events within the last step on the native interpolant.
+  Detects sign changes of an event function between the two newest nodes
+  of a kernel state and refines each one on the fractional index sigma
+  with Brent's method, evaluating the trajectory through
+  gjToolbox.coreInterpolant so that the located r and v come from ONE
+  polynomial and are consistent (handover L4.6). The tolerance is on
+  sigma, never on absolute time (rule R3, defect F-01): |dsigma| &lt; 4 eps.
+  Brent needs ~8 iterations where bisection needs ~50; each iteration is
+  one interpolant evaluation and one event-function call, counted as
+  phase "event" when a Budget is given.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    [te, ye, ie, stop] = gjToolbox.coreEvents(eventFcn, state, C, tPrev, tCurr)
+    [...] = gjToolbox.coreEvents(..., Budget = b, MaxIter = 100)
+</pre>
+<h2>INPUTS</h2>
+<pre>    eventFcn  function_handle  [value, isterminal, direction] =
+                               eventFcn(t, r, v), MATLAB's ODE convention:
+                               value [E x 1] (or [1 x E]), isterminal and
+                               direction likewise; direction +1 locates
+                               rising crossings, -1 falling, 0 both. r and
+                               v are [n x 1], the trajectory column.
+    state     struct  [1 x 1]  A kernel state after a step (the newest
+                               node is node n, the step is [n-1, n]).
+    C         struct  [1 x 1]  gjToolbox.coeffTables(order).
+    tPrev     double  [1 x 1]  Offset of node n-1, s (what eventFcn sees).
+    tCurr     double  [1 x 1]  Offset of node n, s; tCurr - tPrev must
+                               equal state.h.
+</pre>
+<h2>OPTIONS</h2>
+<pre>    Budget   gjToolbox.Budget [1 x 1]  Counts every eventFcn call as one
+                                       evaluation in phase "event".
+                                       Default []: not counted.
+    MaxIter  double  [1 x 1]           Brent iterations per event before
+                                       gjToolbox:events:noConvergence.
+                                       Default 100.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    te    double  [1 x L]  Event times as offsets, tPrev + sigma h, in
+                           order of occurrence; events after the first
+                           terminal one are dropped.
+    ye    struct  [1 x 1]  .r, .v double [n x L] the interpolated state
+                           at each event; .sigma double [1 x L].
+    ie    double  [1 x L]  Index of the event function component.
+    stop  logical [1 x 1]  A terminal event was located: the driver
+                           halts and truncates the history at te(end).
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:events:shape          eventFcn did not return three
+                                    conformable vectors.
+    gjToolbox:events:step           tCurr - tPrev is not state.h.
+    gjToolbox:events:noConvergence  Brent did not reach the tolerance in
+                                    MaxIter iterations (a non-continuous
+                                    event function).
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    Values at sigma = 0 and 1 from the interpolant; a crossing is g0 &lt; 0
+    &lt;= g1 (rising) or g0 &gt; 0 &gt;= g1 (falling) with direction honoured; an
+    exact zero at sigma = 0 belongs to the previous step and is not
+    reported. Brent (1973): inverse quadratic interpolation with secant
+    and bisection safeguards on [0, 1], stopping when the bracket is
+    below 4 eps or the value is exactly zero. Located events are sorted
+    by sigma and cut after the first terminal one.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    ev = @(t, r, v) deal(dot(r, v), 0, 1);        % perigee: r.v rises through 0
+    [te, ye, ie, stop] = gjToolbox.coreEvents(ev, state, C, (n-1)*h, n*h);
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Brent, R. P. (1973). Algorithms for Minimization without Derivatives,
+    Prentice-Hall, chapter 4.
+
+  See also GJTOOLBOX.COREINTERPOLANT, GJTOOLBOX.CORESTEP.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

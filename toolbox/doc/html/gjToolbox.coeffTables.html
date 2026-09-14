@@ -41,6 +41,13 @@
         .a   double [M x (M+2)]  row k is the double integral, likewise
         .bT  double [(M+1) x M]  pre-transposed, so the interpolant is one
         .aT  double [(M+2) x M]  matrix multiply and no transpose per call
+      .extrap             double [1 x M]  Lagrange weights extrapolating
+                                  the window's accelerations to the node
+                                  after it (closed-form products, D-41)
+      .bPredictExplicit   double [1 x M]  bPredict + extrap/2: the row the
+                                  stepper uses with s_n + a_n/2, exact for
+                                  polynomials of degree &lt;= order (D-41)
+      .bPredictExplicitT  double [M x 1]  pre-transposed
 
     THE PRE-TRANSPOSED COPIES EXIST BECAUSE OF WHERE THEY ARE USED. A
     transpose is cheap; a transpose inside the step loop is paid once per

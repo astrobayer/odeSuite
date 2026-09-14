@@ -113,7 +113,9 @@
 <h2>METHODS</h2>
 <pre>    Dynamics      Constructor. INPUTS src (function_handle or
                   gjToolbox.DynamicsSource); Binding string ("auto" |
-                  "scalar" | "vectorized" | "mex", default "auto");
+                  "scalar" | "vectorized" | "mex" | "native", default
+                  "auto"; "native" is documented and refused until the
+                  stepping kernel of issue #31 round 2 exists);
                   Budget gjToolbox.Budget (optional, one is made);
                   ValidateGradient logical (default true);
                   GradientTolerance double (default 1e-6, relative);
@@ -146,9 +148,17 @@
                                         configured, not a callable model.
     gjToolbox:dynamics:source           SRC is neither a function handle
                                         nor a gjToolbox.DynamicsSource.
-    gjToolbox:dynamics:binding          An unknown binding, or "mex"
+    gjToolbox:dynamics:binding          An unknown binding; "mex"
                                         requested from a source that
-                                        declares no MEX entry point.
+                                        declares no MEX entry point; or
+                                        "native" requested at all, which
+                                        needs the stepping kernel that
+                                        issue #31 round 2 builds. The
+                                        message says whether the
+                                        source's NativeEntry is well
+                                        formed, so the contract can be
+                                        developed against before the
+                                        consumer of it exists.
     gjToolbox:dynamics:shapeChanged     The acceleration changed shape
                                         after the first call.
     gjToolbox:dynamics:nonFinite        The acceleration is NaN or Inf.

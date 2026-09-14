@@ -107,6 +107,31 @@
       NEITHER Solution.eval NOR EVENT LOCATION CALLS accel(). Both read
       the integrator's own interpolant, so locating fifty events costs
       no force evaluations and no data access whatsoever.
+
+    AND WHAT A NATIVE STEPPER PROMISES A NATIVE MODEL, over and above all
+    of the above, which continues to hold word for word in C:
+      THE COST IS THE SAME COST. One predictor evaluation and one per
+      corrector iteration per step, exactly as the MATLAB kernel charges,
+      and the native step returns the number it charged so the caller
+      compares it against the plan rather than trusting it.
+      THE ANSWER IS NOT PROMISED BITWISE against the MATLAB kernel, and
+      saying otherwise would be the easiest lie in this file. MATLAB
+      contracts the difference window with a matrix product and the C
+      kernel with a Neumaier-compensated loop; two summation orders do
+      not give one answer. What IS promised is agreement at the level
+      decision D-73 measured, 10.2 ulp over 200 steps against the
+      exactly-rounded mirror, and a test that says so rather than a
+      tolerance that hides it.
+      THE STARTUP STAYS IN MATLAB. gjToolbox.coreStartup runs once per
+      arc and carries the subtlety - the backward Runge-Kutta seed, the
+      iterated refinement, the off-node half-steps - while the stepping
+      loop carries the cost. Porting the loop and not the startup is
+      where the whole measured gain of D-78 lives.
+      A NON-ZERO STATUS ABANDONS THE STEP. The model's own refusal
+      (GJ_NATIVE_EDOMAIN and friends) and a non-finite acceleration are
+      the native twins of gjToolbox:dynamics:nonFinite: both stop the
+      run at the evaluation that produced them, naming t, rather than
+      integrating a value the model disclaimed.
 </pre>
 <h2>SYNTAX</h2>
 <pre>    classdef MySource &lt; gjToolbox.DynamicsSource
@@ -163,6 +188,47 @@
                                     source gets for free. Only the
                                     source knows which it is, which is
                                     why the integrator refuses to guess.
+    NativeEntry    struct  [1 x 1] | []  A COMPILED force model's entry
+                                    point, for the native stepping kernel
+                                    of decision D-74. Empty - the default
+                                    and the right answer for almost every
+                                    source - means the model is reached
+                                    through MATLAB, which is the only way
+                                    that pays unless the model itself is
+                                    compiled. Fields, all four required
+                                    and no others:
+                                      .AbiVersion double [1x1]  the
+                                        contract the model was BUILT
+                                        against; must equal
+                                        NativeAbiVersion
+                                      .EntryPtr  uint64 [1x1]  the
+                                        address of a gj_native_entry
+                                        (csrc/gj_native.h). uint64 and
+                                        never double: an address above
+                                        2^53 loses its low bits in a
+                                        double without saying so
+                                      .StateSize double [1x1]  n the
+                                        model serves
+                                      .MaxColumns double [1x1]  the
+                                        widest n-by-m block it accepts
+                                    LIFETIME is the half that bites. The
+                                    entry and everything reachable from
+                                    it must be alive and must not MOVE
+                                    from the moment prepare() publishes
+                                    it until release() frees it; the
+                                    stepper allocates nothing and frees
+                                    nothing. AND IT CANNOT CROSS A WORKER
+                                    BOUNDARY: a pointer means something
+                                    only in the process that made it, so
+                                    a native entry is built inside
+                                    prepare(), on the worker, never in
+                                    the constructor whose value copy is
+                                    what parfor ships. That is rule 5
+                                    stated for native code.
+    NativeAbiVersion double [1x1]  (Constant) The contract version this
+                                    toolbox speaks. csrc/gj_native.h is
+                                    its authority; the two are compared
+                                    mechanically rather than remembered.
     IsPrepared     logical [1 x 1]  False until prepare() has run.
 </pre>
 <h2>METHODS</h2>
@@ -198,11 +264,22 @@
                   parameters. INPUTS none. OUTPUT spec struct [1x1].
     checkSpec     (Static) Validate a ParameterSpec. INPUT spec struct
                   [1x1]. OUTPUT none; errors on a malformed spec.
+    checkNativeEntry  (Static) Validate a NativeEntry. INPUTS entry
+                  struct [1x1]; n double [1x1] the state size the run
+                  needs (optional). OUTPUT none; errors on a malformed
+                  entry. EXPORTABLE ON PURPOSE, like the conformance
+                  harness: a force-model author runs it on the entry they
+                  just built and gets the verdict the stepper will reach.
+                  Its C twin is gj_native_check() in csrc/gj_native.h.
     requirePrepared  Guard for a subclass's accel(). INPUT obj. OUTPUT
                   none; errors gjToolbox:dynamics:notPrepared.
 </pre>
 <h2>ERRORS</h2>
-<pre>    gjToolbox:dynamics:notPrepared      accel() was called on a source
+<pre>    gjToolbox:dynamics:nativeEntry  A NativeEntry is malformed: wrong
+                                    fields, a version skew, an EntryPtr
+                                    that is not a nonzero uint64, or a
+                                    StateSize the run cannot use.
+    gjToolbox:dynamics:notPrepared      accel() was called on a source
                                         that prepare() has not seen.
     gjToolbox:dynamics:noGradient       gradient() was called on a source
                                         whose hasGradient() is false.

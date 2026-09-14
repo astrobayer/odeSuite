@@ -435,6 +435,43 @@ rebuilt from the interpolant for $M$ evaluations. Only the model knows
 which it is, so the integrator never guesses, and the conservative reading
 is the one a silent source gets.
 
+\paragraph{A native force model, and what it is promised in return.}
+Decision D-74 settled that a native stepping kernel pays only when the force
+model is native too: a MEX stepper driving a MATLAB handle spends
+\texttt{mexCallMATLAB} once per evaluation, and that round trip costs more
+than the interpreter overhead the port removed. The other side is now
+compiled, so \texttt{csrc/gj\_native.h} fixes the contract between them.
+
+One pointer crosses the boundary, not a loose pair: a
+\texttt{gj\_native\_entry} carrying its own ABI version, the state size it
+serves, the widest block it accepts, the evaluation function and the model's
+prepared context. A struct that carries its own version and shape can be
+\emph{validated} before it is called, where two bare pointers can only be
+dereferenced and hoped about. The same rule --- \texttt{gj\_native\_check} in
+C, \texttt{DynamicsSource.checkNativeEntry} in MATLAB --- is compiled by both
+sides, and the version literal in the header is compared against the MATLAB
+one mechanically rather than remembered.
+
+Lifetime is the half of a native contract that bites. The entry and
+everything reachable from it must be alive and must not move from the moment
+\texttt{prepare} publishes it until \texttt{release} frees it; the stepper
+allocates nothing. And it cannot cross a worker boundary, because a pointer
+means something only in the process that made it --- so a native entry is
+built inside \texttt{prepare}, on the worker, never in the constructor whose
+value copy is what \texttt{parfor} ships.
+
+In return the stepper promises the same cost, one predictor evaluation and
+one per corrector iteration, returned as a count the caller checks rather
+than trusts; that a non-zero status or a non-finite acceleration abandons the
+step at the evaluation that produced it, naming $t$, rather than integrating
+a value the model disclaimed; and that the startup stays in MATLAB, where the
+subtlety is, while the loop --- where the cost is --- goes native. What it
+does \emph{not} promise is a bitwise match with the MATLAB kernel: MATLAB
+contracts the difference window with a matrix product and the C kernel with a
+Neumaier-compensated loop, and two summation orders do not give one answer.
+The promise is agreement at the level D-73 measured, 10.2\,ulp over 200
+steps.
+
 \paragraph{Validating a gradient against a finite difference has a floor.}
 The eager check of \texttt{gjToolbox.Dynamics} accepts a block when
 \begin{equation*}

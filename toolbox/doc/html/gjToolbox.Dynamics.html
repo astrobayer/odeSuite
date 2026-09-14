@@ -94,7 +94,13 @@
     ValidateGradient logical [1x1] Whether prepare() will check the
                                    supplied gradient against central
                                    differences.
-    GradientTolerance double [1x1] The relative bound that check uses.
+    GradientTolerance double [1x1] The RELATIVE bound that check uses.
+                                   It is one of two allowances: the
+                                   check also permits the roundoff of
+                                   the central difference itself, so a
+                                   block that is honestly smaller than
+                                   its own difference quotient's noise
+                                   is not failed for it. See ALGORITHM.
     GradientProbeEvals double [1x1] What that check cost, in force
                                    evaluations: 4n, once, at prepare
                                    time. It is NOT on the Budget, which
@@ -169,10 +175,24 @@
     follows the state instead of assuming metres.
 
     The eager gradient check compares the supplied Gr and Gv against the
-    same central differences at ONE probe state, and compares them
-    RELATIVELY, against the norm of the difference quotient. An absolute
-    comparison would pass a wrong gradient wherever the accelerations
-    happen to be small, which for an orbit is most of the time.
+    same central differences at ONE probe state. It accepts a block when
+
+        ||G - F||_F  &lt;=  GradientTolerance * ||F||_F  +  4 * floor
+
+    where FLOOR is the roundoff of the difference quotient itself,
+    eps * max(|A+|, |A-|) / (2h) collected in the same norm and measured
+    from the very accelerations that were differenced. The relative term
+    is what catches a wrong gradient wherever the accelerations happen to
+    be small, which for an orbit is most of the time. The absolute term
+    is what stops the check from grading its own instrument: a da/dv at
+    the relativistic level, 2.9e-12 s^-1 against an 8 m/s^2 acceleration,
+    sits one to two per cent BELOW the noise of a central difference over
+    a 0.04 m/s step, so no relative bound can describe it. A sign error
+    or a transpose moves the difference to about 2 * ||F||_F and is still
+    caught. The factor 4 assumes the force model's own evaluation is good
+    to a few units in the last place; a model that is not needs
+    GradientTolerance raised, and the error message reports the floor as
+    a relative figure so that choice is made on a number. Decision D-102.
 </pre>
 <h2>EXAMPLE</h2>
 <pre>    mu = 3.986004418e14;

@@ -228,6 +228,72 @@ classdef tGjDynamics < matlab.unittest.TestCase
                 'gjToolbox:dynamics:gradientMismatch');
         end
 
+        function tAnHonestlyTinyDadvSurvivesValidation(tc)
+            % [CONTRACT] Issue #29: the check must not grade its own
+            %   instrument.
+            %   A force model whose ONLY velocity dependence is
+            %   relativistic has |da/dv| = 2.9e-12 s^-1 against an 8 m/s^2
+            %   acceleration. The central difference of that acceleration
+            %   over the 0.04 m/s step carries a roundoff one to two per
+            %   cent of da/dv itself, so the agreement can never reach
+            %   1e-6 relative no matter how right the gradient is. It is
+            %   right: da/dv here is EXACTLY k * I by construction.
+            [src, ~] = iRelativisticSource();
+            dyn = iPrepared(src);
+            tc.verifyEqual(dyn.GradientMode, "analytic", ...
+                'the analytic gradient was rejected and replaced');
+            tc.verifyEqual(dyn.GradientProbeEvals, 12, ...
+                'the probe cost moved; D-55 fixes it at 4n');
+        end
+
+        function tASignErrorInATinyDadvIsStillCaught(tc)
+            % [CONTRACT] Having allowed the quotient's roundoff, does
+            %   anything still fail? A negated block does, at thirty times
+            %   the allowance, on a gradient that is itself barely above
+            %   the noise - which is what says the floor did not disarm
+            %   the check.
+            [~, parts] = iRelativisticSource();
+            flipped = @(t, r, v) deal(parts.Gr(r), -parts.Gv(numel(r)));
+            src = gjToolbox.FunctionHandleSource(parts.Accel, ...
+                Vectorized = "on", Gradient = flipped);
+            tc.verifyError(@() iPrepared(src), ...
+                'gjToolbox:dynamics:gradientMismatch');
+        end
+
+        function tTheNoiseFloorDoesNotReachTheDadrBlock(tc)
+            % [CONTRACT] Same model, a defect in da/dr instead.
+            %   da/dr is 2.4e-6 s^-2 against a floor of 8.0e-17, so the
+            %   absolute allowance is one part in seven thousand of the
+            %   relative one and the Gr check keeps every tooth it had.
+            [~, parts] = iRelativisticSource();
+            skewed = @(t, r, v) deal(iSkew(parts.Gr(r)), ...
+                parts.Gv(numel(r)));
+            src = gjToolbox.FunctionHandleSource(parts.Accel, ...
+                Vectorized = "on", Gradient = skewed);
+            tc.verifyError(@() iPrepared(src), ...
+                'gjToolbox:dynamics:gradientMismatch');
+        end
+
+        function tTheMismatchMessageReportsTheNoiseFloor(tc)
+            % [CONTRACT] The one number a reader needs to decide whether
+            %   raising GradientTolerance is honest or is hiding a defect.
+            mu = 3.986004418e14;
+            accel = @(t, R, V) -mu .* R ./ vecnorm(R) .^ 3;
+            wrongSign = @(t, r, v) deal( ...
+                -iTwoBodyGr(mu, r), zeros(numel(r)));
+            src = gjToolbox.FunctionHandleSource(accel, ...
+                Vectorized = "on", Gradient = wrongSign);
+            try
+                iPrepared(src);
+                tc.verifyFail('the injected sign error was not caught');
+            catch err
+                tc.verifyEqual(err.identifier, ...
+                    'gjToolbox:dynamics:gradientMismatch');
+                tc.verifyTrue(contains(err.message, 'noise floor'), ...
+                    'the message does not report the floor it allowed');
+            end
+        end
+
         function tDishonestHasGradientIsDetected(tc)
             % [CONTRACT] Rule 3: zeros are not a gradient.
             src = mockDynamicsSource(ClaimsGradient = true);
@@ -525,6 +591,26 @@ function dyn = iPrepared(src)
 %IPREPARED Construct and prepare, which is where the gradient is graded.
 dyn = gjToolbox.Dynamics(src);
 dyn = dyn.prepare(struct('Span', [0 1], 'StencilSpan', [0 1]));
+end
+
+% =========================================================================
+function [src, parts] = iRelativisticSource()
+%IRELATIVISTICSOURCE Two-body in r, a GRACE-sized da/dv in v.
+%   THE VELOCITY TERM IS LINEAR ON PURPOSE. da/dv is then exactly k * I
+%   with no modelling error of its own, so every digit the comparison
+%   disagrees by belongs to the central difference rather than to the
+%   gradient - which is the only way to measure an instrument with itself.
+%   k = 2.9e-12 s^-1 is the relativistic da/dv of the GRACE force model
+%   reported in issue #29.
+mu = 3.986004418e14;
+k = 2.9e-12;
+parts = struct( ...
+    'Accel', @(t, R, V) -mu .* R ./ vecnorm(R) .^ 3 + k .* V, ...
+    'Gr', @(r) iTwoBodyGr(mu, r), ...
+    'Gv', @(n) k * eye(n));
+honest = @(t, r, v) deal(parts.Gr(r), parts.Gv(numel(r)));
+src = gjToolbox.FunctionHandleSource(parts.Accel, ...
+    Vectorized = "on", Gradient = honest);
 end
 
 % =========================================================================

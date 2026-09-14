@@ -83,7 +83,13 @@ classdef Dynamics
 %     ValidateGradient logical [1x1] Whether prepare() will check the
 %                                    supplied gradient against central
 %                                    differences.
-%     GradientTolerance double [1x1] The relative bound that check uses.
+%     GradientTolerance double [1x1] The RELATIVE bound that check uses.
+%                                    It is one of two allowances: the
+%                                    check also permits the roundoff of
+%                                    the central difference itself, so a
+%                                    block that is honestly smaller than
+%                                    its own difference quotient's noise
+%                                    is not failed for it. See ALGORITHM.
 %     GradientProbeEvals double [1x1] What that check cost, in force
 %                                    evaluations: 4n, once, at prepare
 %                                    time. It is NOT on the Budget, which
@@ -158,10 +164,24 @@ classdef Dynamics
 %     follows the state instead of assuming metres.
 %
 %     The eager gradient check compares the supplied Gr and Gv against the
-%     same central differences at ONE probe state, and compares them
-%     RELATIVELY, against the norm of the difference quotient. An absolute
-%     comparison would pass a wrong gradient wherever the accelerations
-%     happen to be small, which for an orbit is most of the time.
+%     same central differences at ONE probe state. It accepts a block when
+%
+%         ||G - F||_F  <=  GradientTolerance * ||F||_F  +  4 * floor
+%
+%     where FLOOR is the roundoff of the difference quotient itself,
+%     eps * max(|A+|, |A-|) / (2h) collected in the same norm and measured
+%     from the very accelerations that were differenced. The relative term
+%     is what catches a wrong gradient wherever the accelerations happen to
+%     be small, which for an orbit is most of the time. The absolute term
+%     is what stops the check from grading its own instrument: a da/dv at
+%     the relativistic level, 2.9e-12 s^-1 against an 8 m/s^2 acceleration,
+%     sits one to two per cent BELOW the noise of a central difference over
+%     a 0.04 m/s step, so no relative bound can describe it. A sign error
+%     or a transpose moves the difference to about 2 * ||F||_F and is still
+%     caught. The factor 4 assumes the force model's own evaluation is good
+%     to a few units in the last place; a model that is not needs
+%     GradientTolerance raised, and the error message reports the floor as
+%     a relative figure so that choice is made on a number. Decision D-102.
 %
 %   EXAMPLE
 %     mu = 3.986004418e14;
@@ -502,10 +522,11 @@ classdef Dynamics
             % on, which is the one thing it must not depend on. Decision
             % D-55. The probe is still REPORTED, by GradientProbeEvals,
             % so the number is disclosed rather than hidden (rule R3).
-            [Fr, Fv] = obj.centralDifference(0, r, v, false);
+            [Fr, Fv, floorR, floorV] = obj.centralDifference( ...
+                0, r, v, false);
             obj.GradientProbeEvals = 4 * n;
-            iCompare(Gr, Fr, tol, 'Gr = da/dr', class(obj.Source));
-            iCompare(Gv, Fv, tol, 'Gv = da/dv', class(obj.Source));
+            iCompare(Gr, Fr, tol, floorR, 'Gr = da/dr', class(obj.Source));
+            iCompare(Gv, Fv, tol, floorV, 'Gv = da/dv', class(obj.Source));
         end
 
         function [Gr, Gv, Gp] = finiteDifference(obj, t, r, v)
@@ -514,7 +535,8 @@ classdef Dynamics
             Gp = zeros(numel(r), 0);
         end
 
-        function [Gr, Gv] = centralDifference(obj, t, r, v, bill)
+        function [Gr, Gv, floorR, floorV] = centralDifference( ...
+                obj, t, r, v, bill)
             %CENTRALDIFFERENCE Partials by central differences, batched.
             %   ONE VECTORISED CALL PER SIDE where the binding allows it:
             %   2n scalar calls per gradient would dominate the budget of
@@ -525,6 +547,14 @@ classdef Dynamics
             %   fallback gradient during a run is integration work and is
             %   billed; the one-off validation probe at prepare time is
             %   not (decision D-55).
+            %
+            %   FLOORR and FLOORV are the ROUNDOFF FLOOR of each block: how
+            %   large the difference quotient's own error is, in the same
+            %   units as the block, measured from the accelerations that
+            %   were actually differenced rather than assumed. A caller
+            %   that compares an analytic gradient against these quotients
+            %   cannot ask for agreement below this number, because below
+            %   it the quotient is noise (decision D-102, issue #29).
             if nargin < 5
                 bill = true;
             end
@@ -549,6 +579,7 @@ classdef Dynamics
                 obj.countCall(n);
             end
             Gr = (Ap - Am) ./ (2 * hr.');
+            floorR = iNoiseFloor(Ap, Am, hr);
 
             Vp = repmat(v, 1, n) + diag(hv);
             Vm = repmat(v, 1, n) - diag(hv);
@@ -560,6 +591,7 @@ classdef Dynamics
                 obj.countCall(n);
             end
             Gv = (Bp - Bm) ./ (2 * hv.');
+            floorV = iNoiseFloor(Bp, Bm, hv);
         end
 
         function checkResult(~, A, R, t)
@@ -594,28 +626,70 @@ classdef Dynamics
 end
 
 % =========================================================================
-function iCompare(analytic, numeric, tol, name, srcName)
-%ICOMPARE Relative agreement, or a message that says which one is wrong.
-%   RELATIVE, against the norm of the difference quotient. An absolute
-%   comparison passes a wrong gradient wherever the accelerations happen to
-%   be small, which for an orbit is most of the time.
+function f = iNoiseFloor(Aplus, Aminus, h)
+%INOISEFLOOR How large the difference quotient's OWN error is.
+%   THE QUOTIENT IS A DIFFERENCE OF TWO NEARLY EQUAL NUMBERS divided by a
+%   small step, so its accuracy is bounded by the accuracy of the two
+%   accelerations, not by the step. Each evaluation carries at least the
+%   rounding of its own result, eps * |A|; the subtraction cannot recover
+%   it; dividing by 2h amplifies it by 1 / (2h). That is this number, per
+%   entry, collected in the same Frobenius norm the comparison uses.
+%
+%   IT IS MEASURED, NOT DECLARED (rule R3): the accelerations are the ones
+%   that were actually evaluated and H is the step that was actually taken,
+%   so a model at any scale, in any units, gets its own floor.
+f = norm(eps * max(abs(Aplus), abs(Aminus)) ./ (2 * h.'), 'fro');
+end
+
+% =========================================================================
+function iCompare(analytic, numeric, tol, noiseFloor, name, srcName)
+%ICOMPARE Agreement, or a message that says which one is wrong.
+%   TWO ALLOWANCES, ADDED, because two different errors bound this
+%   difference and either one of them can dominate (rule R6).
+%
+%   TOL * NORM(NUMERIC) is the relative one. An absolute comparison alone
+%   would pass a wrong gradient wherever the accelerations happen to be
+%   small, which for an orbit is most of the time.
+%
+%   NOISEFACTOR * NOISEFLOOR is the absolute one, and it is what issue #29
+%   is about. A block whose entries sit at or below the roundoff of the
+%   central difference itself - the relativistic da/dv of a GRACE force
+%   model is 2.9e-12 s^-1 against an 8 m/s^2 acceleration, which is one to
+%   two per cent of the quotient's own noise - cannot be measured by this
+%   instrument at all. Demanding a relative agreement there grades the
+%   FINITE DIFFERENCE, not the gradient: the analytic Gv that failed at
+%   1.0e-2 relative agreed with a central difference of the relativistic
+%   term alone to 7e-10. Adding the floor lets a gradient be as small as
+%   it honestly is; it does not let a WRONG one through, because a sign
+%   error moves the difference to 2 * norm(numeric), which is far above
+%   the floor whenever the block is above the noise at all.
+%
+%   THE FACTOR IS 4 AND IT IS A CLAIM: that the force model's own
+%   evaluation is correct to a few units in the last place. A model that
+%   is not - a long unsorted sum, a badly conditioned recursion - needs
+%   GradientTolerance raised instead, and the message below reports the
+%   floor as a relative figure so that decision can be taken on a number.
+noiseFactor = 4;
 scale = max(norm(numeric, 'fro'), realmin);
-err = norm(analytic - numeric, 'fro') / scale;
-if err <= tol
+err = norm(analytic - numeric, 'fro');
+allowed = tol * scale + noiseFactor * noiseFloor;
+if err <= allowed
     return
 end
 extra = '';
-if norm(analytic.' - numeric, 'fro') / scale <= tol
+if norm(analytic.' - numeric, 'fro') <= allowed
     extra = ' The TRANSPOSE agrees, so the block is transposed.';
-elseif norm(analytic + numeric, 'fro') / scale <= tol
+elseif norm(analytic + numeric, 'fro') <= allowed
     extra = ' The NEGATIVE agrees, so the sign is wrong.';
 end
 error('gjToolbox:dynamics:gradientMismatch', ...
     ['%s: %s disagrees with central differences by %.3g relative, ' ...
-     'against a tolerance of %.3g.%s A wrong gradient yields a ' ...
-     'plausible state transition matrix and a biased least squares, ' ...
-     'which is why it is caught at construction.'], ...
-    srcName, name, err, tol, extra);
+     'against a tolerance of %.3g and a finite-difference noise floor ' ...
+     'of %.3g relative.%s A wrong gradient yields a plausible state ' ...
+     'transition matrix and a biased least squares, which is why it is ' ...
+     'caught at construction.'], ...
+    srcName, name, err / scale, tol, ...
+    noiseFactor * noiseFloor / scale, extra);
 end
 
 % =========================================================================

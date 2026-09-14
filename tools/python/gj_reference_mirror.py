@@ -97,3 +97,74 @@ def relative_error(a, b):
     den = math.sqrt(sum(b[i][j] ** 2
                         for i in range(len(b)) for j in range(len(b[0]))))
     return num / max(den, 1e-300)
+
+
+# ===========================================================================
+# The eager gradient check of gjToolbox.Dynamics, and its noise floor.
+#
+# WHY IT IS MIRRORED AT ALL.  The check is an instrument, and issue #29 is
+# the report that the instrument measured itself: for a force model whose
+# only velocity dependence is relativistic, the central difference of da/dv
+# is noisier than da/dv is large, so no relative bound can describe the
+# agreement.  The criterion that replaces it is arithmetic, and Tier B can
+# measure arithmetic before MATLAB ever sees it.
+# ===========================================================================
+EPS = 2.220446049250313e-16
+NOISE_FACTOR = 4
+
+
+def _fro(M):
+    return math.sqrt(sum(x * x for row in M for x in row))
+
+
+def _noise_floor(a_plus, a_minus, steps):
+    """The roundoff of the difference quotient, in the block's own units.
+
+    Each evaluation carries at least the rounding of its own result,
+    eps * |A|; the subtraction cannot recover it; dividing by 2h amplifies
+    it by 1 / (2h).  Measured from the accelerations that were actually
+    differenced - the same rule gjToolbox.Dynamics.centralDifference uses.
+    """
+    n = len(steps)
+    return _fro([[EPS * max(abs(a_plus[i][j]), abs(a_minus[i][j]))
+                  / (2 * steps[j]) for j in range(n)]
+                 for i in range(len(a_plus))])
+
+
+def central_difference_blocks(accel, r, v):
+    """Gr, Gv and their noise floors, exactly as Dynamics computes them.
+
+    ACCEL takes (r, v) and returns a list of n accelerations.  Returns
+    (Fr, Fv, floor_r, floor_v).
+    """
+    step = EPS ** (1 / 3)
+    n = len(r)
+    hr = [step * max(abs(r[j]), _norm(r) / n) for j in range(n)]
+    hv = [step * max(abs(v[j]), _norm(v) / n) for j in range(n)]
+
+    def block(x, h, plug):
+        plus, minus = [], []
+        for j in range(n):
+            xp, xm = list(x), list(x)
+            xp[j] += h[j]
+            xm[j] -= h[j]
+            plus.append(accel(*plug(xp)))
+            minus.append(accel(*plug(xm)))
+        # plus[j][i] is column j, row i; transpose into the block layout
+        ap = [[plus[j][i] for j in range(n)] for i in range(n)]
+        am = [[minus[j][i] for j in range(n)] for i in range(n)]
+        G = [[(ap[i][j] - am[i][j]) / (2 * h[j]) for j in range(n)]
+             for i in range(n)]
+        return G, _noise_floor(ap, am, h)
+
+    Fr, floor_r = block(r, hr, lambda x: (x, v))
+    Fv, floor_v = block(v, hv, lambda x: (r, x))
+    return Fr, Fv, floor_r, floor_v
+
+
+def gradient_accepted(analytic, numeric, tol, noise_floor,
+                      factor=NOISE_FACTOR):
+    """The criterion of decision D-102: relative allowance plus the floor."""
+    err = _fro([[analytic[i][j] - numeric[i][j] for j in range(len(numeric[0]))]
+                for i in range(len(numeric))])
+    return err <= tol * _fro(numeric) + factor * noise_floor

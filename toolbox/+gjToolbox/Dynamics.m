@@ -102,7 +102,9 @@ classdef Dynamics
 %   METHODS
 %     Dynamics      Constructor. INPUTS src (function_handle or
 %                   gjToolbox.DynamicsSource); Binding string ("auto" |
-%                   "scalar" | "vectorized" | "mex", default "auto");
+%                   "scalar" | "vectorized" | "mex" | "native", default
+%                   "auto"; "native" is documented and refused until the
+%                   stepping kernel of issue #31 round 2 exists);
 %                   Budget gjToolbox.Budget (optional, one is made);
 %                   ValidateGradient logical (default true);
 %                   GradientTolerance double (default 1e-6, relative);
@@ -135,9 +137,17 @@ classdef Dynamics
 %                                         configured, not a callable model.
 %     gjToolbox:dynamics:source           SRC is neither a function handle
 %                                         nor a gjToolbox.DynamicsSource.
-%     gjToolbox:dynamics:binding          An unknown binding, or "mex"
+%     gjToolbox:dynamics:binding          An unknown binding; "mex"
 %                                         requested from a source that
-%                                         declares no MEX entry point.
+%                                         declares no MEX entry point; or
+%                                         "native" requested at all, which
+%                                         needs the stepping kernel that
+%                                         issue #31 round 2 builds. The
+%                                         message says whether the
+%                                         source's NativeEntry is well
+%                                         formed, so the contract can be
+%                                         developed against before the
+%                                         consumer of it exists.
 %     gjToolbox:dynamics:shapeChanged     The acceleration changed shape
 %                                         after the first call.
 %     gjToolbox:dynamics:nonFinite        The acceleration is NaN or Inf.
@@ -230,8 +240,15 @@ classdef Dynamics
             %DYNAMICS Wrap a source or a handle, and resolve the binding.
             arguments
                 src
+                % "native" IS ADMITTED HERE AND REFUSED BELOW, deliberately.
+                % Leaving it out of the member list would refuse it with
+                % MATLAB:validators:mustBeMember - an identifier that says
+                % the word is unknown, when in fact it is known, documented,
+                % and waiting on the kernel of issue #31 round 2. The
+                % difference matters to whoever types it.
                 opt.Binding (1, 1) string {mustBeMember(opt.Binding, ...
-                    ["auto", "scalar", "vectorized", "mex"])} = "auto"
+                    ["auto", "scalar", "vectorized", "mex", ...
+                     "native"])} = "auto"
                 opt.Budget = []
                 opt.ValidateGradient (1, 1) logical = true
                 opt.GradientTolerance (1, 1) double ...
@@ -397,6 +414,22 @@ classdef Dynamics
             hasMex = isprop(obj.Source, 'MexEntry') && ...
                 ~isempty(obj.Source.MexEntry);
             switch requested
+                case "native"
+                    % THE DECLARATION IS VALIDATED, THE STEPPER IS NOT
+                    % BUILT. Round 1 of issue #31 publishes the contract so
+                    % the force-model toolbox can compile against it; the
+                    % MEX stepping kernel that consumes it is round 2. The
+                    % honest behaviour in between is to refuse and say so.
+                    % Accepting the binding and quietly routing through
+                    % MATLAB would give the caller the interpreter's speed
+                    % under the native path's name, which is the one
+                    % outcome a performance option must never produce
+                    % (rule R4).
+                    iRefuseNative(obj.Source);   % always throws
+                    binding = requested;         % unreachable; every path
+                                                 % assigns, so the analyzer
+                                                 % has nothing to read as
+                                                 % possibly unset
                 case "mex"
                     if ~hasMex
                         error('gjToolbox:dynamics:binding', ...
@@ -408,6 +441,10 @@ classdef Dynamics
                     end
                     binding = "mex";
                 case "auto"
+                    % "auto" DOES NOT PICK NATIVE, and will not until the
+                    % stepper exists. An option that silently became the
+                    % default the day a source grew a property is how a run
+                    % changes its arithmetic without anybody choosing.
                     if hasMex
                         binding = "mex";
                     elseif isprop(obj.Source, 'Vectorized') && ...
@@ -690,6 +727,32 @@ error('gjToolbox:dynamics:gradientMismatch', ...
      'caught at construction.'], ...
     srcName, name, err / scale, tol, ...
     noiseFactor * noiseFloor / scale, extra);
+end
+
+% =========================================================================
+function iRefuseNative(src)
+%IREFUSENATIVE Binding = "native" was asked for before there is a stepper.
+%   THE MESSAGE NAMES WHAT DOES EXIST, because a refusal that only says no
+%   sends the reader to the source code to find out what to do instead.
+entry = [];
+if isprop(src, 'NativeEntry')
+    entry = src.NativeEntry;
+end
+if isempty(entry)
+    detail = sprintf('%s declares no NativeEntry', class(src));
+else
+    detail = sprintf(['%s declares a NativeEntry, and it is well ' ...
+        'formed'], class(src));
+    gjToolbox.DynamicsSource.checkNativeEntry(entry);
+end
+error('gjToolbox:dynamics:binding', ...
+    ['Binding = "native" needs the native stepping kernel, which is not ' ...
+     'built yet: round 1 of issue #31 publishes the CONTRACT ' ...
+     '(csrc/gj_native.h and DynamicsSource.NativeEntry) so a compiled ' ...
+     'force model can be written against it, and the MEX stepper that ' ...
+     'consumes it is round 2. %s. Until then use "auto", which resolves ' ...
+     'to the vectorised MATLAB path and says what it resolved to in the ' ...
+     'Binding property.'], detail);
 end
 
 % =========================================================================

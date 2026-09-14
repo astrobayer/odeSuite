@@ -5292,7 +5292,7 @@ halves cannot come to check different lists under the same name.
 
 ---
 
-## 5a.3g ISSUE #31 ROUND 2 - THE NATIVE STEPPING CORE, D-115 to D-120
+## 5a.3g ISSUE #31 ROUND 2 - THE NATIVE STEPPING CORE, D-115 to D-121
 ## *(2026-09-14)*
 
 **D-115 ROUND 1 IS GREEN ON BOTH TIERS, on commit `8d9c5e8`, which is what
@@ -5438,6 +5438,174 @@ the kernel's absence in the verdict block without failing, which keeps one
 meaning of green but needs the header to carry a new line. Round 3 also brings
 the comparison against `coreStep` (issue #31 part 3) and the `Binding =
 "native"` path that `gjToolbox.Dynamics` still refuses by name.
+
+---
+
+## 5a.3h ISSUE #31 ROUND 3 - THE COMPARISON INSTRUMENT, D-122 to D-128
+## *(2026-09-14)*
+
+*These were first written as D-121 to D-126 and renumbered before anyone read
+them: D-121 was already round 2's verdict, and §5a.3g's own heading said
+"D-115 to D-120" while carrying it, so the next number looked free. The heading
+now says D-115 to D-121. The branch history was rewritten rather than corrected
+by a later commit, because rule 6 makes a commit message a POINTER at this
+file and a pointer at the wrong row is worse than none - and the cost was two
+CI runs on a draft branch nobody had reviewed. Worth writing down because the
+collision was invisible to every instrument here: nothing counts the decision
+numbers.*
+
+**D-122 THE GATE REPORTS THE KERNEL, IT DOES NOT DEMAND IT.** Round 2 left
+three options written down before anyone was attached to one; Matthias chose
+(c), and (c) is what the repository already does elsewhere. `run_gjToolbox`
+prints `documentation sync : NOT JUDGED HERE`, which is exactly this shape:
+proceed, but say in the log what this gate does not cover and where it is
+covered instead. The static-check block now carries
+
+    native kernel      : BUILT, and tNative exercised the native arithmetic.
+
+or
+
+    native kernel      : NOT BUILT. tNative asserted the refusals only; the
+                         native arithmetic is gated by CI, which runs
+                         "buildtool mex" before this runner. Build it locally
+                         with "buildtool mex" to widen this run.
+
+**The line is derived, never declared** (rule R3): it reads `exist('gj_stepper',
+'file') == 3` through `gjToolbox.nativeStepper("available")`, the same question
+the tests ask, so the log cannot claim a kernel the tests did not find. Option
+(a) would redden a tree for something that is not a defect. Option (b) would
+invent a tag where a disclosure line does the work. **(c) keeps one meaning of
+green and makes the coverage readable**, and it is the cheapest of the three to
+reverse.
+
+**D-123 THE J2 TEST MODEL WAS IN C FOUR TIMES AND HAD ALREADY DRIFTED.**
+`gj_check.c`, `gj_conform.c`, `gj_bench.c` and `gj_stepper_mex.c` each carried
+their own `MU`, `RE`, `J2` and their own `accel_j2`. Three agreed expression
+for expression; the fourth, `gj_bench.c`, had hoisted `1/(rn*r2)` and
+`k/(r2*r2*rn)` into locals and unrolled the component loop - **the duplication
+had already produced two different roundings, and nothing in the tree could
+have noticed.**
+
+That mattered this round and not before. Round 3's instrument claims the two
+arcs evaluate the SAME force bitwise and differ only in summation order. The
+claim rested on a comment in `gj_stepper_mex.c` saying "the same expressions as
+gj_check.c and gj_conform.c". A comment is not an instrument. `csrc/gj_model.h`
+is now the one definition, all four include it, and the mirror's existing
+bitwise comparisons gate it by construction rather than by assertion.
+
+**D-124 `gj_stepper('model')` HANDS BACK THE ENTRY STRUCT, NOT A BARE
+POINTER.** Round 2 returned a `uint64`, which left `StateSize` and
+`MaxColumns` - the two fields `gjToolbox.DynamicsSource.checkNativeEntry`
+demands - to be supplied by whoever called it. There is only one place those
+values are true, `g_model` in the gateway, and a MATLAB caller writing
+`MaxColumns = 16` would have been a second authority for `GJ_MAX_M`.
+
+The fixture now returns exactly the four fields the frozen interface names, so
+**it is a worked example of what a force model publishes rather than a
+lookalike**, and `checkNativeEntry` can be run on it - which `tNative` now
+does. This changes a round-2 signature one round old and un-consumed; the help
+and the test moved with it.
+
+**D-125 THE COMPARISON NEEDED THE C MODEL CALLABLE FROM MATLAB, AND ROUND 4
+NEEDS THE SAME CALL.** `gj_stepper('accel', entry, t, R, V)` evaluates a native
+entry through `gj_native_call` and returns A.
+
+Without it the instrument would have compared an arc driven by
+`gjToolbox.referenceJ2` against one driven by the gateway's C model. Those two
+are the same physics and NOT the same rounding - MATLAB writes `rn.^3` and
+`rn.^5` where C writes `rn*r2` and `r2*r2*rn` - so the tolerance would have
+bounded the force-model difference and the summation-order difference at once,
+with no way to say which dominated. **That is precisely the failure rule R6
+names.** Driving both arcs through the one C model leaves exactly one
+difference to bound.
+
+It is not scope bought for a test, either: `Binding = "native"` has to evaluate
+a native entry from MATLAB whenever the STEPPER is MATLAB - a startup, an event
+bisection, a gradient probe - so round 4 was going to need this call regardless.
+Round 3 builds it where it can be gated.
+
+**D-126 THE TWO KERNELS INDEX THE RING DIFFERENTLY, AND THE MAPPING NOW LIVES
+IN ONE PLACE.** `gjToolbox.nativeState` packs a MATLAB kernel state into the
+gateway's flat layout and unpacks the answer back.
+
+Four conversions, each of which is a defect waiting to be written twice:
+`state.Slot` is the 1-based column of the NEWEST acceleration and `st->slot` is
+the 0-based index of the OLDEST, so `slotC = mod(slotM, M)`; `state.sHalf` and
+`state.S` are `gjToolbox.compensated` pairs and the kernel wants the sum and the
+compensation as separate vectors; `state.R` and `state.V` are n-by-m and the
+kernel wants them flat; and `t0 = 0`, because `gjToolbox.Grid.offset(k)` is the
+high part of `twoProduct(k, h)`, which is `fl(k*h)` - exactly what
+`t0 + node*h` evaluates to when `t0` is zero.
+
+**The last one is the one that would have been silently wrong.** A `t0` taken
+from the epoch would have been a different time argument, and against a model
+that ignores `t` - which every test model here does - it would have agreed
+perfectly and failed on the first time-dependent force.
+
+**D-127 WHAT THE COMPARISON IS ALLOWED TO CLAIM, stated before it was run.**
+Two claims, and they carry different strengths on purpose.
+
+*Bitwise*: the force-evaluation COUNT. PECE over `s` steps is `2s` in both
+kernels and there is no tolerance on an integer. A count that drifts is the
+published promise of round 1 breaking, not a rounding.
+
+*Eps-stated*: the trajectory. `gjToolbox.coreStep` contracts the window with a
+matrix product; `gj_step` contracts it with an explicitly Neumaier-compensated
+loop. **Two summation orders, so bitwise agreement is not available and asking
+for it would be asking the wrong question.** The bound is D-73's measurement -
+10.2 ulp over 200 steps against the mirror - carried with a factor of about six
+for the different pairing, and the ulp figure is REPORTED in the diagnostic on a
+pass as well as a fail, so a drift from 10 to 63 is visible in the log rather
+than only at the moment it crosses.
+
+**AND THE ULP IS MEASURED PER BLOCK, NOT PER ELEMENT, which the first draft of
+the instrument got wrong.** A Cartesian component crosses zero twice an orbit,
+and 200 steps at 60 s is a little over two orbits, so the arc contains samples
+where `r_x` is near nothing. At such a sample the difference between the two
+kernels is still set by the terms that CANCELLED, whose scale is the vector's,
+while `eps()` of the near-zero component is ten orders of magnitude smaller: an
+elementwise ulp there reads in the billions and measures the crossing rather
+than the kernels. The instrument would have failed on its first CI run and the
+obvious "fix" would have been to widen the band - rule R6's exact failure,
+arriving with a plausible cover story. Read before it ran, not diagnosed after.
+
+**D-128 THE FIRST RUN COUNTED 773 AND WAS STILL NOT GREEN, and the thing that
+stopped it is the one this project keeps rediscovering.** `773 / 773 passed, 0
+failed, 0 incomplete` and `gate : NOT GREEN`, on two
+`gjToolbox:dynamics:fdGradient` warnings - one per construction, and
+`tNative.bothArcs` is called by two tests.
+
+A native entry publishes no gradient, because `csrc/gj_native.h` has no place
+for one. So a `Dynamics` wrapped round it takes the finite-difference path and
+says so, exactly as rule R4 requires, and the gate counts an identifier outside
+the baseline as not green however loudly the pass count reads. **This is the
+third round in which the warning inventory, and not a failing assertion, is
+what caught a test.** Round 1 leaked the same identifier from the one test that
+constructs rather than throws.
+
+The fix is `FiniteDifferenceFallback = false`, which is rule R5 working as
+designed: the arc has m = 1, no state transition matrix and no event
+bisection, so it asks for no gradient AT ALL, and saying that is different from
+accepting a silent 1e-8 substitute. A gradient requested anyway now raises
+`gjToolbox:dynamics:noGradient` rather than costing four orders quietly.
+**Turning the WARNING off would have passed the gate with the assumption still
+in place** - and that option was available, which is what makes this a decision
+rather than a repair.
+
+**THE COUNT, PREDICTED BEFORE THE RUN.** `tNative` goes from 3 tests to 9:
+three `unit` (availability, the pack/unpack round trip, the ring convention),
+five `contract` (the clock, the model entry, the unknown command, the
+evaluation refusal, the evaluation count) and one `precision` (the ulp band).
+Every one of those tags is in the default selection and none is `perf`, so
+both tiers move by the same six. **773 on the default tier and 789 on `Full`,
+35 classes, 223 files in the manifest.** Round 2 closed at 767 and 783.
+
+**AND WHAT THE TWO TIERS WILL NOT COVER EQUALLY, said before either runs.** CI
+builds the kernel, so CI exercises all nine. A machine without `buildtool mex`
+runs the same nine and four of them touch the native arithmetic; the gate's
+new disclosure line says so in the log. The count is identical either way,
+which is exactly why the line is needed - the number cannot tell the two
+apart.
 
 ---
 

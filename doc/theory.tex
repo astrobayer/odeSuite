@@ -493,6 +493,35 @@ such hazard, because a source that errors out of \texttt{accel} leaves the
 caller's value copy untouched; this is the port matching that, and both
 changes cost no arithmetic --- measured bitwise, not asserted.
 
+\paragraph{How the two kernels are compared, and what the comparison is
+allowed to claim.} Driving the MATLAB arc with
+\texttt{gjToolbox.referenceJ2} and the native arc with the C test model
+would have compared the same physics in two roundings: MATLAB writes
+$\texttt{rn}^3$ and $\texttt{rn}^5$ where C writes \texttt{rn*r2} and
+\texttt{r2*r2*rn}. The tolerance would then have bounded a model difference
+and a summation-order difference at once, with no way to say which
+dominated. So both arcs are driven through the \emph{same} C model, reached
+from MATLAB by \texttt{gjToolbox.nativeStepper("accel", \ldots)}, leaving
+exactly one difference to bound. The force-evaluation count is then compared
+as an integer --- there is no tolerance on $2s$ --- and the trajectory in
+units in the last place, with the measured figure reported in the run log
+rather than only a verdict. The conversion between the two state layouts
+lives in one place, \texttt{gjToolbox.nativeState}: the MATLAB kernel keeps
+the ring slot as the $1$-based column of the \emph{newest} acceleration and
+the C kernel as the $0$-based index of the \emph{oldest}, which meet at
+$\texttt{slot}_C = \texttt{slot}_M \bmod M$, and a rotation error of one
+slot integrates an entirely plausible trajectory of the wrong order.
+
+\paragraph{An unbuilt kernel is not a defect.} A tree without the MEX has
+less coverage, not a fault, so the acceptance gate reports its absence in the
+static-check block and does not fail on it --- the same shape the
+documentation-sync line already uses. This keeps one meaning of green while
+making the difference between ``green here'' and ``green there'' readable in
+the one file a review reads. The tests that need no kernel --- the state
+conversion and the clock convention --- hold everywhere; the ones that do
+assert the built path where it exists and the named refusal where it does
+not, because a skipped test is not a passing test.
+
 \paragraph{Validating a gradient against a finite difference has a floor.}
 The eager check of \texttt{gjToolbox.Dynamics} accepts a block when
 \begin{equation*}

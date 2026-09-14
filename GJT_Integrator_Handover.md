@@ -3605,9 +3605,13 @@ at one t and backwards during event refinement), the mismatched-`Id` rejection
 in `Solution`, cond(Phi) reporting, and the 1e-12 STM identities on the
 Gauss-Jackson kernel.
 
-**Debts.** CI verdict on the push of this branch (draft PR, stacked on
-`l2/grid`), recorded below when it lands. The L1.2 absolute perf budgets
-(§5b) still make `Full` red on this machine.
+**CI verdict.** Run 34790861171 on `cc91015` (PR #25; the `pull_request`
+trigger fired by itself this time, for the stacked PR): static job success;
+MATLAB gate success, **394 / 394, manifest OK, GATE GREEN** on the self-hosted
+Windows runner. **L3 is green on both tiers.**
+
+**Debts.** The L1.2 absolute perf budgets (§5b) still make `Full` red on this
+machine.
 
 ---
 
@@ -3617,8 +3621,8 @@ Gauss-Jackson kernel.
 |---|---|---|---|
 | **L0** | Foundation | 01, 02, 03, 04 | ☑ **DONE** · `run_gjToolbox` GREEN on R2026a/Linux, 2026-08-01: 101/101, 0 failed, 0 incomplete, 2.18 s, manifest and static checks clean, warning inventory empty · see §5a |
 | **L1** | Coefficients | 05, 06, 07 | ◐ **L1.1 and L1.2 DONE on the default gate** · L1.1 GREEN on CI 2026-08-24: 226/226 with the byte-for-byte gate passing · L1.2 first MCP run 2026-09-14 (§5b): default gate green, its two absolute [PERF] budgets fail on MATTHIASPC (open item in §5b) · L1.3 `coeffVerify` outstanding |
-| **L2** | Time | 08 | ◐ **built, Tier A GREEN** · default gate 353/353 on R2026a U4/Windows, 2026-09-14, `tGrid` 19/19 · CI verdict pending on the draft PR · see §5b |
-| **L3** | The dynamics interface | 09, 10, 11, 24 | ◐ **built, Tier A GREEN** · default gate 394/394 on R2026a U4/Windows, 2026-09-14; 43 new points across `tGjDynamics`, `tReference`, `tVariational`, `tEncke` · CI verdict pending on the draft PR · see §5c, D-37..D-40 |
+| **L2** | Time | 08 | ☑ **DONE, both tiers** · default gate 353/353 on R2026a U4/Windows (MCP) and on CI run 34790238712, 2026-09-14, `tGrid` 19/19 · see §5b |
+| **L3** | The dynamics interface | 09, 10, 11, 24 | ☑ **DONE, both tiers** · default gate 394/394 on R2026a U4/Windows (MCP) and on CI run 34790861171, 2026-09-14; 43 new points across `tGjDynamics`, `tReference`, `tVariational`, `tEncke` · see §5c, D-37..D-40 |
 | **L4** | Numerical kernels | 12, 13, 14, 15, 16, 17, 18 | ☐ |
 | **L5** | Planning | 46 | ☐ |
 | **L6** | Driver and results | 19, 20, 21, 22 | ☐ |

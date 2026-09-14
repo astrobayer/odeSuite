@@ -1332,6 +1332,99 @@ class TestReferenceGradients(unittest.TestCase):
             gj_reference_mirror.j2_accel, r)
         self.assertGreater(gj_reference_mirror.relative_error(G, F), 1e-6)
 
+    # -- the noise floor of the check itself, issue #29 / decision D-102 --
+
+    MU = 3.986004418e14
+    K_REL = 2.9e-12          # |da/dv| of a GRACE force model, s^-1
+    PROBE_R = [6.878e6, 1.234e6, -2.345e6]
+    PROBE_V = [0.517e3, 7.216e3, -1.083e3]
+
+    def _relativistic_model(self):
+        """Two-body in r, a GRACE-sized relativistic term in v.
+
+        The velocity dependence is LINEAR, so the analytic da/dv is exactly
+        K_REL * I and carries no modelling error of its own: whatever the
+        comparison then sees is the instrument, which is the point.
+        """
+        mu, k = self.MU, self.K_REL
+
+        def accel(r, v):
+            rn = gj_reference_mirror._norm(r)
+            return [-mu * r[i] / rn ** 3 + k * v[i] for i in range(3)]
+
+        Gv = [[k if i == j else 0.0 for j in range(3)] for i in range(3)]
+        return accel, Gv
+
+    def test_an_honest_tiny_dadv_is_below_the_difference_quotients_noise(self):
+        """[PRECISION] The measurement issue #29 reports, reproduced.
+
+        The analytic Gv is EXACT here, so every digit of disagreement is
+        the central difference's own roundoff. It comes out at 2.6e-3
+        relative against a tolerance of 1e-6 - three thousand times the
+        bound - and the gradient is nevertheless right.
+        """
+        accel, Gv = self._relativistic_model()
+        _, Fv, _, floor = gj_reference_mirror.central_difference_blocks(
+            accel, self.PROBE_R, self.PROBE_V)
+        err = gj_reference_mirror.relative_error(Gv, Fv)
+        self.assertGreater(err, 1e-4, "the noise this test exists for is absent")
+        self.assertLess(err, 1e-1)
+        # the floor EXPLAINS it: the disagreement sits under 4 * floor
+        self.assertLess(
+            gj_reference_mirror._fro(
+                [[Gv[i][j] - Fv[i][j] for j in range(3)] for i in range(3)]),
+            gj_reference_mirror.NOISE_FACTOR * floor)
+
+    def test_the_floored_criterion_accepts_it_and_the_relative_one_does_not(self):
+        """[CONTRACT] D-102 changes the verdict on exactly this case."""
+        accel, Gv = self._relativistic_model()
+        _, Fv, _, floor = gj_reference_mirror.central_difference_blocks(
+            accel, self.PROBE_R, self.PROBE_V)
+        self.assertFalse(
+            gj_reference_mirror.gradient_accepted(Gv, Fv, 1e-6, 0.0),
+            "the pre-D-102 criterion would have passed; nothing changed")
+        self.assertTrue(
+            gj_reference_mirror.gradient_accepted(Gv, Fv, 1e-6, floor))
+
+    def test_the_floor_does_not_disarm_the_check(self):
+        """[CONTRACT] A sign error in a block at the noise level is caught.
+
+        This is the whole question the floor raises: having allowed the
+        quotient's roundoff, does anything still fail? A negated Gv moves
+        the difference to 2 * ||Fv||, which is 5.0e-12 against an allowance
+        of 3.2e-13 - a factor of thirty, at a block that is itself only
+        1.4 per cent above the noise.
+        """
+        accel, Gv = self._relativistic_model()
+        _, Fv, _, floor = gj_reference_mirror.central_difference_blocks(
+            accel, self.PROBE_R, self.PROBE_V)
+        flipped = [[-Gv[i][j] for j in range(3)] for i in range(3)]
+        self.assertFalse(
+            gj_reference_mirror.gradient_accepted(flipped, Fv, 1e-6, floor))
+        doubled = [[2 * Gv[i][j] for j in range(3)] for i in range(3)]
+        self.assertFalse(
+            gj_reference_mirror.gradient_accepted(doubled, Fv, 1e-6, floor))
+
+    def test_the_dadr_block_is_untouched_by_the_floor(self):
+        """[PROPERTY] Where the gradient dominates, nothing changed.
+
+        da/dr for the same model is 2.4e-6 s^-2 against a floor of 8.0e-17:
+        the absolute allowance is one part in seven thousand of the
+        relative one, so the Gr check keeps exactly the teeth it had.
+        """
+        accel, _ = self._relativistic_model()
+        Fr, _, floor, _ = gj_reference_mirror.central_difference_blocks(
+            accel, self.PROBE_R, self.PROBE_V)
+        relative = 1e-6 * gj_reference_mirror._fro(Fr)
+        absolute = gj_reference_mirror.NOISE_FACTOR * floor
+        self.assertLess(absolute, 1e-3 * relative)
+        Gr = gj_reference_mirror.two_body_gradient(self.PROBE_R)
+        self.assertTrue(
+            gj_reference_mirror.gradient_accepted(Gr, Fr, 1e-6, floor))
+        Gr[0][2] += 10 * abs(Gr[0][2]) + 1e-9
+        self.assertFalse(
+            gj_reference_mirror.gradient_accepted(Gr, Fr, 1e-6, floor))
+
 
 # ===========================================================================
 # MIRROR - the Gauss-Jackson kernels (L4)

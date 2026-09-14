@@ -122,6 +122,50 @@ classdef tEvents < matlab.unittest.TestCase
     % =====================================================================
     methods (Test, TestTags = {'contract'})
 
+        function tLocatingEventsCostsNoForceEvaluations(tc)
+            % [CONTRACT] The reverse contract of gjToolbox.DynamicsSource
+            %   now promises a force model that event location never calls
+            %   accel() - it reads the integrator's own interpolant. A
+            %   model that tabulates data by time can therefore size its
+            %   cache from the grid alone, which is the reason the promise
+            %   is worth writing down (I7 of issue #22).
+            %
+            %   gjToolbox.coreEvents has no Dynamics argument, so at that
+            %   level the promise is structural. What a force model
+            %   actually cares about is the WHOLE RUN, so it is measured
+            %   there: the same arc, with and without an event function,
+            %   must cost the same number of force evaluations.
+            mu = tEvents.Mu;
+            a = tEvents.Rp / (1 - tEvents.Ecc);
+            period = 2 * pi * sqrt(a ^ 3 / mu);
+            h = 20;
+            % The apogee must fall inside the LAST step: coreEvents refines
+            % within the final step of a segment and nowhere else.
+            span = [0, ceil(period / 2 / h) * h];
+            src = gjToolbox.FunctionHandleSource( ...
+                @(t, R, V) -mu .* R ./ vecnorm(R) .^ 3, ...
+                StateSize = 3, Vectorized = "on");
+            dyn = gjToolbox.Dynamics(src, ValidateGradient = false, ...
+                FiniteDifferenceFallback = false);
+            r0 = [tEvents.Rp; 0; 0];
+            v0 = [0; sqrt(mu / tEvents.Rp * (1 + tEvents.Ecc)); 0];
+            quiet = gjToolbox.Options(Order = 8, Step = h);
+            % NON-TERMINAL, and that is not a detail: a terminal event
+            % stops the run at the apogee, so the two arcs would cover
+            % different spans and the counts would differ for a reason
+            % that has nothing to do with what is being measured.
+            watched = gjToolbox.Options(Order = 8, Step = h, ...
+                Events = @(t, r, v) deal(dot(r, v), 0, 0));
+            plain = gjToolbox.propagate(dyn, span, r0, v0, quiet);
+            looked = gjToolbox.propagate(dyn, span, r0, v0, watched);
+            tc.verifyNotEmpty(looked.Events.T, ...
+                ['no event was located, so this test measured two ' ...
+                 'identical runs and asserted nothing']);
+            tc.verifyEqual(looked.Diagnostics.ForceEvals.total, ...
+                plain.Diagnostics.ForceEvals.total, ...
+                'locating the apogee cost force evaluations');
+        end
+
         function tBadSignatureIsNamed(tc)
             % [CONTRACT] The MATLAB ODE convention, or a clear refusal.
             h = 20;

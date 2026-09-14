@@ -199,10 +199,18 @@ texFile = fullfile(root, 'doc', 'theory.tex');
 if isfile(texFile) && iHasPdflatex()
     old = cd(fullfile(root, 'doc'));
     closer = onCleanup(@() cd(old));
-    [st, out] = system('pdflatex -interaction=nonstopmode theory.tex');
-    if st ~= 0
-        disp(out);
-        error('gjToolboxBuild:doc:latex', 'pdflatex failed on doc/theory.tex.');
+    % TWICE, AND THE SECOND PASS IS NOT OPTIONAL. LaTeX resolves the table
+    % of contents and every \ref against the .aux file the PREVIOUS pass
+    % wrote, so a single pass over a clean tree ships a PDF whose contents
+    % page is empty and whose seven cross-references all read "??". The
+    % document's own header always said two passes; this task ran one.
+    for pass = 1:2
+        [st, out] = system('pdflatex -interaction=nonstopmode theory.tex');
+        if st ~= 0
+            disp(out);
+            error('gjToolboxBuild:doc:latex', ...
+                'pdflatex failed on doc/theory.tex (pass %d).', pass);
+        end
     end
     fprintf('  ok    built doc/theory.pdf.\n');
 else

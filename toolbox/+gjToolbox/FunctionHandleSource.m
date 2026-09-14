@@ -21,6 +21,8 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
 %     src = gjToolbox.FunctionHandleSource(fcn, Gradient = gfcn)
 %     src = gjToolbox.FunctionHandleSource(fcn, Vectorized = "on")
 %     src = gjToolbox.FunctionHandleSource(fcn, Breakpoints = bp)
+%     src = gjToolbox.FunctionHandleSource(fcn, Breakpoints = bp, ...
+%         BreakpointKinds = ["restart" "interpolate"])
 %
 %   PROPERTIES
 %     StateSize      double  [1 x 1]  n. Probed from the handle unless given.
@@ -31,14 +33,17 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
 %     Gradient       function_handle  The optional @(t, r, v) returning
 %                                     [Gr, Gv], or [] if none was supplied.
 %     Vectorized     logical [1 x 1]  Whether Accel takes n-by-m natively.
-%     (inherited: ParameterSpec, Breakpoints, IsPrepared)
+%     (inherited: ParameterSpec, Breakpoints, BreakpointKinds, IsPrepared)
 %
 %   METHODS
 %     FunctionHandleSource  Constructor. INPUTS fcn function_handle taking
 %                   (t, r, v); StateSize double [1x1] (optional, probed);
 %                   Gradient function_handle (optional); Vectorized
 %                   ("auto" | "on" | "off", default "auto"); Breakpoints
-%                   double [1xB] offsets in s (optional). OUTPUT src.
+%                   double [1xB] offsets in s (optional); BreakpointKinds
+%                   string [1xB], "restart" or "interpolate" per
+%                   breakpoint (optional; empty reads as "restart"
+%                   throughout). OUTPUT src.
 %     prepare       Bind to one run. INPUT context struct [1x1]. OUTPUT src.
 %     accel         Acceleration. INPUTS t double [1x1], R double [n x m],
 %                   V double [n x m]. OUTPUT A double [n x m].
@@ -104,6 +109,7 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
                 opt.Vectorized (1, 1) string {mustBeMember( ...
                     opt.Vectorized, ["auto", "on", "off"])} = "auto"
                 opt.Breakpoints (1, :) double = []
+                opt.BreakpointKinds (1, :) string = strings(1, 0)
             end
             if ~isa(fcn, 'function_handle') || nargin(fcn) ~= 3
                 error('gjToolbox:dynamics:handle', ...
@@ -117,6 +123,7 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
             obj.Gradient = opt.Gradient;
             obj.StateSize = opt.StateSize;
             obj.Breakpoints = opt.Breakpoints;
+            obj.BreakpointKinds = opt.BreakpointKinds;
             if isempty(obj.StateSize)
                 obj.StateSize = obj.probeStateSize();
             end

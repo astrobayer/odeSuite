@@ -85,6 +85,7 @@ classdef mockDynamicsSource < gjToolbox.DynamicsSource
                 opt.ParametersPerBucket (1, 1) double = 0
                 opt.BucketSeconds (1, 1) double = 900
                 opt.Breakpoints (1, :) double = []
+                opt.BreakpointKinds (1, :) string = strings(1, 0)
             end
             obj.StateSize = opt.StateSize;
             obj.AccelFcn = opt.Accel;
@@ -101,6 +102,7 @@ classdef mockDynamicsSource < gjToolbox.DynamicsSource
             obj.ParametersPerBucket = opt.ParametersPerBucket;
             obj.BucketSeconds = opt.BucketSeconds;
             obj.Breakpoints = opt.Breakpoints;
+            obj.BreakpointKinds = opt.BreakpointKinds;
             if obj.ParametersPerBucket > 0
                 obj.ParameterRule = sprintf("%d per %g s bucket", ...
                     obj.ParametersPerBucket, obj.BucketSeconds);

@@ -134,6 +134,76 @@ classdef tPlan < matlab.unittest.TestCase
                 'gjToolbox:plan:breakpointOffNode');
         end
 
+        function tAnUnstatedBreakpointKindStillRestarts(tc)
+            % [CONTRACT] Omission is the CONSERVATIVE reading, and it is
+            %   also the reading every source had before the property
+            %   existed. If this ever flips, every force model written
+            %   against the old interface starts reseeding the cheap way
+            %   across its own discontinuities and produces a trajectory
+            %   rather than an error.
+            plan = iPlanWithBreak(1800, strings(1, 0));
+            tc.verifyEqual(plan.Breakpoints.Origin, "model");
+            tc.verifyEqual(plan.Breakpoints.ReseedMode, "restart");
+        end
+
+        function tADeclaredContinuousBreakpointInterpolates(tc)
+            % [CONTRACT] I5 of issue #22: an AOD1B 3 h epoch changes the
+            %   tabulation, not the acceleration, and paying a full
+            %   startup for it is paying for a discontinuity that is not
+            %   there.
+            plan = iPlanWithBreak(1800, "interpolate");
+            tc.verifyEqual(plan.Breakpoints.Origin, "model", ...
+                'the breakpoint stopped being attributable to the model');
+            tc.verifyEqual(plan.Breakpoints.ReseedMode, "interpolate");
+        end
+
+        function tMalformedBreakpointKindsAreRefused(tc)
+            % [CONTRACT] The kinds are read POSITIONALLY, so a list of the
+            %   wrong length reseeds the wrong boundary the cheap way -
+            %   which yields a plausible trajectory and no error at all.
+            tc.verifyError(@() iPlanWithBreak([1800 2400], "interpolate"), ...
+                'gjToolbox:plan:breakpointKind');
+            tc.verifyError(@() iPlanWithBreak(1800, "continuous"), ...
+                'gjToolbox:plan:breakpointKind');
+        end
+
+        function tBreakpointKindsSurviveTheEnckeWrapper(tc)
+            % [CONTRACT] The planner reads the breakpoints off whatever
+            %   source it is HANDED, and an Encke run hands it the
+            %   wrapper: gjToolbox.modelEncke returns a dynamics whose
+            %   source is a gjToolbox.EnckeSource carrying the inner
+            %   source's boundaries upward. A wrapper that carried the
+            %   times but not the kinds would silently demote every
+            %   declared "interpolate" back to a restart - 77 evaluations
+            %   a boundary, and a trajectory rather than an error. The
+            %   kinds travel with the times (rule R2).
+            %
+            %   THE VARIATIONAL WRAPPER IS NOT TESTED HERE and cannot be:
+            %   gjToolbox.propagate plans FIRST and wraps afterwards, so
+            %   gjToolbox.corePlan never sees a VariationalSource at all.
+            %   Its copy is asserted directly, in tVariational.
+            mu = 3.986004418e14;
+            src = gjToolbox.FunctionHandleSource( ...
+                @(t, R, V) -mu .* R ./ vecnorm(R) .^ 3, ...
+                StateSize = 3, Vectorized = "on", ...
+                Gradient = @(t, r, v) deal( ...
+                    mu * (3 * (r * r.') / norm(r) ^ 5 - ...
+                          eye(3) / norm(r) ^ 3), zeros(3)), ...
+                Breakpoints = 1800, BreakpointKinds = "interpolate");
+            % ANALYTIC, and it has to stay that way: EnckeSource declares
+            % a gradient only when the inner one is analytic, and a
+            % finite-differenced fallback would leak
+            % gjToolbox:dynamics:fdGradient into the warning inventory.
+            dyn = gjToolbox.Dynamics(src, ValidateGradient = false);
+            edyn = gjToolbox.modelEncke(dyn, mu, ...
+                R0 = [6.878e6; 0; 0], V0 = [0; sqrt(mu / 6.878e6); 0]);
+            opts = gjToolbox.Options(Order = 8, Step = 60);
+            plan = gjToolbox.corePlan(edyn, [0 3600], opts);
+            tc.verifyEqual(plan.Breakpoints.Origin, "model");
+            tc.verifyEqual(plan.Breakpoints.ReseedMode, "interpolate", ...
+                'the wrapper dropped the kind and kept the time');
+        end
+
         function tBudgetCeilingErrorsWithABreakdown(tc)
             % [CONTRACT] The useful question is always which phase ate it.
             [dyn, ~] = tPlan.mockDynamics();
@@ -161,6 +231,25 @@ classdef tPlan < matlab.unittest.TestCase
 
     % =====================================================================
     methods (Test, TestTags = {'property'})
+
+        function tTheCheaperReseedIsCheaperByExactlyOneStartup(tc)
+            % [PROPERTY] The whole point of I5, as an identity rather than
+            %   as a claim. At order 8 a restart costs 4 * (M - 1) RK4
+            %   evaluations plus M * (1 + 5) refinement ones = 86, and an
+            %   interpolate costs the M = 9 that rebuild the stencil. The
+            %   saving is 77 force evaluations per boundary, and on a
+            %   one-day arc with 3 h tabulation boundaries that is seven
+            %   of them.
+            restarted = iPlanWithBreak(1800, "restart");
+            continuous = iPlanWithBreak(1800, "interpolate");
+            M = 9;
+            startup = 4 * (M - 1) + M * (1 + 5);
+            tc.verifyEqual(restarted.BudgetEstimate.Restart, startup);
+            tc.verifyEqual(continuous.BudgetEstimate.Restart, M);
+            tc.verifyEqual( ...
+                restarted.BudgetEstimate.Total - ...
+                continuous.BudgetEstimate.Total, startup - M);
+        end
 
         function tBucketedParametersCollapseToTenColumns(tc)
             % [PROPERTY] 288 declared over a day, 8640 over 30, and about
@@ -272,4 +361,14 @@ classdef tPlan < matlab.unittest.TestCase
             log = src.Log;
         end
     end
+end
+
+% =========================================================================
+function plan = iPlanWithBreak(breaks, kinds)
+%IPLANWITHBREAK A one-hour plan whose source declares BREAKS of KINDS.
+%   Order 8 at 60 s, so 1800 s is node 30 and the stencil width M is 9.
+src = mockDynamicsSource(Breakpoints = breaks, BreakpointKinds = kinds);
+dyn = gjToolbox.Dynamics(src, FiniteDifferenceFallback = false);
+opts = gjToolbox.Options(Order = 8, Step = 60);
+plan = gjToolbox.corePlan(dyn, [0 3600], opts);
 end

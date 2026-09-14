@@ -36,7 +36,14 @@
                                   ReseedMode (string: "carry" |
                                   "interpolate" | "restart"). The ORIGIN
                                   is kept so a diagnostic can attribute a
-                                  restart to whoever asked for it.
+                                  restart to whoever asked for it. It
+                                  does NOT determine the mode: a
+                                  "segment" boundary interpolates and a
+                                  "model" one takes the kind its source
+                                  declared in BreakpointKinds, which
+                                  defaults to "restart" but may be
+                                  "interpolate" where the source says
+                                  the acceleration is continuous.
     ColumnMap     struct [1 x 1]  What every column of the state is.
     ActivationSchedule table [Q x 4]  Variables Column, Parameter,
                                   ActiveFrom, ActiveTo. Empty when no

@@ -34,13 +34,12 @@ classdef (Abstract) DynamicsSource
 %
 %   AND THE ONE THING A MODEL MUST NOT ASSUME: accel() is called
 %   NON-MONOTONICALLY AND REPEATEDLY AT THE SAME t. Predictor and corrector
-%   both evaluate at t_(n+1); event bisection evaluates backwards and
-%   forwards inside one step; the interpolant may re-evaluate anywhere. A
-%   model that advances an internal data cursor, or caches "last t" assuming
-%   forward progress, produces silently wrong values during event location.
-%   This is stated here so it is READ rather than discovered, and
-%   tGjDynamics asserts it against observed behaviour rather than against a
-%   guess.
+%   both evaluate at t_(n+1); a centred startup evaluates BACKWARDS from
+%   its seed; a reseed re-walks nodes the run has already passed. A model
+%   that advances an internal data cursor, or caches "last t" assuming
+%   forward progress, produces silently wrong values. This is stated here
+%   so it is READ rather than discovered, and tGjDynamics asserts it
+%   against observed behaviour rather than against a guess.
 %
 %   THE FIVE RULES OF THE INTERFACE
 %     1 PARAMETER VALUES NEVER CROSS IT. accel and gradient take no
@@ -52,6 +51,12 @@ classdef (Abstract) DynamicsSource
 %       the time-windowed scheme, and .Id for the mismatch check in
 %       gjToolbox.Solution. Names, units, owning terms and physical meaning
 %       are opaque force-side metadata, carried through untouched.
+%       DECLARING A PARAMETER IS NOT ASKING FOR A COLUMN, and an
+%       always-active one (ActiveFrom = -Inf, ActiveTo = +Inf) is no
+%       exception. Columns are carried only for the parameters the CALLER
+%       lists, through gjToolbox.modelVariational's Windows. A source may
+%       declare the 9,405 coefficients of a degree-96 field without any
+%       run thereby costing 1 + 2n + 9,405 columns (I9 of issue #22).
 %     3 GRADIENTS ARE OPTIONAL BUT DECLARED. hasGradient() must be honest.
 %       A source that returns zeros from gradient() instead of declaring
 %       their absence is a defect, because zeros are indistinguishable from
@@ -70,6 +75,27 @@ classdef (Abstract) DynamicsSource
 %     before any accel(); column 1 of R and V is always the trajectory; t
 %     always lies within context.StencilSpan; release() is called under
 %     onCleanup, so a failed run does not leak.
+%
+%     WHERE accel() IS CALLED, in time and in state. A source that
+%     tabulates time-only quantities at the nodes has to know when it will
+%     be asked for something else, and until now this list was only
+%     discoverable by reading the kernel (I7 of issue #22).
+%       IN TIME, off-node evaluations happen in exactly two places. The
+%       startup's Runge-Kutta first guess evaluates at HALF-nodes,
+%       t +/- h/2. And gjToolbox.altIrkGauss, being a collocation method,
+%       evaluates at the Gauss-Legendre nodes t + c_i * h, which are
+%       irrational fractions of the step. Everything else - predictor,
+%       corrector, the stencil refinement, every reseed - lands on a node.
+%       IN STATE, off-trajectory evaluations happen in exactly two places.
+%       The finite-difference gradient fallback evaluates the 4n perturbed
+%       columns around the current state. And the prepare-time gradient
+%       probe of gjToolbox.Dynamics evaluates at t = 0 at a SYNTHETIC
+%       state, on no trajectory at all; a source that refuses implausible
+%       states must survive that probe or be constructed with
+%       ValidateGradient = false.
+%       NEITHER Solution.eval NOR EVENT LOCATION CALLS accel(). Both read
+%       the integrator's own interpolant, so locating fifty events costs
+%       no force evaluations and no data access whatsoever.
 %
 %   SYNTAX
 %     classdef MySource < gjToolbox.DynamicsSource
@@ -104,6 +130,28 @@ classdef (Abstract) DynamicsSource
 %                                                   of the full parameter
 %                                                   definition
 %     Breakpoints    double  [1 x B]  Offsets, s, ALREADY node-aligned.
+%     BreakpointKinds string [1 x B]  What each breakpoint IS, and
+%                                     therefore how the integrator reseeds
+%                                     across it. "restart" (the
+%                                     acceleration itself is
+%                                     discontinuous there: a thruster
+%                                     firing, a data gap, a model switch)
+%                                     re-runs the startup and costs one
+%                                     startup's evaluations. "interpolate"
+%                                     (the acceleration is CONTINUOUS and
+%                                     only the tabulation changes: a new
+%                                     AOD1B 3 h epoch, a new coefficient
+%                                     set that agrees across the join)
+%                                     rebuilds the stencil from the
+%                                     integrator's own interpolant and
+%                                     costs nothing. EMPTY, the default,
+%                                     means "restart" for every
+%                                     breakpoint - omission is
+%                                     distinguishable from choice, and the
+%                                     conservative reading is the one a
+%                                     source gets for free. Only the
+%                                     source knows which it is, which is
+%                                     why the integrator refuses to guess.
 %     IsPrepared     logical [1 x 1]  False until prepare() has run.
 %
 %   METHODS
@@ -119,6 +167,14 @@ classdef (Abstract) DynamicsSource
 %                   double [n x 1], v double [n x 1]. OUTPUTS Gr, Gv double
 %                   [n x n]; Gp double [n x p]. The base class raises
 %                   gjToolbox:dynamics:noGradient.
+%                   GP IS ALWAYS FULL WIDTH: p is ParameterSpec.Count,
+%                   every parameter the source declared, even when the run
+%                   carries columns for only a handful of them. Selecting
+%                   the carried ones is the integrator's job and it does
+%                   it from the activation schedule; a source that
+%                   pre-selected would have to know which columns the
+%                   caller asked for, and rule 2 is precisely that it does
+%                   not (I1 of issue #22).
 %     evaluate      Fused acceleration and partials, for models that share
 %                   work between them. INPUTS t, R, V, want string [1x1]
 %                   ("accel" or "all"). OUTPUTS A, Gr, Gv, Gp. The base
@@ -197,6 +253,12 @@ classdef (Abstract) DynamicsSource
     properties (SetAccess = protected)
         ParameterSpec = []
         Breakpoints = []
+        % EMPTY IS NOT "restart", IT IS "I DID NOT SAY" (rule R5). The
+        % planner reads an empty kind list as every model breakpoint
+        % restarting, which is what every source got before this property
+        % existed - so omission keeps the old behaviour bit for bit, and a
+        % source that WANTS the cheaper reseed has to say so.
+        BreakpointKinds = strings(1, 0)
         IsPrepared (1, 1) logical = false
     end
 

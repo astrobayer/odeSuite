@@ -1,8 +1,9 @@
 % Gauss-Jackson Toolbox - the theory document.
 %
 % THIS IS THE SOURCE, AND THE PDF IS GENERATED FROM IT. Build with
-%     buildtool theory
-% which runs pdflatex twice (for the table of contents) and writes
+%     buildtool doc
+% which runs pdflatex twice - once to write the .aux, once to resolve the
+% table of contents and the \ref cross-references against it - and writes
 % doc/theory.pdf. The PDF is NOT committed, for the same reason the
 % reference pages were once committed twice and drifted: a generated file
 % in the tree is a second copy of something, and the copy nobody rebuilds
@@ -400,16 +401,58 @@ will find it.
 
 \paragraph{One thing a model must not assume.} \texttt{accel} is called
 non-monotonically and repeatedly at the same $t$. Predictor and corrector
-both evaluate at $t_{n+1}$; event bisection evaluates backwards and
-forwards inside one step; the interpolant may re-evaluate anywhere. A model
-that advances an internal data cursor will produce silently wrong values
-during event location.
+both evaluate at $t_{n+1}$; a centred startup evaluates backwards from its
+seed; a reseed re-walks nodes the run has already passed. A model that
+advances an internal data cursor will produce silently wrong values.
+
+\paragraph{Where \texttt{accel} is called.} A model that tabulates
+time-only quantities at the nodes needs this list, and it is short. Off
+node in time: the startup's Runge--Kutta first guess, at $t \pm h/2$, and
+the collocation nodes $t + c_i h$ of \texttt{altIrkGauss}. Everything else
+--- predictor, corrector, stencil refinement, every reseed --- lands on a
+node. Off trajectory in state: the $4n$ perturbed columns of the
+finite-difference gradient fallback, and the prepare-time gradient probe,
+which evaluates at $t = 0$ at a synthetic state lying on no trajectory at
+all. Neither \texttt{Solution.eval} nor event location calls
+\texttt{accel}: both read the integrator's own interpolant, so locating
+fifty events costs no force evaluations.
 
 \paragraph{Five rules.} Parameter values never cross the interface; the
 integrator never interprets parameter identity; gradients are optional but
 \texttt{hasGradient} must be honest, because zeros are indistinguishable
 from a forgotten implementation; breakpoints are the source's
 responsibility; and sources must be \texttt{parfor}-safe.
+
+\paragraph{What a breakpoint means.} The source says where its boundaries
+are and, through \texttt{BreakpointKinds}, what they are.
+\texttt{"restart"} --- the default, and what an unstated kind reads as ---
+says the acceleration itself is discontinuous there, and the integrator
+re-runs the startup: $4(M-1) + M(1+k)$ evaluations with $k = 5$ typical
+refinement iterations, 86 at order 8.
+\texttt{"interpolate"} says the acceleration is continuous and only the
+tabulation changes, as at an AOD1B three-hour epoch, and the stencil is
+rebuilt from the interpolant for $M$ evaluations. Only the model knows
+which it is, so the integrator never guesses, and the conservative reading
+is the one a silent source gets.
+
+\paragraph{Validating a gradient against a finite difference has a floor.}
+The eager check of \texttt{gjToolbox.Dynamics} accepts a block when
+\begin{equation*}
+  \lVert G - F \rVert_F \;\le\; \tau \lVert F \rVert_F
+  \;+\; 4 \, \lVert \varepsilon \max(|A^{+}|, |A^{-}|) / 2h \rVert_F ,
+\end{equation*}
+two allowances added because two different errors bound the difference and
+either can dominate. The second is the roundoff of the difference quotient
+itself. It matters for exactly one shape of force model, and that shape is
+common: where $\partial a / \partial v$ is relativistic,
+$2.9 \times 10^{-12}\,\mathrm{s^{-1}}$ against an $8\,\mathrm{m/s^2}$
+acceleration, the central difference over a $0.04\,\mathrm{m/s}$ step is
+one to two per cent noise, so no relative bound can describe the agreement
+and a correct gradient fails at $10^{-2}$. A sign error still moves the
+difference to $2\lVert F \rVert_F$ and is still caught. The factor 4
+assumes the model's own evaluation is good to a few units in the last
+place; a model that is not raises $\tau$ instead, and the error message
+reports the floor so that choice is made on a number.
 
 \section{Using it}
 

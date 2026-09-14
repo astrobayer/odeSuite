@@ -42,6 +42,11 @@
 <pre>    gjToolbox:plan:sourceNotPrepared  DYN's source has not been prepared.
     gjToolbox:plan:breakpointOffNode  A prepared source returned an
                                       off-node breakpoint.
+    gjToolbox:plan:breakpointKind     A prepared source's
+                                      BreakpointKinds do not describe
+                                      its Breakpoints: wrong length, or
+                                      a kind that is neither "restart"
+                                      nor "interpolate".
     gjToolbox:plan:gradient           Variational without a gradient.
     gjToolbox:plan:outputTimes        An output time is outside the span.
     gjToolbox:plan:budget             The prediction exceeds
@@ -49,12 +54,21 @@
                                       breakdown by phase.
 </pre>
 <h2>ALGORITHM</h2>
-<pre>    The reseed mode per boundary is chosen HERE, from the breakpoint's
-    origin: a model-declared boundary is a genuine discontinuity and gets
-    "restart"; a step-size change with a continuous model gets
-    "interpolate"; a label change gets "carry". gjToolbox.coreReseed must
-    never guess, because guessing means guessing whether the force model
-    is continuous, which only the model knows.
+<pre>    The reseed mode per boundary is chosen HERE, and travels with the
+    breakpoint through de-duplication and sorting. A step-size change
+    with a continuous model gets "interpolate"; a label change gets
+    "carry"; a model-declared boundary gets whatever the source's
+    BreakpointKinds says it is, defaulting to "restart" when the source
+    says nothing. gjToolbox.coreReseed must never guess, because guessing
+    means guessing whether the force model is continuous, which only the
+    model knows - and that is also why an unstated kind reads as the
+    conservative one rather than the cheap one.
+
+    WHERE A BREAKPOINT IS DECLARED TWICE, once by the grid and once by
+    the source, the grid's entry survives the de-duplication and the
+    boundary is an "interpolate" - as it was before kinds existed. A
+    source that needs a restart there must not place its breakpoint on a
+    segment boundary.
 
     THE BUDGET PREDICTION IS AN ARITHMETIC IDENTITY, not a fit: startup
     plus (1 + correctorIters) per step plus one startup per restart. It

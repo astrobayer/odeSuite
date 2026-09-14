@@ -4878,6 +4878,239 @@ that this repository's diagnostics can settle - `ForceEvals.byPhase` was carryin
 the answer the whole time. The rule that comes out of it: **derive a normaliser
 from what the run reports, never from what the fixture was configured with.**
 
+
+---
+
+## 5a.3e DECISIONS TAKEN WHILE CLOSING THE OPEN ISSUES, D-102 to D-107
+## *(2026-09-14)*
+
+Four issues were open against the repository: #22 (nine specification gaps found
+while a consumer designed a force model against L3, re-scoped by its own author
+on 2026-09-14 to one feature and three documentation lines), #29 (the gradient
+validator measures finite-difference roundoff rather than the gradient), #30
+(the consumer's numbers for the D-74 MEX decision, "nothing blocks on it") and
+#31 (build the native stepping kernel and define the C entry-point contract).
+**#31 was deliberately not started; D-107 says why.** The scope was frozen in
+writing with Matthias before any code was written, which is the only reason a
+round that touches five components is one review.
+
+**D-102 A TOLERANCE THAT CANNOT BE MET BY A CORRECT ANSWER IS NOT A TOLERANCE,
+and `Dynamics.validateGradient` had one.** Issue #29, found by the GRACE force
+model of `astrobayer/orbitintegration` P4.
+
+The check compared the supplied `Gv = da/dv` against central differences
+RELATIVE to the norm of the difference quotient. For a force model whose only
+velocity dependence is relativistic that comparison cannot succeed: `|Gv|` is
+2.9e-12 s^-1 against an acceleration of 8 m/s^2, and the central difference of
+that acceleration over the `cbrt(eps) * |v|` step of about 0.04 m/s carries a
+roundoff of `2 eps * 8 / 0.08 = 4e-14` per entry - one to two per cent of `Gv`
+itself. The consumer measured **0.0102 relative against a tolerance of 1e-6**,
+while the same analytic `Gv` agreed with a central difference of the
+relativistic TERM ALONE to 7e-10. The gradient was right; the instrument could
+not see it, and the only ways out were to switch validation off - losing the
+`Gr` check, which is the one that catches the defect the validator exists for -
+or to raise `GradientTolerance` to 1e-2, which disarms it everywhere.
+
+**The criterion is now two allowances added, because two different errors bound
+this difference and either one can dominate (rule R6):**
+
+    ||G - F||_F  <=  tol * ||F||_F  +  4 * ||eps * max(|A+|,|A-|) / 2h||_F
+
+The second term is the roundoff of the difference quotient itself. It is
+**measured, not declared** (rule R3): the accelerations are the ones that were
+actually differenced and `h` is the step that was actually taken, so a model at
+any scale in any units gets its own floor, computed inside
+`centralDifference` where those arrays already exist and returned alongside the
+blocks.
+
+Three numbers say the change is safe, all measured in the Python mirror before
+MATLAB saw the code:
+
+| block | ||F|| | floor | 4*floor as a share of the relative allowance |
+|---|---:|---:|---:|
+| `Gv`, relativistic | 5.0e-12 | 8.0e-14 | 64 000 x - the floor decides |
+| `Gr`, two-body | 2.4e-06 | 8.0e-17 | 1.3e-04 - the tolerance decides |
+
+So the `Gr` check keeps every tooth it had, and the `Gv` check keeps the teeth
+that matter: a negated block moves the difference to `2||F||`, 5.0e-12 against
+an allowance of 3.2e-13, **a factor of thirty on a block that is itself only
+1.4 per cent above the noise**. Doubling it is caught too.
+
+**THE FACTOR 4 IS A CLAIM AND IS WRITTEN AS ONE:** that the force model's own
+evaluation is good to a few units in the last place. The floor assumes one
+rounding per evaluation; a model that sums a long unsorted series carries more.
+Such a model raises `GradientTolerance` instead - and the refusal message now
+reports the floor as a relative figure, so that decision is taken on a number
+rather than by doubling until it passes. Four mirror tests and four MATLAB
+tests, including one that asserts the message names the floor.
+
+**D-103 A BREAKPOINT NOW SAYS WHAT IT IS, not merely where it is.** Issue #22
+item I5.
+
+`corePlanLayout` chose the reseed mode from the breakpoint's ORIGIN: a
+grid-declared boundary interpolated, a model-declared one restarted. That was
+right while every model breakpoint meant the same thing, and it stopped being
+right the moment a real consumer had boundaries of two kinds. An AOD1B
+three-hour epoch changes the TABULATION, not the acceleration; paying a full
+startup for it pays for a discontinuity that is not there. At order 8 a restart
+costs `4(M-1) + M(1+5) = 86` evaluations against the interpolating reseed's
+`M = 9`: **77 wasted evaluations per boundary, seven boundaries a day.**
+
+`DynamicsSource` gains `BreakpointKinds`, a string per breakpoint, "restart" or
+"interpolate". **Empty is not "restart", it is "I did not say"** (rule R5) - and
+it READS as "restart", because the conservative reading is the one a silent
+source must get and because that keeps every existing source's plan bit for bit.
+The kinds are validated at plan time against the breakpoints they describe,
+`gjToolbox:plan:breakpointKind`, and the refusal explains why a list of the
+wrong length is worse than useless: the kinds are read positionally, so a
+mismatch reseeds the WRONG boundary the cheap way, which produces a trajectory
+rather than an error.
+
+**The mode now travels with its breakpoint through de-duplication and sorting**
+(rule R2) instead of being recomputed from the origin afterwards. `Plan.summary`
+needed no change: it already grouped the modes it found under each origin rather
+than assuming one mode per origin, which is an instrument that was built right
+before it was needed.
+
+**AND THE SAME RULE CAUGHT A SECOND PLACE, which is the finding.** Sweeping the
+consumers of `Breakpoints` by data flow rather than by name turned up four
+assignments in `VariationalSource` and `EnckeSource` that copy the inner
+source's breakpoint TIMES upward. Each would have carried the times and dropped
+the kinds, so asking for a state transition matrix - or for Encke - would have
+silently demoted every declared "interpolate" back to a restart: 77 evaluations
+a boundary, and a trajectory rather than an error. Both now carry both, and a
+`tPlan` test plans a variational run over a source with a declared kind and
+requires it to survive. `FunctionHandleSource` gained the constructor option
+too, because a feature reachable only from a hand-written subclass is a feature
+nobody uses.
+
+**D-104 THREE PROMISES WERE TRUE AND UNWRITTEN, AND ONE WAS WRITTEN AND FALSE.**
+Issue #22 items I1, I7, I9 - and a finding.
+
+I1, I9 and the reverse contract's new paragraph state what the code already did:
+`Gp` is always full width over every DECLARED parameter, because selecting the
+carried ones is the integrator's job; declaring a parameter is not asking for a
+column, so a source may declare 9,405 coefficients without any run costing 9,405
+columns; and `accel` is called off-node in exactly two places (the startup's
+Runge-Kutta half-steps, and `altIrkGauss`'s collocation nodes) and off-trajectory
+in exactly two (the finite-difference gradient's `4n` perturbed columns, and the
+prepare-time validation probe, which evaluates at a synthetic state on no
+trajectory at all).
+
+**The finding is the fourth sentence of that list.** The interface text - the one
+the class help calls NORMATIVE, reproduced in `doc/theory.tex` - said "event
+bisection evaluates backwards and forwards inside one step". It does not.
+`coreEvents` locates events on the integrator's own interpolant and has no
+`Dynamics` argument at all, so it CANNOT call the force model; a run that locates
+fifty events pays nothing for them. A force-model author reading the normative
+text would have sized a data cache for evaluations that never arrive. Corrected
+in both places, and the promise is now asserted rather than merely written: a
+`tEvents` test propagates one arc twice, with and without an event function, and
+requires the force-evaluation totals to be equal - after first requiring that an
+event was actually located, so the test cannot pass by comparing two identical
+runs.
+
+**D-105 THE THEORY PDF WAS BUILT WITH ONE LATEX PASS AND ITS OWN HEADER SAID
+TWO.** Found while bringing the documentation into sync, which is the only
+reason it was found at all: nothing reads a generated PDF in CI.
+
+`buildtool doc` ran `pdflatex` once. LaTeX resolves the table of contents and
+every `\ref` against the `.aux` file the PREVIOUS pass wrote, so on a clean tree
+the shipped document had an empty contents page and seven cross-references
+reading `??`. The task now runs two passes and names the failing pass if one
+fails. The document's header also pointed at a `buildtool theory` task that does
+not exist; it says `buildtool doc`.
+
+This is the shape D-25 and D-26 are about, one step further out: a generated
+artefact that no gate reads. The PDF is still not committed and should not be -
+but the round that makes the help, the HTML and the PDF agree is the round that
+has to build all three, and this one could build only two (Tier B has no
+`pdflatex`). **The PDF is therefore OWED a build on a machine that has one**, and
+the theory source's new paragraphs have never been through LaTeX.
+
+**D-106 THE CONSUMER'S NUMBERS FOR D-74, RECORDED WHERE D-74 IS.** Issue #30,
+which asks for nothing else and blocks nothing.
+
+`astrobayer/orbitintegration` P5 put the GRACE right-hand side in C. Measured
+there (its record R-015, M29-M31) and reproduced here so that the decision and
+its evidence sit together:
+
+| what | cost |
+|---|---|
+| MATLAB stepping loop, two-body, order 8, 5 s, one-sided | 0.11 ms/step |
+| the same with the STM, J2 | 0.20 ms/step |
+| GRACE force model in MATLAB, d/o 180, one evaluation | 7-12 ms |
+| the same in C, measured in P5 | 1.49 ms whole-run, 5.65 ms before |
+| the C kernel alone against MATLAB's | 10-13 x |
+
+**The whole-run factor is 3.8, not 10-13, and the gap is the point:** about 1.1
+ms of the 1.49 is per-node table lookup, field assembly and the stepping loop,
+all still in MATLAB. D-74 and D-78 said a native stepper pays only when the force
+model is native too. It now is, so the condition D-74 named has been met - which
+is what #31 exists to act on, and what D-107 declines to act on this round.
+
+**D-107 #31 IS NOT STARTED, AND THE REASON IS A TIER, NOT A PRIORITY.** Issue #31
+asks for three things: the C entry-point contract a native force model must meet,
+the MEX stepper wrapping `csrc/gj_step.c`, and the instrument comparing it
+against `coreStep`.
+
+This session is Tier B. There is no MATLAB and no `mex.h`, so the MEX stepper
+cannot be compiled, let alone run, anywhere this session can reach; the
+comparison instrument has nothing to compare. Writing the contract alone was
+offered and declined: Matthias chose to keep #31 whole, in its own round, rather
+than have its interface frozen by a session that cannot execute one line of what
+the interface is for. **That is the right call and it is recorded as a decision
+rather than as a deferral, because the alternative - a contract written blind and
+then discovered to be wrong by the first real MEX - is exactly the failure D-74
+avoided by measuring both halves before deciding.**
+
+What that round will need, so it is not rediscovered: the free MATLAB on
+GitHub-hosted runners licenses base MATLAB only, so the MEX build wants the
+licence-free `csuites` job that `.github/workflows/ci.yml` has described in a
+comment since the workflow was written - plain `gcc`, no `mex.h`, building
+`csrc/` and checking it against the Python mirror - plus the self-hosted Windows
+runner for anything that must actually be a MEX. `csrc/gj_step.c` builds today
+with a bare compiler and is checked against the mirror by `gj_check.c`; nothing
+in CI runs either.
+
+**D-108 THE FIRST RUN WAS RED ON ONE TEST, AND THE TEST WAS ASSERTING THROUGH A
+PATH THAT DOES NOT EXIST.** Run 34868926021 on commit `10ce5b7`, default tier:
+`result : 756 / 757 passed, 1 failed, 1 incomplete`, `gate : NOT GREEN`,
+95.93 s, 34 of 34 classes loaded, manifest OK, static OK, warning inventory
+empty. **The prediction of 757 was exact**; what was wrong was one fixture.
+
+`tBreakpointKindsSurviveTheVariationalWrapper` wrapped a dynamics with
+`modelVariational`, set `opts.Variational = "stm"` as well, and handed the
+WRAPPED dynamics to `corePlan`. That raised `gjToolbox:plan:gradient` -
+correctly: a `VariationalSource` declares no gradient of its own, and the
+refusal is D-64's.
+
+**But the real finding is the one behind the error message. `propagate` PLANS
+FIRST AND WRAPS AFTERWARDS** - `corePlan` at line 127, `modelVariational` at
+line 133 - so the planner NEVER sees a `VariationalSource`. The test was
+asserting an end-to-end property through a route that no run takes. Widening
+the fixture to make it pass would have produced a green test measuring nothing,
+which is the failure mode P-32 and D-75's fourth defect are both about.
+
+The wrapper whose breakpoints the planner DOES read is `EnckeSource`: a caller
+wraps with `modelEncke` and hands the result to `propagate`, so
+`corePlanLayout` reads the Encke wrapper's `Breakpoints` - which is why that
+class copies them upward at all. So the end-to-end assertion moved to the
+Encke path, where it is the live one, and the variational wrapper's two copies
+are asserted directly in `tVariational`, on the constructor and on `prepare`
+separately. **The code change stands unaltered; only the fixtures moved.**
+
+One detail worth keeping, because it is a trap in any test that wraps:
+`modelEncke` builds its outer `Dynamics` with `FiniteDifferenceFallback =
+true`, and `EnckeSource.hasGradient` is true only when the INNER gradient is
+analytic. A fixture with no analytic gradient therefore leaks
+`gjToolbox:dynamics:fdGradient` into the warning inventory and fails the gate
+with an empty failure digest - D-62's symptom exactly. The fixture supplies an
+analytic two-body gradient and says why in a comment.
+
+**Revised prediction: 758 default (747 + 11) and 774 `Full` (763 + 11)**, the
+eleventh test being the direct `tVariational` assertion the split produced.
+
 ---
 
 ## 5a.4 Errata found while building L0
@@ -4976,6 +5209,7 @@ from what the run reports, never from what the fixture was configured with.**
 | **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 MERGED 2026-09-12** (green both CI tiers, 710 / 710 and 725 / 725; the local MATLAB verdict stays owed) · **L8.3 round A GREEN on CI 2026-09-13, both tiers: 724 / 724 default and 739 / 739 `Full`**, the Gauss-Legendre tableau: `gjToolbox.irkData`, `irkTables`, `irkStageRange`, tIrkTables 14 tests, derivation in `tools/python/irk_reference.py` · decisions D-87 to D-94 · **L8.3 round B BUILT 2026-09-13, MATLAB verdict OWED**: `gjToolbox.altIrkGauss` + tIrkGauss (24 tests), mirror `tools/python/gj_irk_mirror.py` 9/9 and the whole mirror suite 135/135, `gjToolbox.Solution` taught its third formulation · decisions D-96 to D-98 · **GREEN on CI 2026-09-13, default tier: `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`** on commit `a7b3d2e`, run 34780888267 - tIrkGauss 23/23, LOADED 34 of 34, WARNINGS none, MANIFEST OK, STATIC OK. **The count was predicted at 747 in writing before the run and came back 747.** The **`Full` tier's first dispatch (run 34781126758, same commit) was RED on one test** - the perf row's band compared arc totals where the claim it transcribed is per step, D-99; the integrator's cost measured exactly the 31 per step D-97 recorded - fixed, and the FIX ITSELF did not compile (D-100: an unbracketed two-literal `sprintf` format, caught by the load guard rather than by a total) - then a per-interval divisor where the claim is per step (D-101); the ratio now derives both step counts from `ForceEvals.byPhase` rather than from the fixture's N · **BOTH TIERS GREEN ON CI 2026-09-13 on commit `f690c0a`, and both reconciled with the prediction**: default `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`, 92.90 s, empty failure digest (run 34782335100); `Full` **763 / 763**, summed over the per-class table's 34 classes with every row at 0 failed and 0 incomplete, `tIrkGauss 24/24` in 3.70 s and `WARNING INVENTORY: none` (run 34782335694) · **the local MATLAB verdict stays owed, and with it the two bands D-98 leaves at the requirement rather than at the mirror's measurement** · L8.1 `altRkn1210` (deferred, D-91) and L8.4 `altMcpi` remain |
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ◐ **L9.5 work-precision GREEN on CI 2026-09-11 (677 / 677), the rest waits on L8** · `gjToolbox.workPrecision` + tWorkPrecision 21 tests, `buildtool bench` is live · decisions D-80, D-81 · the other five components need the alternative integrators they compare against |
 | **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |
+| **ISS** | Open issues #22, #29, #30 | - | ◐ **BUILT 2026-09-14, CI verdict pending, MATLAB verdict OWED** · #29 the gradient validator's noise floor (D-102, `Dynamics`, 4 mirror tests + 4 in tGjDynamics); #22 I5 `BreakpointKinds` (D-103, `DynamicsSource`, `corePlanLayout`, `FunctionHandleSource` and the two wrapping sources, 5 tests in tPlan and 1 in tVariational) and I1/I7/I9 as interface text (D-104) with one FALSE normative claim corrected and now asserted (1 test in tEvents); #30 recorded as D-106; the sister document renamed to `astrobayer/orbitintegration` at §9 and §5a · the theory PDF's one-pass build fixed (D-105) and OWED a build on a machine with `pdflatex` · **#31 deliberately not started, D-107** · **first run RED on one fixture, D-108** - `756 / 757`, the 757 predicted exactly, the one failure a test asserting through a route no run takes - **revised prediction 758 default (747 + 11) and 774 `Full` (763 + 11)**, mirror 139 (135 + 4, measured) |
 
 **A level is ticked only when `run_gjToolbox` reports GREEN on the user's MATLAB** (§8 rule S1). Built-and-
 self-consistent is not done: L0 sat in that state for a full round. Every ◐ above means exactly that -
@@ -5431,7 +5665,7 @@ b  = gjToolbox.Budget(maxEvals)          % b.count(phase), b.count(phase, k), .t
 
 **Nothing from L0 is open.** D-16 closed on a measured 0.062 us/call; D-19 closed as MIT, copyright Matthias Weigelt. L1 can start.
 
-**One obligation that is NOT L1's:** `OFM_ForceModel_Handover.md` still names `gj.DynamicsSource` and `gjDynamics`, which §10 renamed. That document must be brought across **before L3**, not before L1 - the coefficient level touches no part of the dynamics interface.
+**One obligation that is NOT L1's, and it is now discharged as far as this document can discharge it:** the sister force-model specification was called `OFM_ForceModel_Handover.md` here and was written against `gj.DynamicsSource` and `gjDynamics`, which §10 renamed. **The sister document exists, and it is `HANDOVER.md` in `astrobayer/orbitintegration`**, whose `Source` class is built against `gjToolbox.DynamicsSource` as `main` defines it (issue #22, re-scoped 2026-09-14). What was owed in THIS document was the name, and the name is corrected here and at §9. What the sister repository's own text says is not this document's to assert.
 
 ---
 
@@ -5483,10 +5717,12 @@ keeps the layer visible in the name, which is what `+core` and `+coeff` were act
 
 ### What this obliges elsewhere
 
-`OFM_ForceModel_Handover.md` specifies the force-model side of the **frozen interface**, which names
-`gj.DynamicsSource` and `gjDynamics`. Those names have changed here. **The sister document must be
-renamed in lockstep before L3**, or the two toolboxes will not meet. Nothing else in this project
-depends on the old names.
+The force-model side of the **frozen interface** is specified in `HANDOVER.md` of
+`astrobayer/orbitintegration` - the document this handover used to call `OFM_ForceModel_Handover.md`,
+written when it did not yet exist. The pre-D-24 names `gj.DynamicsSource` and `gjDynamics` that the
+old reference carried are retired by §10; the consuming repository builds against
+`gjToolbox.DynamicsSource` and `gjToolbox.Dynamics`. Nothing in this project depends on the old
+names, and nothing here is owed a rename any more (issue #22).
 
 ---
 

@@ -1,0 +1,81 @@
+/* gj_model.h - the J2 test model, defined once for every harness in csrc/.
+ *
+ * WHY THIS FILE EXISTS, and it is not tidiness. The same twenty lines of J2
+ * arithmetic lived in gj_check.c, gj_conform.c, gj_bench.c and
+ * gj_stepper_mex.c, held together by comments saying "the same expressions
+ * as" the others. Three of the four agreed; gj_bench.c had hoisted
+ * 1/(rn*r2) and k/(r2*r2*rn) into locals and unrolled the component loop, so
+ * it was already rounding differently and nothing in the tree could notice.
+ *
+ * It matters because of what the harnesses CLAIM. gj_conform.c's "ok" mode
+ * asserts that routing a model through the native contract changes no
+ * arithmetic, and gjToolbox.nativeStepper's comparison asserts that the C
+ * kernel and the MATLAB kernel evaluate the SAME force bitwise and differ
+ * only in how they sum the window. Both claims are about two programs
+ * agreeing; both are empty if each program brought its own model.
+ *
+ * A TEST FIXTURE, NOT A FORCE MODEL - the C twin of gjToolbox.referenceJ2's
+ * first sentence, and the same design rule R9. A real model is compiled by
+ * its own toolbox and reaches the stepper through gj_native.h.
+ *
+ * IT IS NOT gjToolbox.referenceJ2 BIT FOR BIT, and that is deliberate rather
+ * than overlooked. MATLAB writes rn.^3 and rn.^5 where this writes rn*r2 and
+ * r2*r2*rn, which is the same value to within a rounding and not the same
+ * rounding. Anything that needs the two to agree bitwise must call THIS one
+ * from both sides, which is what gj_stepper('accel', ...) is for.
+ *
+ * Generated 2026-09-14 by Claude (Anthropic).
+ */
+
+#ifndef GJ_MODEL_H
+#define GJ_MODEL_H
+
+#include <math.h>
+#include <stddef.h>
+
+/* Point-mass gravity plus the J2 zonal term, for every column at once.
+ *
+ * The signature is gj_accel_fn and gj_native_accel_fn at the same time - the
+ * two are spelled identically on purpose - so a harness may hand this
+ * straight to gj_step or wrap it in a gj_native_entry without an adapter.
+ *
+ * WITH k = 1.5 J2 mu Re^2 and z the third component,
+ *   a = -mu r/|r|^3 + k/|r|^5 * [x(5z^2/|r|^2 - 1);
+ *                                y(5z^2/|r|^2 - 1);
+ *                                z(5z^2/|r|^2 - 3)]
+ * written so the shared factor 5z^2/|r|^2 is formed once. The constants are
+ * IERS Conventions (2010) table 1.1 for GM and Re, and EGM2008 for the
+ * unnormalised J2 - the same three numbers gjToolbox.referenceJ2 defaults to.
+ *
+ * t AND V ARE IGNORED, and a caller may rely on that: an arc comparison whose
+ * two halves disagreed about t would agree anyway, so the tests that care
+ * about t check it somewhere this model cannot hide it.
+ *
+ * IT CANNOT FAIL, and says so by always returning GJ_NATIVE_OK's value rather
+ * than leaving the caller to infer it. gj_conform.c is where a model that
+ * refuses is exercised; it wraps this one. */
+static inline int gj_model_j2(double t, const double *R, const double *V,
+                              double *A, int n, int m, void *user)
+{
+    const double mu = 3.986004418e14;
+    const double Re = 6378136.3;
+    const double J2 = 1.0826359e-3;
+    const double k = 1.5 * J2 * mu * Re * Re;
+    int c;
+    (void)t; (void)V; (void)user;
+    for (c = 0; c < m; ++c) {
+        const double *r = R + (size_t)c * n;
+        double *a = A + (size_t)c * n;
+        const double r2 = r[0] * r[0] + r[1] * r[1] + r[2] * r[2];
+        const double rn = sqrt(r2);
+        const double f = 5.0 * r[2] * r[2] / r2;
+        int i;
+        for (i = 0; i < 3; ++i) {
+            const double shape = (i == 2) ? (f - 3.0) : (f - 1.0);
+            a[i] = -mu * r[i] / (rn * r2) + k / (r2 * r2 * rn) * r[i] * shape;
+        }
+    }
+    return 0;
+}
+
+#endif /* GJ_MODEL_H */

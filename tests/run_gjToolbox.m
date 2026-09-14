@@ -94,6 +94,9 @@ function summary = run_gjToolbox(varargin)
 %                                       .analyzer    cellstr error severity
 %                                       .ranAnalyzer logical CODEISSUES ran
 %                                       .errors      cellstr check itself broke
+%                                       .native      struct  .built logical,
+%                                                    .note char - REPORTED,
+%                                                    never gating (D-122)
 %       .env         struct  [1 x 1]  machine and release; see IENVIRONMENT
 %       .setupErrors cellstr [1 x P]  instrumentation steps that threw.
 %                                     Non-empty means NOT green: the run
@@ -729,7 +732,7 @@ function static = iStaticChecks(root)
 %   answers half the question and reads like the whole of it.
 %   INPUTS   root    char   [1xc]  repository root
 %   OUTPUTS  static  struct [1x1]  .ok .version .help .analyzer .ranAnalyzer
-%                                  .errors
+%                                  .errors .native
 static = iBlankStatic();
 try
     static.version = gjToolboxBuild.scanHardcodedVersions();
@@ -787,6 +790,18 @@ if exist('codeIssues', 'file') == 2 || exist('codeIssues', 'builtin') == 5
     end
 end
 
+% THE NATIVE KERNEL IS REPORTED AND NOT DEMANDED - decision D-122, chosen
+% over reddening an unbuilt tree and over inventing a tag. It is ASKED, never
+% assumed (rule R3), and through the same door tNative uses, so this block
+% cannot claim a kernel the tests did not find. It deliberately does NOT enter
+% static.ok below: a tree without the MEX has no defect, it has less coverage,
+% and the line below is where that is said.
+try
+    static.native.built = gjToolbox.nativeStepper("available");
+catch err
+    static.native.note = sprintf('%s: %s', err.identifier, err.message);
+end
+
 hasHelpProblem = false;
 if ~isempty(static.help)
     hasHelpProblem = any(strlength(string(static.help.Missing)) > 0);
@@ -815,7 +830,40 @@ end
 function static = iBlankStatic()
 %IBLANKSTATIC The static-check report shape.
 static = struct('ok', false, 'version', {table()}, 'help', {table()}, ...
-    'analyzer', {cell(1, 0)}, 'ranAnalyzer', false, 'errors', {cell(1, 0)});
+    'analyzer', {cell(1, 0)}, 'ranAnalyzer', false, 'errors', {cell(1, 0)}, ...
+    'native', struct('built', false, 'note', ''));
+end
+
+% =========================================================================
+function iPrintNative(fid, native)
+%IPRINTNATIVE Say whether the native stepping kernel is built in this tree.
+%   DECISION D-122, AND THE SHAPE IS THE documentation sync LINE'S. The gate
+%   keeps ONE meaning of green: an unbuilt kernel is not a defect, so it does
+%   not redden anything - but a log that showed 40 classes green while the
+%   native arithmetic was never executed would answer half the question and
+%   read like the whole of it. So the coverage is stated, here, in the file a
+%   review actually reads.
+%   INPUTS   fid     double [1x1]  open log file
+%            native  struct [1x1]  .built logical, .note char
+%   OUTPUTS  (none) It writes.
+if ~isempty(native.note)
+    fprintf(fid, ['  native kernel      : COULD NOT BE ASKED - %s.\n' ...
+        '                       tNative judges this too and its first ' ...
+        'test asks the\n                       same question, so the ' ...
+        'failure is recorded there as well.\n'], native.note);
+    return
+end
+if native.built
+    fprintf(fid, ['  native kernel      : BUILT. tNative exercised the ' ...
+        'native arithmetic and\n                       compared it with ' ...
+        'gjToolbox.coreStep.\n']);
+    return
+end
+fprintf(fid, ['  native kernel      : NOT BUILT. tNative asserted the ' ...
+    'refusals only; the native\n                       arithmetic is not ' ...
+    'exercised in this run. CI builds it\n                       with ' ...
+    '"buildtool mex" before this runner, and so can\n' ...
+    '                       this machine.\n']);
 end
 
 % =========================================================================
@@ -1416,6 +1464,7 @@ end
 for k = 1:numel(summary.static.errors)
     fprintf(fid, '  CHECK ITSELF FAILED: %s\n', summary.static.errors{k});
 end
+iPrintNative(fid, summary.static.native);
 % R3: a diagnostic is a claim about the world too. This file must not READ as
 % the whole gate when one part of the gate is judged elsewhere.
 fprintf(fid, ['  documentation sync : NOT JUDGED HERE. The reference pages ' ...

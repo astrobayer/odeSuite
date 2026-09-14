@@ -5683,6 +5683,246 @@ apart.
 
 ---
 
+## 5a.3i ISSUE #31 ROUND 4 - THE NATIVE BINDING, D-132 to D-142
+## *(2026-09-14)*
+
+*D-133 to D-140 were written BEFORE the code, as statements of what will be
+true, and the code was built to them. D-132 and D-141 record measurements
+taken before anything moved; D-142 is a finding. The count and the verdicts
+are appended below them.*
+
+**D-132 THE FIRST LOCAL VERDICT SINCE `c339f50`, TAKEN ON `main` BEFORE THIS
+ROUND TOUCHED IT.** Tier A: MATLAB R2026a Update 4 on MATTHIASPC (AMD Ryzen 9
+7950X), driving the very folder the branch is built from. What this tier does
+NOT give: `pdflatex` is not on the Windows path. TeX Live 2025 is reachable
+through WSL (Ubuntu 26.04), and the round that uses it says so.
+
+The kernel was built first, with `buildtool mex`: MinGW64 from the MATLAB
+support package, found by setting `MW_MINGW64_LOC` for that session only -
+nothing was written to the MATLAB preferences. Then, on commit `ec3b112`,
+quoted from the two verdict blocks:
+
+Default tier: `tags : unit property contract precision regression`, `result :
+773 / 773 passed, 0 failed, 0 incomplete`, `wall : 59.44 s`, `gate : GREEN`.
+`Full` tier: `tags : ... perf`, `result : 789 / 789 passed, 0 failed, 0
+incomplete`, `wall : 46.75 s`, `gate : GREEN`. Both: 223 files verified, 35 of
+35 classes loaded, `native kernel : BUILT`, warning inventory empty. Predicted
+773 and 789 in writing before the run.
+
+**ONE LINE IN BOTH LOGS IS NOT THIS REPOSITORY'S, and it is reported rather
+than tidied away**: `FILES SKIPPED BY DISCOVERY (1) - tOrbitintegration: not a
+classdef`. An EMPTY, untracked `tests/tOrbitintegration.m` sits in this working
+copy, dated 07:05 the same day. It is precisely the case S1 built the skip line
+for; it does not touch the verdict; and a session does not delete a file it did
+not write.
+
+**AND TWO NUMBERS THE RECORD WAS WAITING FOR.** `tNative: the two kernels agree
+to 1.00 ulp` - the second observation D-130 asked for, on a second machine
+(CI's runner is `A8`, R2026a Update 5). And the `tStep` "MEX ceiling" column
+read `74629149425156480.00x` on the zero-cost row and `76412574877595200.00x`
+on the two-body row: the THIRD observation of D-109's diagnosis, and the first
+in which a row with a real force model broke too, because at 16.97 us a step
+the two-body evaluation also rounds to 100.0 per cent overhead. The fix stays
+owed (D-133).
+
+**D-133 THE SCOPE OF ROUND 4, FROZEN BEFORE THE FIRST LINE OF CODE.**
+
+IN: (1) `Binding = "native"` made real - `gjToolbox.propagate` steps every
+span of a native run through `csrc/gj_arc.c` (D-134); (2) the C step reports the
+two diagnostics only a step can see (D-135); (3) the budget charged with what
+the kernel spent (D-136); (4) `Plan.Engine` (D-137); (5) the refusals of D-134,
+D-138 and D-139, each by name; (6) the local verdict on both tiers, before
+(D-132) and after this round; (7) the ulp band, from an experiment (D-141), in
+its own commit; (8) `doc/theory.pdf` through `buildtool doc` with a real
+`pdflatex`, in its own commit.
+
+OUT, each for a reason. The `tStep` MEX-ceiling column (D-109): redesigning a
+perf diagnostic is a round of its own and would make this round's `Full` log
+unreadable against the last. The D-100 structural-lint rule: a lint rule is
+fault-injected against a planted defect, and that is a round of its own. The
+event-location defect D-142 finds: a fix changes what every `propagate` call
+with `Events` returns, which is not this issue. And a native Encke run, native
+variational equations, a native `OutputFcn`, a native `"auto"` corrector and a
+native startup: refused by name, not built.
+
+**D-134 THE ENGINE IS CHOSEN PER RUN, NOT PER SPAN, AND THE RULE IS ONE
+SENTENCE.** *A run steps in C exactly when its dynamics was built with
+`Binding = "native"`; the plan then refuses, before any force evaluation and by
+name, every option the C arc cannot honour.*
+
+There is no per-span choice and no fallback. The alternative - native where
+possible, MATLAB where some option needs it - is the shape in which a run's
+arithmetic and cost depend on an option nobody connected to either, which is
+exactly what D-112 forbade `"auto"` from doing. A native run is native in all of
+its stepping or it does not start.
+
+What stays MATLAB in a native run is what stays MATLAB in every run and needs
+no call per step: the startup, every reseed at a breakpoint, event location,
+the smoothness monitor, the output selection and `eval`. Each reads the state or
+the history a span ended with, and `gjToolbox.nativeState` hands that back in
+`coreStep`'s layout. **The force model is the entry on both sides.** Every
+evaluation the MATLAB side makes goes through `gj_stepper('accel', ...)` on the
+same entry the arc calls (D-125), so a native run evaluates one model and not
+two.
+
+What the C arc cannot honour, and why each is a refusal rather than a quiet
+MATLAB span:
+
+* `Variational` other than `"none"`. The transition columns are advanced by
+  `Gr` and `Gv` inside `gjToolbox.modelVariational`, in MATLAB, and
+  `csrc/gj_native.h` has no place for a gradient.
+* A non-empty `OutputFcn`. It is one MATLAB call per step, and that round trip
+  is what D-74 measured as costing more than the port saves.
+* `CorrectorIters = "auto"`. It decides inside the step, iteration by
+  iteration, whether to stop; the arc takes a fixed count. Fixed PECE and PECEC
+  ARE served (D-135), which is what issue #31 asks for.
+* A `gjToolbox.Budget` with a finite `MaxEvals`. That ceiling is enforced per
+  evaluation and a native span is charged once it returns (D-136), so it would
+  be checked after it had been spent. `Options.MaxForceEvals`, which the plan
+  checks before anything is spent, works for both engines.
+* An Encke source, refused at construction (D-138).
+* And `gjToolbox.altStormerCowell` and `gjToolbox.altIrkGauss` refuse a native
+  plan: they step formulations the C kernel does not implement.
+
+The run-level refusals are `gjToolbox:plan:native`, raised by
+`gjToolbox.corePlanLayout`, which is where "an invalid run errors before
+anything is paid for" already lives. The new kernel function
+`gjToolbox.coreStepNative` refuses its own unservable arguments as well
+(`gjToolbox:step:native`), because it is public and a direct caller never passes
+through a plan.
+
+**EVENTS ARE SERVED, NOT REFUSED**, because `propagate` locates them from the
+state a span ended in and that state comes back in the identical layout; a test
+compares the events the two engines find. Checking that sentence is what found
+D-142.
+
+**D-135 THE C STEP NOW REPORTS THE TWO NUMBERS ONLY A STEP CAN SEE.**
+`coreStep` forms two diagnostics from values that exist only inside the step:
+the local error, `cP * (r_corr - r_pred)`, and the corrector contraction factor.
+`gj_arc.c` returned neither, and a native `Solution` reading `LteMax = 0` would
+be the silent hollowing rule R4 forbids.
+
+So `gj_step` keeps a copy of the predictor and commits two scalars with the
+step, never before it: the GAP, `max |r_corr - r_pred|` over the block, and
+THETA, the worst contraction sample of that step under D-58's rule - sampled
+from the second corrector iterate on, and only while the previous delta is
+above `8 * eps * max |r|`. `gj_arc.c` files the gap into a per-step history and
+keeps the worst theta; the gateway returns both as `Gap` and `Report.Theta`.
+
+**THE MILNE CONSTANT DOES NOT CROSS INTO C.** The kernel reports the gap and
+`gjToolbox.coreStepNative` turns it into the error through `gjToolbox.coreLte`,
+the one authority for `vCorrect / (rPredict - rCorrect)`. From the same
+`r_pred` and `r_corr` that is the IDENTICAL number `coreStep` forms, not a close
+one: subtraction, `abs` and `max` are exact; rounding is symmetric about zero,
+so `|fl(c*d)| = fl(|c|*|d|)`; and rounding is monotone, so the maximum of the
+rounded products is the rounded product of the maximum.
+
+**THE D-58 FLOOR DOES CROSS**, because theta needs it at every iteration, and
+exporting every iterate so that MATLAB could apply the rule would ship
+`2 * iters - 1` numbers a step to compute one. Its factor of eight is then a
+cross-language literal, and the mirror compares the two mechanically, as it
+already does the ABI version.
+
+What the two engines' diagnostics can then be asked to agree to is set by their
+trajectories and not by the diagnostic arithmetic, and the tests say so.
+
+**D-136 THE BUDGET IS CHARGED WITH WHAT THE KERNEL SPENT, BY THE ONE RULE
+`accel` USES.** The arc never calls `dyn.accel`, so without a charge the
+`Budget` would read the startup and nothing else. `gjToolbox.Dynamics.charge`
+counts evaluations made outside the adapter through the same `CountMode` rule
+`accel` applies: the private counter now takes the call count as an argument,
+rather than a second copy of its switch growing beside it (rule R1), and the
+hot path pays one scalar multiply for that.
+
+`coreStepNative` charges the kernel's report after every span and BEFORE it
+raises anything: one predictor evaluation per step attempted, the remainder to
+the corrector. A span refused at its seventh evaluation therefore reads
+`predictor 4, corrector 3` on the caller's counter, not zero. D-127's integer
+claim is asserted where a user reads it: the same arc through `propagate` with
+both engines yields the identical `Diagnostics.ForceEvals`, phase by phase, and
+two evaluations a step under PECE and three under PECEC.
+
+**D-137 THE PLAN NAMES THE ENGINE, AND `propagate` READS IT FROM THERE.**
+`gjToolbox.Plan` gains a required, immutable `Engine`, `"matlab"` or
+`"native"`, set by `corePlanLayout` from the dynamics' resolved binding and
+printed by `summary()`. `propagate` chooses its stepper from `plan.Engine` once,
+before the loop - decision Q1's rule, no mode branch inside the stepping loop -
+so what the plan says is what runs, and the `Solution` stores the plan that says
+it. `Solution.report()` prints the engine, read from that stored plan (rule R3).
+
+**D-138 ENCKE IS REFUSED WITH THE NATIVE BINDING, BY NAME, AT CONSTRUCTION.**
+`gjToolbox.EnckeSource` integrates the deviation from a conic: its acceleration
+is formed in MATLAB around the inner model on every evaluation, and the conic
+is re-osculated through the per-step hook. A native entry evaluates the total
+force and the C arc has no hook. The refusal is `gjToolbox:dynamics:binding`,
+raised when `gjToolbox.Dynamics` is constructed round an `EnckeSource` with
+`Binding = "native"` - checked before the kernel, because like a malformed entry
+(D-112) it is the caller's actionable defect and does not depend on the build.
+An Encke run whose INNER dynamics is native stays a MATLAB-stepped run
+evaluating a native model, which is honest, and its plan says `"matlab"`.
+
+**D-139 AN UNBUILT TREE REFUSES AT CONSTRUCTION, AND `"auto"` STILL NEVER
+PICKS NATIVE.** D-122 settled what the GATE does about an absent kernel. A RUN
+is a different question: a run that asked for `"native"` and quietly got MATLAB
+would hand back the interpreter's speed under the native path's name (D-112).
+`gjToolbox.Dynamics(src, Binding = "native")` raises `gjToolbox:native:notBuilt`
+on a tree without the MEX, through `gjToolbox.nativeStepper("require")`, so the
+sentence saying how to build it stays in one file. D-112's refusal "until the
+kernel exists" is superseded, and its two tests are rewritten to assert in both
+worlds, as every native test does.
+
+**D-140 THE ENTRY IS BOUND AT `prepare()`, BECAUSE THE CONTRACT SAYS IT DOES NOT
+EXIST BEFORE THEN.** Round 1 made the lifetime rule normative: a native entry is
+built inside `prepare()` and never in a constructor. So construction checks only
+what can exist - the word, the kernel, the Encke refusal, and the well-formedness
+of an entry published early - and `Dynamics.prepare()` is where the entry is
+required, checked against the run's `n` by `checkNativeEntry`, and bound. A
+prepared source that publishes none is refused there, by name. An evaluation
+asked of a native dynamics before `prepare()` raises
+`gjToolbox:dynamics:notPrepared` rather than following an address that does not
+exist yet.
+
+**D-141 THE BAND GOES FROM 8 TO 2, AND WHAT MOVED IT IS AN EXPERIMENT, NOT A
+SECOND POINT.** D-130 held a factor of eight back for "BLAS association". Two
+machines reading 1.00 would not by themselves justify moving it: both run
+MATLAB's own BLAS on x86-64, and nothing here says whether they associate a
+nine-term contraction differently. So the association was varied deliberately.
+In a scratch copy of `coreStep`, never committed, the contraction `Aw * perm`
+was replaced by five explicit sums, and tNative's 200-step comparison was run
+for each against the native arc:
+
+    BLAS  1    forward  1    backward  1    smallest first  1
+    largest first  0    pairwise  1                  (ulp)
+
+**Every association reads one ulp, and one reads none.** The figure is not set
+by the association at all: over 200 steps the two kernels land on the
+instrument's quantum. And it IS a quantum: a difference at the block's largest
+element is a whole number of ulps of that element, so 1.00 is the smallest
+nonzero value the instrument can report there.
+
+A band of 2 admits the next quantum - which a rounding the experiment did not
+vary could plausibly add, a fused multiply-add on a machine whose BLAS uses one
+- and fails at the third. Eight would pass an eightfold regression in silence,
+and D-130's own sentence about 64 applies to it with the numbers changed.
+
+**D-142 A FINDING, NOT THIS ROUND'S TO FIX: `propagate` LOCATES EVENTS ONLY IN
+THE LAST STEP OF EACH SEGMENT.** `gjToolbox.coreEvents` examines "the step that
+may contain the event" - the newest step of the state it is handed - and
+`propagate` hands it the state once per segment, after `coreStep` has run to the
+boundary. On an arc with no breakpoints only the final step is ever examined.
+
+Measured on this tier: two-body, 5 per cent above circular speed at 6878 km,
+period 6676.6 s, an apogee detector as `Events`, a span of 16 200 s containing
+apogees near 3338 s and 10 015 s. **`sol.Events.T` came back empty.**
+`tEvents` places its apogee "inside the LAST step" and says why, so the kernel
+is tested and the driver's use of it is not. That is rule R4's worst shape: a
+run that asked for events and silently got none, with nothing in the result to
+say so. Recorded here for a round of its own and deliberately not fixed in one
+whose subject is the stepping engine, because the fix changes what every
+`propagate` call with `Events` returns.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a
@@ -5779,6 +6019,8 @@ apart.
 | **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 MERGED 2026-09-12** (green both CI tiers, 710 / 710 and 725 / 725; the local MATLAB verdict stays owed) · **L8.3 round A GREEN on CI 2026-09-13, both tiers: 724 / 724 default and 739 / 739 `Full`**, the Gauss-Legendre tableau: `gjToolbox.irkData`, `irkTables`, `irkStageRange`, tIrkTables 14 tests, derivation in `tools/python/irk_reference.py` · decisions D-87 to D-94 · **L8.3 round B BUILT 2026-09-13, MATLAB verdict OWED**: `gjToolbox.altIrkGauss` + tIrkGauss (24 tests), mirror `tools/python/gj_irk_mirror.py` 9/9 and the whole mirror suite 135/135, `gjToolbox.Solution` taught its third formulation · decisions D-96 to D-98 · **GREEN on CI 2026-09-13, default tier: `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`** on commit `a7b3d2e`, run 34780888267 - tIrkGauss 23/23, LOADED 34 of 34, WARNINGS none, MANIFEST OK, STATIC OK. **The count was predicted at 747 in writing before the run and came back 747.** The **`Full` tier's first dispatch (run 34781126758, same commit) was RED on one test** - the perf row's band compared arc totals where the claim it transcribed is per step, D-99; the integrator's cost measured exactly the 31 per step D-97 recorded - fixed, and the FIX ITSELF did not compile (D-100: an unbracketed two-literal `sprintf` format, caught by the load guard rather than by a total) - then a per-interval divisor where the claim is per step (D-101); the ratio now derives both step counts from `ForceEvals.byPhase` rather than from the fixture's N · **BOTH TIERS GREEN ON CI 2026-09-13 on commit `f690c0a`, and both reconciled with the prediction**: default `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`, 92.90 s, empty failure digest (run 34782335100); `Full` **763 / 763**, summed over the per-class table's 34 classes with every row at 0 failed and 0 incomplete, `tIrkGauss 24/24` in 3.70 s and `WARNING INVENTORY: none` (run 34782335694) · **the local MATLAB verdict stays owed, and with it the two bands D-98 leaves at the requirement rather than at the mirror's measurement** · L8.1 `altRkn1210` (deferred, D-91) and L8.4 `altMcpi` remain |
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ◐ **L9.5 work-precision GREEN on CI 2026-09-11 (677 / 677), the rest waits on L8** · `gjToolbox.workPrecision` + tWorkPrecision 21 tests, `buildtool bench` is live · decisions D-80, D-81 · the other five components need the alternative integrators they compare against |
 | **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |
+| **#31.4** | The native binding | - | ◐ **BUILDING 2026-09-14, decisions D-132 to D-142** (§5a.3i) · `Binding = "native"` steps every span of a run in C, per run and never per span (D-134); the C step reports the predictor-corrector gap and the contraction factor (D-135); the budget is charged with what the kernel spent (D-136); `Plan.Engine` (D-137); Encke, variational, `OutputFcn`, `"auto"` and a finite `Budget` ceiling refused by name · **the first local verdict since `c339f50`, on `main` `ec3b112` before the round: default `773 / 773` and `Full` `789 / 789`, both `gate : GREEN`, kernel BUILT (D-132)** · the ulp band from 8 to 2 on an association experiment (D-141) · **a finding, not fixed here: `propagate` locates events only in the last step of each segment (D-142)** · verdicts pending |
+| **#31.3** | The comparison instrument | - | ☑ **GREEN on BOTH CI tiers 2026-09-14 on `04237c0`, D-129, and again on `2f5678e` after the band moved, D-131**: default `773 / 773`, `Full` `789 / 789`, all four predicted exactly; merged as #36 · the gate reports the kernel and does not demand it (D-122); one J2 test model in `csrc/gj_model.h` (D-123); `gj_stepper('model')` returns the entry struct (D-124) and `'accel'` evaluates one (D-125); `gjToolbox.nativeState`, the one place the ring conventions meet (D-126); what the comparison may claim (D-127) · the first run counted 773 and was NOT green, on a leaked warning identifier (D-128) · **the two kernels agree to 1.00 ulp over 200 steps, and the band went from 64 to 8 (D-130)** · the local MATLAB verdict stayed owed until D-132 · *this row was missing from the tracker until round 4 added it* |
 | **#31.2** | Native stepping core | - | ☑ **GREEN on BOTH CI tiers 2026-09-14 on `9e31bb0`, D-121**: default `767 / 767`, `Full` `783 / 783`, both `gate : GREEN`, both predicted exactly; 35 of 35 classes; **the MEX gateway compiled, linked and loaded on its first attempt anywhere** · the local MATLAB verdict stays owed · `gj_step` obeys a refusal and commits a step whole or not at all (D-116); `csrc/gj_arc.{h,c}` the arc driver in plain C, gated by the mirror with a bare compiler (D-118); `csrc/gj_stepper_mex.c` the gateway, the only blind code, type-checked against a stub `mex.h` (D-119); `gjToolbox.nativeStepper`, `buildtool mex`, and a CI step that builds it before the gate · 6 new mirror tests, 3 in the new `tNative` · **both kernel changes cost NO arithmetic, measured bitwise** · **the gate's policy for an unbuilt tree is deliberately unsettled, D-120** · **count predicted at 767 default (764 + 3) and 783 `Full` (780 + 3), 35 classes, mirror 148 (measured)** |
 | **#31.1** | Native force-model contract | - | ☑ **GREEN on BOTH CI tiers 2026-09-14 on `8d9c5e8`, D-115**: default `764 / 764`, `Full` `780 / 780`, both `gate : GREEN`, both predicted exactly; merged as #34 · `csrc/gj_native.h` (the ABI: one versioned entry struct, status codes, one validation rule both halves compile, lifetime and `parfor`), `csrc/gj_conform.c` (a force model written against it, driven through `gj_step`, 5 mirror tests), `DynamicsSource.NativeEntry` + `NativeAbiVersion` + `checkNativeEntry`, `Binding = "native"` admitted and refused (6 tests in tGjDynamics) · decisions D-110 to D-114 · **the contract adds no arithmetic, measured BITWISE against `gj_check`** · `csrc/` now in the manifest, 214 files · **round 2 is the MEX stepper and CI can gate it: the self-hosted Windows runner has a `mex` compiler** · **count predicted at 764 default (758 + 6) and 780 `Full` (774 + 6), mirror 144 (139 + 5, measured)** |
 | **ISS** | Open issues #22, #29, #30 | - | ◐ **BUILT 2026-09-14, CI verdict pending, MATLAB verdict OWED** · #29 the gradient validator's noise floor (D-102, `Dynamics`, 4 mirror tests + 4 in tGjDynamics); #22 I5 `BreakpointKinds` (D-103, `DynamicsSource`, `corePlanLayout`, `FunctionHandleSource` and the two wrapping sources, 5 tests in tPlan and 1 in tVariational) and I1/I7/I9 as interface text (D-104) with one FALSE normative claim corrected and now asserted (1 test in tEvents); #30 recorded as D-106; the sister document renamed to `astrobayer/orbitintegration` at §9 and §5a · the theory PDF's one-pass build fixed (D-105) and OWED a build on a machine with `pdflatex` · **#31 deliberately not started, D-107** · **GREEN on BOTH CI tiers 2026-09-14 on commit `13b7c9c`, D-109**: default `result : 758 / 758 passed, 0 failed, 0 incomplete`, `gate : GREEN`, 96.32 s (run 34870276850); `Full` `result : 774 / 774 passed, 0 failed, 0 incomplete`, `gate : GREEN`, 98.83 s, `WARNING INVENTORY: none` (run 34870806442) - **both quoted from the verdict block, and both predictions exact**; the first run was red on one fixture asserting through a route no run takes (D-108) and reconciled at the predicted 757; mirror 139/139 - **the local MATLAB verdict stays owed, and with it the `pdflatex` build of the theory PDF (D-105)** - a `tStep` perf diagnostic prints a meaningless 1.4e17 "MEX ceiling" at zero force cost, recorded in D-109 and owed |

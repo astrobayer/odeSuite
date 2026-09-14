@@ -3712,7 +3712,12 @@ when the query is one absolute double: two-part queries (node, sigma), D-44b.
 (7) A smoothness reference by median flags smooth orbits twice per revolution;
 by trailing maximum it does not, D-44a. (8) `iBusy` must be contracting
 (-1e-6 r) or the seeded startup does not converge; a zero force does not
-exercise the corrector at all.
+exercise the corrector at all. (9) The first CI run on `184d73a` failed on the
+manifest alone: a second runner log written to `tests/last_run_full.txt` for
+the Full gate was picked up by `make_manifest.py` (only `tests/last_run.txt`
+is excluded) and listed as a shipped file that the checkout does not have.
+Every test class passed on CI in that run. Runner logs other than the one
+artefact live outside the tree (rule S1: one runner, one log).
 
 **Deferred to L5/L6.** The non-monotonic-call proof, cond(Phi), the 1e-12 STM
 identities on the kernel, the `Solution`-level epoch invariance (0 vs 7.5e8 s

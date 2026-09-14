@@ -18,7 +18,7 @@
 cad502fc7d0a  04286-0527230433     258  .github/workflows/ci.yml
 2b67e72a7a8b  09469-0598674095     224  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-66e3fa3d7b03  01899-0049518622    4223  GJT_Integrator_Handover.md
+5a47dae70970  39380-0840601377    4228  GJT_Integrator_Handover.md
 ab7230be091e  57907-1930446412     150  README.md
 b9838b6b15a3  47890-0030680999     337  buildfile.m
 7741e6704f7b  31187-1557746055     168  gjToolboxSetup.m
@@ -27,7 +27,6 @@ b9838b6b15a3  47890-0030680999     337  buildfile.m
 2ae2dc2061b1  08209-0140148616      55  tests/+gjTestSupport/RecordingSource.m
 6bc1a4c85cdd  26802-0182945482      52  tests/+gjTestSupport/naiveStep.m
 7ab3bd8f6850  53807-0109170130      41  tests/+gjTestSupport/rk4.m
-8fe0da2c9979  48631-1882905714     307  tests/last_run_full.txt
 c6ee2f2c5b61  31586-1110081701    1529  tests/run_gjToolbox.m
 b606cb09da75  36006-1950159931     297  tests/tBudget.m
 589a609ded05  32317-1574236388     507  tests/tCoeffGenerate.m

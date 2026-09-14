@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.Options</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.Options</h1>
+<p class="lead">The validated, immutable option set of a propagation.</p>
+<pre>OPTIONS The validated, immutable option set of a propagation.
+  The odeset analogue, as a VALUE CLASS with typed validation at the
+  boundary (design rule R8, project decision Q9, handover L6.1): tab
+  completion lists the options, other functions declare
+  `opts (1, 1) gjToolbox.Options` and get validation for free, and
+  SetAccess = immutable makes "an option set cannot change under a running
+  propagation" a language guarantee - gjToolbox.Solution stores the
+  options that produced it. Value semantics: a copy-with-modification
+  never touches the original.
+
+  ONLY SELF-CONTAINED RULES ARE CHECKED HERE. Anything that needs the
+  dynamics or the arc (a gradient for Variational, output times inside the
+  span, the step against the span, the budget) is the planner's,
+  gjToolbox.corePlan, which errors before any force evaluation.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    opts = gjToolbox.Options(Step = 5)
+    opts = gjToolbox.Options(Step = 5, Order = 10, Startup = "onesided")
+    opts = gjToolbox.Options(opts, Order = 12)          % copy-with-modification
+    opts.display()
+    tf = opts.isDefault("Order")
+</pre>
+<h2>PROPERTIES</h2>
+<pre>    All read-only; each entry gives the default and the reason for it.
+    Order              double  8. Integer 2..14 (Q6): order 8 is Berry
+                       and Healy's, the sweet spot between truncation
+                       error and the stability bound at LEO step sizes.
+    Step               double  REQUIRED. A scalar step magnitude in s, or
+                       an [S x 2] table [h, segmentEnd] with strictly
+                       increasing ends measured from the arc start (the
+                       last end may be Inf: "to the end"). The sign comes
+                       from tspan, never from here. v1.8's segment syntax,
+                       kept because it was good.
+    Epoch              datetime | double  0. The TAI epoch that tspan,
+                       OutputTimes and Restarts are offsets from, in the
+                       grid's forms (D-36): an unzoned datetime read as
+                       TAI, a scalar MJD, or [mjdInt mjdFrac]. 0 is MJD 0,
+                       a bare seconds axis.
+    Startup            string  "centred". "centred" | "onesided" |
+                       "seeded". Centred is the accurate one on a smooth
+                       problem; onesided is what accelerometer data allow.
+    CorrectorIters     double | string  "auto". 1, 2, ... or "auto" (stop
+                       when the corrector change is below CorrectorTol):
+                       at LEO steps the contraction factor is ~1e-5, so
+                       "auto" settles on one pass and PECE costs 2
+                       evaluations per step, not v1.8's 3.
+    MaxCorrectorIters  double  4. The ceiling under "auto".
+    CorrectorTol       double  8*eps. Relative.
+    Variational        string  "none". "none" | "stm" | "stm+params".
+                       "params" alone is refused: the windowed
+                       reconstruction needs the STM (L3.3).
+    EstimateError      logical true. Run the Milne device (D-44c on its
+                       constants).
+    SmoothnessMonitor  logical true. Flag suspected discontinuities.
+    Events             function_handle | []  []. @(t, r, v) -&gt; [g, term,
+                       dir], gjToolbox.coreEvents' signature.
+    OutputTimes        double  []. Offsets from Epoch at which the
+                       solution is interpolated; must lie in the span
+                       (planner).
+    OutputSelection    string | double  "all". "all" every node, full
+                       state; "nodes" every node, trajectory column only;
+                       "final" the last state only; or a vector of global
+                       node indices. The memory policy: a 30-day 5 s arc
+                       with m = 13 is 174 MB under "all".
+    OutputFcn          function_handle | []  []. Streaming callback per
+                       step, @(t, r, v, a) -&gt; stop (logical).
+    MaxForceEvals      double  Inf. Checked against the planner's estimate
+                       before the run and by the Budget during it.
+    Restarts           double  []. Offsets from Epoch at which the table
+                       restarts (D-48: manoeuvres known a priori).
+    Parallel           string  "off". "off" | "batch": never inside one
+                       arc.
+    Verbose            logical false.
+</pre>
+<h2>METHODS</h2>
+<pre>    Options     Constructor. INPUTS an optional base gjToolbox.Options
+                followed by Name = Value pairs; every name is a property
+                above. OUTPUT the option set.
+    display     Print the options that differ from their defaults, as a
+                compact table; "(all defaults)" when none do.
+    isDefault   INPUT name string. OUTPUT logical: the value equals the
+                default.
+    defaults    (Static) OUTPUT a struct of every default, the one
+                authority display and isDefault read.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:options:invalid      A value violates its rule; the message
+                                   names the option and the rule.
+    gjToolbox:options:combination  Variational = "params" without the
+                                   STM; CorrectorIters numeric above
+                                   MaxCorrectorIters; Parallel = "batch"
+                                   with an OutputFcn (a callback cannot
+                                   stream from workers).
+    gjToolbox:options:step         Step was not given (it has no default:
+                                   a step is a claim about the problem).
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    A name-value arguments block over the class's own properties
+    (options.?gjToolbox.Options), so only the names given arrive; they
+    overlay the base (or the defaults) in a struct, text is normalised to
+    string and vectors to rows, every value is checked once by one local
+    rule table, and the struct is assigned to the immutable properties.
+    An unknown name is refused by the arguments block itself
+    (MATLAB:TooManyInputs, listing the valid names).
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    opts = gjToolbox.Options(Step = [5 3600; 30 Inf], Order = 10);
+    opts2 = gjToolbox.Options(opts, Startup = "onesided");
+    opts2.display()
+    opts.isDefault("Startup")      % true: opts is untouched
+
+  See also GJTOOLBOX.COREPLAN, GJTOOLBOX.PLAN, GJTOOLBOX.GRID.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

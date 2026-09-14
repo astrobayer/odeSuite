@@ -85,6 +85,40 @@ classdef tGrid < matlab.unittest.TestCase
             tc.verifyEqual(g2.Breakpoints, 250);
         end
 
+        function tOriginShiftsTheNodeAxisNotTheEpoch(tc)
+            % [UNIT] Origin = 3600 puts node 0 an hour after the epoch: the
+            % offsets, the span, contains, indexOf, the datetimes and the
+            % segment offsets all carry it; the epoch does not move; the
+            % two-part offset stays exact with a non-representable origin
+            % (D-50). segment() and reverse() fold the origin into their
+            % epochs and start from Origin 0.
+            g = gjToolbox.Grid(datetime(2026, 3, 1), 60, 10, Origin = 3600, ...
+                Breakpoints = 3900);
+            tc.verifyEqual(g.Origin, 3600);
+            tc.verifyEqual(g.offset(0), 3600);
+            tc.verifyEqual(g.offset(10), 4200);
+            tc.verifyEqual(g.span(), [3600 4200]);
+            tc.verifyEqual(g.indexOf([3600 3660 3690]), [0 1 1.5]);
+            tc.verifyEqual(g.contains([3599 3600 4200 4201]), [false true true false]);
+            tc.verifyEqual(seconds(g.datetime(0) - g.Epoch), 3600);
+            tc.verifyEqual(seconds(g.Epoch - datetime(2026, 3, 1)), 0);
+            tc.verifyEqual(g.Breakpoints, 3900);
+            tc.verifyEqual(g.Segments.StartOffset.', [3600 3900]);
+            tc.verifyEqual(g.Segments.EndOffset.', [3900 4200]);
+            s = g.segment(2);
+            tc.verifyEqual(s.Origin, 0);
+            tc.verifyEqual(seconds(s.Epoch - datetime(2026, 3, 1, 1, 5, 0)), 0);
+            r = g.reverse();
+            tc.verifyEqual(r.Origin, 0);
+            tc.verifyEqual(r.datetime(10), g.datetime(0));
+            tc.verifyEqual(r.Breakpoints, -300);
+            g2 = gjToolbox.Grid(0, 1 + 2^-40, 2^21, Origin = 0.1);
+            [t, e] = g2.offset(2^20 + 1);
+            tc.verifyEqual(t + e, 0.1 + (2^20 + 1) * (1 + 2^-40), 'AbsTol', 0);
+            tc.verifyEqual(t, 0.1 + 2^20 + 1 + 2^-20);
+            tc.verifyEqual(g2.indexOf(t), 2^20 + 1);
+        end
+
         function tReverseTraversesTheSameNodes(tc)
             % [UNIT] Epoch at node N, negative step, mirrored breakpoints.
             g = gjToolbox.Grid(datetime(2026, 3, 1), 5, 17280, ...

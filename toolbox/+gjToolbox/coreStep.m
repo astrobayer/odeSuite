@@ -87,7 +87,9 @@ function [state, out] = coreStep(dyn, grid, state, C, opts)
 %     node and slot head+1 (mod M) the oldest. The two contractions per
 %     stage are ONE product of the ring with a [M x 2] block of coefficient
 %     rows permuted to the current slot order, so no acceleration is ever
-%     copied. Node times are index * h (rule R3). Milne: lte = c_c / (c_p -
+%     copied. Node times are grid.Origin + index * h, one add per step
+%     (rule R3, D-50: the grid's exact two-part offset costs a method call
+%     the hot path cannot afford). Milne: lte = c_c / (c_p -
 %     c_c) (y_corr - y_pred) with the error constants of C.errorConst (see
 %     gjToolbox.coreLte, whose formula this loop inlines).
 %
@@ -148,6 +150,7 @@ end
 n = state.n; m = state.m; nm = n * m;
 M = state.M;
 h = state.h; h2 = h * h;
+origin = grid.Origin;                               % D-50: one add per step
 accel = dyn.Bound.accel;
 budget = dyn.Budget;
 iPred = 2; iCorr = 3;                               % gjToolbox.Phase indices
@@ -186,7 +189,7 @@ K = 0;
 
 % ---- the loop ---------------------------------------------------------------------
 for step = 1:N
-    t1 = (node + 1) * h;
+    t1 = origin + (node + 1) * h;
     % ---- predictor ----
     x = s + aN / 2;                                 % increment of S
     if compensate

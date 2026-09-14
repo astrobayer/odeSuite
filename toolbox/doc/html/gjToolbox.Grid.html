@@ -30,11 +30,19 @@
   the grid; gjToolbox.Grid.fromUTC is the one convenience that does the
   UTC conversion, and it is the only place in the toolbox where a leap
   second is applied.
+
+  ORIGIN (D-50). The node axis may start at an offset from the epoch:
+  node k is the instant Epoch + Origin + k*Step. The segment grids of one
+  arc then share ONE epoch and one offset axis, so a force model sees the
+  same t across a step change (gjToolbox.corePlan). Origin is one double
+  (an arc is at most days long; eps of 2.6e6 s is 6e-10 s) and the
+  product k*Step stays two-part; the sum is compensated once.
 </pre>
 <h2>SYNTAX</h2>
 <pre>    g = gjToolbox.Grid(epoch, h, N)
     g = gjToolbox.Grid(epoch, h, Span = tEnd)
     g = gjToolbox.Grid(..., Breakpoints = bp)
+    g = gjToolbox.Grid(..., Origin = t0)
     g = gjToolbox.Grid.fromUTC(utc, h, N)
     [t, e] = g.offset(k)
     d  = g.datetime(k)
@@ -53,6 +61,8 @@
                                    only (one double: 1e-6 s resolution).
     Step         double   [1 x 1]  h, s. Negative for a backward arc.
     N            double   [1 x 1]  Number of steps; nodes are 0..N.
+    Origin       double   [1 x 1]  Offset of node 0 from the epoch, s.
+                                   Default 0.
     Breakpoints  double   [1 x B]  Offsets, s, at which the difference
                                    table restarts; every one lies exactly
                                    on a node strictly inside the span.
@@ -65,28 +75,30 @@
 <pre>    Grid       Constructor. INPUTS epoch (unzoned datetime | double MJD |
                double [mjdInt mjdFrac]), h double [1x1] nonzero finite
                (gjToolbox.mustBeStepSize), N double [1x1] integer &gt;= 1 or
-               [] with Span. OPTIONS Span double [1x1] offset of the last
-               node (N = Span/h, which must be an integer to 1e-9
-               relative); Breakpoints double [1xB] offsets.
+               [] with Span. OPTIONS Span double [1x1] length of the
+               axis, s (N = Span/h, which must be an integer to 1e-9
+               relative); Breakpoints double [1xB] offsets; Origin
+               double [1x1] offset of node 0, default 0.
     fromUTC    (Static) Same signature with a UTC epoch: an unzoned
                datetime (taken as UTC), or one in zone "UTC" or
                "UTCLeapSeconds". Applies TAI - UTC from MATLAB's
                leapseconds table.
     offset     INPUT k double [any shape], integer or fractional index.
                OUTPUTS t double, the offset in s rounded to double, and e
-               double, the exact residual: t + e == k*h in exact
-               arithmetic (Dekker two-product). Same shape as k.
+               double, the exact residual: t + e == Origin + k*h in
+               exact arithmetic (Dekker two-product, TwoSum). Same shape
+               as k.
     datetime   INPUT k as offset. OUTPUT datetime [same shape], unzoned
                TAI, Epoch + t + e.
     indexOf    INPUT t double [any shape], offsets in s. OUTPUT k double,
                the index; an integer when t lies within the grid
                tolerance of a node (see ALGORITHM), else fractional.
     segment    INPUT i double [1x1] in 1..S. OUTPUT a Grid whose epoch is
-               the segment's first node and whose N is its step count,
-               with no breakpoints.
+               the segment's first node (Origin 0) and whose N is its
+               step count, with no breakpoints.
     reverse    OUTPUT the same nodes traversed backwards: epoch at node
-               N, Step = -h, breakpoints mirrored.
-    span       OUTPUT [0, N*h] as offsets, s.
+               N (Origin 0), Step = -h, breakpoints mirrored.
+    span       OUTPUT [Origin, Origin + N*h] as offsets, s.
     contains   INPUT t double [any shape]. OUTPUT logical [same shape]:
                t within the span, to the grid tolerance.
 </pre>
@@ -115,7 +127,8 @@
 <h2>ALGORITHM</h2>
 <pre>    offset: t = fl(k*h); e from Dekker's two-product with the 2^27+1
     splitting constant, so t + e is the exact product (Dekker 1971,
-    Numer. Math. 18, eq. 5.5; no fma in MATLAB).
+    Numer. Math. 18, eq. 5.5; no fma in MATLAB); a nonzero Origin is
+    added with Knuth's TwoSum so t + e stays exact.
     Grid tolerance: tol = 4*eps*|h|*max(1, N), i.e. eps-level in the
     LARGEST OFFSET of the grid and independent of the epoch (R3). It is
     the bound on |fl(k*h) - k*h| over the grid, so a node's own rounded

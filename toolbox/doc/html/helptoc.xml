@@ -8,7 +8,9 @@
         <tocitem target="gjToolbox.EnckeSource.html">gjToolbox.EnckeSource - The Encke formulation behind gjToolbox.modelEncke.</tocitem>
         <tocitem target="gjToolbox.FunctionHandleSource.html">gjToolbox.FunctionHandleSource - Wrap a plain @(t, r, v) acceleration handle as a source.</tocitem>
         <tocitem target="gjToolbox.Grid.html">gjToolbox.Grid - Two-part time grid: a TAI epoch and an integer step index.</tocitem>
+        <tocitem target="gjToolbox.Options.html">gjToolbox.Options - The validated, immutable option set of a propagation.</tocitem>
         <tocitem target="gjToolbox.Phase.html">gjToolbox.Phase - Enumerate the force-evaluation phases counted by gjToolbox.Budget.</tocitem>
+        <tocitem target="gjToolbox.Plan.html">gjToolbox.Plan - Everything decided before the first force evaluation, as an immutable record.</tocitem>
         <tocitem target="gjToolbox.Rat.html">gjToolbox.Rat - Exact rational number on a pair of int64, with overflow DETECTION.</tocitem>
         <tocitem target="gjToolbox.ReferenceProblem.html">gjToolbox.ReferenceProblem - The three analytic test problems, as one dynamics source.</tocitem>
         <tocitem target="gjToolbox.VariationalSource.html">gjToolbox.VariationalSource - The extended second-order system behind gjToolbox.modelVariational.</tocitem>
@@ -20,6 +22,7 @@
         <tocitem target="gjToolbox.coreEvents.html">gjToolbox.coreEvents - Locate events within the last step on the native interpolant.</tocitem>
         <tocitem target="gjToolbox.coreInterpolant.html">gjToolbox.coreInterpolant - Dense output from the integrator's own interpolating polynomial.</tocitem>
         <tocitem target="gjToolbox.coreLte.html">gjToolbox.coreLte - Milne estimate of the local truncation error of a corrected step.</tocitem>
+        <tocitem target="gjToolbox.corePlan.html">gjToolbox.corePlan - The planning layer: every decision before the first force evaluation.</tocitem>
         <tocitem target="gjToolbox.coreReseed.html">gjToolbox.coreReseed - Restart the difference table at a boundary without a full startup.</tocitem>
         <tocitem target="gjToolbox.coreSmoothness.html">gjToolbox.coreSmoothness - Smoothness monitor: flag undeclared discontinuities in the</tocitem>
         <tocitem target="gjToolbox.coreStartup.html">gjToolbox.coreStartup - Seed the Gauss-Jackson difference table and running sums self-consistently.</tocitem>

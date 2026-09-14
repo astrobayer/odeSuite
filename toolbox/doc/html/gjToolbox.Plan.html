@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.Plan</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.Plan</h1>
+<p class="lead">Everything decided before the first force evaluation, as an immutable record.</p>
+<pre>PLAN Everything decided before the first force evaluation, as an immutable record.
+  Built by gjToolbox.corePlan and stored by gjToolbox.Solution, so every
+  result carries a complete, inspectable account of how it was produced
+  (handover L5, decisions D-45..D-49). A Plan cannot be edited; re-plan
+  instead. Every offset below is an ARC offset: 0 at the arc start, the
+  sign of the direction of integration (D-45).
+</pre>
+<h2>SYNTAX</h2>
+<pre>    plan = gjToolbox.corePlan.all(dyn, tspan, opts)
+    plan.summary()
+    txt = plan.summary()
+</pre>
+<h2>PROPERTIES</h2>
+<pre>    All read-only.
+    Epoch               datetime  [1 x 1]  TAI, unzoned: the arc start
+                                           (node 0 of Grids{1}).
+    Span                double    [1 x 2]  [0, tEnd] arc offsets, s.
+    Direction           double    [1 x 1]  +1 forward, -1 backward.
+    Order               double    [1 x 1]  From the options.
+    Grids               cell      [1 x S]  One gjToolbox.Grid per
+                                           constant-step segment, all on
+                                           the arc epoch with the
+                                           segment's start as Origin
+                                           (D-50), no breakpoints of their
+                                           own (D-47: Breakpoints below is
+                                           the one list).
+    Segments            table     [S x 7]  Segment, Step (signed h, s),
+                                           Steps, StartOffset, EndOffset,
+                                           FirstGlobalNode, LastGlobalNode.
+                                           Global nodes count every
+                                           boundary node once, with the
+                                           segment it ends.
+    Breakpoints         table     [B x 9]  Offset, GlobalNode, Segment
+                                           (the one that arrives there),
+                                           Node (in that segment's grid),
+                                           NextSegment, Origin ("segment"
+                                           | "model" | "user", joined
+                                           with "+" when coincident),
+                                           Kind (the model's, "" else),
+                                           ReseedMode ("carry" |
+                                           "interpolate" | "restart"),
+                                           HistoryNodes (old nodes a
+                                           coarsening interpolate needs,
+                                           0 otherwise). Sorted along the
+                                           arc.
+    Stretches           table     [B+1 x 6] Every run between boundaries:
+                                           Stretch, StartMode (the first
+                                           is the options' Startup, the
+                                           rest the boundary's ReseedMode),
+                                           Segment, FromNode, ToNode
+                                           (grid indices in that segment),
+                                           Steps.
+    ColumnMap           struct    [1 x 1]  gjToolbox.modelVariational's
+                                           map: .n .m .mode .trajectory
+                                           .stmPosition .stmVelocity
+                                           .params .pMax.
+    ActivationSchedule  table     [W x 10] One row per WINDOWED parameter:
+                                           Parameter (spec index),
+                                           OpenOffset, CloseOffset (clipped
+                                           to the arc), OpenSegment,
+                                           OpenNode, CloseSegment,
+                                           CloseNode (where the closed
+                                           column and the boundary Phi are
+                                           stored), SlotAtOpen (1 + the
+                                           earlier-spec parameters active
+                                           at the opening instant, the
+                                           gjToolbox.VariationalSource
+                                           convention), ClippedOpen,
+                                           ClippedClose (logical).
+    Parameters          struct    [1 x 1]  .declared, .windowed, .global,
+                                           .carried (= ColumnMap.pMax),
+                                           .Id (the spec's).
+    OutputPolicy        struct    [1 x 1]  .Selection (the option),
+                                           .StoreEveryNode, .FullState,
+                                           .StoredNodes (count),
+                                           .GlobalNodes (the stored
+                                           indices, [] for every node),
+                                           .OutputTimes table (Offset,
+                                           Segment, Node, Sigma),
+                                           .HasOutputFcn, .HasEvents.
+    BudgetEstimate      struct    [1 x 1]  .startup .predictor .corrector
+                                           .reseed .event .total, force
+                                           evaluations by phase under the
+                                           D-49 model; .MaxForceEvals;
+                                           .assumptions (string).
+    MemoryEstimate      struct    [1 x 1]  .nodesBytes .closedBucketBytes
+                                           .outputTimesBytes .totalBytes.
+    Options             gjToolbox.Options [1 x 1]  The options planned.
+    Context             struct    [1 x 1]  The context handed to prepare.
+</pre>
+<h2>METHODS</h2>
+<pre>    Plan      Constructor. INPUT s, a struct with one field per property
+              (gjToolbox.corePlan builds it). Not for direct use.
+    summary   Print (no output) or return (one output, string) the plan
+              as a readable report: nodes, steps, order, boundaries by
+              origin and mode, columns carried against parameters
+              declared, the force-evaluation and memory estimates. The
+              call to make before a 30-day run.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:plan:fields   The constructor struct lacks a property or
+                            carries an unknown one.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    None: a record. summary formats what is stored.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
+    opts = gjToolbox.Options(Step = 60);
+    plan = gjToolbox.corePlan.all(dyn, [0 86400], opts);
+    plan.summary()
+
+  See also GJTOOLBOX.COREPLAN, GJTOOLBOX.OPTIONS, GJTOOLBOX.GRID.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

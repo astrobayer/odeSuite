@@ -25,6 +25,20 @@ D-10), and `buildtool check` fails if any source file hard-codes one.
 
 ## [Unreleased]
 
+### Added - level L5, Planning, with L6.1 pulled forward (2026-09-14)
+
+- `gjToolbox.Options` (L6.1, decision D-46): the immutable, validated option
+  set; `Restarts` added, `Epoch` in the grid's forms.
+- `gjToolbox.corePlan` (static `grid`, `layout`, `all`, `locate`,
+  `startupCost`; D-45) and `gjToolbox.Plan` (the immutable record with
+  `summary`): segment grids, boundaries with origin and reseed mode (D-48),
+  stretches, column map, activation schedule, output policy, the D-49 budget
+  and memory estimates.
+- `gjToolbox.Grid` gains `Origin` (D-50): one epoch and one offset axis for
+  every segment of an arc; `gjToolbox.coreStep` reads it once per run.
+- Tests: `tGjOptions`, `tPlan`, one `tGrid` point, the test double
+  `gjTestSupport.runPlan`; the measured numbers are in handover section 5e.
+
 ### Added - level L4, Numerical kernels (2026-09-14)
 
 - `gjToolbox.compensated` (TwoSum, decision D-42), `gjToolbox.coeffTables`

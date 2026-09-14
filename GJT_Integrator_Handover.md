@@ -3374,6 +3374,14 @@ numbering. **Two are OPEN and need a ruling before L1 closes.**
 
 | D-44 | **L4 spellings and one finding for L1.** (a) The prompt's `gjToolbox.coreLte.smoothness(...)` cannot exist beside a function called `gjToolbox.coreLte(...)`; the monitor is the sibling function `gjToolbox.coreSmoothness`, and its reference is a trailing MAXIMUM, not a median (the order-th difference of an orbital acceleration passes through zero twice per revolution; a 36-node median near those phases flagged the smooth J2 day at ratio 5.6, the maximum reads 1.3). (b) The `coreInterpolant` history form takes two-part queries `(node, sigma)`, never absolute offsets (R3; a 7.5e8 s offset in one double resolves 1.2e-7 s = 0.8 mm along track, measured), and anchors every window at its newest node so the kernel state alone suffices. (c) **The shipped error constants are the wrong ones for the summed form's Milne device.** With the sums seeded consistently from the exact solution, the true local defect of the summed recursions (which equals the corrected position's one-step error to three digits) is 3.7 x the Milne estimate at order 8 (6 x at order 2, 4.5 x at order 4) for the position, and the velocity estimate is 5-10 x too LARGE. `errorConst` holds the defects of the individual rows on u^(order+1); the recursions (1), (2) of §11.1 need their own constants. `coreLte` implements the documented device and says so in its ACCURACY block; `coeffVerify` (L1.3, outstanding) property 5 - "the error constants reproduce the measured order of convergence" - is where the re-derivation lands, under the byte-for-byte gate. | (a), (b): mechanical. (c): recorded rather than patched with an empirical factor, because "the error constants must come from the coefficient tables, not be hard-coded" (L4.5) and a factor measured on one problem is exactly that. | settled; (c) open for L1.3 |
 
+| D-45 | **`corePlan` is a class of static methods, `Plan` its immutable value result.** The prompt's spellings `gjToolbox.corePlan.grid(tspan, opts)` and `gjToolbox.corePlan.layout(dyn, arc, opts)` cannot hang off a function file; `gjToolbox.corePlan.plan(dyn, tspan, opts)` is the three-in-one wrapper `propagate` calls (`grid` -> `dyn.prepare(arc.Context)` -> `layout`). Stage 1 returns an `arc` struct (`Grids`, `Segments`, `Epoch`, `Span`, `Direction`, `Context`); stage 2 returns the `gjToolbox.Plan`. Every offset in a plan is an ARC offset: 0 at `tspan(1)`, the sign of the direction; the grid handed to the force model has its epoch there, so the model's `t` is the same quantity (R1: one time axis inside a run). | A function cannot expose the two stages the prompt requires separately for `propagateBatch`. | settled |
+| D-46 | **L6.1 `Options` is pulled forward into the L5 round.** The planner reads it, and a struct shim would have been a second authority for every default (R1). Deviations from the L6.1 list: `Epoch` takes exactly the grid's forms (unzoned TAI datetime, MJD, `[mjdInt mjdFrac]`; default 0 = MJD 0, the bare seconds axis the tests use) - the "seconds" form is dropped because D-36 has no third epoch form; `Restarts` is added (D-48); `Variational = "params"` alone is refused at construction (self-contained, as `modelVariational` refuses it); one identifier `gjToolbox:options:invalid` names the option and the rule in its message, `gjToolbox:options:combination` the cross-field cases that are self-contained. Assignment after construction is MATLAB's own `MATLAB:class:SetProhibited`. | The planner is testable before L6 and `Options` has no dependency above L0. | settled |
+| D-47 | **One `Grid` per constant-step segment.** A `Grid` carries one step (L2), the step table carries several, so a plan holds `Grids` (a cell, one per segment, all on the arc epoch with the segment's start as `Origin`, D-50) and NO `Grid` property; the prompt's `Plan.Grid` is `Grids{1}` for the one-step arc. Global node numbering counts each boundary node once, with the segment it ENDS. The context handed to `prepare` carries `Grids{1}` as `.Grid` plus `.Segments` (Step, StartOffset, EndOffset per segment) and the full arc `.Span`; `StencilSpan` is the arc plus `half` steps of the first segment before the start when the startup is centred. Every stretch between boundaries must hold at least `order` steps (`gjToolbox:plan:segmentTooShort`) so a one-sided restart never reaches past the next boundary, and the first stretch at least `top` for a centred startup. Grids carry no `Breakpoints` of their own: `Plan.Breakpoints` is the single list (R1). | A source aligns its breakpoints and windows to the grid it is given; with several steps only the segment's grid is meaningful, and the planner checks each boundary against the segment it falls in. | settled |
+| D-48 | **Breakpoint origins and reseed modes.** Origins: `"segment"` (a step-table boundary), `"model"` (`dyn.Breakpoints` with `BreakpointKinds`), `"user"` (`opts.Restarts`, restart offsets known a priori - manoeuvre epochs from a timeline). Run-time restarts (`needsRestart`, terminal events) are not plannable; the driver records them in the diagnostics and the budget estimate covers planned boundaries only. Mode per boundary: `"restart"` for a model discontinuity or a user restart, `"interpolate"` for a step change, `"carry"` for a same-step segment boundary or a model `"marker"`; coincident boundaries take the strongest (restart > interpolate > carry) and list every origin. A coarsening interpolate records `HistoryNodes`, the old nodes the reseed must still hold. Boundaries at the arc ends are dropped; a user restart outside the span is `gjToolbox:plan:restartOutside`; an off-node model breakpoint or parameter window edge is the source's defect, `gjToolbox:plan:breakpointOffNode` / `gjToolbox:plan:windowOffNode`, never snapped. | The prompt's "event-driven restarts" read literally would plan what cannot be known before the run. | settled |
+| D-49 | **The budget model is the kernels' measured cost, stated.** Startup `M + iterations (M - 1)` with iterations 6 centred and 4 one-sided (the §5d measurements: 57 and 41 at order 8); seeded startup and an interpolate reseed `M`; predictor 1 per step; corrector `CorrectorIters` per step, `"auto"` estimated as 1 (the LEO measurement, §5d; the driver reports the actual); events 0 (unplannable). One evaluation per call regardless of `m`: a variational wrapper counts one (D-40) and an ensemble state's extra columns are the caller's multiplier. `MaxForceEvals` is checked against this estimate at plan time (`gjToolbox:plan:budget`, with the breakdown) and again by the Budget at run time. Memory: 24 n c bytes per stored node (R, V, A), c = m for full-state storage and 1 for trajectory-only, plus B (2n + 4n^2) doubles of closed-bucket data and 24 n per output time. | The prompt asks for 5 % agreement with a measured run; the measured constants are the honest way to get it. | settled |
+
+| D-50 | **`Grid.Origin`: the node axis may start at an offset from the epoch.** Node k is `Epoch + Origin + k h`; `offset`, `indexOf`, `span`, `contains`, the datetimes and the segment offsets carry it, `segment()` and `reverse()` fold it into their epochs. Origin is one double: an arc is days long, and eps of 2.6e6 s is 6e-10 s. Found by the L5 stencil-coverage test: with a separate epoch per segment grid, the force model's `t` restarted at 0 after every step change, and the recorded evaluation times stopped at the first boundary (3600 of 7200 s). With one epoch and per-segment origins the model sees ONE time axis across the run (R1), which is also what its breakpoints and windows are aligned to. Default 0: every existing grid is unchanged. | The alternative, a time-shifting adapter around the dynamics per segment, would have put the one fact "what time is it" in two places. | settled |
+
 **What the byte-for-byte gate found on its first three executions**, having sat outside the default tag set since the CI was built (D-32): a 49-line prose drift between the two emitters (D-33), and an error constant wrong in **every order**, because the omega contraction was fed the row's truncated moment vector and silently dropped its leading term. Both were in the tree through three green verdicts, and neither was reachable by any instrument a Tier-B session can run. That is what a category outside the gate costs.
 
 ### 5a.4 Errata found while building L0
@@ -3736,6 +3744,77 @@ the L1.2 absolute perf budgets (§5b) still make `Full` red on this machine.
 
 ---
 
+## 5e. L5 DELIVERY RECORD - Planning, with L6.1 Options pulled forward *(added 2026-09-14)*
+
+**Tier A** - MATLAB MCP bridge to R2026a Update 4 on MATTHIASPC (Windows), the
+orbitIntegration session under ruling 1a (issue #23). Branch `l5/plan`,
+stacked on `l4/kernels`.
+
+**Confirming run.** Default gate: **463 / 463 passed, 0 failed, 0 incomplete;
+21 of 21 classes; manifest 138 files; static clean; warnings none; GATE GREEN;
+35.26 s.** Predicted 463 = 444 (L4 log) + 6 (`tGjOptions`) + 12 (`tPlan`
+without its `perf` point) + 1 (`tGrid`, D-50). Full: **479 / 480, predicted
+480** = 460 + 6 + 13 + 1; the one failure is L1.2's `tCachedCallIsCheap`
+(5.91 us against 1 us, §5b; its sibling `tFirstCallIsUnderAMillisecond`
+passed this time - the two sit at the edge of this machine's timing). All 17
+`perf` points of L2-L5 pass.
+
+**Delivered.** `Options` (D-46), `corePlan` + `Plan` (D-45, D-47, D-48, D-49),
+`Grid.Origin` (D-50) with `coreStep` reading it once per run; the test double
+`gjTestSupport.runPlan` (the L5 tests' minimal driver: stretches, reseeds,
+history for a coarsening interpolate). Three reference pages generated on Tier
+A and committed; `Grid` and `coreStep` pages regenerated.
+
+**L5 acceptance gate, measured.**
+- An incommensurate span (7 s over 100 s) and a short step table error in
+  stage 1 with the mock reporting 0 prepares and 0 evaluations; stage 2 on
+  an unprepared source raises `gjToolbox:plan:sourceNotPrepared`; a full plan
+  prepares exactly once and evaluates nothing.
+- The context's `StencilSpan` is tight and covers every evaluation: over a
+  60 s / 30 s two-segment arc with a user restart, run through the L4
+  kernels, the recorded evaluation times span exactly [-240, 7200] s
+  (min and max both attained). This test is what found D-50.
+- 1-day and 30-day arcs with 15-minute buckets declare 288 and 8640
+  parameters and carry **10 columns** in both cases (1 + 2n + 3).
+- The activation schedule equals `DynamicsSource.activeAt` at every node but
+  the last of a 1-day + 10-minute arc (291 windows); slots repeat 1, 2, 3;
+  the clipped last bucket closes on the last node; an off-node window edge
+  is refused.
+- Budget: **estimated 34 740 against 34 660 measured at h = 5 s (+0.23 %)**,
+  three one-sided restarts at 41 evaluations each. The h = 60 s
+  counter-example: 3060 estimated, 4488 measured (1.9 corrector passes on
+  average under "auto", 65 evaluations per restart), bounded by `totalMax`
+  7380 - recorded in D-49 as the limit of the one-pass assumption.
+- Planning cost: 1-day 5 s arc with 96 buckets 0.01-0.07 s (JIT-dependent
+  between runs), 30-day 0.64 s.
+
+**Decisions.** D-45..D-50.
+
+**Findings.** (1) D-50: a separate epoch per segment grid made the model's
+`t` restart at every step change; the stencil-coverage test caught it because
+the recorded times stopped at 3600 of 7200 s. (2) The L6.1 list's "auto
+settles on one pass" holds at h <= ~10 s; at h = 60 s on LEO the corrector
+takes 1.9 passes on average, so the budget estimate carries `totalMax` and
+the assumption in words. (3) Immutable properties can be assigned only in the
+constructor body itself, not in a local function it calls: `Options` builds a
+struct and assigns once. (4) The step table's ends are ARC offsets (from
+`tspan(1)`), `OutputTimes` and `Restarts` are `Epoch` offsets; the test that
+mixed them was the test's error, and the help says which is which. (5)
+`options.?gjToolbox.Options` works with `SetAccess = immutable` properties
+and refuses unknown names as `MATLAB:TooManyInputs`.
+
+**Deferred to L6.** The driver itself (`propagate`, `Solution`,
+`selectStep`); the column shuffle at a window close under the
+first-slots-in-spec-order convention; event-driven restarts and
+`needsRestart` in the diagnostics; the `Restarts` option's interaction with
+`propagateBatch`.
+
+**CI verdict.** Pending: recorded here when the run on `l5/plan` completes.
+
+**Debts.** As L4's, unchanged.
+
+---
+
 ## 6. Progress tracker
 
 | Level | Name | Components | Status |
@@ -3745,8 +3824,8 @@ the L1.2 absolute perf budgets (§5b) still make `Full` red on this machine.
 | **L2** | Time | 08 | ☑ **DONE, both tiers** · default gate 353/353 on R2026a U4/Windows (MCP) and on CI run 34790238712, 2026-09-14, `tGrid` 19/19 · see §5b |
 | **L3** | The dynamics interface | 09, 10, 11, 24 | ☑ **DONE, both tiers** · default gate 394/394 on R2026a U4/Windows (MCP) and on CI run 34790861171, 2026-09-14; 43 new points across `tGjDynamics`, `tReference`, `tVariational`, `tEncke` · see §5c, D-37..D-40 |
 | **L4** | Numerical kernels | 12, 13, 14, 15, 16, 17, 18 | ☑ **DONE, both tiers** · default gate 444/444 on R2026a U4/Windows (MCP) and on CI run 34794357065, 2026-09-14; 57 new points across seven classes; the Milne error constants stay open for L1.3 (D-44c) · see §5d, D-41..D-44 |
-| **L5** | Planning | 46 | ☐ |
-| **L6** | Driver and results | 19, 20, 21, 22 | ☐ |
+| **L5** | Planning | 46 | ◐ **DONE on Tier A, CI pending** · default gate 463/463 on R2026a U4/Windows (MCP), 2026-09-14; `tPlan` 13, `tGjOptions` 6; L6.1 pulled forward (D-46), `Grid.Origin` (D-50) · see §5e, D-45..D-50 |
+| **L6** | Driver and results | 19, 20, 21, 22 | ◐ L6.1 `Options` delivered with L5 (D-46); 20, 21, 22 ☐ |
 | **L7** | Diagnostics | 27, 28, 29 | ☐ |
 | **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ☐ |
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ☐ |

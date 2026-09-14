@@ -131,7 +131,12 @@ classdef VariationalSource < gjToolbox.DynamicsSource
             obj.Windows = windows;
             obj.StateSize = dyn.StateSize;
             obj.ParameterRule = dyn.Source.ParameterRule;
+            % THE KINDS TRAVEL WITH THE TIMES (rule R2). Carrying one
+            % without the other silently demotes every "interpolate" the
+            % inner source declared back to a restart, which costs
+            % evaluations and produces a trajectory rather than an error.
             obj.Breakpoints = dyn.Source.Breakpoints;
+            obj.BreakpointKinds = dyn.Source.BreakpointKinds;
         end
 
         function obj = prepare(obj, context)
@@ -143,6 +148,7 @@ classdef VariationalSource < gjToolbox.DynamicsSource
             obj.Inner = obj.Inner.prepare(context);
             obj.ParameterSpec = obj.Inner.Source.ParameterSpec;
             obj.Breakpoints = obj.Inner.Source.Breakpoints;
+            obj.BreakpointKinds = obj.Inner.Source.BreakpointKinds;
             obj.IsPrepared = true;
         end
 

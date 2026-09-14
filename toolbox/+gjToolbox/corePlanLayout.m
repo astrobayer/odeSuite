@@ -31,6 +31,11 @@ function plan = corePlanLayout(dyn, grid, opts)
 %     gjToolbox:plan:sourceNotPrepared  DYN's source has not been prepared.
 %     gjToolbox:plan:breakpointOffNode  A prepared source returned an
 %                                       off-node breakpoint.
+%     gjToolbox:plan:breakpointKind     A prepared source's
+%                                       BreakpointKinds do not describe
+%                                       its Breakpoints: wrong length, or
+%                                       a kind that is neither "restart"
+%                                       nor "interpolate".
 %     gjToolbox:plan:gradient           Variational without a gradient.
 %     gjToolbox:plan:outputTimes        An output time is outside the span.
 %     gjToolbox:plan:budget             The prediction exceeds
@@ -38,12 +43,21 @@ function plan = corePlanLayout(dyn, grid, opts)
 %                                       breakdown by phase.
 %
 %   ALGORITHM
-%     The reseed mode per boundary is chosen HERE, from the breakpoint's
-%     origin: a model-declared boundary is a genuine discontinuity and gets
-%     "restart"; a step-size change with a continuous model gets
-%     "interpolate"; a label change gets "carry". gjToolbox.coreReseed must
-%     never guess, because guessing means guessing whether the force model
-%     is continuous, which only the model knows.
+%     The reseed mode per boundary is chosen HERE, and travels with the
+%     breakpoint through de-duplication and sorting. A step-size change
+%     with a continuous model gets "interpolate"; a label change gets
+%     "carry"; a model-declared boundary gets whatever the source's
+%     BreakpointKinds says it is, defaulting to "restart" when the source
+%     says nothing. gjToolbox.coreReseed must never guess, because guessing
+%     means guessing whether the force model is continuous, which only the
+%     model knows - and that is also why an unstated kind reads as the
+%     conservative one rather than the cheap one.
+%
+%     WHERE A BREAKPOINT IS DECLARED TWICE, once by the grid and once by
+%     the source, the grid's entry survives the de-duplication and the
+%     boundary is an "interpolate" - as it was before kinds existed. A
+%     source that needs a restart there must not place its breakpoint on a
+%     segment boundary.
 %
 %     THE BUDGET PREDICTION IS AN ARITHMETIC IDENTITY, not a fit: startup
 %     plus (1 + correctorIters) per step plus one startup per restart. It
@@ -148,26 +162,69 @@ if ~isempty(modelBreaks)
     end
 end
 
+% AFTER the off-node check, deliberately. A source that is wrong about
+% both wants to hear about the breakpoint before it hears about the label.
+modelKinds = iKinds(dyn.Source, modelBreaks);
+
 gridBreaks = grid.Breakpoints(:).';
 time = [gridBreaks, modelBreaks];
 origin = [repmat("segment", 1, numel(gridBreaks)), ...
     repmat("model", 1, numel(modelBreaks))];
 
+% THE MODE IS CHOSEN HERE, and it travels with its breakpoint through the
+% de-duplication and the sort (rule R2). Deciding it afterwards from the
+% ORIGIN alone was right while every model breakpoint meant the same thing;
+% it stopped being right when a source gained the vocabulary to say that a
+% boundary of its own is continuous. gjToolbox.coreReseed must still never
+% guess: guessing means guessing whether the force model is continuous,
+% which only the model knows.
+mode = [repmat("interpolate", 1, numel(gridBreaks)), modelKinds];
+
 [time, keep] = unique(time, 'stable');
 origin = origin(keep);
+mode = mode(keep);
 [time, orderIdx] = sort(time);
 origin = origin(orderIdx);
+mode = mode(orderIdx);
 
-% THE MODE IS CHOSEN HERE, from the origin. gjToolbox.coreReseed must never
-% guess: guessing means guessing whether the force model is continuous.
-mode = repmat("restart", 1, numel(time));
-mode(origin == "segment") = "interpolate";
 if opts.Startup == "seeded"
     mode(:) = "carry";
 end
 
 T = table(time(:), origin(:), mode(:), 'VariableNames', ...
     {'Time', 'Origin', 'ReseedMode'});
+end
+
+% =========================================================================
+function kinds = iKinds(src, breaks)
+%IKINDS The source's declared reseed kind per breakpoint, validated.
+%   EMPTY MEANS "restart" FOR EVERY ONE. That is the reading a source got
+%   before the property existed, so every existing source keeps its plan
+%   bit for bit; a source that wants the cheaper reseed has to say so.
+kinds = string(src.BreakpointKinds(:).');
+if isempty(kinds)
+    kinds = repmat("restart", 1, numel(breaks));
+    return
+end
+allowed = ["restart", "interpolate"];
+bad = ~ismember(kinds, allowed);
+if numel(kinds) ~= numel(breaks) || any(bad)
+    if any(bad)
+        detail = sprintf('kind "%s" is neither "%s" nor "%s"', ...
+            kinds(find(bad, 1)), allowed(1), allowed(2));
+    else
+        detail = sprintf( ...
+            '%d kind(s) against %d breakpoint(s)', ...
+            numel(kinds), numel(breaks));
+    end
+    error('gjToolbox:plan:breakpointKind', ...
+        ['%s declares BreakpointKinds that do not describe its ' ...
+         'Breakpoints: %s. The kinds are read POSITIONALLY, one per ' ...
+         'breakpoint, so a list of the wrong length would silently ' ...
+         'reseed the wrong boundary the cheap way - which produces a ' ...
+         'trajectory, not an error. Leave the property empty to get ' ...
+         '"restart" everywhere.'], class(src), detail);
+end
 end
 
 % =========================================================================

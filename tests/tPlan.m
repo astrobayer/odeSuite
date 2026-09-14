@@ -134,6 +134,59 @@ classdef tPlan < matlab.unittest.TestCase
                 'gjToolbox:plan:breakpointOffNode');
         end
 
+        function tAnUnstatedBreakpointKindStillRestarts(tc)
+            % [CONTRACT] Omission is the CONSERVATIVE reading, and it is
+            %   also the reading every source had before the property
+            %   existed. If this ever flips, every force model written
+            %   against the old interface starts reseeding the cheap way
+            %   across its own discontinuities and produces a trajectory
+            %   rather than an error.
+            plan = iPlanWithBreak(1800, strings(1, 0));
+            tc.verifyEqual(plan.Breakpoints.Origin, "model");
+            tc.verifyEqual(plan.Breakpoints.ReseedMode, "restart");
+        end
+
+        function tADeclaredContinuousBreakpointInterpolates(tc)
+            % [CONTRACT] I5 of issue #22: an AOD1B 3 h epoch changes the
+            %   tabulation, not the acceleration, and paying a full
+            %   startup for it is paying for a discontinuity that is not
+            %   there.
+            plan = iPlanWithBreak(1800, "interpolate");
+            tc.verifyEqual(plan.Breakpoints.Origin, "model", ...
+                'the breakpoint stopped being attributable to the model');
+            tc.verifyEqual(plan.Breakpoints.ReseedMode, "interpolate");
+        end
+
+        function tMalformedBreakpointKindsAreRefused(tc)
+            % [CONTRACT] The kinds are read POSITIONALLY, so a list of the
+            %   wrong length reseeds the wrong boundary the cheap way -
+            %   which yields a plausible trajectory and no error at all.
+            tc.verifyError(@() iPlanWithBreak([1800 2400], "interpolate"), ...
+                'gjToolbox:plan:breakpointKind');
+            tc.verifyError(@() iPlanWithBreak(1800, "continuous"), ...
+                'gjToolbox:plan:breakpointKind');
+        end
+
+        function tBreakpointKindsSurviveTheVariationalWrapper(tc)
+            % [CONTRACT] A wrapping source that carried the breakpoint
+            %   TIMES but not their kinds would silently demote every
+            %   declared "interpolate" back to a restart the moment a run
+            %   asked for a state transition matrix - costing 77
+            %   evaluations a boundary and producing a trajectory rather
+            %   than an error. The kinds travel with the times (rule R2)
+            %   and this is what says so.
+            src = mockDynamicsSource( ...
+                Gradient = @(t, r, v) deal(-eye(3), zeros(3)), ...
+                Breakpoints = 1800, BreakpointKinds = "interpolate");
+            dyn = gjToolbox.Dynamics(src, ValidateGradient = false);
+            vdyn = gjToolbox.modelVariational(dyn, "stm");
+            opts = gjToolbox.Options(Order = 8, Step = 60, ...
+                Variational = "stm");
+            plan = gjToolbox.corePlan(vdyn, [0 3600], opts);
+            tc.verifyEqual(plan.Breakpoints.ReseedMode, "interpolate", ...
+                'the wrapper dropped the kind and kept the time');
+        end
+
         function tBudgetCeilingErrorsWithABreakdown(tc)
             % [CONTRACT] The useful question is always which phase ate it.
             [dyn, ~] = tPlan.mockDynamics();
@@ -161,6 +214,25 @@ classdef tPlan < matlab.unittest.TestCase
 
     % =====================================================================
     methods (Test, TestTags = {'property'})
+
+        function tTheCheaperReseedIsCheaperByExactlyOneStartup(tc)
+            % [PROPERTY] The whole point of I5, as an identity rather than
+            %   as a claim. At order 8 a restart costs 4 * (M - 1) RK4
+            %   evaluations plus M * (1 + 5) refinement ones = 86, and an
+            %   interpolate costs the M = 9 that rebuild the stencil. The
+            %   saving is 77 force evaluations per boundary, and on a
+            %   one-day arc with 3 h tabulation boundaries that is seven
+            %   of them.
+            restarted = iPlanWithBreak(1800, "restart");
+            continuous = iPlanWithBreak(1800, "interpolate");
+            M = 9;
+            startup = 4 * (M - 1) + M * (1 + 5);
+            tc.verifyEqual(restarted.BudgetEstimate.Restart, startup);
+            tc.verifyEqual(continuous.BudgetEstimate.Restart, M);
+            tc.verifyEqual( ...
+                restarted.BudgetEstimate.Total - ...
+                continuous.BudgetEstimate.Total, startup - M);
+        end
 
         function tBucketedParametersCollapseToTenColumns(tc)
             % [PROPERTY] 288 declared over a day, 8640 over 30, and about
@@ -272,4 +344,14 @@ classdef tPlan < matlab.unittest.TestCase
             log = src.Log;
         end
     end
+end
+
+% =========================================================================
+function plan = iPlanWithBreak(breaks, kinds)
+%IPLANWITHBREAK A one-hour plan whose source declares BREAKS of KINDS.
+%   Order 8 at 60 s, so 1800 s is node 30 and the stencil width M is 9.
+src = mockDynamicsSource(Breakpoints = breaks, BreakpointKinds = kinds);
+dyn = gjToolbox.Dynamics(src, FiniteDifferenceFallback = false);
+opts = gjToolbox.Options(Order = 8, Step = 60);
+plan = gjToolbox.corePlan(dyn, [0 3600], opts);
 end

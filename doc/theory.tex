@@ -469,8 +469,9 @@ subtlety is, while the loop --- where the cost is --- goes native. What it
 does \emph{not} promise is a bitwise match with the MATLAB kernel: MATLAB
 contracts the difference window with a matrix product and the C kernel with a
 Neumaier-compensated loop, and two summation orders do not give one answer.
-The promise is agreement at the level D-73 measured, 10.2\,ulp over 200
-steps.
+The promise is agreement to a stated band in units in the last place: over 200
+steps at order 8 the two kernels differ by one ulp, on two machines and under
+five deliberately different associations of the MATLAB contraction.
 
 \paragraph{Where the native stepper is split, and why there.} The port is
 three files and only one of them needs MATLAB. \texttt{gj\_step.c} takes the
@@ -521,6 +522,39 @@ the one file a review reads. The tests that need no kernel --- the state
 conversion and the clock convention --- hold everywhere; the ones that do
 assert the built path where it exists and the named refusal where it does
 not, because a skipped test is not a passing test.
+
+\paragraph{The native binding, and the one rule that picks the engine.} A
+dynamics built with \texttt{Binding = "native"} is two promises at once: every
+evaluation goes through the source's compiled entry, from whichever side makes
+it, and every stepping span of the run is taken in C. The engine is chosen per
+run and never per span. The planner records it in \texttt{Plan.Engine}, where
+it can be read before the run is paid for, and \texttt{gjToolbox.propagate}
+reads it back from there and picks its stepper once, before the loop. There is
+no fallback: a native run that asks for something only the MATLAB kernel does
+--- the variational equations, a per-step output function, an adaptive
+corrector count, a budget ceiling enforced per evaluation --- is refused by
+name before the startup is paid for, because a run whose engine depended on an
+option nobody connected to it is precisely what a plan exists to prevent. The
+startup, the reseeds at breakpoints and event location stay in MATLAB for both
+engines; each reads the state a span ended in, which comes back in the MATLAB
+kernel's layout. And a run that asked for the native engine on a tree without
+the compiled kernel is refused when its dynamics is built, rather than quietly
+stepped in MATLAB under the native name.
+
+What a result carries must not depend on the engine except through the
+summation order. The force-evaluation count is charged to the run's budget
+from the native kernel's own report, phase by phase, and is the same integer
+as the MATLAB engine's. The local error estimate needs the predictor, which
+exists only inside a step, so the C step reports the gap
+$\max_i |r_{\mathrm{corr},i} - r_{\mathrm{pred},i}|$ and the Milne constant is
+applied in MATLAB by its one authority. Nothing is lost by taking the maximum
+first: rounding a product is symmetric about zero and monotone, so
+$\max_i |\mathrm{fl}(c\,d_i)| = \mathrm{fl}(|c| \max_i |d_i|)$ exactly, and from
+the same iterates both engines form the identical number. The corrector's
+contraction factor is sampled inside the step under the same roundoff floor on
+both sides, and that floor's factor is compared across the two languages
+mechanically. A native run restarted from its stored sums reproduces the long
+native run to the last bit, as a MATLAB run does.
 
 \paragraph{Validating a gradient against a finite difference has a floor.}
 The eager check of \texttt{gjToolbox.Dynamics} accepts a block when

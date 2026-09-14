@@ -20,12 +20,23 @@
     exists to minimise and the only machine-independent performance
     metric, so they are counted exactly rather than timed.
 
-  2 BINDING RESOLUTION (project decision Q1). "scalar", "vectorized" or
-    "mex", fused or unfused, resolved ONCE at construction into two stored
-    handles - one accel-only, one accel-plus-gradient - so the stepper
-    picks between two function handles and there is NO MODE BRANCH INSIDE
-    THE STEPPING LOOP. matlab.mixin.Heterogeneous dispatch is deliberately
-    nowhere near the hot path; it can cost tens of microseconds per call.
+  2 BINDING RESOLUTION (project decision Q1). "scalar", "vectorized",
+    "mex" or "native", fused or unfused, resolved ONCE at construction into
+    two stored handles - one accel-only, one accel-plus-gradient - so the
+    stepper picks between two function handles and there is NO MODE BRANCH
+    INSIDE THE STEPPING LOOP. matlab.mixin.Heterogeneous dispatch is
+    deliberately nowhere near the hot path; it can cost tens of
+    microseconds per call.
+
+    "native" IS TWO PROMISES AT ONCE (decisions D-134 to D-140). Every
+    evaluation this adapter makes goes through the source's compiled entry,
+    csrc/gj_native.h, via gjToolbox.nativeStepper("accel"); and
+    gjToolbox.propagate steps every span of the run in C, through
+    gjToolbox.coreStepNative, charging this adapter's Budget with what the
+    kernel spent. The ENTRY is bound at prepare() and not at construction,
+    because the contract builds it there: construction checks the word,
+    refuses a wrapping source the C arc cannot step, validates an entry that
+    was published early, and requires the kernel to be built.
 
   3 VALIDATION. The GRADIENT check runs at PREPARE time, not at
     construction, and the MATLAB tier is what settled that. P-09 asks for
@@ -66,14 +77,17 @@
 <pre>    dyn = gjToolbox.Dynamics(fcn)
     dyn = gjToolbox.Dynamics(source)
     dyn = gjToolbox.Dynamics(source, Binding = "vectorized")
+    dyn = gjToolbox.Dynamics(source, Binding = "native")
     dyn = gjToolbox.Dynamics(source, Budget = b)
     A = dyn.accel(t, R, V)
     [A, Gr, Gv, Gp] = dyn.accelAndGradient(t, R, V)
+    dyn.charge(phase, calls, m)
 </pre>
 <h2>PROPERTIES</h2>
 <pre>    Source        gjToolbox.DynamicsSource  The wrapped source.
-    Binding       string  [1 x 1]  "scalar" | "vectorized" | "mex", as
-                                   RESOLVED, never as requested.
+    Binding       string  [1 x 1]  "scalar" | "vectorized" | "mex" |
+                                   "native", as RESOLVED, never as
+                                   requested.
     Budget        gjToolbox.Budget          The counter. Handle semantics,
                                    shared with the planner and the
                                    diagnostics.
@@ -83,7 +97,9 @@
     GradientMode  string  [1 x 1]  "analytic" | "finiteDifference" |
                                    "none".
     Fused         logical [1 x 1]  Whether the source's evaluate() is
-                                   cheaper than two calls.
+                                   cheaper than two calls. Always false
+                                   under "native", where the acceleration
+                                   is the entry's and never evaluate()'s.
     CountMode     string  [1 x 1]  "columns" (one evaluation per column,
                                    the default and what a real force
                                    model costs), "single" (one per call)
@@ -114,9 +130,10 @@
 <pre>    Dynamics      Constructor. INPUTS src (function_handle or
                   gjToolbox.DynamicsSource); Binding string ("auto" |
                   "scalar" | "vectorized" | "mex" | "native", default
-                  "auto"; "native" is documented and refused until the
-                  stepping kernel of issue #31 round 2 exists);
-                  Budget gjToolbox.Budget (optional, one is made);
+                  "auto"; "auto" never resolves to "native", because a
+                  run must not change its engine because a source grew a
+                  property); Budget gjToolbox.Budget (optional, one is
+                  made);
                   ValidateGradient logical (default true);
                   GradientTolerance double (default 1e-6, relative);
                   FiniteDifferenceFallback logical (default true) - set
@@ -125,7 +142,10 @@
                   "columns") - how many evaluations one accel() call
                   charges to the budget. OUTPUT dyn.
     prepare       Prepare the source for one run. INPUT context struct
-                  [1x1]. OUTPUT dyn, with a prepared source.
+                  [1x1]. OUTPUT dyn, with a prepared source. Under
+                  "native" it also requires the prepared source's
+                  NativeEntry, validates it for StateSize and binds every
+                  evaluation to it.
     accel         Counted acceleration. INPUTS t double [1x1], R double
                   [n x m], V double [n x m]. OUTPUT A double [n x m].
     accelAndGradient  Counted acceleration and partials at column 1.
@@ -138,7 +158,16 @@
     withSource    A copy bound to a replacement source, rebound.
                   INPUT src gjToolbox.DynamicsSource [1x1]. OUTPUT
                   obj.
-    release       Tear the source down. INPUTS none. OUTPUT dyn.
+    charge        Count evaluations made OUTSIDE this adapter - by the
+                  native stepping kernel - through the same CountMode rule
+                  accel() applies. INPUTS phase (string | gjToolbox.Phase |
+                  double); calls double [1x1], nonnegative integer; m
+                  double [1x1], the columns each evaluation served
+                  (default 1). OUTPUT none: the Budget is a handle.
+    release       Tear the source down, and rebind, so a native
+                  evaluation asked for afterwards refuses instead of
+                  following an entry the source has freed. INPUTS none.
+                  OUTPUT dyn.
     snapshot      A value copy with no budget handle, for storing in a
                   gjToolbox.Solution. INPUTS none. OUTPUT dyn.
 </pre>
@@ -150,15 +179,31 @@
                                         nor a gjToolbox.DynamicsSource.
     gjToolbox:dynamics:binding          An unknown binding; "mex"
                                         requested from a source that
-                                        declares no MEX entry point; or
-                                        "native" requested at all, which
-                                        needs the stepping kernel that
-                                        issue #31 round 2 builds. The
-                                        message says whether the
-                                        source's NativeEntry is well
-                                        formed, so the contract can be
-                                        developed against before the
-                                        consumer of it exists.
+                                        declares no MEX entry point;
+                                        "native" requested round a
+                                        gjToolbox.EnckeSource or a
+                                        gjToolbox.VariationalSource,
+                                        whose accelerations are formed
+                                        in MATLAB around the inner model
+                                        (D-138); or "native" requested of
+                                        a source that, once prepared,
+                                        publishes no NativeEntry (D-140).
+    gjToolbox:dynamics:nativeEntry      "native" was requested and the
+                                        source's NativeEntry is
+                                        malformed. Raised by the static
+                                        checkNativeEntry of
+                                        gjToolbox.DynamicsSource, BEFORE
+                                        the kernel is looked for: a broken
+                                        entry is the caller's defect and
+                                        does not depend on the build.
+    gjToolbox:native:notBuilt           "native" was requested on a tree
+                                        whose native kernel has not been
+                                        built. Raised through
+                                        gjToolbox.nativeStepper("require"),
+                                        at construction, so a run that
+                                        asked for the C engine never
+                                        quietly becomes a MATLAB run
+                                        (D-139).
     gjToolbox:dynamics:shapeChanged     The acceleration changed shape
                                         after the first call.
     gjToolbox:dynamics:nonFinite        The acceleration is NaN or Inf.
@@ -168,7 +213,11 @@
                                         with central differences of the
                                         supplied acceleration beyond
                                         GradientTolerance.
-    gjToolbox:dynamics:notPrepared      Raised by the source.
+    gjToolbox:dynamics:notPrepared      Raised by the source; or by a
+                                        "native" dynamics asked to
+                                        evaluate before prepare() has
+                                        published its entry, or after
+                                        release().
 </pre>
 <h2>WARNINGS</h2>
 <pre>    gjToolbox:dynamics:fdGradient  Partials will be finite-differenced.

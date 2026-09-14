@@ -91,7 +91,8 @@
 <pre>    READ      Step, Epoch, CorrectorTol, OutputSelection, OutputFcn,
               MaxForceEvals.
     REFUSED   Events, Variational, Startup = "seeded", an Encke
-              reference, breakpoints. Each errors; none is ignored.
+              reference, breakpoints, a dynamics bound natively. Each
+              errors; none is ignored.
     NOT READ  Order, CorrectorIters, MaxCorrectorIters,
               SmoothnessMonitor, EstimateError, Parallel, Verbose. They
               have no counterpart here and the reasons are in ACCURACY
@@ -118,7 +119,8 @@
                                       feature this method does not
                                       implement: events, variational
                                       columns, an Encke reference, a
-                                      breakpoint or a seeded startup.
+                                      breakpoint, a seeded startup, or a
+                                      dynamics bound natively.
     gjToolbox:altIrkGauss:iterationMatrix
                                       I - h (A kron J) is not finite, so
                                       the model's gradient is not either;

@@ -221,6 +221,47 @@ fprintf('PASS  doc: documentation regenerated.\n');
 end
 
 % =========================================================================
+function mexTask(~)
+%Build the native stepping kernel into toolbox/+gjToolbox/private.
+%   THE OUTPUT IS PRIVATE, so only this namespace can reach it and
+%   gjToolbox.nativeStepper is the reachable name. A MEX on the bare path
+%   would be a global symbol called gj_stepper, which is the one thing a
+%   namespaced toolbox exists to avoid.
+iAddPaths();
+root = gjToolboxBuild.repoRoot();
+src = fullfile(root, 'csrc');
+outDir = fullfile(root, 'toolbox', '+gjToolbox', 'private');
+if ~isfolder(outDir)
+    mkdir(outDir);
+end
+
+% THE NUMERICAL TRANSLATION UNITS ARE COMPILED IN, not linked from a
+% library. There is no build system here to keep a library in step, and a
+% stale object file that still links is the failure this avoids.
+sources = {fullfile(src, 'gj_stepper_mex.c'), ...
+    fullfile(src, 'gj_step.c'), fullfile(src, 'gj_arc.c')};
+
+% BEFORE the build, not after: a loaded MEX is locked on Windows and the
+% compiler's failure to overwrite it reads as a linker error about a file
+% permission, which is a long way from "it is already open".
+clear gj_stepper
+
+mex(sources{:}, ['-I' src], '-outdir', outDir, '-output', 'gj_stepper');
+fprintf('  ok    built %s\n', fullfile(outDir, ['gj_stepper.' mexext]));
+
+% A COMPILE IS NOT A LOAD. The gateway can build cleanly and still fail to
+% resolve a symbol the first time MATLAB opens it, so the task asks it for
+% the one thing that needs no arguments and checks what comes back.
+ptr = gjToolbox.nativeStepper("model");
+if ~(isa(ptr, 'uint64') && isscalar(ptr) && ptr ~= 0)
+    error('gjToolboxBuild:mex:smoke', ...
+        ['The gateway built but returned %s for its own test model, ' ...
+         'where a nonzero uint64 was owed.'], gjToolbox.valueSummary(ptr));
+end
+fprintf('PASS  mex: the gateway builds, loads and answers.\n');
+end
+
+% =========================================================================
 function benchTask(~)
 %Run the work-precision benchmark and write doc/benchmarks.md.
 %   THE SKIP IS GONE. This task stood down for four levels with the words

@@ -75,8 +75,15 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = REPO_ROOT / "docs_src" / "MANIFEST.txt"
 
 # Text extensions the manifest covers.  See "WHAT IS OUT OF SCOPE" above.
+# .c and .h JOINED THE LIST WITH gj_native.h (issue #31 round 1), and the
+# reason they were missing is worth keeping: csrc/ landed as a PROTOTYPE that
+# nothing shipped and nothing but a compiler read, so the suffix list was
+# never taught about it. A normative CONTRACT now lives there, and a contract
+# that arrived truncated would still parse - the version regex would find a
+# number in whatever survived. Rule S2 is about exactly that: a file lost in
+# transfer is invisible unless something counts it.
 TEXT_SUFFIXES = {".m", ".md", ".py", ".txt", ".xml", ".html", ".css", ".json",
-                 ".tex", ".mlx", ".yml", ".yaml"}
+                 ".tex", ".mlx", ".yml", ".yaml", ".c", ".h"}
 
 # Files and folders that are never listed.
 EXCLUDE_NAMES = {"last_run.txt", "MANIFEST.txt", ".gitkeep"}

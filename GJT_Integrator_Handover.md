@@ -5157,6 +5157,138 @@ record depends on it - so it is recorded here rather than fixed inside a
 pull request about three other issues. **Owed: give the ceiling a floor, or
 print "unbounded" when the force model costs nothing, and say which.**
 
+
+---
+
+## 5a.3f ISSUE #31 ROUND 1 - THE NATIVE FORCE-MODEL CONTRACT, D-110 to D-114
+## *(2026-09-14)*
+
+**D-110 #31 SPLITS AT `mex.h`, AND THAT IS WHERE THIS ROUND STOPS.** The issue
+asks for three things: the C entry-point contract, the MEX stepper wrapping
+`csrc/gj_step.c`, and the instrument comparing it against `coreStep`. Exactly
+one of them needs MATLAB headers.
+
+Matthias chose contract-plus-harness over a paper contract, and the reason is
+the one that matters: **a contract nobody has compiled is the kind that turns
+out wrong**, and it turns out wrong in the consumer's repository, weeks later,
+in a language whose symptom is a segmentation fault. So this round publishes
+`csrc/gj_native.h` AND a force model written against it (`csrc/gj_conform.c`)
+that is compiled under `-Wall -Wextra -Werror` and driven through `gj_step` by
+the Python mirror. The contract is exercised in the round it is published.
+
+The MEX stepper is round 2 and it is NOT owed blind: **the self-hosted Windows
+runner has a compiler configured for `mex`**, so round 2 can be gated by CI
+exactly like everything else rather than resting on one desktop. That fact is
+recorded here because it is the thing that decides how round 2 is built, and
+nothing in the repository would otherwise say it.
+
+**D-111 ONE POINTER CROSSES THE BOUNDARY, NOT TWO.** The issue floated "the
+pair of pointers as `uint64` scalars". What is published instead is a single
+address, of a `gj_native_entry` that carries its own ABI version, its own `n`,
+its own `m_max`, the function pointer and the model's context.
+
+**A struct that carries its own version and shape can be VALIDATED; two bare
+pointers can only be dereferenced and hoped about.** Everything else in the
+design follows from that one choice:
+
+* **The version is compiled in on both sides and compared at bind time.** A
+  model built against version 1 loaded by a stepper expecting version 2 is the
+  failure that presents as a segmentation fault three hours into an arc.
+  Comparing one integer turns it into a sentence. The header's `#define` is the
+  authority and `DynamicsSource.NativeAbiVersion` is compared against it BY THE
+  MIRROR, mechanically - the same rule as every other cross-language literal in
+  this project (rule R1).
+* **One validation rule, compiled by both halves.** `gj_native_check()` in C
+  and `DynamicsSource.checkNativeEntry` in MATLAB. Two implementations of "is
+  this entry usable" would be two rules the day either was edited.
+* **Status codes, because a model that cannot evaluate must be able to say
+  so.** An acceleration it could not compute is not an acceleration of zero,
+  and zeros integrate into a plausible trajectory. `GJ_NATIVE_EDOMAIN` is the
+  native twin of a MATLAB source erroring out of `accel`.
+* **And a finiteness sweep in `gj_native_call`, because the status is not
+  enough.** A model can return OK and still write a NaN - that is what a
+  division by a radius of zero does on the way past an error check. The sweep
+  is the native twin of `Dynamics.checkResult` and costs one comparison per
+  element against a step that has already contracted an (order+1)-wide window
+  over the same elements.
+* **`EntryPtr` is `uint64` and never `double`.** Above 2^53 a double drops the
+  low bits of an address without saying so, and the address it then names is
+  somebody else's memory. The MATLAB check refuses a double outright.
+
+**LIFETIME AND `parfor` ARE PART OF THE CONTRACT, not a footnote.** The entry
+and everything reachable from it must be alive and must not MOVE from
+`prepare()` until `release()`; the stepper allocates nothing and frees nothing.
+And a native entry CANNOT cross a worker boundary - a pointer means something
+only in the process that made it - so it is built inside `prepare()`, on the
+worker, never in the constructor whose value copy is what `parfor` ships. That
+is rule 5 of the interface stated for native code, and it is the rule a
+force-model author is most likely to break by putting the entry where it looks
+tidiest.
+
+**D-112 `Binding = "native"` IS ADMITTED AS A WORD AND REFUSED AS A
+CAPABILITY.** Two ways of saying no were available and they are not equivalent.
+
+Leaving `"native"` out of the `mustBeMember` list refuses it with
+`MATLAB:validators:mustBeMember`, whose message tells the reader the word is
+unknown. It is not unknown: it is documented, validated, and waiting on a
+kernel. So it is admitted to the list and refused by
+`gjToolbox:dynamics:binding`, with a message that says the contract exists,
+whether THIS source's entry is well formed, and which round builds the
+consumer of it.
+
+**And `"auto"` does not pick it.** An option that silently became the default
+the day a source grew a property is how a run changes its arithmetic without
+anybody choosing. Accepting the binding and quietly routing through MATLAB was
+the other tempting option and is the worst of the three: it hands back the
+interpreter's speed under the native path's name, which is the one thing a
+performance option must never do (rule R4).
+
+**A MALFORMED ENTRY OUTRANKS THE MISSING KERNEL** in the refusal. The absent
+stepper is this round's known state; a broken entry is the caller's actionable
+defect, and reporting the known one first would bury it.
+
+**D-113 THE CONTRACT ADDS AN INDIRECTION AND NO ARITHMETIC, MEASURED
+BITWISE.** `gj_conform.c` computes J2 with `gj_check.c`'s expressions and
+reaches `gj_step` through `gj_native_call`. The mirror requires the two
+programs' output to be **identical, bit for bit** - not "agrees to a few ulp".
+
+That distinction is the whole value of the test. The existing C-versus-mirror
+comparison carries a 50-ulp bound because the MIRROR sums with `math.fsum` and
+the C with a Neumaier loop; there is no such excuse between two C programs
+doing the same arithmetic, so any difference at all would be the calling
+convention introducing arithmetic of its own. Measured: identical.
+
+The harness also proves the failure paths, which is half of what a contract
+promises: a model that returns `EDOMAIN` at its seventh evaluation is heard at
+its seventh evaluation, and a model that writes a NaN behind an OK status is
+caught by the sweep. And the validation rule is fault-injected in BOTH
+directions in one run - a healthy entry and every way of being wrong, with the
+whole sequence asserted, so a rule that stopped firing and a rule that started
+over-firing both show up.
+
+**A FINDING FROM WRITING IT, and it is one this repository has already
+recorded once in the other language.** A helper named `run` was added to the
+mirror's test class; `unittest.TestCase.run(result)` IS the framework's entry
+point, so every test in the class errored about a missing executable.
+`tEncke.arc` carries the identical warning for `matlab.unittest`, in a comment
+written after the same mistake. **It is a property of test frameworks, not of
+either language**, and the Python helper now says so where the next person
+will read it.
+
+**D-114 `csrc/` JOINED THE SHIP MANIFEST, three rounds after it should have.**
+`.c` and `.h` were not in `make_manifest.py`'s suffix list, so the C prototype
+has sat outside rule S2 since it landed on 2026-09-11: 208 files verified, six
+of them not.
+
+It mattered less while `csrc/` was a prototype whose only reader was a
+compiler - a lost file is a build failure, which is loud. It matters now: a
+normative CONTRACT lives there, and a header that arrived truncated would still
+parse, because the version regex would find a number in whatever survived. The
+manifest covers 214 files now. The MATLAB verifier needed no change and that
+is worth stating: it reads the manifest's own rows and derives no file list of
+its own, so there is exactly one authority for what is covered and the two
+halves cannot come to check different lists under the same name.
+
 ---
 
 ## 5a.4 Errata found while building L0
@@ -5255,6 +5387,7 @@ print "unbounded" when the force model costs nothing, and say which.**
 | **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 MERGED 2026-09-12** (green both CI tiers, 710 / 710 and 725 / 725; the local MATLAB verdict stays owed) · **L8.3 round A GREEN on CI 2026-09-13, both tiers: 724 / 724 default and 739 / 739 `Full`**, the Gauss-Legendre tableau: `gjToolbox.irkData`, `irkTables`, `irkStageRange`, tIrkTables 14 tests, derivation in `tools/python/irk_reference.py` · decisions D-87 to D-94 · **L8.3 round B BUILT 2026-09-13, MATLAB verdict OWED**: `gjToolbox.altIrkGauss` + tIrkGauss (24 tests), mirror `tools/python/gj_irk_mirror.py` 9/9 and the whole mirror suite 135/135, `gjToolbox.Solution` taught its third formulation · decisions D-96 to D-98 · **GREEN on CI 2026-09-13, default tier: `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`** on commit `a7b3d2e`, run 34780888267 - tIrkGauss 23/23, LOADED 34 of 34, WARNINGS none, MANIFEST OK, STATIC OK. **The count was predicted at 747 in writing before the run and came back 747.** The **`Full` tier's first dispatch (run 34781126758, same commit) was RED on one test** - the perf row's band compared arc totals where the claim it transcribed is per step, D-99; the integrator's cost measured exactly the 31 per step D-97 recorded - fixed, and the FIX ITSELF did not compile (D-100: an unbracketed two-literal `sprintf` format, caught by the load guard rather than by a total) - then a per-interval divisor where the claim is per step (D-101); the ratio now derives both step counts from `ForceEvals.byPhase` rather than from the fixture's N · **BOTH TIERS GREEN ON CI 2026-09-13 on commit `f690c0a`, and both reconciled with the prediction**: default `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`, 92.90 s, empty failure digest (run 34782335100); `Full` **763 / 763**, summed over the per-class table's 34 classes with every row at 0 failed and 0 incomplete, `tIrkGauss 24/24` in 3.70 s and `WARNING INVENTORY: none` (run 34782335694) · **the local MATLAB verdict stays owed, and with it the two bands D-98 leaves at the requirement rather than at the mirror's measurement** · L8.1 `altRkn1210` (deferred, D-91) and L8.4 `altMcpi` remain |
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ◐ **L9.5 work-precision GREEN on CI 2026-09-11 (677 / 677), the rest waits on L8** · `gjToolbox.workPrecision` + tWorkPrecision 21 tests, `buildtool bench` is live · decisions D-80, D-81 · the other five components need the alternative integrators they compare against |
 | **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |
+| **#31.1** | Native force-model contract | - | ◐ **BUILT 2026-09-14, CI verdict pending, MATLAB verdict OWED** · `csrc/gj_native.h` (the ABI: one versioned entry struct, status codes, one validation rule both halves compile, lifetime and `parfor`), `csrc/gj_conform.c` (a force model written against it, driven through `gj_step`, 5 mirror tests), `DynamicsSource.NativeEntry` + `NativeAbiVersion` + `checkNativeEntry`, `Binding = "native"` admitted and refused (6 tests in tGjDynamics) · decisions D-110 to D-114 · **the contract adds no arithmetic, measured BITWISE against `gj_check`** · `csrc/` now in the manifest, 214 files · **round 2 is the MEX stepper and CI can gate it: the self-hosted Windows runner has a `mex` compiler** · **count predicted at 764 default (758 + 6) and 780 `Full` (774 + 6), mirror 144 (139 + 5, measured)** |
 | **ISS** | Open issues #22, #29, #30 | - | ◐ **BUILT 2026-09-14, CI verdict pending, MATLAB verdict OWED** · #29 the gradient validator's noise floor (D-102, `Dynamics`, 4 mirror tests + 4 in tGjDynamics); #22 I5 `BreakpointKinds` (D-103, `DynamicsSource`, `corePlanLayout`, `FunctionHandleSource` and the two wrapping sources, 5 tests in tPlan and 1 in tVariational) and I1/I7/I9 as interface text (D-104) with one FALSE normative claim corrected and now asserted (1 test in tEvents); #30 recorded as D-106; the sister document renamed to `astrobayer/orbitintegration` at §9 and §5a · the theory PDF's one-pass build fixed (D-105) and OWED a build on a machine with `pdflatex` · **#31 deliberately not started, D-107** · **GREEN on BOTH CI tiers 2026-09-14 on commit `13b7c9c`, D-109**: default `result : 758 / 758 passed, 0 failed, 0 incomplete`, `gate : GREEN`, 96.32 s (run 34870276850); `Full` `result : 774 / 774 passed, 0 failed, 0 incomplete`, `gate : GREEN`, 98.83 s, `WARNING INVENTORY: none` (run 34870806442) - **both quoted from the verdict block, and both predictions exact**; the first run was red on one fixture asserting through a route no run takes (D-108) and reconciled at the predicted 757; mirror 139/139 - **the local MATLAB verdict stays owed, and with it the `pdflatex` build of the theory PDF (D-105)** - a `tStep` perf diagnostic prints a meaningless 1.4e17 "MEX ceiling" at zero force cost, recorded in D-109 and owed |
 
 **A level is ticked only when `run_gjToolbox` reports GREEN on the user's MATLAB** (§8 rule S1). Built-and-

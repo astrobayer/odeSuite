@@ -97,6 +97,31 @@ classdef (Abstract) DynamicsSource
 %       the integrator's own interpolant, so locating fifty events costs
 %       no force evaluations and no data access whatsoever.
 %
+%     AND WHAT A NATIVE STEPPER PROMISES A NATIVE MODEL, over and above all
+%     of the above, which continues to hold word for word in C:
+%       THE COST IS THE SAME COST. One predictor evaluation and one per
+%       corrector iteration per step, exactly as the MATLAB kernel charges,
+%       and the native step returns the number it charged so the caller
+%       compares it against the plan rather than trusting it.
+%       THE ANSWER IS NOT PROMISED BITWISE against the MATLAB kernel, and
+%       saying otherwise would be the easiest lie in this file. MATLAB
+%       contracts the difference window with a matrix product and the C
+%       kernel with a Neumaier-compensated loop; two summation orders do
+%       not give one answer. What IS promised is agreement at the level
+%       decision D-73 measured, 10.2 ulp over 200 steps against the
+%       exactly-rounded mirror, and a test that says so rather than a
+%       tolerance that hides it.
+%       THE STARTUP STAYS IN MATLAB. gjToolbox.coreStartup runs once per
+%       arc and carries the subtlety - the backward Runge-Kutta seed, the
+%       iterated refinement, the off-node half-steps - while the stepping
+%       loop carries the cost. Porting the loop and not the startup is
+%       where the whole measured gain of D-78 lives.
+%       A NON-ZERO STATUS ABANDONS THE STEP. The model's own refusal
+%       (GJ_NATIVE_EDOMAIN and friends) and a non-finite acceleration are
+%       the native twins of gjToolbox:dynamics:nonFinite: both stop the
+%       run at the evaluation that produced them, naming t, rather than
+%       integrating a value the model disclaimed.
+%
 %   SYNTAX
 %     classdef MySource < gjToolbox.DynamicsSource
 %     obj = obj.prepare(context)
@@ -152,6 +177,47 @@ classdef (Abstract) DynamicsSource
 %                                     source gets for free. Only the
 %                                     source knows which it is, which is
 %                                     why the integrator refuses to guess.
+%     NativeEntry    struct  [1 x 1] | []  A COMPILED force model's entry
+%                                     point, for the native stepping kernel
+%                                     of decision D-74. Empty - the default
+%                                     and the right answer for almost every
+%                                     source - means the model is reached
+%                                     through MATLAB, which is the only way
+%                                     that pays unless the model itself is
+%                                     compiled. Fields, all four required
+%                                     and no others:
+%                                       .AbiVersion double [1x1]  the
+%                                         contract the model was BUILT
+%                                         against; must equal
+%                                         NativeAbiVersion
+%                                       .EntryPtr  uint64 [1x1]  the
+%                                         address of a gj_native_entry
+%                                         (csrc/gj_native.h). uint64 and
+%                                         never double: an address above
+%                                         2^53 loses its low bits in a
+%                                         double without saying so
+%                                       .StateSize double [1x1]  n the
+%                                         model serves
+%                                       .MaxColumns double [1x1]  the
+%                                         widest n-by-m block it accepts
+%                                     LIFETIME is the half that bites. The
+%                                     entry and everything reachable from
+%                                     it must be alive and must not MOVE
+%                                     from the moment prepare() publishes
+%                                     it until release() frees it; the
+%                                     stepper allocates nothing and frees
+%                                     nothing. AND IT CANNOT CROSS A WORKER
+%                                     BOUNDARY: a pointer means something
+%                                     only in the process that made it, so
+%                                     a native entry is built inside
+%                                     prepare(), on the worker, never in
+%                                     the constructor whose value copy is
+%                                     what parfor ships. That is rule 5
+%                                     stated for native code.
+%     NativeAbiVersion double [1x1]  (Constant) The contract version this
+%                                     toolbox speaks. csrc/gj_native.h is
+%                                     its authority; the two are compared
+%                                     mechanically rather than remembered.
 %     IsPrepared     logical [1 x 1]  False until prepare() has run.
 %
 %   METHODS
@@ -187,10 +253,21 @@ classdef (Abstract) DynamicsSource
 %                   parameters. INPUTS none. OUTPUT spec struct [1x1].
 %     checkSpec     (Static) Validate a ParameterSpec. INPUT spec struct
 %                   [1x1]. OUTPUT none; errors on a malformed spec.
+%     checkNativeEntry  (Static) Validate a NativeEntry. INPUTS entry
+%                   struct [1x1]; n double [1x1] the state size the run
+%                   needs (optional). OUTPUT none; errors on a malformed
+%                   entry. EXPORTABLE ON PURPOSE, like the conformance
+%                   harness: a force-model author runs it on the entry they
+%                   just built and gets the verdict the stepper will reach.
+%                   Its C twin is gj_native_check() in csrc/gj_native.h.
 %     requirePrepared  Guard for a subclass's accel(). INPUT obj. OUTPUT
 %                   none; errors gjToolbox:dynamics:notPrepared.
 %
 %   ERRORS
+%     gjToolbox:dynamics:nativeEntry  A NativeEntry is malformed: wrong
+%                                     fields, a version skew, an EntryPtr
+%                                     that is not a nonzero uint64, or a
+%                                     StateSize the run cannot use.
 %     gjToolbox:dynamics:notPrepared      accel() was called on a source
 %                                         that prepare() has not seen.
 %     gjToolbox:dynamics:noGradient       gradient() was called on a source
@@ -250,9 +327,23 @@ classdef (Abstract) DynamicsSource
         ParameterRule
     end
 
+    properties (Constant)
+        % THE CONTRACT VERSION, and csrc/gj_native.h is its authority. This
+        % literal is compared against the header's #define by the Python
+        % mirror, mechanically, because the failure it prevents - a header
+        % bumped while this promise was not - produces a stepper that
+        % refuses every conforming model (rule R1).
+        NativeAbiVersion = 1
+    end
+
     properties (SetAccess = protected)
         ParameterSpec = []
         Breakpoints = []
+        % The native entry point, or empty. EMPTY IS THE DEFAULT AND THE
+        % ANSWER FOR ALMOST EVERY SOURCE: a native entry is worth declaring
+        % only when the force model itself is compiled, which decision D-74
+        % established is the only case where a native stepper pays at all.
+        NativeEntry = []
         % EMPTY IS NOT "restart", IT IS "I DID NOT SAY" (rule R5). The
         % planner reads an empty kind list as every model breakpoint
         % restarting, which is what every source got before this property
@@ -336,6 +427,72 @@ classdef (Abstract) DynamicsSource
                 'ActiveTo', zeros(1, 0), 'Id', "none");
         end
 
+        function checkNativeEntry(entry, n)
+            %CHECKNATIVEENTRY Is this a usable native entry point?
+            %   THE FORCE-MODEL TOOLBOX RUNS THIS, which is why it is
+            %   static and public: the source that just built an entry can
+            %   check it before publishing it, and gets the same verdict
+            %   the stepper will reach. The C half of the same rule is
+            %   gj_native_check() in csrc/gj_native.h, and the two are kept
+            %   in step by the version comparison the mirror makes.
+            %
+            %   INPUTS   entry  struct [1x1]  as described in the class
+            %                   help; n double [1x1] the state size the
+            %                   run needs (optional, unchecked if omitted)
+            %   OUTPUTS  (none) It raises or it returns.
+            want = ["AbiVersion", "EntryPtr", "StateSize", "MaxColumns"];
+            if ~isstruct(entry) || ~isscalar(entry)
+                error('gjToolbox:dynamics:nativeEntry', ...
+                    'NativeEntry must be a 1-by-1 struct; got %s.', ...
+                    gjToolbox.valueSummary(entry));
+            end
+            got = string(fieldnames(entry)).';
+            missing = setdiff(want, got);
+            extra = setdiff(got, want);
+            if ~isempty(missing) || ~isempty(extra)
+                error('gjToolbox:dynamics:nativeEntry', ...
+                    ['NativeEntry must have EXACTLY the fields %s. ' ...
+                     'Missing: %s. Unexpected: %s. The field list is part ' ...
+                     'of the frozen interface, so an extra field is a ' ...
+                     'version skew between the two toolboxes rather than ' ...
+                     'a harmless addition.'], strjoin(want, ", "), ...
+                    iOrNone(missing), iOrNone(extra));
+            end
+            abi = gjToolbox.DynamicsSource.NativeAbiVersion;
+            if ~isequal(entry.AbiVersion, abi)
+                error('gjToolbox:dynamics:nativeEntry', ...
+                    ['NativeEntry.AbiVersion is %s but this toolbox ' ...
+                     'speaks version %d. A pointer handed across a ' ...
+                     'version skew is not a compatibility problem, it is ' ...
+                     'a segmentation fault three hours into an arc, so ' ...
+                     'it is compared before the first call and never ' ...
+                     'after.'], gjToolbox.valueSummary(entry.AbiVersion), ...
+                    abi);
+            end
+            % UINT64 AND NOTHING ELSE. A pointer that arrived as a double
+            % lost its low bits above 2^53 without saying so, and the
+            % address it then names is somebody else's memory.
+            if ~(isa(entry.EntryPtr, 'uint64') && ...
+                    isscalar(entry.EntryPtr) && entry.EntryPtr ~= 0)
+                error('gjToolbox:dynamics:nativeEntry', ...
+                    ['NativeEntry.EntryPtr must be a nonzero uint64 ' ...
+                     'scalar, the address of a gj_native_entry; got %s. ' ...
+                     'A double cannot carry an address above 2^53 and ' ...
+                     'loses the low bits silently.'], ...
+                    gjToolbox.valueSummary(entry.EntryPtr));
+            end
+            iPositiveInteger(entry.StateSize, "StateSize");
+            iPositiveInteger(entry.MaxColumns, "MaxColumns");
+            if nargin > 1 && ~isempty(n) && entry.StateSize ~= n
+                error('gjToolbox:dynamics:nativeEntry', ...
+                    ['NativeEntry.StateSize is %d but the run needs %d. ' ...
+                     'The native model serves one state size and the ' ...
+                     'stepper writes n-by-m blocks into memory it ' ...
+                     'declared, so a disagreement here is an overrun ' ...
+                     'rather than a resizing.'], entry.StateSize, n);
+            end
+        end
+
         function checkSpec(spec)
             %CHECKSPEC Exactly four fields, and windows that match .Count.
             %   Checked mechanically because the planner sizes columns from
@@ -392,6 +549,17 @@ classdef (Abstract) DynamicsSource
             end
         end
     end
+end
+
+% =========================================================================
+function iPositiveInteger(value, name)
+%IPOSITIVEINTEGER One rule, so the two shape fields cannot drift apart.
+if ~(isnumeric(value) && isscalar(value) && isfinite(value) && ...
+        value == fix(value) && value >= 1)
+    error('gjToolbox:dynamics:nativeEntry', ...
+        'NativeEntry.%s must be a positive integer; got %s.', ...
+        name, gjToolbox.valueSummary(value));
+end
 end
 
 % =========================================================================

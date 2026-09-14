@@ -294,6 +294,113 @@ classdef tGjDynamics < matlab.unittest.TestCase
             end
         end
 
+        function tNativeBindingIsRefusedUntilTheKernelExists(tc)
+            % [CONTRACT] Issue #31 round 1 publishes the contract; round 2
+            %   builds the stepper that consumes it. In between, asking for
+            %   the native path must REFUSE rather than quietly route
+            %   through MATLAB and hand back the interpreter's speed under
+            %   the native path's name (rule R4).
+            src = mockDynamicsSource(NativeEntry = iNativeEntry());
+            f = @() gjToolbox.Dynamics(src, Binding = "native");
+            tc.verifyError(f, 'gjToolbox:dynamics:binding');
+            try
+                f();
+            catch err
+                tc.verifyTrue(contains(err.message, 'well formed'), ...
+                    'the refusal does not say the entry was checked');
+                tc.verifyTrue(contains(err.message, 'round 2'), ...
+                    'the refusal does not say what is missing');
+            end
+        end
+
+        function tNativeIsAKnownWordNotAnUnknownOne(tc)
+            % [CONTRACT] The identifier is the toolbox's, not MATLAB's.
+            %   Leaving "native" out of the mustBeMember list would refuse
+            %   it with MATLAB:validators:mustBeMember, which tells the
+            %   reader the word is unknown. It is known, documented and
+            %   waiting on a kernel, and the error says which.
+            src = mockDynamicsSource();
+            try
+                gjToolbox.Dynamics(src, Binding = "native");
+                tc.verifyFail('the native binding was accepted');
+            catch err
+                tc.verifyEqual(err.identifier, ...
+                    'gjToolbox:dynamics:binding');
+            end
+        end
+
+        function tAutoNeverResolvesToNative(tc)
+            % [CONTRACT] An option that silently became the default the day
+            %   a source grew a property is how a run changes its
+            %   arithmetic without anybody choosing it.
+            % FiniteDifferenceFallback = false, and it is not decoration:
+            % this is the only test here that CONSTRUCTS rather than
+            % throwing in resolveBinding, so it is the only one that
+            % reaches resolveGradient - where a gradient-less mock leaks
+            % gjToolbox:dynamics:fdGradient into the warning inventory and
+            % fails the gate with an empty failure digest.
+            src = mockDynamicsSource(NativeEntry = iNativeEntry());
+            dyn = gjToolbox.Dynamics(src, ...
+                FiniteDifferenceFallback = false);
+            tc.verifyNotEqual(dyn.Binding, "native");
+        end
+
+        function tAWellFormedNativeEntryIsAccepted(tc)
+            % [CONTRACT] The check has to be silent on a healthy entry, or
+            %   its firing below says nothing.
+            check = @gjToolbox.DynamicsSource.checkNativeEntry;
+            entry = iNativeEntry();
+            % WARNING-FREE, not merely error-free. A check that started
+            % warning its way past a defect would pass an error-only
+            % assertion and leak an identifier into the inventory.
+            tc.verifyWarningFree(@() check(entry));
+            tc.verifyWarningFree(@() check(entry, 3));
+        end
+
+        function tEveryMalformedNativeEntryIsRefused(tc)
+            % [CONTRACT] One defect per row, the C twin of
+            %   gj_native_check() in csrc/gj_native.h. Fault injection in
+            %   both directions: the row above proves silence on a healthy
+            %   entry, these prove firing on each way of being wrong.
+            id = 'gjToolbox:dynamics:nativeEntry';
+            check = @gjToolbox.DynamicsSource.checkNativeEntry;
+            good = iNativeEntry();
+            tc.verifyError(@() check(42), id, 'not a struct');
+            extra = good;
+            extra.Extra = 1;
+            tc.verifyError(@() check(extra), id, 'an unexpected field');
+            short = rmfield(good, 'MaxColumns');
+            tc.verifyError(@() check(short), id, 'a missing field');
+            skewed = good;
+            skewed.AbiVersion = good.AbiVersion + 1;
+            tc.verifyError(@() check(skewed), id, 'a version skew');
+            % A DOUBLE IS NOT A POINTER. Above 2^53 it silently drops the
+            % low bits, and the address it then names is somebody else's.
+            asDouble = good;
+            asDouble.EntryPtr = double(good.EntryPtr);
+            tc.verifyError(@() check(asDouble), id, 'a double pointer');
+            null = good;
+            null.EntryPtr = uint64(0);
+            tc.verifyError(@() check(null), id, 'a null pointer');
+            wide = good;
+            wide.MaxColumns = 0;
+            tc.verifyError(@() check(wide), id, 'MaxColumns below one');
+            tc.verifyError(@() check(good, 6), id, ...
+                'an n the model cannot serve');
+        end
+
+        function tAMalformedEntryOutranksTheMissingKernel(tc)
+            % [CONTRACT] Asking for "native" with a broken entry reports
+            %   the ENTRY. The missing kernel is this round's known state;
+            %   the malformed entry is the caller's actionable defect, and
+            %   reporting the known one first would bury it.
+            broken = iNativeEntry();
+            broken.EntryPtr = uint64(0);
+            src = mockDynamicsSource(NativeEntry = broken);
+            tc.verifyError(@() gjToolbox.Dynamics(src, ...
+                Binding = "native"), 'gjToolbox:dynamics:nativeEntry');
+        end
+
         function tDishonestHasGradientIsDetected(tc)
             % [CONTRACT] Rule 3: zeros are not a gradient.
             src = mockDynamicsSource(ClaimsGradient = true);
@@ -611,6 +718,20 @@ parts = struct( ...
 honest = @(t, r, v) deal(parts.Gr(r), parts.Gv(numel(r)));
 src = gjToolbox.FunctionHandleSource(parts.Accel, ...
     Vectorized = "on", Gradient = honest);
+end
+
+% =========================================================================
+function entry = iNativeEntry()
+%INATIVEENTRY A conforming NativeEntry, for injecting defects into.
+%   THE POINTER IS FAKE AND NOTHING DEREFERENCES IT. Round 1 publishes the
+%   contract and validates declarations of it; the stepper that would follow
+%   the address is round 2. A test that needed a real address would need a
+%   MEX to make one, which is exactly the dependency this round avoids.
+entry = struct( ...
+    'AbiVersion', gjToolbox.DynamicsSource.NativeAbiVersion, ...
+    'EntryPtr', uint64(140737488355328), ...
+    'StateSize', 3, ...
+    'MaxColumns', 16);
 end
 
 % =========================================================================

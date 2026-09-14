@@ -2038,9 +2038,14 @@ class TestNativeKernel(unittest.TestCase):
              "-lm"], check=True, capture_output=True, text=True)
         return out
 
-    def test_c_step_agrees_with_the_mirror(self):
-        """[REFERENCE] The C kernel reproduces the mirror to a few ulp."""
-        order, h, steps = 8, 60.0, 200
+    def kernel_input(self, steps, order=8, h=60.0):
+        """A started kernel and the stdin text that reproduces it in C.
+
+        ONE AUTHORITY FOR THE WIRE FORMAT. gj_check.c and gj_conform.c read
+        the same fields in the same order, so building that text twice in
+        this file is how the two harnesses would come to be fed different
+        states while both looked healthy (rule R1).
+        """
         r0 = [6878e3, 0.0, 0.0]
         sp = math.sqrt(self.MU / 6878e3)
         v0 = [0.0, sp * math.cos(0.9), sp * math.sin(0.9)]
@@ -2054,11 +2059,29 @@ class TestNativeKernel(unittest.TestCase):
         vals += [0.0] * 6          # R and V are outputs of the step, not inputs
         for w in st.window:
             vals += list(w)
+        return st, " ".join(repr(x) for x in vals)
+
+    def run_harness(self, exe, text=None, *args):
+        """Run one harness and return its stdout lines.
+
+        NOT run(). unittest.TestCase.run(result) IS the framework's entry
+        point, so a helper of that name replaces it and every test in the
+        class reports as an error about a missing executable - which is
+        exactly what happened while this was being written. tEncke records
+        the identical trap on the MATLAB side; it is a property of test
+        frameworks, not of either language.
+        """
+        done = subprocess.run([str(exe), *args], input=text,
+                              capture_output=True, text=True, check=True)
+        return done.stdout.split()
+
+    def test_c_step_agrees_with_the_mirror(self):
+        """[REFERENCE] The C kernel reproduces the mirror to a few ulp."""
+        steps = 200
+        st, text = self.kernel_input(steps)
 
         exe = self.build("gj_check.c")
-        done = subprocess.run([str(exe)], input=" ".join(repr(x) for x in vals),
-                              capture_output=True, text=True, check=True)
-        got = done.stdout.split()
+        got = self.run_harness(exe, text)
         c_r = [float(x) for x in got[0:3]]
         c_v = [float(x) for x in got[3:6]]
         c_evals = int(got[6])
@@ -2083,6 +2106,100 @@ class TestNativeKernel(unittest.TestCase):
     def test_c_kernel_builds_without_warnings(self):
         """[CONTRACT] -Wall -Wextra -Werror, so the prototype starts clean."""
         self.build("gj_bench.c")
+
+    # -- the native force-model contract, issue #31 round 1 ----------------
+
+    def test_the_contract_adds_an_indirection_and_no_arithmetic(self):
+        """[REFERENCE] Routed through gj_native.h, the answer is IDENTICAL.
+
+        Not "agrees to a few ulp" - the same bits. gj_conform.c computes J2
+        with gj_check.c's expressions and reaches gj_step through
+        gj_native_call, so any difference at all would be the contract
+        introducing arithmetic of its own, which is the one thing a calling
+        convention must not do. The ulp bound in the test above exists
+        because the MIRROR sums differently; there is no such excuse here.
+        """
+        steps = 200
+        _, text = self.kernel_input(steps)
+        plain = self.run_harness(self.build("gj_check.c"), text)
+        routed = self.run_harness(self.build("gj_conform.c"), text, "ok")
+        self.assertEqual(routed, plain)
+        # and it really did step: 2 evaluations a step, PECE
+        self.assertEqual(int(plain[6]), 2 * steps)
+
+    def test_a_model_that_cannot_evaluate_is_heard(self):
+        """[CONTRACT] A status reaches the caller; zero acceleration does not.
+
+        The failure a native contract exists to prevent is the model that
+        meets a data gap, writes nothing, and lets the stepper integrate the
+        zeros into a plausible trajectory. The seventh evaluation refuses and
+        the refusal is what comes out.
+        """
+        _, text = self.kernel_input(200)
+        exe = self.build("gj_conform.c")
+        got = self.run_harness(exe, text, "domain")
+        self.assertEqual(got, ["domain", "7"])
+
+    def test_a_nan_behind_a_success_status_is_caught(self):
+        """[CONTRACT] Trusting the status alone is not enough.
+
+        A model can return GJ_NATIVE_OK and still write a NaN - that is not
+        hypothetical, it is what a division by a radius of zero does on the
+        way past an error check. gj_native_call sweeps what was written,
+        which is the native twin of gjToolbox.Dynamics.checkResult, and the
+        sweep is why this is caught at the source instead of at the end of
+        the arc.
+        """
+        _, text = self.kernel_input(200)
+        exe = self.build("gj_conform.c")
+        got = self.run_harness(exe, text, "nonfinite")
+        self.assertEqual(got, ["nonFinite", "7"])
+
+    def test_entry_validation_fires_on_every_defect_and_on_nothing_else(self):
+        """[CONTRACT] Fault injection in both directions, in one sequence.
+
+        An instrument's silence is evidence only about what it inspects, so
+        the healthy entry and every malformed one are checked in a single
+        run and the WHOLE sequence is asserted: a rule that stopped firing
+        and a rule that started over-firing both show up here.
+        """
+        got = self.run_harness(self.build("gj_conform.c"), None, "abi")
+        self.assertEqual(got, [
+            str(self.abi_version()),
+            "ok",          # a sound entry, asked for the shape it declares
+            "ok",          # the entry alone, width unexamined
+            "fail",        # no entry at all
+            "fail",        # no accel function
+            "abiVersion",  # built against a different contract
+            "shape",       # n below one
+            "shape",       # m_max below one
+            "shape",       # the stepper wants an n the model does not serve
+            "shape",       # the stepper wants a block wider than m_max
+        ])
+
+    @classmethod
+    def abi_version(cls):
+        """The ONE authority for the contract version: the C header."""
+        text = (cls.CSRC / "gj_native.h").read_text(encoding="utf-8")
+        match = re.search(r"define\s+GJ_NATIVE_ABI_VERSION\s+(\d+)", text)
+        assert match, "gj_native.h does not define GJ_NATIVE_ABI_VERSION"
+        return int(match.group(1))
+
+    def test_both_halves_were_built_against_the_same_contract(self):
+        """[CONTRACT] The C header and the MATLAB side carry one version.
+
+        This is the drift that costs: a header bumped to 2 while
+        gjToolbox.DynamicsSource still promises 1 produces a stepper that
+        refuses every conforming model, or worse, accepts a stale one. The
+        header is the authority and the MATLAB literal is compared against
+        it mechanically rather than by anyone remembering.
+        """
+        source = (rc.REPO_ROOT / "toolbox" / "+gjToolbox" /
+                  "DynamicsSource.m").read_text(encoding="utf-8")
+        match = re.search(r"NativeAbiVersion\s*=\s*(\d+)", source)
+        self.assertIsNotNone(
+            match, "DynamicsSource declares no NativeAbiVersion")
+        self.assertEqual(int(match.group(1)), self.abi_version())
 
 
 # ===========================================================================

@@ -3724,7 +3724,12 @@ identities on the kernel, the `Solution`-level epoch invariance (0 vs 7.5e8 s
 through `Grid.offset`); the CI verdict for this branch (below, once the run
 exists).
 
-**CI verdict.** Pending: recorded here when the run on `l4/kernels` completes.
+**CI verdict.** Run 34794357065 on `35787b3` (PR #26; `pull_request` fired by
+itself for both pushes): static job success; MATLAB gate success, **444 / 444,
+manifest OK (129 files), static OK, warnings none, GATE GREEN, 61.15 s** on the
+self-hosted Windows runner. The first run, 34794206402 on `184d73a`, failed on
+the manifest alone (finding 9) with every class passing. **L4 is green on
+both tiers.**
 
 **Debts.** D-44c (the error constants) stays open until L1.3 `coeffVerify`;
 the L1.2 absolute perf budgets (§5b) still make `Full` red on this machine.
@@ -3739,7 +3744,7 @@ the L1.2 absolute perf budgets (§5b) still make `Full` red on this machine.
 | **L1** | Coefficients | 05, 06, 07 | ◐ **L1.1 and L1.2 DONE on the default gate** · L1.1 GREEN on CI 2026-08-24: 226/226 with the byte-for-byte gate passing · L1.2 first MCP run 2026-09-14 (§5b): default gate green, its two absolute [PERF] budgets fail on MATTHIASPC (open item in §5b) · L1.3 `coeffVerify` outstanding |
 | **L2** | Time | 08 | ☑ **DONE, both tiers** · default gate 353/353 on R2026a U4/Windows (MCP) and on CI run 34790238712, 2026-09-14, `tGrid` 19/19 · see §5b |
 | **L3** | The dynamics interface | 09, 10, 11, 24 | ☑ **DONE, both tiers** · default gate 394/394 on R2026a U4/Windows (MCP) and on CI run 34790861171, 2026-09-14; 43 new points across `tGjDynamics`, `tReference`, `tVariational`, `tEncke` · see §5c, D-37..D-40 |
-| **L4** | Numerical kernels | 12, 13, 14, 15, 16, 17, 18 | ◐ **DONE on Tier A, CI pending** · default gate 444/444 on R2026a U4/Windows (MCP), 2026-09-14; 57 new points across seven classes; the Milne error constants stay open for L1.3 (D-44c) · see §5d, D-41..D-44 |
+| **L4** | Numerical kernels | 12, 13, 14, 15, 16, 17, 18 | ☑ **DONE, both tiers** · default gate 444/444 on R2026a U4/Windows (MCP) and on CI run 34794357065, 2026-09-14; 57 new points across seven classes; the Milne error constants stay open for L1.3 (D-44c) · see §5d, D-41..D-44 |
 | **L5** | Planning | 46 | ☐ |
 | **L6** | Driver and results | 19, 20, 21, 22 | ☐ |
 | **L7** | Diagnostics | 27, 28, 29 | ☐ |

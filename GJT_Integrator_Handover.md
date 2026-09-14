@@ -5441,7 +5441,7 @@ the comparison against `coreStep` (issue #31 part 3) and the `Binding =
 
 ---
 
-## 5a.3h ISSUE #31 ROUND 3 - THE COMPARISON INSTRUMENT, D-122 to D-130
+## 5a.3h ISSUE #31 ROUND 3 - THE COMPARISON INSTRUMENT, D-122 to D-131
 ## *(2026-09-14)*
 
 *These were first written as D-121 to D-126 and renumbered before anyone read
@@ -5642,6 +5642,29 @@ rather than out of caution about a number nobody has explained.
 
 Tightening a tolerance costs a CI cycle and leaving it costs nothing today,
 which is exactly how a placeholder becomes permanent. The cycle was spent.
+
+**D-131 THE TIGHTENED BAND HOLDS, on commit `2f5678e`.** Default tier, run
+34886974843: `result : 773 / 773 passed, 0 failed, 0 incomplete`, `wall :
+95.34 s`, `gate : GREEN`, with `MANIFEST : OK`, `STATIC : OK`, `WARNINGS :
+none`, `LOADED (35 of 35)`. `Full` tier, run 34886975845: `result : 789 / 789
+passed, 0 failed, 0 incomplete`, `wall : 99.08 s`, `gate : GREEN`, and
+`tNative: the two kernels agree to 1.00 ulp` - **the same figure as before the
+band moved, now against 8 instead of 64.**
+
+The figure not moving is the point. A measurement that changed when the
+ASSERTION about it changed would have meant the instrument was reading itself;
+1.00 on both runs says the number belongs to the two kernels and not to the
+test.
+
+**AND THE mex SMOKE CHECK EARNED ITS EXTENSION**: `PASS mex: the gateway
+builds, loads, answers and evaluates.` A compile is not a load and a load is
+not a call - the gateway could hand back a perfectly formed entry whose
+evaluation function was never linked in, and now one evaluation happens before
+the gate is allowed to start. MATLAB R2026a Update 5, MinGW64.
+
+Counts predicted before every run of this round: 773 and 789, three times,
+including the one that came back red on a warning identifier rather than on a
+count.
 
 **THE COUNT, PREDICTED BEFORE THE RUN.** `tNative` goes from 3 tests to 9:
 three `unit` (availability, the pack/unpack round trip, the ring convention),

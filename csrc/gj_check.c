@@ -16,38 +16,16 @@
  * Generated 2026-09-11 by Claude (Anthropic).
  */
 
+#include "gj_model.h"
 #include "gj_step.h"
 
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 
-static const double MU = 3.986004418e14;
-static const double RE = 6378136.3;
-static const double J2 = 1.0826359e-3;
-
-static int accel_j2(double t, const double *R, const double *V, double *A,
-                    int n, int m, void *user)
-{
-    const double k = 1.5 * J2 * MU * RE * RE;
-    int c;
-    (void)t; (void)V; (void)user;
-    for (c = 0; c < m; ++c) {
-        const double *r = R + (size_t)c * n;
-        double *a = A + (size_t)c * n;
-        const double r2 = r[0] * r[0] + r[1] * r[1] + r[2] * r[2];
-        const double rn = sqrt(r2);
-        const double f = 5.0 * r[2] * r[2] / r2;
-        int i;
-        for (i = 0; i < 3; ++i) {
-            const double shape = (i == 2) ? (f - 3.0) : (f - 1.0);
-            a[i] = -MU * r[i] / (rn * r2) + k / (r2 * r2 * rn) * r[i] * shape;
-        }
-    }
-    /* THIS MODEL CANNOT FAIL, and says so rather than leaving the caller to
-     * infer it. gj_conform.c is where the failing paths are exercised. */
-    return 0;
-}
+/* THE MODEL IS gj_model.h's, and every harness in csrc/ uses that one. The
+ * mirror comparison below is a claim about two programs agreeing; a local
+ * copy of the arithmetic would make it a claim about one program. */
 
 static double take(void)
 {
@@ -89,7 +67,7 @@ int main(void)
     for (i = 0; i < st.M * nm; ++i) { st.Aw[i] = take(); }
 
     for (k = 0; k < steps; ++k) {
-        gj_step(&st, accel_j2, NULL, iters);
+        gj_step(&st, gj_model_j2, NULL, iters);
     }
 
     for (i = 0; i < nm; ++i) { printf("%.17g\n", st.R[i]); }

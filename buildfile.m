@@ -249,16 +249,21 @@ clear gj_stepper
 mex(sources{:}, ['-I' src], '-outdir', outDir, '-output', 'gj_stepper');
 fprintf('  ok    built %s\n', fullfile(outDir, ['gj_stepper.' mexext]));
 
-% A COMPILE IS NOT A LOAD. The gateway can build cleanly and still fail to
-% resolve a symbol the first time MATLAB opens it, so the task asks it for
-% the one thing that needs no arguments and checks what comes back.
-ptr = gjToolbox.nativeStepper("model");
-if ~(isa(ptr, 'uint64') && isscalar(ptr) && ptr ~= 0)
+% A COMPILE IS NOT A LOAD, AND A LOAD IS NOT A CALL. The gateway can build
+% cleanly and still fail to resolve a symbol the first time MATLAB opens it,
+% and it can hand back a perfectly formed entry whose evaluation function was
+% never linked in. So the task asks for the entry, puts it through the SAME
+% rule a force model runs on its own, and then evaluates once.
+entry = gjToolbox.nativeStepper("model");
+gjToolbox.DynamicsSource.checkNativeEntry(entry, 3);
+A = gjToolbox.nativeStepper("accel", entry, 0, [6878e3; 0; 0], [0; 7613; 0]);
+if ~(isequal(size(A), [3 1]) && all(isfinite(A)) && any(A ~= 0))
     error('gjToolboxBuild:mex:smoke', ...
-        ['The gateway built but returned %s for its own test model, ' ...
-         'where a nonzero uint64 was owed.'], gjToolbox.valueSummary(ptr));
+        ['The gateway built and loaded, but its own test model returned ' ...
+         '%s where a finite non-zero 3-by-1 acceleration was owed.'], ...
+        gjToolbox.valueSummary(A));
 end
-fprintf('PASS  mex: the gateway builds, loads and answers.\n');
+fprintf('PASS  mex: the gateway builds, loads, answers and evaluates.\n');
 end
 
 % =========================================================================

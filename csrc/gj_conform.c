@@ -40,6 +40,7 @@
  */
 
 #include "gj_arc.h"
+#include "gj_model.h"
 #include "gj_native.h"
 #include "gj_step.h"
 
@@ -47,10 +48,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-static const double MU = 3.986004418e14;
-static const double RE = 6378136.3;
-static const double J2 = 1.0826359e-3;
 
 /* What the model keeps between calls. A REAL one holds its coefficient
  * tables, its arc rows and its field cache here; this one holds only what it
@@ -62,16 +59,15 @@ typedef struct {
     int fail_with;   /* the status to return, or GJ_NATIVE_OK to write a NaN */
 } model_ctx;
 
-/* THE ARITHMETIC IS gj_check.c's, EXPRESSION FOR EXPRESSION. The whole point
+/* THE ARITHMETIC IS gj_model.h's, WHICH IS EVERY HARNESS'S. The whole point
  * of the "ok" mode is that the contract changes nothing, and a model that
- * computed J2 slightly differently would make that claim untestable. */
+ * computed J2 slightly differently would make that claim untestable. What is
+ * added here is only the misbehaviour: the failure paths are half of what a
+ * contract has to promise. */
 static int accel_j2(double t, const double *R, const double *V, double *A,
                     int n, int m, void *user)
 {
     model_ctx *ctx = (model_ctx *)user;
-    const double k = 1.5 * J2 * MU * RE * RE;
-    int c;
-    (void)t; (void)V;
 
     ++ctx->calls;
     if (ctx->fail_at != 0 && ctx->calls == ctx->fail_at &&
@@ -79,20 +75,9 @@ static int accel_j2(double t, const double *R, const double *V, double *A,
         return ctx->fail_with;
     }
 
-    for (c = 0; c < m; ++c) {
-        const double *r = R + (size_t)c * n;
-        double *a = A + (size_t)c * n;
-        const double r2 = r[0] * r[0] + r[1] * r[1] + r[2] * r[2];
-        const double rn = sqrt(r2);
-        const double f = 5.0 * r[2] * r[2] / r2;
-        int i;
-        for (i = 0; i < 3; ++i) {
-            const double shape = (i == 2) ? (f - 3.0) : (f - 1.0);
-            a[i] = -MU * r[i] / (rn * r2) + k / (r2 * r2 * rn) * r[i] * shape;
-        }
-    }
+    gj_model_j2(t, R, V, A, n, m, NULL);
 
-    /* The OTHER way a model breaks its promise: a finite-looking failure that
+/* The OTHER way a model breaks its promise: a finite-looking failure that
      * writes a NaN and returns success. gj_native_call is what must catch
      * this, and it cannot be caught by trusting the status alone. */
     if (ctx->fail_at != 0 && ctx->calls == ctx->fail_at &&

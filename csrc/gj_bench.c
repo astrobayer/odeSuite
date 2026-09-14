@@ -17,16 +17,13 @@
 /* clock_gettime is POSIX, not C99, so -std=c99 hides it without this. */
 #define _POSIX_C_SOURCE 199309L
 
+#include "gj_model.h"
 #include "gj_step.h"
 
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
-
-static const double MU = 3.986004418e14;
-static const double RE = 6378136.3;
-static const double J2 = 1.0826359e-3;
 
 static long zero_calls;
 static long j2_calls;
@@ -43,26 +40,18 @@ static int accel_zero(double t, const double *R, const double *V, double *A,
     return 0;
 }
 
+/* THE MODEL IS gj_model.h's; this adds only the call counter. It used to
+ * carry its own copy, and that copy had drifted - 1/(rn*r2) and k/(r2*r2*rn)
+ * hoisted into locals, the component loop unrolled - so this harness was
+ * already timing arithmetic that rounded differently from the one every other
+ * harness checked. A timing of the wrong program is the failure this file's
+ * own header warns about. */
 static int accel_j2(double t, const double *R, const double *V, double *A,
                      int n, int m, void *user)
 {
-    const double k = 1.5 * J2 * MU * RE * RE;
-    int c;
-    (void)t; (void)V; (void)user;
-    for (c = 0; c < m; ++c) {
-        const double *r = R + (size_t)c * n;
-        double *a = A + (size_t)c * n;
-        const double r2 = r[0] * r[0] + r[1] * r[1] + r[2] * r[2];
-        const double rn = sqrt(r2);
-        const double f = 5.0 * r[2] * r[2] / r2;
-        const double inv3 = 1.0 / (rn * r2);
-        const double kq = k / (r2 * r2 * rn);
-        a[0] = -MU * r[0] * inv3 + kq * r[0] * (f - 1.0);
-        a[1] = -MU * r[1] * inv3 + kq * r[1] * (f - 1.0);
-        a[2] = -MU * r[2] * inv3 + kq * r[2] * (f - 3.0);
-    }
+    const int status = gj_model_j2(t, R, V, A, n, m, user);
     ++j2_calls;
-    return 0;
+    return status;
 }
 
 /* A synthetic model with a controlled cost, standing in for a spherical

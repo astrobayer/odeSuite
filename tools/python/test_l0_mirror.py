@@ -2306,6 +2306,39 @@ class TestNativeKernel(unittest.TestCase):
             match, "DynamicsSource declares no NativeAbiVersion")
         self.assertEqual(int(match.group(1)), self.abi_version())
 
+    def test_one_harness_model_and_not_four(self):
+        """[CONTRACT] Only gj_model.h may define the J2 test model.
+
+        THE DUPLICATION HAD ALREADY DRIFTED BEFORE ANYONE LOOKED. The same
+        twenty lines lived in gj_check.c, gj_conform.c, gj_bench.c and
+        gj_stepper_mex.c; three agreed expression for expression and the
+        fourth had hoisted 1/(rn*r2) and k/(r2*r2*rn) into locals, so it
+        was rounding differently and nothing could notice (decision D-123).
+
+        It matters because of what the harnesses CLAIM. gj_conform.c's "ok"
+        mode asserts the native contract changes no arithmetic, and tNative
+        asserts the two kernels evaluate the same force bitwise. Both are
+        claims about two programs agreeing, and both are empty if each
+        program brought its own model. The unnormalised J2 literal is the
+        cheapest thing to look for: a file that carries it has a model.
+        """
+        csrc = rc.REPO_ROOT / "csrc"
+        carriers = sorted(
+            path.name for path in csrc.glob("*.[ch]")
+            if "1.0826359e-3" in path.read_text(encoding="utf-8"))
+        self.assertEqual(
+            carriers, ["gj_model.h"],
+            "the J2 test model is defined outside gj_model.h in: "
+            + ", ".join(n for n in carriers if n != "gj_model.h"))
+        # AND THE ONE DEFINITION IS REACHED, not merely present: a header
+        # nobody includes would satisfy the line above and change nothing.
+        users = sorted(
+            path.name for path in csrc.glob("*.c")
+            if "gj_model_j2" in path.read_text(encoding="utf-8"))
+        self.assertEqual(
+            users, ["gj_bench.c", "gj_check.c", "gj_conform.c",
+                    "gj_stepper_mex.c"])
+
 
 # ===========================================================================
 # MIRROR - gjToolbox.versionInfo

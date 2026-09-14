@@ -167,22 +167,39 @@ classdef tPlan < matlab.unittest.TestCase
                 'gjToolbox:plan:breakpointKind');
         end
 
-        function tBreakpointKindsSurviveTheVariationalWrapper(tc)
-            % [CONTRACT] A wrapping source that carried the breakpoint
-            %   TIMES but not their kinds would silently demote every
-            %   declared "interpolate" back to a restart the moment a run
-            %   asked for a state transition matrix - costing 77
-            %   evaluations a boundary and producing a trajectory rather
-            %   than an error. The kinds travel with the times (rule R2)
-            %   and this is what says so.
-            src = mockDynamicsSource( ...
-                Gradient = @(t, r, v) deal(-eye(3), zeros(3)), ...
+        function tBreakpointKindsSurviveTheEnckeWrapper(tc)
+            % [CONTRACT] The planner reads the breakpoints off whatever
+            %   source it is HANDED, and an Encke run hands it the
+            %   wrapper: gjToolbox.modelEncke returns a dynamics whose
+            %   source is a gjToolbox.EnckeSource carrying the inner
+            %   source's boundaries upward. A wrapper that carried the
+            %   times but not the kinds would silently demote every
+            %   declared "interpolate" back to a restart - 77 evaluations
+            %   a boundary, and a trajectory rather than an error. The
+            %   kinds travel with the times (rule R2).
+            %
+            %   THE VARIATIONAL WRAPPER IS NOT TESTED HERE and cannot be:
+            %   gjToolbox.propagate plans FIRST and wraps afterwards, so
+            %   gjToolbox.corePlan never sees a VariationalSource at all.
+            %   Its copy is asserted directly, in tVariational.
+            mu = 3.986004418e14;
+            src = gjToolbox.FunctionHandleSource( ...
+                @(t, R, V) -mu .* R ./ vecnorm(R) .^ 3, ...
+                StateSize = 3, Vectorized = "on", ...
+                Gradient = @(t, r, v) deal( ...
+                    mu * (3 * (r * r.') / norm(r) ^ 5 - ...
+                          eye(3) / norm(r) ^ 3), zeros(3)), ...
                 Breakpoints = 1800, BreakpointKinds = "interpolate");
+            % ANALYTIC, and it has to stay that way: EnckeSource declares
+            % a gradient only when the inner one is analytic, and a
+            % finite-differenced fallback would leak
+            % gjToolbox:dynamics:fdGradient into the warning inventory.
             dyn = gjToolbox.Dynamics(src, ValidateGradient = false);
-            vdyn = gjToolbox.modelVariational(dyn, "stm");
-            opts = gjToolbox.Options(Order = 8, Step = 60, ...
-                Variational = "stm");
-            plan = gjToolbox.corePlan(vdyn, [0 3600], opts);
+            edyn = gjToolbox.modelEncke(dyn, mu, ...
+                R0 = [6.878e6; 0; 0], V0 = [0; sqrt(mu / 6.878e6); 0]);
+            opts = gjToolbox.Options(Order = 8, Step = 60);
+            plan = gjToolbox.corePlan(edyn, [0 3600], opts);
+            tc.verifyEqual(plan.Breakpoints.Origin, "model");
             tc.verifyEqual(plan.Breakpoints.ReseedMode, "interpolate", ...
                 'the wrapper dropped the kind and kept the time');
         end

@@ -18,7 +18,7 @@
 0d400abbb098  09385-1855262219     446  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-6fa969cc68c8  34272-0335398246    5895  GJT_Integrator_Handover.md
+3f32a6416937  56183-1115974926    5933  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
 6c4494b251a6  10540-1270827859     356  buildfile.m
 1e7a1017b844  48782-0430357132     575  doc/theory.tex
@@ -57,7 +57,7 @@ ad3b1e286141  37440-1340169278     278  tests/tInterpolant.m
 589d5dffac95  20761-1608643694     795  tests/tIrkGauss.m
 d802cc2d23a8  07087-1278942201     351  tests/tIrkTables.m
 7621bc464468  04519-0974342386     270  tests/tLte.m
-fae73bf27fd4  23729-0250279161     357  tests/tPlan.m
+aecae4a2f92e  32410-1612942849     374  tests/tPlan.m
 10b496bbaf2a  01933-2146299681     336  tests/tRat.m
 4ff2196ee0d4  55328-0054302664     362  tests/tReference.m
 0147eef62ae1  62181-0211879850     289  tests/tReseed.m
@@ -67,7 +67,7 @@ fae73bf27fd4  23729-0250279161     357  tests/tPlan.m
 46554c90594b  24689-1503345990     538  tests/tStep.m
 bac52657a629  09690-0141865670     588  tests/tStormerCowell.m
 b732bbdeb188  29152-1381450474     295  tests/tValidators.m
-cb852b3354e5  27427-1876355741     284  tests/tVariational.m
+bc5fb95fab80  62934-1090337175     308  tests/tVariational.m
 5cfdb96d3e12  17845-0866903074     195  tests/tVersionInfo.m
 9a6e9f260efc  64467-0632313656     520  tests/tWorkPrecision.m
 4e34c6f83dfc  20556-0466226613     267  toolbox/+gjToolbox/Budget.m

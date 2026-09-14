@@ -5073,6 +5073,44 @@ runner for anything that must actually be a MEX. `csrc/gj_step.c` builds today
 with a bare compiler and is checked against the mirror by `gj_check.c`; nothing
 in CI runs either.
 
+**D-108 THE FIRST RUN WAS RED ON ONE TEST, AND THE TEST WAS ASSERTING THROUGH A
+PATH THAT DOES NOT EXIST.** Run 34868926021 on commit `10ce5b7`, default tier:
+`result : 756 / 757 passed, 1 failed, 1 incomplete`, `gate : NOT GREEN`,
+95.93 s, 34 of 34 classes loaded, manifest OK, static OK, warning inventory
+empty. **The prediction of 757 was exact**; what was wrong was one fixture.
+
+`tBreakpointKindsSurviveTheVariationalWrapper` wrapped a dynamics with
+`modelVariational`, set `opts.Variational = "stm"` as well, and handed the
+WRAPPED dynamics to `corePlan`. That raised `gjToolbox:plan:gradient` -
+correctly: a `VariationalSource` declares no gradient of its own, and the
+refusal is D-64's.
+
+**But the real finding is the one behind the error message. `propagate` PLANS
+FIRST AND WRAPS AFTERWARDS** - `corePlan` at line 127, `modelVariational` at
+line 133 - so the planner NEVER sees a `VariationalSource`. The test was
+asserting an end-to-end property through a route that no run takes. Widening
+the fixture to make it pass would have produced a green test measuring nothing,
+which is the failure mode P-32 and D-75's fourth defect are both about.
+
+The wrapper whose breakpoints the planner DOES read is `EnckeSource`: a caller
+wraps with `modelEncke` and hands the result to `propagate`, so
+`corePlanLayout` reads the Encke wrapper's `Breakpoints` - which is why that
+class copies them upward at all. So the end-to-end assertion moved to the
+Encke path, where it is the live one, and the variational wrapper's two copies
+are asserted directly in `tVariational`, on the constructor and on `prepare`
+separately. **The code change stands unaltered; only the fixtures moved.**
+
+One detail worth keeping, because it is a trap in any test that wraps:
+`modelEncke` builds its outer `Dynamics` with `FiniteDifferenceFallback =
+true`, and `EnckeSource.hasGradient` is true only when the INNER gradient is
+analytic. A fixture with no analytic gradient therefore leaks
+`gjToolbox:dynamics:fdGradient` into the warning inventory and fails the gate
+with an empty failure digest - D-62's symptom exactly. The fixture supplies an
+analytic two-body gradient and says why in a comment.
+
+**Revised prediction: 758 default (747 + 11) and 774 `Full` (763 + 11)**, the
+eleventh test being the direct `tVariational` assertion the split produced.
+
 ---
 
 ## 5a.4 Errata found while building L0
@@ -5171,7 +5209,7 @@ in CI runs either.
 | **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 MERGED 2026-09-12** (green both CI tiers, 710 / 710 and 725 / 725; the local MATLAB verdict stays owed) · **L8.3 round A GREEN on CI 2026-09-13, both tiers: 724 / 724 default and 739 / 739 `Full`**, the Gauss-Legendre tableau: `gjToolbox.irkData`, `irkTables`, `irkStageRange`, tIrkTables 14 tests, derivation in `tools/python/irk_reference.py` · decisions D-87 to D-94 · **L8.3 round B BUILT 2026-09-13, MATLAB verdict OWED**: `gjToolbox.altIrkGauss` + tIrkGauss (24 tests), mirror `tools/python/gj_irk_mirror.py` 9/9 and the whole mirror suite 135/135, `gjToolbox.Solution` taught its third formulation · decisions D-96 to D-98 · **GREEN on CI 2026-09-13, default tier: `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`** on commit `a7b3d2e`, run 34780888267 - tIrkGauss 23/23, LOADED 34 of 34, WARNINGS none, MANIFEST OK, STATIC OK. **The count was predicted at 747 in writing before the run and came back 747.** The **`Full` tier's first dispatch (run 34781126758, same commit) was RED on one test** - the perf row's band compared arc totals where the claim it transcribed is per step, D-99; the integrator's cost measured exactly the 31 per step D-97 recorded - fixed, and the FIX ITSELF did not compile (D-100: an unbracketed two-literal `sprintf` format, caught by the load guard rather than by a total) - then a per-interval divisor where the claim is per step (D-101); the ratio now derives both step counts from `ForceEvals.byPhase` rather than from the fixture's N · **BOTH TIERS GREEN ON CI 2026-09-13 on commit `f690c0a`, and both reconciled with the prediction**: default `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`, 92.90 s, empty failure digest (run 34782335100); `Full` **763 / 763**, summed over the per-class table's 34 classes with every row at 0 failed and 0 incomplete, `tIrkGauss 24/24` in 3.70 s and `WARNING INVENTORY: none` (run 34782335694) · **the local MATLAB verdict stays owed, and with it the two bands D-98 leaves at the requirement rather than at the mirror's measurement** · L8.1 `altRkn1210` (deferred, D-91) and L8.4 `altMcpi` remain |
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ◐ **L9.5 work-precision GREEN on CI 2026-09-11 (677 / 677), the rest waits on L8** · `gjToolbox.workPrecision` + tWorkPrecision 21 tests, `buildtool bench` is live · decisions D-80, D-81 · the other five components need the alternative integrators they compare against |
 | **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |
-| **ISS** | Open issues #22, #29, #30 | - | ◐ **BUILT 2026-09-14, CI verdict pending, MATLAB verdict OWED** · #29 the gradient validator's noise floor (D-102, `Dynamics`, 4 mirror tests + 4 in tGjDynamics); #22 I5 `BreakpointKinds` (D-103, `DynamicsSource`, `corePlanLayout`, `FunctionHandleSource` and the two wrapping sources, 5 tests in tPlan) and I1/I7/I9 as interface text (D-104) with one FALSE normative claim corrected and now asserted (1 test in tEvents); #30 recorded as D-106; the sister document renamed to `astrobayer/orbitintegration` at §9 and §5a · the theory PDF's one-pass build fixed (D-105) and OWED a build on a machine with `pdflatex` · **#31 deliberately not started, D-107** · **the count is predicted at 757 default (747 + 10) and 773 `Full` (763 + 10), and the mirror at 139 (135 + 4, measured)** |
+| **ISS** | Open issues #22, #29, #30 | - | ◐ **BUILT 2026-09-14, CI verdict pending, MATLAB verdict OWED** · #29 the gradient validator's noise floor (D-102, `Dynamics`, 4 mirror tests + 4 in tGjDynamics); #22 I5 `BreakpointKinds` (D-103, `DynamicsSource`, `corePlanLayout`, `FunctionHandleSource` and the two wrapping sources, 5 tests in tPlan and 1 in tVariational) and I1/I7/I9 as interface text (D-104) with one FALSE normative claim corrected and now asserted (1 test in tEvents); #30 recorded as D-106; the sister document renamed to `astrobayer/orbitintegration` at §9 and §5a · the theory PDF's one-pass build fixed (D-105) and OWED a build on a machine with `pdflatex` · **#31 deliberately not started, D-107** · **first run RED on one fixture, D-108** - `756 / 757`, the 757 predicted exactly, the one failure a test asserting through a route no run takes - **revised prediction 758 default (747 + 11) and 774 `Full` (763 + 11)**, mirror 139 (135 + 4, measured) |
 
 **A level is ticked only when `run_gjToolbox` reports GREEN on the user's MATLAB** (§8 rule S1). Built-and-
 self-consistent is not done: L0 sat in that state for a full round. Every ◐ above means exactly that -

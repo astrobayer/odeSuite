@@ -227,6 +227,30 @@ classdef tVariational < matlab.unittest.TestCase
             end
         end
 
+        function tBreakpointKindsAreCarriedUpwardWithTheirTimes(tc)
+            % [CONTRACT] Both copies, because there are two: the
+            %   constructor takes the inner source's boundaries once, and
+            %   prepare() takes them again after the inner source has been
+            %   prepared and may have declared more. Carrying the times
+            %   without the kinds demotes every declared "interpolate"
+            %   back to a restart, silently (rule R2).
+            src = mockDynamicsSource( ...
+                Gradient = @(t, r, v) deal(-eye(3), zeros(3)), ...
+                Breakpoints = [600 1800], ...
+                BreakpointKinds = ["restart" "interpolate"]);
+            dyn = gjToolbox.Dynamics(src, ValidateGradient = false);
+            vdyn = gjToolbox.modelVariational(dyn, "stm");
+            tc.verifyEqual(vdyn.Source.Breakpoints, [600 1800]);
+            tc.verifyEqual(vdyn.Source.BreakpointKinds, ...
+                ["restart" "interpolate"], ...
+                'the constructor kept the times and dropped the kinds');
+            vdyn = vdyn.prepare(struct('Span', [0 1800], ...
+                'StencilSpan', [0 1800]));
+            tc.verifyEqual(vdyn.Source.BreakpointKinds, ...
+                ["restart" "interpolate"], ...
+                'prepare() kept the times and dropped the kinds');
+        end
+
         function tNoGradientIsRefused(tc)
             % [CONTRACT] There is nothing to linearise about.
             bare = gjToolbox.FunctionHandleSource(@(t, R, V) -R, ...

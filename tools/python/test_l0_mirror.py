@@ -2014,6 +2014,13 @@ class TestNativeKernel(unittest.TestCase):
 
     MU, RE, J2 = 3.986004418e14, 6378136.3, 1.0826359e-3
     CSRC = rc.REPO_ROOT / "csrc"
+    EPS = 2.220446049250313e-16
+
+    # WHAT gj_conform.c's print_state WRITES, for n*m = 3: the node, six
+    # blocks of three (R, V, sHalf, sHalfComp, S, SComp) and the gap and theta
+    # the last step committed (D-135). One constant, because four tests index
+    # past it and a block that grew by two lines moved every one of them.
+    STATE_BLOCK = 1 + 6 * 3 + 2
 
     @classmethod
     def accel(cls, t, r, v):
@@ -2043,7 +2050,7 @@ class TestNativeKernel(unittest.TestCase):
              "-lm"], check=True, capture_output=True, text=True)
         return out
 
-    def kernel_input(self, steps, order=8, h=60.0):
+    def kernel_input(self, steps, order=8, h=60.0, iters=1):
         """A started kernel and the stdin text that reproduces it in C.
 
         ONE AUTHORITY FOR THE WIRE FORMAT. gj_check.c and gj_conform.c read
@@ -2057,7 +2064,7 @@ class TestNativeKernel(unittest.TestCase):
         st, _ = gj_kernel_mirror.startup(self.accel, order, 0.0, r0, v0, h)
         C = st.C
 
-        vals = [3, 1, C["M"], h, st.t0, st.node, steps, 1]
+        vals = [3, 1, C["M"], h, st.t0, st.node, steps, iters]
         for row in ("aPredict", "bPredictStep", "aCorrect", "bCorrect"):
             vals += list(C[row])
         vals += list(st.sHalf.value()) + list(st.S.value())
@@ -2183,7 +2190,7 @@ class TestNativeKernel(unittest.TestCase):
         clean = self.run_harness(exe, three, "state")
         _, long_arc = self.kernel_input(200)
         died = self.run_harness(exe, long_arc, "domain")
-        self.assertEqual(len(clean), 1 + 6 * 3,
+        self.assertEqual(len(clean), self.STATE_BLOCK,
                          "the state block is not the shape this compares")
         self.assertEqual(died[3:], clean,
                          "the abandoned step moved the state")
@@ -2256,10 +2263,103 @@ class TestNativeKernel(unittest.TestCase):
         exe = self.build("gj_conform.c")
         _, text = self.kernel_input(200)
         got = self.run_harness(exe, text, "arc")
-        state_block = 1 + 6 * 3
+        state_block = self.STATE_BLOCK
         final_rv = got[1:7]                       # R and V out of the block
         last_row = got[state_block + 1:state_block + 7]
         self.assertEqual(last_row, final_rv)
+        # AND THE GAP FILED LAST IS THE GAP COMMITTED LAST, for the same
+        # reason: a per-step history one row out of phase is invisible in its
+        # own maximum.
+        self.assertEqual(got[state_block + 7], got[state_block - 2])
+
+    # -- what the step measures, issue #31 round 4 -------------------------
+
+    # A REGIME WHERE THE GAP IS FAR ABOVE ROUNDING, chosen and not inherited.
+    # At order 8 and 60 s the gap is 9.8e-7 m and the rounding band below is
+    # 1.5e-7 m: a kernel that reported ZERO would sit within seven bands and
+    # the test could barely fail. Order 4 at 120 s puts the gap at 0.30 m,
+    # 2.5e6 bands clear, and PECEC's contraction near 2e-3, where the second
+    # corrector delta is 5.6e-4 m and nowhere near D-58's floor.
+    GAP_ORDER, GAP_STEP, GAP_STEPS = 4, 120.0, 40
+
+    def test_the_step_reports_the_gap_the_mirror_measures(self):
+        """[REFERENCE] max |r_corr - r_pred|, against an independent kernel.
+
+        The gap is what gjToolbox.coreLte turns into the local error of a
+        native run (D-135). The mirror forms it from its own predictor and
+        corrector, summed with math.fsum, so agreement is bounded by the two
+        trajectories' disagreement and not asked for bitwise: the existing
+        comparison bounds that at 50 ulp of |r| over 200 steps, and a gap is
+        a difference of two such positions, so 100 ulp of |r|.
+        """
+        order, h, steps = self.GAP_ORDER, self.GAP_STEP, self.GAP_STEPS
+        st, text = self.kernel_input(steps, order, h)
+        got = self.run_harness(self.build("gj_conform.c"), text, "arc")
+        gap_c = float(got[self.STATE_BLOCK - 2])
+
+        for _ in range(steps):
+            r, _, _, _, r_pred, _ = gj_kernel_mirror.step(self.accel, st, 1)
+        gap_m = max(abs(r[i] - r_pred[i]) for i in range(3))
+        band = 2 * 50 * self.EPS * max(abs(x) for x in r)
+
+        self.assertGreater(gap_m, 1e3 * band,
+                           "the regime no longer separates a gap from zero")
+        self.assertLessEqual(abs(gap_c - gap_m), band,
+                             f"gap {gap_c!r} in C against {gap_m!r} in the "
+                             f"mirror, band {band:.3e}")
+        # PECE HAS NO SECOND ITERATE, so no contraction sample is taken and
+        # the report says zero exactly - in both kernels.
+        self.assertEqual(float(got[self.STATE_BLOCK - 1]), 0.0)
+        self.assertEqual(float(got[self.STATE_BLOCK + 8]), 0.0)
+
+    def test_the_step_reports_the_contraction_the_mirror_measures(self):
+        """[REFERENCE] PECEC's theta, the worst over the arc, from the mirror.
+
+        theta = delta2 / delta1: delta1 is the gap-sized first correction,
+        0.30 m here, and delta2 about 5.6e-4 m. The two trajectories differ by
+        a few ulp of |r|, about 1e-9 m, and that shared offset cancels in a
+        difference of two iterates of the same step, so the ratio carries
+        roughly 1e-9 / 5.6e-4, a relative 2e-6. The bound is 1e-4 relative:
+        fifty times that, and a factor of eight in the floor or a sample
+        taken from the first iterate moves theta by orders of magnitude.
+
+        The mirror applies no D-58 floor, and in this regime needs none: its
+        smallest previous delta is eight orders above 8 eps |r|.
+        """
+        order, h, steps = self.GAP_ORDER, self.GAP_STEP, self.GAP_STEPS
+        st, text = self.kernel_input(steps, order, h, iters=2)
+        got = self.run_harness(self.build("gj_conform.c"), text, "arc")
+        theta_c = float(got[self.STATE_BLOCK + 8])
+        # PECEC is three evaluations a step, whatever measures it
+        self.assertEqual(int(got[self.STATE_BLOCK]), 3 * steps)
+
+        thetas = []
+        for _ in range(steps):
+            thetas += gj_kernel_mirror.step(self.accel, st, 2)[3]
+        theta_m = max(thetas)
+        self.assertGreater(theta_m, 0.0)
+        self.assertLessEqual(abs(theta_c - theta_m), 1e-4 * theta_m,
+                             f"theta {theta_c!r} in C against {theta_m!r}")
+
+    def test_the_d58_floor_is_one_factor_on_both_sides(self):
+        """[CONTRACT] The contraction floor is a cross-language literal.
+
+        gjToolbox.coreStep and csrc/gj_step.c both sample theta only while
+        the previous corrector delta exceeds k * eps * max|r|, and a k edited
+        on one side would make the two engines report different
+        contractions from the same iterates without either being wrong by
+        its own lights (D-135). Compared here mechanically, as the ABI
+        version is.
+        """
+        m_src = (rc.REPO_ROOT / "toolbox" / "+gjToolbox" /
+                 "coreStep.m").read_text(encoding="utf-8")
+        c_src = (self.CSRC / "gj_step.c").read_text(encoding="utf-8")
+        m = re.search(r"floorR\s*=\s*(\d+)\s*\*\s*eps\s*\*", m_src)
+        c = re.search(r"floorR\s*=\s*\(\s*(\d+)\.0\s*\*\s*DBL_EPSILON\s*\)",
+                      c_src)
+        self.assertIsNotNone(m, "coreStep.m no longer forms floorR as k*eps")
+        self.assertIsNotNone(c, "gj_step.c no longer forms floorR as k*eps")
+        self.assertEqual(int(m.group(1)), int(c.group(1)))
 
     def test_a_refused_arc_stops_clean_and_says_where(self):
         """[CONTRACT] What the driver REPORTS, not merely what it returns.

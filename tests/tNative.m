@@ -43,11 +43,22 @@ classdef tNative < matlab.unittest.TestCase
 %   ERRORS
 %     (none) This class raises no errors of its own.
 %
+%   AND SINCE ROUND 4, THE SAME COMPARISON ONE LEVEL UP, where a user reads
+%   it. tests/nativeJ2Source.m publishes the gateway's J2 fixture as a real
+%   NativeEntry and evaluates that same entry from accel(), so one source
+%   bound "vectorized" steps in MATLAB and bound "native" steps in C while
+%   evaluating one model bitwise. gjToolbox.propagate is then run on both,
+%   and what a Solution carries - the trajectory, the budget phase by phase,
+%   the local error, the contraction, the events, restart() - is compared
+%   (decisions D-134 to D-137). The refusals are asserted in both worlds.
+%
 %   ALGORITHM
 %     One arc of 200 steps at order 8 and h = 60 s from a common
 %     gjToolbox.coreStartup state, taken twice: once by gjToolbox.coreStep and
 %     once by csrc/gj_arc.c through the gateway. The force-evaluation count is
-%     compared as an integer and the trajectory in ulp (decision D-127).
+%     compared as an integer and the trajectory in ulp (decision D-127). The
+%     propagate-level tests run the same initial state over the same 200
+%     steps, plus the stencil the startup keeps.
 %
 %   EXAMPLE
 %     runtests('tNative')
@@ -174,6 +185,20 @@ classdef tNative < matlab.unittest.TestCase
                 % gjToolbox.nativeState's, can tell the two apart.
             end
         end
+
+        function tRequireIsSilentWhereTheKernelIsAndNamedWhereNot(tc)
+            % [UNIT] "require" is the one sentence every caller repeats.
+            %   gjToolbox.Dynamics asks it at construction under "native"
+            %   (D-139), so it has to return NOTHING - no output, no warning
+            %   - where the kernel is built, and refuse by name where it is
+            %   not, rather than letting MATLAB report an undefined function.
+            if ~gjToolbox.nativeStepper("available")
+                tc.verifyError(@() gjToolbox.nativeStepper("require"), ...
+                    'gjToolbox:native:notBuilt');
+                return
+            end
+            tc.verifyWarningFree(@() gjToolbox.nativeStepper("require"));
+        end
     end
 
     % =====================================================================
@@ -283,6 +308,306 @@ classdef tNative < matlab.unittest.TestCase
             tc.verifyEqual(outN.Report.StepsDone, tNative.Steps);
             tc.verifyEqual(outN.Report.Status, 'ok');
         end
+
+        % ---- round 4: Binding = "native" through gjToolbox.propagate ----
+
+        function tANativeRunIsPlannedAndReportedAsOne(tc)
+            % [CONTRACT] The engine is readable BEFORE it is paid for.
+            %   Plan.Engine is decided by the planner and printed by
+            %   summary(), and Solution.report() reads it back from the
+            %   stored plan (D-137). The same source bound "auto" must say
+            %   "matlab", or the field would be describing the source rather
+            %   than the run.
+            if ~gjToolbox.nativeStepper("available")
+                tc.verifyError(@() tNative.nativeDynamics(), ...
+                    'gjToolbox:native:notBuilt', ['a native binding on an ' ...
+                    'unbuilt tree did not refuse at construction']);
+                return
+            end
+            opts = gjToolbox.Options(Order = tNative.Order, ...
+                Step = tNative.StepSeconds);
+            plan = gjToolbox.corePlan(tNative.nativeDynamics(), [0 3600], ...
+                opts);
+            tc.verifyEqual(plan.Engine, "native");
+            tc.verifyTrue(contains(plan.summary(), "engine           native"), ...
+                'the plan summary does not name the native engine');
+            planM = gjToolbox.corePlan(tNative.matlabDynamics(), [0 3600], ...
+                opts);
+            tc.verifyEqual(planM.Engine, "matlab");
+            sol = gjToolbox.propagate(tNative.nativeDynamics(), [0 600], ...
+                tNative.R0, tNative.V0, opts);
+            tc.verifyEqual(sol.Plan.Engine, "native");
+            tc.verifyTrue(contains(sol.report(), "engine native"), ...
+                'the report does not name the engine that ran');
+        end
+
+        function tThePlansEngineIsTheKernelThatRanBitForBit(tc)
+            % [CONTRACT] Plan.Engine is not a label, it is what stepped.
+            %   A propagate that read the plan and stepped in MATLAB anyway
+            %   would pass every agreement test in this class, because the
+            %   MATLAB kernel agrees with itself. What cannot be faked is
+            %   identity: from the same startup state, propagate's native
+            %   history must be csrc/gj_arc.c's own output to the last bit,
+            %   and its MATLAB history gjToolbox.coreStep's. The two kernels
+            %   themselves differ on this arc - the velocity by one ulp, as
+            %   the precision tests report - which is what gives this test
+            %   something to tell apart (D-137).
+            if ~gjToolbox.nativeStepper("available")
+                tc.verifyError(@() tNative.nativeDynamics(), ...
+                    'gjToolbox:native:notBuilt');
+                return
+            end
+            [outM, outN] = tNative.bothArcs();
+            opts = gjToolbox.Options(Order = tNative.Order, ...
+                Step = tNative.StepSeconds);
+            [solN, solM] = tNative.bothRuns(opts);
+            first = solN.Diagnostics.StartupNodes + 1;
+            stepped = @(Y) reshape(Y(:, 1, first:end), 3, []);
+            tc.verifyEqual(stepped(solN.Y), outN.R, ['the native run''s ' ...
+                'positions are not the C kernel''s']);
+            tc.verifyEqual(stepped(solN.Yv), outN.V, ['the native run''s ' ...
+                'velocities are not the C kernel''s']);
+            tc.verifyEqual(stepped(solM.Y), reshape(outM.R, 3, []), ...
+                'the MATLAB run''s positions are not coreStep''s');
+            tc.verifyEqual(stepped(solM.Yv), reshape(outM.V, 3, []), ...
+                'the MATLAB run''s velocities are not coreStep''s');
+        end
+
+        function tBothEnginesChargeTheSameIntegerPhaseByPhase(tc)
+            % [CONTRACT] D-127's integer claim, where a user reads it.
+            %   The native arc never calls accel(), so its evaluations reach
+            %   the Budget only through Dynamics.charge (D-136). The claim is
+            %   not "about the same": every phase is the same integer, and a
+            %   step is two evaluations under PECE and three under PECEC.
+            if ~gjToolbox.nativeStepper("available")
+                tc.verifyError(@() tNative.nativeDynamics(), ...
+                    'gjToolbox:native:notBuilt');
+                return
+            end
+            for iters = [1 2]
+                opts = gjToolbox.Options(Order = tNative.Order, ...
+                    Step = tNative.StepSeconds, CorrectorIters = iters);
+                [solN, solM] = tNative.bothRuns(opts);
+                phN = solN.Diagnostics.ForceEvals.byPhase;
+                phM = solM.Diagnostics.ForceEvals.byPhase;
+                tc.verifyEqual(phN, phM, sprintf(['the engines charged ' ...
+                    'different evaluations under %d corrector pass(es)'], ...
+                    iters));
+                tc.verifyEqual(solN.Diagnostics.ForceEvals.total, ...
+                    solM.Diagnostics.ForceEvals.total);
+                stepped = numel(solN.T) - solN.Diagnostics.StartupNodes;
+                tc.verifyEqual(phN.predictor, stepped);
+                tc.verifyEqual(phN.corrector, iters * stepped, sprintf( ...
+                    'not %d corrector evaluation(s) a step', iters));
+            end
+        end
+
+        function tARefusalInsideANativeSpanNamesTheNodeAndIsCharged(tc)
+            % [CONTRACT] Refuse, name where, and charge what was spent.
+            %   The model is served up to 1801 s, so the first node past it
+            %   at h = 60 s is node 31, and its PREDICTOR evaluation is the
+            %   refusal. Every step before it committed two evaluations, so
+            %   the caller's own counter must read predictor = corrector + 1,
+            %   with the steps committed derived from a clean run rather than
+            %   written down - and it must read that AFTER the error, which is
+            %   the point of charging before raising (D-136).
+            if ~gjToolbox.nativeStepper("available")
+                tc.verifyError(@() tNative.nativeDynamics( ...
+                    ServedUntil = 1801), 'gjToolbox:native:notBuilt');
+                return
+            end
+            opts = gjToolbox.Options(Order = tNative.Order, ...
+                Step = tNative.StepSeconds);
+            clean = gjToolbox.propagate(tNative.nativeDynamics(), ...
+                [0 3600], tNative.R0, tNative.V0, opts);
+            N = round(3600 / tNative.StepSeconds);
+            firstStepped = N - clean.Diagnostics.ForceEvals.byPhase.predictor ...
+                + 1;
+            failNode = floor(1801 / tNative.StepSeconds) + 1;
+
+            budget = gjToolbox.Budget();
+            dyn = tNative.nativeDynamics(ServedUntil = 1801, Budget = budget);
+            try
+                gjToolbox.propagate(dyn, [0 3600], tNative.R0, tNative.V0, ...
+                    opts);
+                tc.verifyFail('a model refusing inside the span was not heard');
+            catch err
+                tc.verifyEqual(err.identifier, 'gjToolbox:native:accel');
+                tc.verifyTrue(contains(err.message, ...
+                    sprintf('node %d', failNode)), ['the refusal does not ' ...
+                    'name the node it was attempting: ' err.message]);
+            end
+            phase = budget.byPhase;
+            committed = failNode - firstStepped;
+            tc.verifyEqual(phase.corrector, committed, ...
+                'the committed steps were not charged');
+            tc.verifyEqual(phase.predictor, committed + 1, ...
+                'the refusing evaluation was not charged');
+            tc.verifyEqual(phase.startup, ...
+                clean.Diagnostics.ForceEvals.byPhase.startup);
+        end
+
+        function tWhatTheNativeEngineCannotHonourIsRefusedBeforeItStarts(tc)
+            % [CONTRACT] Refused by name, by the planner, all at once.
+            %   Each of these is honoured by the MATLAB engine, so a native
+            %   run that accepted one would be stepping in MATLAB under the
+            %   native name or silently dropping the option (D-134). "Before
+            %   it starts" is measured: the caller's Budget reads zero, so the
+            %   startup was never paid for. And two refusals come in ONE
+            %   message, because a caller should not pay a plan per reason.
+            if ~gjToolbox.nativeStepper("available")
+                tc.verifyError(@() tNative.nativeDynamics(), ...
+                    'gjToolbox:native:notBuilt');
+                return
+            end
+            base = gjToolbox.Options(Order = tNative.Order, ...
+                Step = tNative.StepSeconds);
+            asks = {{'Variational', "stm"}, ...
+                {'OutputFcn', @(t, R, V, A) false}, ...
+                {'CorrectorIters', "auto"}};
+            for k = 1:numel(asks)
+                budget = gjToolbox.Budget();
+                opts = gjToolbox.Options(base, asks{k}{:});
+                tc.verifyError(@() gjToolbox.propagate( ...
+                    tNative.nativeDynamics(Budget = budget), [0 600], ...
+                    tNative.R0, tNative.V0, opts), 'gjToolbox:plan:native', ...
+                    sprintf('%s was not refused', asks{k}{1}));
+                tc.verifyEqual(budget.total, 0, sprintf(['the run paid ' ...
+                    'for %d evaluation(s) before refusing %s'], ...
+                    budget.total, asks{k}{1}));
+            end
+            ceiling = gjToolbox.Budget(1e6);
+            tc.verifyError(@() gjToolbox.propagate( ...
+                tNative.nativeDynamics(Budget = ceiling), [0 600], ...
+                tNative.R0, tNative.V0, base), 'gjToolbox:plan:native', ...
+                'a finite Budget ceiling was not refused');
+            try
+                gjToolbox.propagate(tNative.nativeDynamics(), [0 600], ...
+                    tNative.R0, tNative.V0, gjToolbox.Options(base, ...
+                    CorrectorIters = "auto", OutputFcn = @(t, R, V, A) false));
+                tc.verifyFail('two unservable options were accepted');
+            catch err
+                tc.verifyTrue(contains(err.message, "OutputFcn") && ...
+                    contains(err.message, '"auto"'), ['the refusal did not ' ...
+                    'name both reasons: ' err.message]);
+            end
+        end
+
+        function tAWrappingSourceIsRefusedWithTheNativeBinding(tc)
+            % [CONTRACT] Encke and the variational wrapper, by name (D-138).
+            %   Both form their acceleration in MATLAB around an inner model,
+            %   so there is nothing the C arc could step. The refusal comes
+            %   BEFORE the kernel is looked for - it is the caller's defect
+            %   and does not depend on the build - so it is the same
+            %   identifier in both worlds and this test has one branch.
+            mu = 3.986004418e14;
+            encke = gjToolbox.modelEncke(gjToolbox.referenceTwoBody(mu), ...
+                mu, R0 = tNative.R0, V0 = tNative.V0);
+            tc.verifyError(@() gjToolbox.Dynamics(encke.Source, ...
+                Binding = "native"), 'gjToolbox:dynamics:binding', ...
+                'an Encke source was accepted with the native binding');
+            variational = gjToolbox.modelVariational( ...
+                gjToolbox.Dynamics(gjToolbox.referenceTwoBody(mu)), "stm");
+            tc.verifyError(@() gjToolbox.Dynamics(variational.Source, ...
+                Binding = "native"), 'gjToolbox:dynamics:binding', ...
+                'a variational source was accepted with the native binding');
+        end
+
+        function tCoreStepNativeRefusesWhatItCannotServe(tc)
+            % [CONTRACT] The kernel function refuses on its own account.
+            %   It is public and a direct caller never passes through a plan,
+            %   so the arguments the C arc cannot honour are refused here too
+            %   (D-134). The binding check needs no kernel and holds in both
+            %   worlds; the rest need a native dynamics to get past it.
+            [dynM, grid, C, state] = tNative.fixture(gjToolbox.referenceJ2());
+            tc.verifyError(@() gjToolbox.coreStepNative(dynM, grid, state, ...
+                C), 'gjToolbox:step:native', ['a MATLAB-bound dynamics was ' ...
+                'handed to the native kernel']);
+            if ~gjToolbox.nativeStepper("available")
+                return
+            end
+            [dyn, grid, C, state] = tNative.fixture(nativeJ2Source(), ...
+                "native");
+            f = @(varargin) gjToolbox.coreStepNative(dyn, grid, state, C, ...
+                varargin{:});
+            tc.verifyError(@() f(OutputFcn = @(t, R, V, A) false), ...
+                'gjToolbox:step:native', 'an OutputFcn was accepted');
+            tc.verifyError(@() f(CorrectorIters = "auto"), ...
+                'gjToolbox:step:native', '"auto" was accepted');
+            tc.verifyError(@() f(CorrectorIters = 0), ...
+                'gjToolbox:step:corrector', 'zero corrector passes');
+            tc.verifyError(@() f(LastNode = state.Node - 1), ...
+                'gjToolbox:step:node', 'a node behind the state');
+        end
+
+        function tTheNativeOutputIsCoreStepsFieldForField(tc)
+            % [CONTRACT] One call site serves both kernels, so the shapes
+            %   must be the same shapes: gjToolbox.propagate reads out.T,
+            %   out.R and the diagnostics without knowing which ran. Checked
+            %   on a real span AND on a span of zero steps, where empty
+            %   arrays are the classic place for two implementations to
+            %   disagree about [] versus n-by-m-by-0.
+            if ~gjToolbox.nativeStepper("available")
+                tc.verifyError(@() tNative.fixture(nativeJ2Source(), ...
+                    "native"), 'gjToolbox:native:notBuilt');
+                return
+            end
+            [dynN, grid, C, state] = tNative.fixture(nativeJ2Source(), ...
+                "native");
+            dynM = tNative.fixture(nativeJ2Source());
+            for steps = [0 7]
+                last = state.Node + steps;
+                [sN, outN] = gjToolbox.coreStepNative(dynN, grid, state, C, ...
+                    LastNode = last);
+                [sM, outM] = gjToolbox.coreStep(dynM, grid, state, C, ...
+                    LastNode = last);
+                tc.verifyEqual(fieldnames(outN), fieldnames(outM));
+                tc.verifyEqual(fieldnames(sN), fieldnames(sM));
+                for f = string(fieldnames(outM)).'
+                    tc.verifySize(outN.(f), size(outM.(f)), sprintf( ...
+                        'out.%s differs in shape after %d step(s)', f, steps));
+                    tc.verifyClass(outN.(f), class(outM.(f)));
+                end
+                tc.verifyEqual(outN.Nodes, outM.Nodes);
+                tc.verifyEqual(outN.T, outM.T, ['the native span names ' ...
+                    'different instants from the MATLAB one']);
+                tc.verifyEqual(sN.Node, sM.Node);
+                tc.verifyEqual(sN.Slot, sM.Slot);
+                tc.verifyFalse(outN.Stopped);
+            end
+        end
+
+        function tEventsAreLocatedTheSameWayByBothEngines(tc)
+            % [CONTRACT] Events are served, and D-134 says why: propagate
+            %   locates them from the state a span ended in, and that state
+            %   comes back in coreStep's layout. The crossing is placed in
+            %   the LAST step of the arc, where propagate looks (D-142 is the
+            %   finding that this is the only place it looks). If event
+            %   location ever moves inside the stepping loop, the two engines
+            %   stop agreeing here, which is the moment to revisit D-134.
+            if ~gjToolbox.nativeStepper("available")
+                tc.verifyError(@() tNative.nativeDynamics(), ...
+                    'gjToolbox:native:notBuilt');
+                return
+            end
+            h = tNative.StepSeconds;
+            probe = gjToolbox.propagate(tNative.matlabDynamics(), ...
+                [0 7200], tNative.R0, tNative.V0, ...
+                gjToolbox.Options(Order = tNative.Order, Step = h));
+            z = probe.R(:, 3);
+            k = find(z(1:end - 1) > 0 & z(2:end) <= 0, 1);
+            descending = @(t, r, v) deal(r(3), 0, -1);
+            opts = gjToolbox.Options(Order = tNative.Order, Step = h, ...
+                Events = descending);
+            [solN, solM] = tNative.bothRuns(opts, [0 probe.T(k + 1)]);
+            tc.verifyNumElements(solM.Events.T, 1, ['the fixture no longer ' ...
+                'places one crossing in the last step']);
+            tc.assertEqual(numel(solN.Events.T), numel(solM.Events.T), ...
+                'the engines located a different number of events');
+            tc.verifyLessThanOrEqual(abs(solN.Events.T - solM.Events.T), ...
+                tNative.UlpBand * eps(max(solM.Events.T)), ['the engines ' ...
+                'located the event at different times']);
+        end
     end
 
     % =====================================================================
@@ -332,15 +657,126 @@ classdef tNative < matlab.unittest.TestCase
             fprintf('    tNative: the two kernels agree to %.2f ulp\n', ...
                 worst);
         end
+
+        function tTheTwoEnginesAgreeThroughPropagate(tc)
+            % [PRECISION] The kernel comparison again, one level up.
+            %   Same arc, same model bitwise, two engines: what a Solution
+            %   carries must differ only by the summation order. The
+            %   trajectory against the same band as the kernel comparison.
+            %   The local error against that band CARRIED THROUGH the one
+            %   thing between them: lte = |cP| * gap, and a gap is a
+            %   difference of two positions each within the band, so
+            %   |cP| * 2 * band ulps of the largest position (D-135). A
+            %   PECE run takes no contraction sample, so both read zero
+            %   exactly.
+            if ~gjToolbox.nativeStepper("available")
+                tc.verifyError(@() tNative.nativeDynamics(), ...
+                    'gjToolbox:native:notBuilt');
+                return
+            end
+            opts = gjToolbox.Options(Order = tNative.Order, ...
+                Step = tNative.StepSeconds);
+            [solN, solM] = tNative.bothRuns(opts);
+            tc.verifyEqual(solN.T, solM.T);
+            worst = max([tNative.ulps(solN.R, solM.R), ...
+                tNative.ulps(solN.V, solM.V), tNative.ulps(solN.A, solM.A)]);
+            tc.verifyLessThanOrEqual(worst, tNative.UlpBand, sprintf( ...
+                ['through propagate the engines differ by %.2f ulp against ' ...
+                 'a band of %d'], worst, tNative.UlpBand));
+
+            % THE MILNE CONSTANT FROM ITS ONE AUTHORITY: coreLte applied to
+            % a unit difference returns |vCorrect / (rPredict - rCorrect)|.
+            C = gjToolbox.coeffTables(tNative.Order);
+            cP = gjToolbox.coreLte(0, 1, 0, 0, C, tNative.StepSeconds) ...
+                .maxPosition;
+            allowed = cP * 2 * tNative.UlpBand * ...
+                eps(max(abs(solM.R), [], 'all'));
+            dN = solN.Diagnostics;
+            dM = solM.Diagnostics;
+            tc.verifyGreaterThan(dM.LteMax, 10 * allowed, ['the arc''s ' ...
+                'local error no longer stands clear of the band, so this ' ...
+                'comparison could not fail']);
+            tc.verifyLessThanOrEqual(abs(dN.LteMax - dM.LteMax), allowed, ...
+                sprintf('LteMax %.17g native against %.17g MATLAB', ...
+                dN.LteMax, dM.LteMax));
+            tc.verifyLessThanOrEqual(abs(dN.LteMean - dM.LteMean), allowed, ...
+                sprintf('LteMean %.17g native against %.17g MATLAB', ...
+                dN.LteMean, dM.LteMean));
+            tc.verifyEqual(dN.Contraction, 0);
+            tc.verifyEqual(dM.Contraction, 0);
+            fprintf(['    tNative: through propagate the engines agree to ' ...
+                '%.2f ulp\n'], worst);
+        end
+
+        function tTheContractionFactorAgreesUnderPECEC(tc)
+            % [PRECISION] Theta is the kernel's, under D-58's rule, in C.
+            %   Order 4 at 120 s, where the second corrector delta is about
+            %   5.6e-4 m: the two trajectories' shared offset of a few
+            %   1e-9 m cancels in a difference of two iterates of one step,
+            %   so theta carries about 2e-6 relative. The bound is 1e-4,
+            %   fifty times that; a floor off by a factor of eight, or a
+            %   sample taken from the first iterate, moves theta by orders
+            %   of magnitude. At order 8 and 60 s the same delta is at the
+            %   rounding level, and a comparison there would grade noise.
+            if ~gjToolbox.nativeStepper("available")
+                tc.verifyError(@() tNative.nativeDynamics(), ...
+                    'gjToolbox:native:notBuilt');
+                return
+            end
+            opts = gjToolbox.Options(Order = 4, Step = 120, ...
+                CorrectorIters = 2);
+            [solN, solM] = tNative.bothRuns(opts, [0 4800]);
+            thetaN = solN.Diagnostics.Contraction;
+            thetaM = solM.Diagnostics.Contraction;
+            tc.verifyGreaterThan(thetaM, 0, 'no contraction was sampled');
+            tc.verifyLessThanOrEqual(abs(thetaN - thetaM), 1e-4 * thetaM, ...
+                sprintf('theta %.17g native against %.17g MATLAB', ...
+                thetaN, thetaM));
+            worst = max(tNative.ulps(solN.R, solM.R), ...
+                tNative.ulps(solN.V, solM.V));
+            tc.verifyLessThanOrEqual(worst, tNative.UlpBand);
+        end
+
+        function tRestartContinuesANativeRunBitForBit(tc)
+            % [PRECISION] The stored sums are the native kernel's, exactly.
+            %   The C state comes back through gjToolbox.nativeState with its
+            %   Neumaier compensations and the ring as it stands, and the C
+            %   contraction reads the ring oldest-first whatever its
+            %   rotation. So a native arc stopped, stored and restarted must
+            %   equal one long native arc to the last bit - the same claim
+            %   tGjPropagate makes for the MATLAB engine, and for the same
+            %   reason: it is the strongest statement the stored sums allow.
+            if ~gjToolbox.nativeStepper("available")
+                tc.verifyError(@() tNative.nativeDynamics(), ...
+                    'gjToolbox:native:notBuilt');
+                return
+            end
+            opts = gjToolbox.Options(Order = tNative.Order, ...
+                Step = tNative.StepSeconds);
+            long = gjToolbox.propagate(tNative.nativeDynamics(), [0 7200], ...
+                tNative.R0, tNative.V0, opts);
+            first = gjToolbox.propagate(tNative.nativeDynamics(), [0 3600], ...
+                tNative.R0, tNative.V0, opts);
+            second = first.restart(tNative.nativeDynamics(), [3600 7200]);
+            tc.verifyEqual(second.Plan.Engine, "native");
+            tc.verifyEqual(second.R(end, :), long.R(end, :), 'AbsTol', 0, ...
+                'the native continuation is not bit-identical');
+            tc.verifyEqual(second.V(end, :), long.V(end, :), 'AbsTol', 0);
+        end
     end
 
     % =====================================================================
     methods (Static)
 
-        function [dyn, grid, C, state] = fixture(src)
+        function [dyn, grid, C, state] = fixture(src, binding)
             %FIXTURE One started arc, from whichever source is handed in.
-            %   INPUTS   src    gjToolbox.DynamicsSource [1x1]
+            %   INPUTS   src      gjToolbox.DynamicsSource [1x1]
+            %            binding  string [1x1], default "auto"
             %   OUTPUTS  dyn, grid, C, state, the last one from coreStartup
+            arguments
+                src
+                binding (1, 1) string = "auto"
+            end
             C = gjToolbox.coeffTables(tNative.Order);
             grid = gjToolbox.Grid.fromSeconds(tNative.StepSeconds, ...
                 tNative.Steps + 4 * tNative.Order + 8);
@@ -357,11 +793,57 @@ classdef tNative < matlab.unittest.TestCase
             % costing four orders of accuracy. Switching the WARNING off
             % would have passed the gate while leaving the assumption in
             % place.
-            dyn = gjToolbox.Dynamics(src, ...
+            dyn = gjToolbox.Dynamics(src, Binding = binding, ...
                 FiniteDifferenceFallback = false);
             dyn = dyn.prepare(struct());
             state = gjToolbox.coreStartup(dyn, grid, tNative.R0, ...
                 tNative.V0, C);
+        end
+
+        function dyn = nativeDynamics(opt)
+            %NATIVEDYNAMICS tests/nativeJ2Source bound "native", unprepared.
+            %   FiniteDifferenceFallback = false for the reason fixture()
+            %   gives: the entry publishes no gradient and this arc asks for
+            %   none, and saying so is not the same as muting the warning.
+            %   INPUTS   ServedUntil  double [1x1] s, default Inf
+            %            Budget       gjToolbox.Budget, default a fresh one
+            %   OUTPUTS  dyn  gjToolbox.Dynamics [1x1]
+            arguments
+                opt.ServedUntil (1, 1) double = Inf
+                opt.Budget = []
+            end
+            dyn = gjToolbox.Dynamics( ...
+                nativeJ2Source(ServedUntil = opt.ServedUntil), ...
+                Binding = "native", FiniteDifferenceFallback = false, ...
+                Budget = opt.Budget);
+        end
+
+        function dyn = matlabDynamics()
+            %MATLABDYNAMICS The SAME source, stepped in MATLAB.
+            %   Bound "auto", which resolves to "vectorized": accel() then
+            %   evaluates the very entry the native run calls (D-125).
+            %   INPUTS   (none)
+            %   OUTPUTS  dyn  gjToolbox.Dynamics [1x1]
+            dyn = gjToolbox.Dynamics(nativeJ2Source(), ...
+                FiniteDifferenceFallback = false);
+        end
+
+        function [solN, solM] = bothRuns(opts, tspan)
+            %BOTHRUNS One arc through gjToolbox.propagate on each engine.
+            %   The default span is the kernel comparison's: Steps steps
+            %   after a centred startup, whose stencil top sits Order/2 nodes
+            %   in.
+            %   INPUTS   opts   gjToolbox.Options [1x1]
+            %            tspan  double [1x2], s, optional
+            %   OUTPUTS  solN, solM  gjToolbox.Solution [1x1], native first
+            if nargin < 2
+                tspan = [0, (tNative.Steps + tNative.Order / 2) * ...
+                    tNative.StepSeconds];
+            end
+            solN = gjToolbox.propagate(tNative.nativeDynamics(), tspan, ...
+                tNative.R0, tNative.V0, opts);
+            solM = gjToolbox.propagate(tNative.matlabDynamics(), tspan, ...
+                tNative.R0, tNative.V0, opts);
         end
 
         function state = steppedState(taken)

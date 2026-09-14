@@ -411,6 +411,18 @@ classdef tIrkGauss < matlab.unittest.TestCase
                 V0 = v0);
             tc.verifyError(@() gjToolbox.altIrkGauss(encke, [0 600], r0, ...
                 v0, 4, step), id, 'encke');
+            % THE NATIVE ENGINE, and in both worlds: where the kernel is
+            % built the plan says "native" and collocation refuses it; where
+            % it is not, the binding refuses at construction (D-137, D-139).
+            if gjToolbox.nativeStepper("available")
+                native = gjToolbox.Dynamics(nativeJ2Source(), ...
+                    Binding = "native", FiniteDifferenceFallback = false);
+                tc.verifyError(@() gjToolbox.altIrkGauss(native, [0 600], ...
+                    r0, v0, 4, step), id, 'the native engine');
+            else
+                tc.verifyError(@() gjToolbox.Dynamics(nativeJ2Source(), ...
+                    Binding = "native"), 'gjToolbox:native:notBuilt');
+            end
         end
 
         function tAStateSizeMismatchIsRefused(tc)

@@ -94,7 +94,8 @@ classdef Solution
 %                  optional. OUTPUT inv struct [1x1].
 %     report       A formatted numerical health report. INPUTS none. OUTPUT
 %                  rep string [1x1] when requested, otherwise printed. ONE
-%                  call that tells a user whether to trust the run.
+%                  call that tells a user whether to trust the run. It
+%                  names the stepping engine, read from the stored Plan.
 %     append       Concatenate contiguous arcs. INPUT other
 %                  gjToolbox.Solution [1x1]. OUTPUT sol.
 %     restart      Continue from the stored sums. INPUTS dyn
@@ -299,6 +300,10 @@ classdef Solution
             lines(end + 1) = iHeaderFor(iFormulationOf(obj.Sums));
             lines(end + 1) = sprintf("  order %d, step %.17g s, %d nodes", ...
                 obj.Coefficients.Order, obj.Grid.Step, numel(obj.T));
+            % THE ENGINE IS READ FROM THE PLAN THAT RAN, like the header:
+            % a report that inferred it from the dynamics' binding would be
+            % a second authority for a decision the plan records (D-137).
+            lines(end + 1) = sprintf("  engine %s", obj.Plan.Engine);
             lines(end + 1) = sprintf("  span  [%.17g %.17g] s", ...
                 obj.T(1), obj.T(end));
             if ~isnat(obj.Grid.Epoch)

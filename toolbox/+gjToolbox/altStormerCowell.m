@@ -37,9 +37,10 @@ function sol = altStormerCowell(dyn, tspan, r0, v0, opt)
 %   anything at all.
 %
 %   WHAT IT REFUSES, rather than ignoring. Events, variational columns, an
-%   Encke reference, breakpoints and a seeded startup are all features of
-%   gjToolbox.propagate that this file does not implement. It errors on each
-%   of them; it never accepts one and integrates something else.
+%   Encke reference, breakpoints, a seeded startup and the native stepping
+%   engine are all features of gjToolbox.propagate that this file does not
+%   implement. It errors on each of them; it never accepts one and
+%   integrates something else.
 %
 %   SYNTAX
 %     sol = gjToolbox.altStormerCowell(dyn, tspan, r0, v0)
@@ -76,8 +77,9 @@ function sol = altStormerCowell(dyn, tspan, r0, v0, opt)
 %                                             a feature this formulation
 %                                             does not implement: events,
 %                                             variational columns, an Encke
-%                                             reference, a breakpoint, or a
-%                                             seeded startup. The message
+%                                             reference, a breakpoint, a
+%                                             seeded startup, or a dynamics
+%                                             bound natively. The message
 %                                             names which, and says to use
 %                                             gjToolbox.propagate.
 %     Every identifier gjToolbox.corePlan, gjToolbox.coeffTables and
@@ -124,9 +126,10 @@ function sol = altStormerCowell(dyn, tspan, r0, v0, opt)
 %
 %   LIMITATIONS
 %     No events, no variational columns, no Encke, no breakpoints, no
-%     restart, and no local error estimate. Each is refused rather than
-%     ignored. It is not a drop-in substitute for gjToolbox.propagate and is
-%     deliberately excluded from the substitutability contract test.
+%     restart, no native engine, and no local error estimate. Each is
+%     refused rather than ignored. It is not a drop-in substitute for
+%     gjToolbox.propagate and is deliberately excluded from the
+%     substitutability contract test.
 %
 %   EXAMPLE
 %     mu = 3.986004418e14;
@@ -250,6 +253,14 @@ end
 if height(plan.Breakpoints) > 0
     iUnsupported(sprintf("%d breakpoint(s)", height(plan.Breakpoints)), ...
         "crossing one needs gjToolbox.coreReseed, which rebuilds sums");
+end
+% THE PLAN SAYS WHAT STEPS THE ARC, and this file steps it in MATLAB
+% whatever the plan says. A stored Solution whose plan read "native" over an
+% ordinate-form MATLAB loop would be a record of something that did not run
+% (decision D-137).
+if plan.Engine == "native"
+    iUnsupported("the native stepping engine", ...
+        "csrc/gj_arc.c steps the summed form and this is the ordinate form");
 end
 end
 

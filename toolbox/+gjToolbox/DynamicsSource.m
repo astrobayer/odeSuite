@@ -101,21 +101,27 @@ classdef (Abstract) DynamicsSource
 %     of the above, which continues to hold word for word in C:
 %       THE COST IS THE SAME COST. One predictor evaluation and one per
 %       corrector iteration per step, exactly as the MATLAB kernel charges,
-%       and the native step returns the number it charged so the caller
-%       compares it against the plan rather than trusting it.
+%       and the native step returns the number it charged, which is what
+%       gjToolbox.coreStepNative charges to the run's Budget - phase by
+%       phase, and before any refusal is raised.
 %       THE ANSWER IS NOT PROMISED BITWISE against the MATLAB kernel, and
 %       saying otherwise would be the easiest lie in this file. MATLAB
 %       contracts the difference window with a matrix product and the C
 %       kernel with a Neumaier-compensated loop; two summation orders do
-%       not give one answer. What IS promised is agreement at the level
-%       decision D-73 measured, 10.2 ulp over 200 steps against the
-%       exactly-rounded mirror, and a test that says so rather than a
-%       tolerance that hides it.
+%       not give one answer. What IS promised is agreement to a stated band
+%       of ulps, measured at 1.00 over 200 steps on two machines and five
+%       deliberately different associations (decisions D-130, D-141), and a
+%       test that reports the figure rather than a tolerance that hides it.
+%       THE DIAGNOSTICS ARE THE SAME DIAGNOSTICS. The native step reports
+%       the predictor-corrector gap and the corrector contraction factor,
+%       so a native Solution's LteMax, LteMean and Contraction mean what a
+%       MATLAB one's do (decision D-135).
 %       THE STARTUP STAYS IN MATLAB. gjToolbox.coreStartup runs once per
 %       arc and carries the subtlety - the backward Runge-Kutta seed, the
 %       iterated refinement, the off-node half-steps - while the stepping
 %       loop carries the cost. Porting the loop and not the startup is
-%       where the whole measured gain of D-78 lives.
+%       where the whole measured gain of D-78 lives. The startup's
+%       evaluations, and every reseed's, still go through this entry.
 %       A NON-ZERO STATUS ABANDONS THE STEP. The model's own refusal
 %       (GJ_NATIVE_EDOMAIN and friends) and a non-finite acceleration are
 %       the native twins of gjToolbox:dynamics:nonFinite: both stop the

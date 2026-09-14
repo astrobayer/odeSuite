@@ -14,8 +14,8 @@ function sol = propagate(dyn, tspan, r0, v0, varargin)
 %     3 assemble the initial n-by-m state from the plan's column map,
 %       wrapping the dynamics in gjToolbox.modelVariational when the plan
 %       says so;
-%     4 execute - startup or reseed as the plan dictates, step, locate
-%       evt, collect;
+%     4 execute - startup or reseed as the plan dictates, step with the
+%       engine the plan names, locate evt, collect;
 %     5 assemble and return a gjToolbox.Solution, storing the Plan inside it.
 %
 %   IT DOES NO ARITHMETIC OF ITS OWN. No coefficients, no summation
@@ -66,9 +66,17 @@ function sol = propagate(dyn, tspan, r0, v0, varargin)
 %                                       opts.MaxForceEvals.
 %     gjToolbox:startup:noConvergence   The step is outside the method's
 %                                       contraction region.
+%     gjToolbox:plan:native             The dynamics is bound natively and
+%                                       the run asks for something the C
+%                                       arc cannot honour. Raised by the
+%                                       planner, before any evaluation.
+%     gjToolbox:native:accel            A native model refused an
+%                                       evaluation inside a span. The
+%                                       evaluations spent are charged.
 %     Every identifier gjToolbox.corePlan, gjToolbox.coreStartup,
-%     gjToolbox.coreStep, gjToolbox.coreEvents and gjToolbox.coreReseed
-%     document is reachable through this function and is not restated here.
+%     gjToolbox.coreStep, gjToolbox.coreStepNative, gjToolbox.coreEvents
+%     and gjToolbox.coreReseed document is reachable through this function
+%     and is not restated here.
 %
 %   WARNINGS
 %     gjToolbox:propagate:parallelIgnored  opts.Parallel is not "off" and
@@ -94,9 +102,15 @@ function sol = propagate(dyn, tspan, r0, v0, varargin)
 %     The arc is walked segment by segment. The first segment starts with
 %     gjToolbox.coreStartup in opts.Startup mode; every later one reseeds in
 %     the mode the plan chose from the breakpoint's origin. Within a segment
-%     gjToolbox.coreStep runs to the next boundary, gjToolbox.coreEvents
-%     looks inside the last step when evt are asked for, and the history
-%     is collected according to the plan's output policy.
+%     the stepper runs to the next boundary, gjToolbox.coreEvents looks
+%     inside the last step when evt are asked for, and the history is
+%     collected according to the plan's output policy.
+%
+%     THE STEPPER IS THE PLAN'S. gjToolbox.coreStep when Plan.Engine is
+%     "matlab", gjToolbox.coreStepNative when it is "native", chosen once
+%     before the loop - the two take the same arguments and return the same
+%     struct, so nothing else in this file knows which ran. Startup, reseeds
+%     and event location stay in MATLAB for both (decisions D-134, D-137).
 %
 %   EXAMPLE
 %     mu = 3.986004418e14;
@@ -313,6 +327,17 @@ boundaries = [round(plan.Breakpoints.Time(:).' ./ grid.Step), grid.N];
 boundaries = unique(boundaries(boundaries > state.Node));
 modes = [plan.Breakpoints.ReseedMode(:).', "carry"];
 
+% ONE STEPPER, READ FROM THE PLAN AND CHOSEN HERE, ONCE. Plan.Engine is where
+% the choice was made and refused if it could not be honoured; reading it
+% back rather than re-deriving it from the binding is what makes the plan's
+% record the thing that runs (decision D-137), and choosing before the loop
+% keeps decision Q1's rule that the stepping loop never branches on a mode.
+if plan.Engine == "native"
+    stepper = @gjToolbox.coreStepNative;
+else
+    stepper = @gjToolbox.coreStep;
+end
+
 for b = 1:numel(boundaries)
     % THE INNER LOOP EXISTS ONLY FOR ENCKE. A rectification stops the
     % stepper mid-segment, re-osculates the conic, rebuilds the table in
@@ -321,7 +346,7 @@ for b = 1:numel(boundaries)
     % the condition below never fires and this runs exactly once, which is
     % what it did before.
     while true
-        [state, out] = gjToolbox.coreStep(dyn, grid, state, C, ...
+        [state, out] = stepper(dyn, grid, state, C, ...
             LastNode = boundaries(b), ...
             CorrectorIters = opts.CorrectorIters, ...
             MaxCorrectorIters = opts.MaxCorrectorIters, ...

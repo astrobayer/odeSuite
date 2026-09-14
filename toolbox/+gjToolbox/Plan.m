@@ -45,6 +45,15 @@ classdef Plan
 %                                   .TotalBytes.
 %     Order         double [1 x 1]  The integration order.
 %     StartupMode   string [1 x 1]  "centred" | "onesided" | "seeded".
+%     Engine        string [1 x 1]  "matlab" | "native": what steps the
+%                                   arc. "native" means every stepping span
+%                                   runs in C, through
+%                                   gjToolbox.coreStepNative; the startup,
+%                                   the reseeds and event location stay in
+%                                   MATLAB either way. It is DECIDED here
+%                                   and READ by gjToolbox.propagate, so the
+%                                   engine a run pays for can be read before
+%                                   it is paid for (decision D-137).
 %
 %   METHODS
 %     Plan     Constructor. INPUT fields struct [1x1] carrying every
@@ -84,6 +93,7 @@ classdef Plan
         MemoryEstimate
         Order
         StartupMode
+        Engine
     end
 
     methods
@@ -92,9 +102,12 @@ classdef Plan
             arguments
                 fields (1, 1) struct
             end
+            % ENGINE IS REQUIRED, NOT DEFAULTED. A plan built without saying
+            % what steps the arc would default to one engine silently, and
+            % the point of the field is that nobody has to infer it (R5).
             required = ["Grid", "Segments", "Breakpoints", "ColumnMap", ...
                 "ActivationSchedule", "OutputPolicy", "BudgetEstimate", ...
-                "MemoryEstimate", "Order", "StartupMode"];
+                "MemoryEstimate", "Order", "StartupMode", "Engine"];
             missing = setdiff(required, string(fieldnames(fields)).');
             if ~isempty(missing)
                 error('gjToolbox:plan:fields', ...
@@ -120,6 +133,7 @@ classdef Plan
                 obj.Grid.span());
             lines(end + 1) = sprintf("  startup          %s", ...
                 obj.StartupMode);
+            lines(end + 1) = sprintf("  engine           %s", obj.Engine);
 
             lines(end + 1) = sprintf("  segments         %d", ...
                 height(obj.Segments));

@@ -325,10 +325,14 @@ classdef tPlan < matlab.unittest.TestCase
             text = plan.summary();
             for token = ["order", "step", "nodes", "segments", ...
                     "columns carried", "force evals", "peak memory", ...
-                    "output"]
+                    "output", "engine"]
                 tc.verifyTrue(contains(text, token), sprintf( ...
                     'the summary does not report "%s"', token));
             end
+            % THE ENGINE IS A DECISION, AND A MATLAB-BOUND RUN'S IS "matlab"
+            % (D-137). The native side of the field is asserted in tNative,
+            % where a kernel can be built.
+            tc.verifyEqual(plan.Engine, "matlab");
         end
 
         function tPlanIsImmutable(tc)

@@ -2032,9 +2032,14 @@ class TestNativeKernel(unittest.TestCase):
             self.skipTest("no C compiler on PATH; the native prototype "
                           "cannot be built here")
         out = Path(tempfile.mkdtemp()) / "a.out"
+        # EVERY LIBRARY TRANSLATION UNIT, EVERY TIME. gj_arc.c is linked into
+        # harnesses that never call it, which costs a second of compilation
+        # and buys that no file in csrc/ can rot behind -Werror because the
+        # one harness that used it was not the one being built.
         subprocess.run(
             [cc, "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror", "-o",
-             str(out), str(self.CSRC / "gj_step.c"), str(self.CSRC / main),
+             str(out), str(self.CSRC / "gj_step.c"),
+             str(self.CSRC / "gj_arc.c"), str(self.CSRC / main),
              "-lm"], check=True, capture_output=True, text=True)
         return out
 
@@ -2219,6 +2224,63 @@ class TestNativeKernel(unittest.TestCase):
             "shape",       # the stepper wants an n the model does not serve
             "shape",       # the stepper wants a block wider than m_max
         ])
+
+    # -- the arc driver, issue #31 round 2 ---------------------------------
+
+    def test_the_arc_driver_walks_the_same_nodes(self):
+        """[REFERENCE] gj_arc_run reaches the identical state, bit for bit.
+
+        The driver's job is to walk nodes and copy a history. Every
+        numerical decision belongs to gj_step and every contract decision to
+        gj_native.h, so a difference of one bit between the driver and a
+        loop written by hand would mean the driver had opinions of its own -
+        a third place for the answer to come from.
+        """
+        steps = 200
+        exe = self.build("gj_conform.c")
+        _, text = self.kernel_input(steps)
+        by_hand = self.run_harness(exe, text, "state")
+        by_driver = self.run_harness(exe, text, "arc")
+        self.assertEqual(by_driver[:len(by_hand)], by_hand)
+        # PECE, two evaluations a step, whatever walks the loop
+        self.assertEqual(int(by_driver[len(by_hand)]), 2 * steps)
+
+    def test_the_history_is_in_phase_with_the_state(self):
+        """[CONTRACT] The last row written IS the final state.
+
+        A history written one step out of phase is the classic defect here,
+        and it is invisible in every other number the driver reports: the
+        count is right, the final state is right, and every stored row is a
+        real state - just not the one whose node it is filed under.
+        """
+        exe = self.build("gj_conform.c")
+        _, text = self.kernel_input(200)
+        got = self.run_harness(exe, text, "arc")
+        state_block = 1 + 6 * 3
+        final_rv = got[1:7]                       # R and V out of the block
+        last_row = got[state_block + 1:state_block + 7]
+        self.assertEqual(last_row, final_rv)
+
+    def test_a_refused_arc_stops_clean_and_says_where(self):
+        """[CONTRACT] What the driver REPORTS, not merely what it returns.
+
+        Three steps commit, the seventh evaluation refuses, and the arc
+        stops with the node it was ATTEMPTING named - not the node that
+        worked, which is the least useful number available. The state it
+        leaves behind is the last good one, bit for bit what three clean
+        steps produce, because gj_step commits a step whole or not at all.
+        """
+        exe = self.build("gj_conform.c")
+        _, long_arc = self.kernel_input(200)
+        died = self.run_harness(exe, long_arc, "arcfail")
+        st, three = self.kernel_input(3)
+        clean = self.run_harness(exe, three, "state")
+        self.assertEqual(died[0], "domain")
+        self.assertEqual(int(died[1]), 3, "committed the wrong step count")
+        self.assertEqual(int(died[2]), 7, "charged the wrong evaluations")
+        self.assertEqual(int(died[3]), st.node + 4,
+                         "named the node that worked, not the one that failed")
+        self.assertEqual(died[4:], clean, "the failed arc moved the state")
 
     @classmethod
     def abi_version(cls):

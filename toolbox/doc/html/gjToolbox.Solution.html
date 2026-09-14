@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.Solution</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.Solution</h1>
+<p class="lead">The immutable result of a propagation.</p>
+<pre>SOLUTION The immutable result of a propagation.
+  Returned by gjToolbox.propagate (and by every alternative integrator of
+  the toolbox, so that they are drop-in substitutes): the stored history,
+  the samples at the requested output times, the located events, the
+  closed-bucket sensitivity store, the final running sums (an EXACT
+  continuation), the diagnostics, and the plan every result was built
+  from (handover L6.2, decision D-51). Nothing here can be changed after
+  construction; every method that needs what an output policy did not
+  keep errors instead of failing on an index.
+
+  TIME. Every offset is an ARC offset in SI seconds, 0 at the start of
+  the arc, with Epoch the TAI instant of 0 (project decision Q5: never a
+  leap second, never a time-scale conversion). datetime(sol, t) gives the
+  TAI instant of an offset.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    sol = gjToolbox.propagate(...)
+    [r, v, a] = sol.eval(tq)
+    Phi = sol.stm(t1, t2)
+    S   = sol.sensitivity(t)
+    [c, drift] = sol.invariants(fcn)
+    sol.report()
+    sol2 = sol.append(next)
+    sol2 = sol.restart(tspan)
+    sol.plot()
+    sol.export(filename)
+    d = sol.datetime(t)
+</pre>
+<h2>PROPERTIES</h2>
+<pre>    All read-only.
+    Epoch          datetime  [1 x 1]      TAI, unzoned: arc offset 0.
+    Direction      double    [1 x 1]      +1 forward, -1 backward.
+    Plans          cell      [1 x P]      The gjToolbox.Plan of each arc
+                                          (one, or more after append).
+    PlanOffsets    double    [1 x P]      Where each plan's own offset 0
+                                          sits on this solution's axis.
+    Nodes          double    [N x 1]      Global node index of each stored
+                                          row (NaN for a terminal event's
+                                          row).
+    T              double    [N x 1]      Arc offsets of the rows, s.
+    R, V, A        double    [N x n]      Trajectory column at the rows:
+                                          m, m/s, m/s^2.
+    Y              struct | []            Full state history .R .V .A
+                                          double [n x m x N] when the
+                                          output policy stored it; []
+                                          when reduced ("nodes").
+    Columns        struct    [1 x 1]      The ColumnMap of
+                                          gjToolbox.modelVariational.
+    ParameterSpec  struct    [1 x 1]      The prepared source's.
+    Samples        struct    [1 x 1]      .T [Q x 1] the OutputTimes as
+                                          arc offsets; .R .V .A [Q x n].
+    Events         struct    [1 x 1]      .T [E x 1], .Index, .Terminal,
+                                          .R .V [E x n].
+    Sensitivities  struct    [1 x W]      Closed windows: .Parameter,
+                                          .CloseOffset, .S [2n x 1],
+                                          .Phi [2n x 2n] at the close.
+    Sums           struct    [1 x 1]      The final kernel state (ring
+                                          buffer, compensated sums) with
+                                          .segment and .offset: what
+                                          restart continues from.
+    Terminated     logical   [1 x 1]      A terminal event ended the run.
+    Coefficients   struct    [1 x 1]      .order .M .source .version.
+    Options        gjToolbox.Options [1 x 1]
+    Dynamics       struct    [1 x 1]      A VALUE snapshot: .SourceClass,
+                                          .Source (the prepared source),
+                                          .Binding, .HasGradient,
+                                          .ForceEvals (the budget counts).
+    Diagnostics    struct    [1 x 1]      .forceEvals (by phase, .total),
+                                          .steps, .startupIters, .lteMax,
+                                          .lteMean, .ltePosition [1 x K],
+                                          .contraction, .reseeds and
+                                          .restarts (tables), .warnings
+                                          (string), .terminatedAt,
+                                          .stoppedByOutputFcn,
+                                          .discontinuitiesFlagged,
+                                          .suspectNodes, .wallTime.
+</pre>
+<h2>METHODS</h2>
+<pre>    Solution     Constructor. INPUT s, a struct with one field per
+                 property (gjToolbox.propagate builds it).
+    eval         INPUT tq double [any shape] arc offsets, or datetime.
+                 OUTPUTS r, v, a double [Q x n] from the native
+                 interpolant over the stored nodes (consistent r, v).
+    stm          INPUTS t1, t2 double [1 x 1]. OUTPUT Phi [2n x 2n] =
+                 Phi(t2, t0) Phi(t1, t0)^-1 from the stored STM columns.
+    sensitivity  INPUT t double [1 x 1]. OUTPUT S [2n x W] for the
+                 windowed parameters in spec order: zero before a
+                 window, the carried column inside it, the reconstruction
+                 Phi(t, t0) Phi(tj, t0)^-1 S(tj) after its close.
+    invariants   INPUT fcn @(t, r, v) -&gt; scalar. OUTPUTS c [N x 1] at the
+                 stored rows and drift = (c - c(1)) / max(|c(1)|, tiny)
+                 (D-57: the built-ins are L7.1's).
+    report       Print (no output) or return (one output, string) the
+                 numerical health report: order, steps, nodes, force
+                 evaluations, error estimate, contraction, reseeds,
+                 events, warnings, wall time.
+    append       INPUT next gjToolbox.Solution whose arc starts where
+                 this one ends (same epoch instant, same state, same
+                 order). OUTPUT one solution over both arcs.
+    restart      INPUT tspan double [1 x 2] arc offsets, tspan(1) the
+                 end of this arc. OUTPUT the continuation, integrated
+                 from Sums with no new startup (D-54): the same options
+                 but OutputTimes and Restarts cleared and Epoch moved.
+    plot         Position and velocity components and the error estimate
+                 against T, in a new figure (D-57: no ground track).
+    export       INPUT filename ending in .mat (every property, as a
+                 struct) or .csv (T, R, V columns with a header).
+    datetime     INPUT t double [any shape] arc offsets. OUTPUT datetime
+                 [same shape], TAI.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:solution:fields      The constructor struct lacks a
+                                   property or carries an unknown one.
+    gjToolbox:solution:reduced     The output policy did not keep what
+                                   the method needs (the history for
+                                   eval, the full state for stm and
+                                   sensitivity).
+    gjToolbox:solution:noStm       stm or sensitivity without
+                                   Variational columns.
+    gjToolbox:solution:outside     A query offset is outside the arc.
+    gjToolbox:solution:terminated  restart after a terminal event.
+    gjToolbox:solution:mismatch    append: the next arc does not start
+                                   where this one ends, or the orders
+                                   differ.
+    gjToolbox:solution:export      The filename extension is neither
+                                   .mat nor .csv.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    eval and the other interpolations return a stored row itself when
+    the query lies on one (to 4 eps of the largest offset), else locate
+    the query on the plan of its arc (gjToolbox.corePlan.locate) and call
+    gjToolbox.coreInterpolant in its history form over that segment's
+    stored nodes, one call per segment. stm and sensitivity read the STM
+    columns of Y the same way.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    dyn = gjToolbox.Dynamics(gjToolbox.referenceJ2());
+    opts = gjToolbox.Options(Step = 60, Variational = "stm");
+    sol = gjToolbox.propagate(dyn, [0 5400], [7e6; 0; 0], [0; 6.5e3; 3.8e3], opts);
+    Phi = sol.stm(0, 5400);
+    sol2 = sol.restart([5400 10800]);
+    both = sol.append(sol2);
+
+  See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.PLAN, GJTOOLBOX.COREINTERPOLANT,
+  GJTOOLBOX.MODELVARIATIONAL.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

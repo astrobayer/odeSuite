@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.propagate</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.propagate</h1>
+<p class="lead">Integrate an orbit: the single point of access of the toolbox.</p>
+<pre>PROPAGATE Integrate an orbit: the single point of access of the toolbox.
+  Everything else is something this function calls or something it
+  returns (handover L6.3). Its five responsibilities: normalise the
+  inputs, plan (gjToolbox.corePlan, which builds the grid, prepares the
+  force model and decides every boundary, column and output question
+  before the first force evaluation), assemble the initial state matrix,
+  EXECUTE the plan stretch by stretch with the L4 kernels, and return a
+  gjToolbox.Solution that carries the plan it was built from. No
+  coefficient arithmetic, no summation recurrence, no interpolation
+  formula and no force evaluation of its own live here.
+
+  TIME. tspan, and the options' OutputTimes and Restarts, are offsets in
+  SI seconds from opts.Epoch, a TAI instant (project decision Q5: the
+  toolbox never applies a leap second). Every time in the Solution is an
+  ARC offset, 0 at tspan(1), with sol.Epoch the TAI instant of 0 (D-51).
+</pre>
+<h2>SYNTAX</h2>
+<pre>    sol = gjToolbox.propagate(dyn, tspan, r0, v0, h)
+    sol = gjToolbox.propagate(dyn, tspan, r0, v0, opts)
+    sol = gjToolbox.propagate(accelFcn, tspan, r0, v0, ...)
+    sol = gjToolbox.propagate(..., InitialState = sums)
+</pre>
+<h2>INPUTS</h2>
+<pre>    dyn         gjToolbox.Dynamics | function_handle  The force model; a
+                bare @(t, r, v) handle is wrapped in gjToolbox.Dynamics.
+    tspan       double  [1 x 2]  [t0 tEnd] offsets from opts.Epoch, s;
+                decreasing for a backward arc.
+    r0, v0      double  [n x c]  Initial position, m, and velocity, m/s,
+                as columns; c &gt; 1 propagates c ensemble members at once
+                (rule R4) and needs Variational = "none".
+    h           double  [1 x 1]  A step in s, i.e. gjToolbox.Options(Step
+                = h) with every other default; OR
+    opts        gjToolbox.Options [1 x 1]  The full option set.
+</pre>
+<h2>OPTIONS</h2>
+<pre>    InitialState  struct  [1 x 1]  A kernel state (gjToolbox.Solution.Sums)
+                  to continue from EXACTLY: the first stretch carries its
+                  ring buffer and sums instead of starting up (D-54).
+                  Needs the same order and step. Default []: start up.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    sol  gjToolbox.Solution  [1 x 1]  The immutable result: history,
+         samples, events, sensitivities, the final sums, diagnostics and
+         the plan.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:propagate:dynamics      dyn is neither a Dynamics nor a
+                                      function handle.
+    gjToolbox:propagate:stepRequired  No step and no options were given
+                                      (Step has no default, D-46).
+    gjToolbox:propagate:options       The fifth argument is neither a
+                                      scalar step nor a gjToolbox.Options.
+    gjToolbox:propagate:state         r0 and v0 are not [n x c] of the
+                                      same size, or empty.
+    gjToolbox:propagate:columns       Ensemble columns with Variational
+                                      other than "none".
+    gjToolbox:propagate:seed          Startup = "seeded" without an
+                                      InitialState.
+    gjToolbox:propagate:continuation  InitialState has another order,
+                                      step or column count than the run.
+    (the planner's, before any evaluation: gjToolbox:plan:*,
+    gjToolbox:grid:incommensurate; the kernels' during it:
+    gjToolbox:startup:*, gjToolbox:step:*, gjToolbox:events:*)
+  Warnings:
+    gjToolbox:propagate:restartNearEnd  needsRestart fired fewer than
+                                        order steps before a stretch end,
+                                        where a one-sided restart cannot
+                                        fit; the table is kept.
+    Every warning a kernel issues (gjToolbox:step:weakContraction, ...)
+    is issued AND recorded in sol.Diagnostics.warnings.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    The plan's stretches in order. The first is started as the options
+    say (or carried from InitialState); every later one is entered
+    through gjToolbox.coreReseed with the boundary's mode. Within a
+    stretch the step loop runs to the next STOP: an activation node of
+    the sensitivity schedule (closes applied before opens through
+    gjToolbox.coreColumns, the closing column and the boundary Phi
+    stored), a node an output time needs (served from the kernel state's
+    own interpolant, so a run under OutputSelection = "final" still
+    samples), the node before a coarsening reseed (its history is kept
+    for the interpolant), or the stretch end. With Events or an OutputFcn
+    the loop steps node by node (D-52). A needsRestart from the source
+    rectifies through the source when it can, swaps it in and reseeds
+    one-sided at that node. A terminal event truncates the history at the
+    event and ends the run; the sums are then not a continuation.
+</pre>
+<h2>LIMITATIONS</h2>
+<pre>    Events are searched from the first stepped node on: the nodes a
+    startup produces at once (top of them for centred, order for
+    one-sided) are not searched. OutputTimes at the very first node are
+    the initial state itself; those inside a startup stencil are served
+    once M = order + 1 nodes exist, so an arc shorter than that leaves
+    them NaN.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
+    sol = gjToolbox.propagate(dyn, [0 86400], [7e6; 0; 0], [0; 6.5e3; 3.8e3], 60);
+    sol.report()
+    [r, v] = sol.eval(43200);
+
+  See also GJTOOLBOX.SOLUTION, GJTOOLBOX.OPTIONS, GJTOOLBOX.COREPLAN,
+  GJTOOLBOX.DYNAMICS, GJTOOLBOX.SELECTSTEP.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

@@ -25,6 +25,25 @@ D-10), and `buildtool check` fails if any source file hard-codes one.
 
 ## [Unreleased]
 
+### Added - level L6, Driver and results (2026-09-14)
+
+- `gjToolbox.propagate`, the single point of access (D-52, D-54, D-55):
+  plan, execute stretch by stretch with the L4 kernels, events, output
+  times under any storage policy, activation of sensitivity columns
+  (`gjToolbox.coreColumns`), run-time restarts, exact continuation.
+- `gjToolbox.Solution` (D-51): the immutable result with `eval`, `stm`,
+  `sensitivity`, `invariants`, `report`, `append`, `restart`, `plot`,
+  `export`, `datetime`.
+- `gjToolbox.selectStep` (D-56): pre-flight step and order selection by
+  Richardson probes.
+- `gjToolbox.Grid.Origin` used by every segment; `VariationalSource.prepare`
+  no longer re-prepares a prepared inner adapter (D-53); the adapter's
+  finite-difference step is scaled by the state's norm and `modelEncke` sets
+  the outer floor (D-58).
+- Tests: `tGjPropagate` (with the frozen fixture
+  `tests/fixtures/leoDayOrder8.txt`), `tSolution`, `tGjSelectStep`,
+  `tColumns`; the measured numbers are in handover section 5f.
+
 ### Added - level L5, Planning, with L6.1 pulled forward (2026-09-14)
 
 - `gjToolbox.Options` (L6.1, decision D-46): the immutable, validated option

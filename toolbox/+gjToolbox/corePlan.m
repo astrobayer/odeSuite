@@ -50,8 +50,10 @@ classdef corePlan
 %                  startup's reach before it, D-47).
 %     layout       Stage 2. INPUTS dyn gjToolbox.Dynamics, PREPARED; arc
 %                  from grid; opts. OUTPUT plan gjToolbox.Plan.
-%     all          INPUTS dyn, tspan, opts; the same options as grid (its
-%                  StateSize is dyn.Source.StateSize). OUTPUT plan.
+%     all          INPUTS dyn, tspan, opts; the same options as grid, with
+%                  StateSize defaulting to dyn.Source.StateSize (a bare
+%                  function handle has none: the driver passes n). OUTPUT
+%                  plan.
 %     locate       INPUTS arc (or a plan), t double [any shape] arc
 %                  offsets. OUTPUTS seg, node, sigma, gn [same shape]: the
 %                  segment, the node index in that segment's grid, the
@@ -172,8 +174,10 @@ classdef corePlan
             if opts.Startup == "centred"
                 reach = C.half * abs(segments.Step(1));
             end
-            arcSpan = [0, dir * L];
-            stencil = sort([-dir * reach, dir * L]);
+            % the arc end as the last grid holds it (its rounded N h, R1)
+            lastSpan = grids{S}.span();
+            arcSpan = [0, lastSpan(2)];
+            stencil = sort([-dir * reach, lastSpan(2)]);
             ci = opts.CorrectorIters;
             if isstring(ci)
                 ci = 1;
@@ -498,10 +502,14 @@ classdef corePlan
                 opts (1, 1) gjToolbox.Options
                 options.Columns (1, 1) double {mustBePositive, mustBeInteger} = 1
                 options.ProbeState = []
+                options.StateSize double = []
             end
-            arc = gjToolbox.corePlan.grid(tspan, opts, ...
-                StateSize = dyn.Source.StateSize, Columns = options.Columns, ...
-                ProbeState = options.ProbeState);
+            n = options.StateSize;
+            if isempty(n)
+                n = dyn.Source.StateSize;       % [] for a bare handle: pass it
+            end
+            arc = gjToolbox.corePlan.grid(tspan, opts, StateSize = n, ...
+                Columns = options.Columns, ProbeState = options.ProbeState);
             dyn.prepare(arc.Context);
             plan = gjToolbox.corePlan.layout(dyn, arc, opts);
         end

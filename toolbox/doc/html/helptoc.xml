@@ -13,12 +13,14 @@
         <tocitem target="gjToolbox.Plan.html">gjToolbox.Plan - Everything decided before the first force evaluation, as an immutable record.</tocitem>
         <tocitem target="gjToolbox.Rat.html">gjToolbox.Rat - Exact rational number on a pair of int64, with overflow DETECTION.</tocitem>
         <tocitem target="gjToolbox.ReferenceProblem.html">gjToolbox.ReferenceProblem - The three analytic test problems, as one dynamics source.</tocitem>
+        <tocitem target="gjToolbox.Solution.html">gjToolbox.Solution - The immutable result of a propagation.</tocitem>
         <tocitem target="gjToolbox.VariationalSource.html">gjToolbox.VariationalSource - The extended second-order system behind gjToolbox.modelVariational.</tocitem>
         <tocitem target="gjToolbox.checkSource.html">gjToolbox.checkSource - Conformance harness for a gjToolbox.DynamicsSource subclass.</tocitem>
         <tocitem target="gjToolbox.coeffData.html">gjToolbox.coeffData - Exact Gauss-Jackson coefficient tables. GENERATED - DO NOT EDIT.</tocitem>
         <tocitem target="gjToolbox.coeffGenerate.html">gjToolbox.coeffGenerate - Derive the Gauss-Jackson coefficient tables in EXACT arithmetic.</tocitem>
         <tocitem target="gjToolbox.coeffTables.html">gjToolbox.coeffTables - Cached, hot-path access to the constant coefficient tables.</tocitem>
         <tocitem target="gjToolbox.compensated.html">gjToolbox.compensated - Compensated summation for the running sums (rule R7).</tocitem>
+        <tocitem target="gjToolbox.coreColumns.html">gjToolbox.coreColumns - Close and open sensitivity columns of a kernel state at a node.</tocitem>
         <tocitem target="gjToolbox.coreEvents.html">gjToolbox.coreEvents - Locate events within the last step on the native interpolant.</tocitem>
         <tocitem target="gjToolbox.coreInterpolant.html">gjToolbox.coreInterpolant - Dense output from the integrator's own interpolating polynomial.</tocitem>
         <tocitem target="gjToolbox.coreLte.html">gjToolbox.coreLte - Milne estimate of the local truncation error of a corrected step.</tocitem>
@@ -37,9 +39,11 @@
         <tocitem target="gjToolbox.mustBeStateVector.html">gjToolbox.mustBeStateVector - Validate a single state or position/velocity vector.</tocitem>
         <tocitem target="gjToolbox.mustBeStepSize.html">gjToolbox.mustBeStepSize - Validate a Gauss-Jackson step size.</tocitem>
         <tocitem target="gjToolbox.orderRange.html">gjToolbox.orderRange - Return the supported Gauss-Jackson order range.</tocitem>
+        <tocitem target="gjToolbox.propagate.html">gjToolbox.propagate - Integrate an orbit: the single point of access of the toolbox.</tocitem>
         <tocitem target="gjToolbox.referenceJ2.html">gjToolbox.referenceJ2 - The two-body plus J2 reference problem.</tocitem>
         <tocitem target="gjToolbox.referenceOscillator.html">gjToolbox.referenceOscillator - The harmonic-oscillator reference problem, r'' = -omega.^2 .* r.</tocitem>
         <tocitem target="gjToolbox.referenceTwoBody.html">gjToolbox.referenceTwoBody - The two-body reference problem, r'' = -mu r / |r|^3.</tocitem>
+        <tocitem target="gjToolbox.selectStep.html">gjToolbox.selectStep - Pre-flight step and order selection from short probe integrations.</tocitem>
         <tocitem target="gjToolbox.valueSummary.html">gjToolbox.valueSummary - Render a value compactly for a validator error message.</tocitem>
         <tocitem target="gjToolbox.versionInfo.html">gjToolbox.versionInfo - Return version and provenance metadata for the Gauss-Jackson Toolbox.</tocitem>
     </tocitem>

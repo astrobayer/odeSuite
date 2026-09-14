@@ -24,8 +24,8 @@
        diagnosable one), and a declared gradient is checked EAGERLY at
        prepare against central differences at context.ProbeState.
     4. THE FINITE-DIFFERENCE FALLBACK for sources without a gradient:
-       central differences with step cbrt(eps) * max(|x|, floor) per
-       component, 4n accel calls per gradient, ~1e-8 relative accuracy,
+       central differences with step cbrt(eps) * max(||x||, floor) on
+       every component, 4n accel calls per gradient, ~1e-8 relative accuracy,
        which caps the STM accuracy correspondingly (decision Q2: analytic
        gradients are the primary path). One warning at construction.
 
@@ -137,7 +137,9 @@
 <h2>ALGORITHM</h2>
 <pre>    Column loop for "scalar": A(:, j) = f(t, R(:, j), V(:, j)). Finite
     differences: for each component i, x +- d e_i with d = cbrt(eps) *
-    max(|x_i|, FdFloor), G(:, i) = (a+ - a-) / (2 d); truncation error
+    max(||x||, FdFloor) - the vector's norm, so that a component near
+    zero keeps a step that clears roundoff (D-58) - and G(:, i) = (a+ -
+    a-) / (2 d); truncation error
     ~ d^2 |a'''|/6 and roundoff ~ eps |a| / d balance at cbrt(eps), the
     standard choice (Nocedal and Wright 2006, sec. 8.1). Gradient check:
     ||Gr - Gr_fd|| / max(||Gr||, tiny) &lt; 1e-6, likewise Gv.

@@ -18,7 +18,7 @@ function edyn = modelEncke(dyn, mu, options)
 %
 %   SYNTAX
 %     edyn = gjToolbox.modelEncke(dyn, mu)
-%     edyn = gjToolbox.modelEncke(dyn, mu, Threshold = 1e-3)
+%     edyn = gjToolbox.modelEncke(dyn, mu, Threshold = 1e-3, FdFloor = 1e6)
 %
 %   INPUTS
 %     dyn  gjToolbox.Dynamics [1 x 1]  The TOTAL dynamics (two-body plus
@@ -30,6 +30,13 @@ function edyn = modelEncke(dyn, mu, options)
 %   OPTIONS
 %     Threshold  double  [1 x 1]  |d| / |r_ref| that triggers rectification.
 %                                Default 1e-3 (the L3.4 prompt).
+%     FdFloor    double  [1 x 1]  The outer adapter's finite-difference
+%                                floor, m and m/s. Default 1e6: the
+%                                deviation is small by design, so a probe
+%                                check with a step scaled by its norm is
+%                                roundoff (measured 1.2e-4 relative at d =
+%                                0); the reference orbit's scale is the
+%                                right one (D-58).
 %
 %   OUTPUTS
 %     edyn  gjToolbox.Dynamics [1 x 1]  Wraps a gjToolbox.EnckeSource;
@@ -63,7 +70,8 @@ arguments
     dyn (1, 1) gjToolbox.Dynamics
     mu (1, 1) double {mustBePositive}
     options.Threshold (1, 1) double {mustBePositive} = 1e-3
+    options.FdFloor (1, 1) double {mustBePositive} = 1e6
 end
 src = gjToolbox.EnckeSource(dyn, mu, Threshold = options.Threshold);
-edyn = gjToolbox.Dynamics(src, Budget = dyn.Budget);
+edyn = gjToolbox.Dynamics(src, Budget = dyn.Budget, FdFloor = options.FdFloor);
 end

@@ -13,8 +13,8 @@ classdef Dynamics < handle
 %        diagnosable one), and a declared gradient is checked EAGERLY at
 %        prepare against central differences at context.ProbeState.
 %     4. THE FINITE-DIFFERENCE FALLBACK for sources without a gradient:
-%        central differences with step cbrt(eps) * max(|x|, floor) per
-%        component, 4n accel calls per gradient, ~1e-8 relative accuracy,
+%        central differences with step cbrt(eps) * max(||x||, floor) on
+%        every component, 4n accel calls per gradient, ~1e-8 relative accuracy,
 %        which caps the STM accuracy correspondingly (decision Q2: analytic
 %        gradients are the primary path). One warning at construction.
 %
@@ -126,7 +126,9 @@ classdef Dynamics < handle
 %   ALGORITHM
 %     Column loop for "scalar": A(:, j) = f(t, R(:, j), V(:, j)). Finite
 %     differences: for each component i, x +- d e_i with d = cbrt(eps) *
-%     max(|x_i|, FdFloor), G(:, i) = (a+ - a-) / (2 d); truncation error
+%     max(||x||, FdFloor) - the vector's norm, so that a component near
+%     zero keeps a step that clears roundoff (D-58) - and G(:, i) = (a+ -
+%     a-) / (2 d); truncation error
 %     ~ d^2 |a'''|/6 and roundoff ~ eps |a| / d balance at cbrt(eps), the
 %     standard choice (Nocedal and Wright 2006, sec. 8.1). Gradient check:
 %     ||Gr - Gr_fd|| / max(||Gr||, tiny) < 1e-6, likewise Gv.
@@ -471,13 +473,16 @@ n = numel(r);
 Gr = zeros(n, n);
 Gv = zeros(n, n);
 c = eps^(1/3);                                  % cbrt(eps): see ALGORITHM
+% one step per vector, scaled by its NORM: a component near zero (a state
+% on an axis) would otherwise get a step that leaves the difference in
+% roundoff (measured 2.2e-6 relative at r = [7e6 100 100], section 5f)
+dr = c * max(norm(r), floorScale);
+dv = c * max(norm(v), floorScale);
 for i = 1:n
-    d = c * max(abs(r(i)), floorScale);
-    e = zeros(n, 1); e(i) = d;
-    Gr(:, i) = (a(t, r + e, v) - a(t, r - e, v)) / (2 * d);
-    d = c * max(abs(v(i)), floorScale);
-    e(i) = d;
-    Gv(:, i) = (a(t, r, v + e) - a(t, r, v - e)) / (2 * d);
+    e = zeros(n, 1); e(i) = dr;
+    Gr(:, i) = (a(t, r + e, v) - a(t, r - e, v)) / (2 * dr);
+    e(i) = dv;
+    Gv(:, i) = (a(t, r, v + e) - a(t, r, v - e)) / (2 * dv);
 end
 Gp = zeros(n, 0);
 end

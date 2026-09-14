@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.selectStep</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.selectStep</h1>
+<p class="lead">Pre-flight step and order selection from short probe integrations.</p>
+<pre>SELECTSTEP Pre-flight step and order selection from short probe integrations.
+  Replaces "pick h so that the drift looks acceptable" with a measured
+  ESTIMATE (handover L6.4, decision D-56): for each candidate order the
+  arc's first stretch is integrated three times, at h1, h1/2 and h1/4,
+  the difference between successive runs measures the error and its
+  order, and the full-arc error at any step follows from an amplification
+  model stated below. It is an estimate, and the help says so twice: a
+  long-arc validation run is the final word.
+
+  THE MODEL. With E1 = |r(h1) - r(h1/2)| and E2 = |r(h1/2) - r(h1/4)| at
+  the end of the probe span T_p, the measured exponent is q = log2(E1 /
+  E2) (clamped to [1, 16]; order + 2 when E2 vanishes), the probe error
+  at a step h is E1 (h / h1)^q, and the full-arc error is that times
+  (T / T_p)^2: the in-track growth of an energy error is quadratic in
+  time, which is the worst of the components (a position error alone
+  grows linearly). The contraction factor scales as h^2 from the probe's
+  measured maximum, and a candidate is Stable when it stays below 0.5
+  (gjToolbox.coreStep's weak-contraction rule) AND h omega &lt; 0.5 with
+  omega = 2 pi / period: the corrector's relative-stability bound, taken
+  conservatively from Berry and Healy (2004, section 5) - the contraction
+  alone says nothing about the multistep scheme's own stability, and a
+  900 s step on LEO (h omega ~ 1) still contracts at 0.16 (measured).
+  L9 measures the bound. Steps larger than h1 are extrapolations of the
+  fit and are flagged. Cost is the D-49 budget of the full arc at that
+  step, PECE.
+
+  THE PROBE. The period is estimated from the initial state and one
+  acceleration as 2 pi sqrt(|r0| / |a0|); the probe span is the larger of
+  Probe x |span| and one period, capped at the arc; h1 is the period over
+  64, so that the probe itself sits inside the stability region at any
+  order; the h1 probe runs "auto" with at most two corrector passes,
+  which measures the contraction, the two finer ones PECE, which bounds
+  their cost. That cost is reported in
+  info.ProbeEvals against the recommended run's estimate: the prompt's
+  bound of 2 % holds when the target needs a step of ~20 s or less on a
+  30-day LEO arc (MEASURED: 1e-4 m over 30 days, 1 %), and cannot for a
+  one-day arc at 60 s, where the probe alone is most of the run (90 %).
+</pre>
+<h2>SYNTAX</h2>
+<pre>    [tbl, info] = gjToolbox.selectStep(dyn, tspan, r0, v0, targetAccuracy)
+    [tbl, info] = gjToolbox.selectStep(..., Orders = 4:2:14, Probe = 0.002)
+    [tbl, info] = gjToolbox.selectStep(..., Steps = [5 10 30 60])
+</pre>
+<h2>INPUTS</h2>
+<pre>    dyn             gjToolbox.Dynamics | function_handle  The force model.
+    tspan           double  [1 x 2]  Offsets from the epoch, s (Epoch 0).
+    r0, v0          double  [n x 1]  Initial state, m and m/s.
+    targetAccuracy  double  [1 x 1]  Position error to meet at the end of
+                                     the arc, m.
+</pre>
+<h2>OPTIONS</h2>
+<pre>    Orders  double  [1 x K]  Candidate orders. Default 4:2:14.
+    Probe   double  [1 x 1]  Fraction of the arc to probe, with one
+                             period as the floor. Default 0.002.
+    Steps   double  [1 x J]  Candidate steps, s: evaluate exactly these
+                             (one row per order and step) instead of
+                             solving for the step that meets the target.
+                             Default []: solve.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    tbl   table  [rows x 10]  Order, Step (s), PredictedError (m),
+                              ForceEvals, Contraction, Stable (both
+                              bounds above), Extrapolated, Exponent
+                              (measured q),
+                              ProbeError (E1, m), Recommended (logical:
+                              the cheapest stable row meeting the
+                              target). Sorted by ForceEvals.
+    info  struct  [1 x 1]     .Period (s), .ProbeSpan (s), .ProbeStep
+                              (h1), .ProbeEvals, .ProbeFraction (of the
+                              recommended run's estimate, NaN when none),
+                              .Model (the text above, one sentence),
+                              .Recommended (the row, or []).
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:selectStep:target   targetAccuracy is not a positive finite
+                                  scalar.
+    gjToolbox:selectStep:orders   Orders is empty or outside 2..14.
+    gjToolbox:selectStep:span     The probe span cannot hold a stencil
+                                  (the arc is shorter than 3 order
+                                  steps of h1).
+  Warnings:
+    gjToolbox:selectStep:unreachable   No candidate meets the target
+                                       stably; the table is still
+                                       returned.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    Per order: three gjToolbox.propagate calls on [t0, t0 + T_p] with
+    OutputSelection = "final" at h1 ("auto", MaxCorrectorIters = 2), h1/2
+    and h1/4 (PECE); E1, E2, q from their final
+    positions; thetaMax from the h1 run's diagnostics. Solve: h_max = h1
+    (target / (E1 (T / T_p)^2))^(1/q), then the largest step dividing the
+    arc into an integer number of steps that is at most h_max. Cost from
+    gjToolbox.corePlan.startupCost plus 2 per step.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
+    [tbl, info] = gjToolbox.selectStep(dyn, [0 86400], [7e6; 0; 0], ...
+        [0; 6.5e3; 3.8e3], 1e-3, Orders = [6 8 10]);
+    tbl(tbl.Recommended, :)
+
+  See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.OPTIONS, GJTOOLBOX.COREPLAN.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

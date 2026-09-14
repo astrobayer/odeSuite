@@ -61,8 +61,10 @@
                  startup's reach before it, D-47).
     layout       Stage 2. INPUTS dyn gjToolbox.Dynamics, PREPARED; arc
                  from grid; opts. OUTPUT plan gjToolbox.Plan.
-    all          INPUTS dyn, tspan, opts; the same options as grid (its
-                 StateSize is dyn.Source.StateSize). OUTPUT plan.
+    all          INPUTS dyn, tspan, opts; the same options as grid, with
+                 StateSize defaulting to dyn.Source.StateSize (a bare
+                 function handle has none: the driver passes n). OUTPUT
+                 plan.
     locate       INPUTS arc (or a plan), t double [any shape] arc
                  offsets. OUTPUTS seg, node, sigma, gn [same shape]: the
                  segment, the node index in that segment's grid, the

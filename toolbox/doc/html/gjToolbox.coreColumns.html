@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.coreColumns</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.coreColumns</h1>
+<p class="lead">Close and open sensitivity columns of a kernel state at a node.</p>
+<pre>CORECOLUMNS Close and open sensitivity columns of a kernel state at a node.
+  The state surgery behind the time-windowed sensitivity scheme (handover
+  L3.3, decisions D-37 I9 and D-52). At a node where parameter windows
+  change, the driver CLOSES the columns of the parameters whose windows
+  end there - their 2n-vector and the state transition matrix at that
+  node are returned for storage, the slot is dropped and every higher
+  slot moves down one - and then OPENS a zero column for each parameter
+  whose window starts there, at the slot the gjToolbox.VariationalSource
+  convention assigns (active parameters occupy the first slots in spec
+  order). A column is zero in EVERY field of the state (r, v, the sums
+  and their compensations, the whole acceleration ring), because a
+  sensitivity is identically zero before its window opens and the summed
+  recursions must see that history.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    [state, closed] = gjToolbox.coreColumns(state, map, closeSlots, openSlots)
+</pre>
+<h2>INPUTS</h2>
+<pre>    state       struct  [1 x 1]  A kernel state (gjToolbox.coreStartup /
+                                 coreStep) with m = map.m columns.
+    map         struct  [1 x 1]  The ColumnMap (gjToolbox.modelVariational)
+                                 with .params, the parameter slots.
+    closeSlots  double  [1 x K]  Parameter slot numbers (1..pMax) whose
+                                 columns close at this node, in any
+                                 order; [] for none.
+    openSlots   double  [1 x L]  Slot numbers (1..pMax) to open AFTER the
+                                 closes, in increasing order; each is
+                                 inserted at that position, shifting
+                                 higher occupied slots up. [] for none.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    state   struct  [1 x 1]  The same state with the columns rearranged.
+    closed  struct  [1 x K]  For each closed slot, in the order given:
+                             .slot, .S (2n x 1, [r; v] of that column),
+                             .Phi (2n x 2n, the state transition matrix
+                             at this node from the STM columns).
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:columns:slot   A slot is outside 1..pMax, is repeated, or
+                             opening would exceed pMax active columns.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    Columns of r, v, s, sc, S, Sc are [n x m]; the ring A is [n*m x M] and
+    is reshaped to [n x m x M] for the move. A close deletes column
+    params(k) and appends a zero column at the end of the parameter
+    block; an open inserts a zero column at params(k) and drops the last
+    parameter column, which must be zero (otherwise pMax is exceeded).
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    [state, closed] = gjToolbox.coreColumns(state, map, [1 2 3], [1 2 3]);
+    closed(1).S, closed(1).Phi      % the bucket that just closed
+
+  See also GJTOOLBOX.VARIATIONALSOURCE, GJTOOLBOX.MODELVARIATIONAL,
+  GJTOOLBOX.PROPAGATE.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

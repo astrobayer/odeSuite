@@ -3382,6 +3382,16 @@ numbering. **Two are OPEN and need a ruling before L1 closes.**
 
 | D-50 | **`Grid.Origin`: the node axis may start at an offset from the epoch.** Node k is `Epoch + Origin + k h`; `offset`, `indexOf`, `span`, `contains`, the datetimes and the segment offsets carry it, `segment()` and `reverse()` fold it into their epochs. Origin is one double: an arc is days long, and eps of 2.6e6 s is 6e-10 s. Found by the L5 stencil-coverage test: with a separate epoch per segment grid, the force model's `t` restarted at 0 after every step change, and the recorded evaluation times stopped at the first boundary (3600 of 7200 s). With one epoch and per-segment origins the model sees ONE time axis across the run (R1), which is also what its breakpoints and windows are aligned to. Default 0: every existing grid is unchanged. | The alternative, a time-shifting adapter around the dynamics per segment, would have put the one fact "what time is it" in two places. | settled |
 
+| D-51 | **`Solution` shape.** Times are ARC offsets with `Epoch` the TAI instant of 0 (`datetime(sol, t)` converts). `Nodes`, `T` [N x 1] and `R`, `V`, `A` [N x n] hold the trajectory column at the STORED nodes; `Y` is a struct `.R .V .A` [n x m x N] of the full state, `[]` when the output policy reduced it (every method that needs it errors `gjToolbox:solution:reduced`); `Samples` (the OutputTimes results), `Events` (table), `Sensitivities` (the closed-bucket store: parameter, close offset, the 2n-vector and Phi there), `Sums` (the final kernel state plus its segment: the exact continuation), `Dynamics` (a VALUE snapshot: source class, the prepared source object, binding, the budget counts), `Diagnostics`, `Plans` (cell) and `PlanOffsets` so that `append` keeps every arc's plan - there is no single `Plan` property. | Multi-grid plans (D-47) and `append` make one `Grid`/`Plan` property a lie. | settled |
+| D-52 | **Driver stepping.** A stretch is stepped in one `coreStep` call unless events, an `OutputFcn` or an activation change need a stop: the driver then steps node by node (events and callbacks) or adds the activation nodes to the stop list. At an activation node closes are applied before opens; `gjToolbox.coreColumns` does the state surgery (store the closing column's 2n-vector and the boundary Phi, drop the slot, shift the higher slots down, open a zero column at its spec-order slot), so the `VariationalSource` convention "active parameters occupy the first slots in spec order" holds at every node. A run-time restart (`needsRestart`) rectifies through the source, swaps it in, reseeds one-sided at that node and is recorded with origin `"needsRestart"`. | The kernel is column-agnostic (R4); which column means what is the driver's. | settled |
+| D-53 | **`VariationalSource.prepare` does not re-prepare a prepared inner adapter.** The planner prepares the user's dynamics once (D-45); wrapping it afterwards must not call `prepare` a second time (the interface promises exactly one). | Measured: the recording mock counted two prepares. | settled |
+| D-54 | **`restart(sol, tspan)` carries the kernel state.** `propagate(..., InitialState = sol.Sums)` starts the first stretch by carrying the ring buffer and sums (no startup), which is what makes the continuation bit-for-bit; it needs the same order and first step and `tspan(1)` at the arc end, and is refused after a terminal event (`gjToolbox:solution:terminated`: the state was truncated at the event). | The prompt's strongest correctness statement about the sums. | settled |
+| D-55 | **`propagate` signatures.** `(dyn, tspan, r0, v0, h)` builds `Options(Step = h)`; `(dyn, tspan, r0, v0, opts)` takes them; `(dyn, tspan, r0, v0)` alone errors `gjToolbox:propagate:stepRequired` because Step has no default (D-46) - the prompt's "h from defaults" has no default to come from; a bare handle is wrapped. `r0`, `v0` [n x c] with c > 1 and `Variational = "none"` are ensemble columns (R4). `Startup = "seeded"` at the user surface needs `InitialState`. | | settled |
+| D-56 | **`selectStep` is Richardson on probes, not the Milne device.** Per order: three probes at h, h/2, h/4 over the probe arc; the exponent is measured from them and the error at h from the h/2 difference; the full-arc error is the probe error scaled by (T_full / T_probe)^2 (the in-track growth of an energy error); the period, when one exists, is estimated from one force evaluation as 2 pi sqrt(r / |a|); `Stable` is the measured contraction below 0.5. An ESTIMATE, said so in the help; D-44c is why the Milne constants are not used. | | settled |
+| D-57 | **What L6 borrows from L7.** `invariants(sol, fcn)` evaluates `fcn(t, r, v)` at the stored nodes and returns the values and the relative drift; the built-in quantities and the drift statistics are L7.1's. `plot` draws components and the error estimate; the ground track needs a frame and is L7's (Q8). | | settled |
+
+| D-58 | **The finite-difference step is scaled by the vector's norm, not the component.** `Dynamics`' central differences used `cbrt(eps) max(|x_i|, floor)` per component; at a state on an axis (r = [7e6 100 100] m) the y and z steps were 6e-4 m and the differences were roundoff - the adapter's own gradient check then rejected the reference problem's exact gradient at 2.2e-6 relative (found by the ensemble test of L6.3). Now `cbrt(eps) max(||x||, floor)` for every component. The Encke deviation is small by design, so `modelEncke` sets the outer adapter's `FdFloor` to 1e6 m (measured 1.2e-4 relative at d = 0 otherwise). | Nocedal and Wright's rule is per variable for a scalar argument; a state vector has one natural scale. | settled |
+
 **What the byte-for-byte gate found on its first three executions**, having sat outside the default tag set since the CI was built (D-32): a 49-line prose drift between the two emitters (D-33), and an error constant wrong in **every order**, because the omega contraction was fed the row's truncated moment vector and silently dropped its leading term. Both were in the tree through three green verdicts, and neither was reachable by any instrument a Tier-B session can run. That is what a category outside the gate costs.
 
 ### 5a.4 Errata found while building L0
@@ -3818,6 +3828,97 @@ itself): static job success (manifest OK, mirror OK); MATLAB gate success,
 
 ---
 
+## 5f. L6 DELIVERY RECORD - Driver and results *(added 2026-09-14)*
+
+**Tier A** - MATLAB MCP bridge to R2026a Update 4 on MATTHIASPC (Windows), the
+orbitIntegration session under ruling 1a (issue #23). Branch `l6/driver`,
+stacked on `l5/plan`.
+
+**Confirming run.** Default gate: **484 / 484 passed, 0 failed, 0 incomplete;
+25 of 25 classes; manifest 151 files; static clean; warnings none; GATE GREEN;
+41.34 s.** Predicted 484 = 463 (L5 log) + 3 (`tColumns`) + 6 (`tSolution`) + 9
+(`tGjPropagate`, its regression point included) + 3 (`tGjSelectStep` without
+its `perf` point). Full: **500 / 502, predicted 502** = 480 + 3 + 6 + 9 + 4; the
+two failures are L1.2's absolute budgets (5.76 us vs 1 us, 1.65 ms vs 1 ms,
+§5b). All 18 `perf` points of L2-L6 pass.
+
+**Delivered.** `propagate` (D-52, D-54, D-55), `Solution` (D-51), `selectStep`
+(D-56), `coreColumns` (the column surgery of D-52), the frozen fixture
+`tests/fixtures/leoDayOrder8.txt`; `VariationalSource.prepare` no longer
+re-prepares (D-53); the adapter's finite-difference step scaled by the norm
+and `modelEncke`'s `FdFloor` (D-58); `corePlan.all` takes `StateSize` (a bare
+handle has none). `invariants` and `plot` in their L6 form (D-57). Four
+reference pages generated on Tier A and committed; `Dynamics`,
+`VariationalSource`, `corePlan`, `modelEncke` regenerated. `propagate.m` is
+~330 lines of code excluding help (the prompt's 200-250): the stretch loop
+with events, samples under a reduced policy, activation changes and
+run-time restarts is one function and its seven local helpers.
+
+**L6 acceptance gate, measured (Full run, this machine).**
+- Bit-for-bit continuation: one day, `restart` for a second day, `append`,
+  against two days in one run - `R`, `V`, `A` bitwise equal on all 2881
+  rows, `T` exact, no second startup (D-54).
+- Epoch invariance end to end: the J2 day at epoch 0 and at 7.5e8 s agrees
+  to 1e-6 m (asserted; F-01/F-03).
+- STM against central differences of the trajectory over a J2 orbit:
+  **1.17e-7 relative** (asserted 1e-5, the prompt's five digits).
+- Kepler day at h = 60 s under "auto": 1.19e-5 m (asserted 1e-4); the
+  oscillator over 20 periods at 100 steps per period: 1e-9.
+- End-to-end order of convergence on a 40-step two-body arc: slopes 6.01 at
+  order 4 and 9.44 / 9.77 at order 8 - between order + 1 and order + 3; the
+  short-arc figure of D-43 (order + 3) is not the long-arc one.
+- Force-evaluation totals: startup 57 + 2 N (PECE) and + 3 N (PECEC),
+  exactly; an incommensurate span errors end to end with 0 prepares and 0
+  evaluations; the mock is prepared once and released once.
+- Events: the ascending node located to 1e-6 s of the Kepler period
+  (from the energy: the test orbit is not circular); a terminal event
+  truncates the history at the event and the restart is refused; an
+  OutputFcn stops at its node; Encke's needsRestart rectifies and is
+  recorded, and one within `order` steps of the end is refused with a
+  warning.
+- Output times under `OutputSelection = "final"` are served from the
+  kernel state (1.7e-7 m at 3661 s), including inside the startup stencil
+  and across a restart's overshoot.
+- Sensitivities: `sensitivity(t)` carries the open bucket and reconstructs
+  closed ones through Phi; the closed column at its close equals the carried
+  column bitwise; `stm(t1, t2)` composes as Phi(t2)/Phi(t1) to 1e-10.
+- `selectStep`: order 8, one day, target 1e-3 m -> h = 78.2 s (measured
+  exponent 6.46), predicted 0.997 mm, achieved 0.224 mm; on a 30-day arc at
+  1e-4 m the probe costs 0.82 % of the recommended run (the prompt's 2 %;
+  48 % on the one-day case, said in the help).
+- Regression: the J2 day fixture reproduces to 1e-9 m.
+
+**Decisions.** D-51..D-58.
+
+**Findings.** (1) D-58: the per-component finite-difference step made the
+adapter reject the reference problem's exact gradient at an on-axis state
+(2.2e-6 relative) and the Encke gradient at d = 0 (1.2e-4). (2) The kernel
+state's interpolant is exact only at its anchor node; a Solution query on a
+stored row therefore returns the row itself, or `stm(0, t)` disagreed with
+the stored columns at 2e-10. (3) The contraction factor alone does not
+bound the multistep scheme's stability: a 900 s step on LEO still contracts
+at 0.16; `Stable` carries h omega < 0.5 as well (Berry and Healy's region,
+conservatively; L9 measures it). (4) `dyn.Budget` is cumulative across
+runs: `selectStep` counts deltas. (5) `events` (again) is a block-opener
+keyword for the lint; the driver's variable is `evts`. (6) Output times
+inside a startup stencil cannot be served before M nodes exist; they are
+served as soon as they do, and an arc shorter than M nodes leaves them NaN
+(help LIMITATIONS). (7) A needsRestart within `order` steps of a stretch
+end cannot be honoured one-sided; the driver keeps the table and warns.
+
+**Deferred.** `propagateBatch` (L8.5), `invariants` built-ins and drift
+statistics (L7.1), the Koblick GJ8 cross-validation (L9), the ground track
+(L7). The `Restarts` option and `needsRestart` are exercised; event-driven
+restarts of the table (a terminal event that continues on a new table) are
+not a feature.
+
+**CI verdict.** Pending: recorded here when the run on `l6/driver` completes.
+
+**Debts.** As L5's, unchanged; plus the 330-line driver against the prompt's
+budget, recorded rather than split by force.
+
+---
+
 ## 6. Progress tracker
 
 | Level | Name | Components | Status |
@@ -3828,7 +3929,7 @@ itself): static job success (manifest OK, mirror OK); MATLAB gate success,
 | **L3** | The dynamics interface | 09, 10, 11, 24 | ☑ **DONE, both tiers** · default gate 394/394 on R2026a U4/Windows (MCP) and on CI run 34790861171, 2026-09-14; 43 new points across `tGjDynamics`, `tReference`, `tVariational`, `tEncke` · see §5c, D-37..D-40 |
 | **L4** | Numerical kernels | 12, 13, 14, 15, 16, 17, 18 | ☑ **DONE, both tiers** · default gate 444/444 on R2026a U4/Windows (MCP) and on CI run 34794357065, 2026-09-14; 57 new points across seven classes; the Milne error constants stay open for L1.3 (D-44c) · see §5d, D-41..D-44 |
 | **L5** | Planning | 46 | ☑ **DONE, both tiers** · default gate 463/463 on R2026a U4/Windows (MCP) and on CI run 34802152037, 2026-09-14; `tPlan` 13, `tGjOptions` 6; L6.1 pulled forward (D-46), `Grid.Origin` (D-50) · see §5e, D-45..D-50 |
-| **L6** | Driver and results | 19, 20, 21, 22 | ◐ L6.1 `Options` delivered with L5 (D-46); 20, 21, 22 ☐ |
+| **L6** | Driver and results | 19, 20, 21, 22 | ◐ **DONE on Tier A, CI pending** · default gate 484/484 on R2026a U4/Windows (MCP), 2026-09-14; `tGjPropagate` 9, `tSolution` 6, `tGjSelectStep` 4, `tColumns` 3; L6.1 came with L5 (D-46) · see §5f, D-51..D-58 · **v3.0-minimal reached on Tier A** |
 | **L7** | Diagnostics | 27, 28, 29 | ☐ |
 | **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ☐ |
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ☐ |

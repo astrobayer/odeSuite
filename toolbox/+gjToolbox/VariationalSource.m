@@ -40,8 +40,10 @@ classdef VariationalSource < gjToolbox.DynamicsSource
 %     VariationalSource  INPUTS inner (a gjToolbox.Dynamics), mode, pMax
 %                        double (slots for parameter columns; 0 for "stm").
 %     prepare            Prepares Inner with the context (MaxColumns 1 for
-%                        the inner call), copies its ParameterSpec and
-%                        Breakpoints, sets the map. OUTPUT the copy.
+%                        the inner call) unless it is prepared already
+%                        (D-53: the planner prepared it), copies its
+%                        ParameterSpec and Breakpoints, sets the map.
+%                        OUTPUT the copy.
 %     accel              As above. INPUTS t, R, V [n x m] with m =
 %                        map.m. OUTPUT A [n x m].
 %     gradient           The inner gradient at the trajectory column.
@@ -102,7 +104,9 @@ classdef VariationalSource < gjToolbox.DynamicsSource
             ctx = context;
             ctx.MaxColumns = 1;
             ctx.WantGradient = true;
-            obj.Inner.prepare(ctx);
+            if ~obj.Inner.IsPrepared                % D-53: exactly one prepare
+                obj.Inner.prepare(ctx);
+            end
             obj.StateSize = obj.Inner.StateSize;
             obj.ColumnMap = iMap(obj.StateSize, obj.ColumnMap.pMax, obj.Mode);
             obj.ParameterSpec = obj.Inner.ParameterSpec;

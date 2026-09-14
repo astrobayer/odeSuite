@@ -92,23 +92,28 @@ classdef tNative < matlab.unittest.TestCase
         % THE SUMMATION ORDER IS THE ONLY DIFFERENCE LEFT, and that is what
         % this number bounds.
         %
-        % EIGHT, BECAUSE THE ARITHMETIC SAYS ONE AND THE MEASUREMENT AGREES.
+        % TWO, BECAUSE THE ASSOCIATION WAS VARIED AND THE FIGURE DID NOT MOVE.
         % The window contribution is O(1) where h^2*S is O(1900), so a few
         % eps of disagreement in a nine-term contraction is about 5e-4 ulp of
         % position per step and a little over 1 ulp across 200 of them. CI
-        % measured 1.00 (D-130). The factor of eight is for the one thing
-        % that is not fixed here: MATLAB's matrix product goes through BLAS,
-        % whose association differs between machines and thread counts, and
-        % the local MATLAB verdict has not yet given a second observation.
+        % measured 1.00 on its runner (D-130) and the local tier 1.00 on a
+        % second machine (D-132). The eight that stood here was held back for
+        % BLAS association, so the association was varied on purpose: with
+        % coreStep's matrix product replaced by forward, backward,
+        % smallest-first, largest-first and pairwise sums, the figure read 1,
+        % 1, 1, 0 and 1 ulp (D-141). It is set by the instrument's quantum -
+        % a difference at the block's largest element is a whole number of
+        % that element's ulps - and not by the association at all.
         %
-        % It was 64 for the first run - a figure carried over from D-73's
-        % C-versus-mirror pairing, which is a DIFFERENT comparison and was
-        % the wrong anchor. A band 64 times the quantity it bounds would not
-        % notice a sixty-fold regression, which is not a tolerance but a
-        % placeholder. The MEASURED figure is in the diagnostic on a pass as
-        % well as a fail, so a drift is readable in the log. Widening this to
-        % make a run pass would be a finding (rule R6).
-        UlpBand = 8
+        % So the band admits the next quantum, which a rounding that
+        % experiment did not vary could plausibly add (a fused multiply-add
+        % in some BLAS), and fails at the third. It was 64 for the first run,
+        % a figure carried over from D-73's C-versus-mirror pairing, and 8
+        % after that; both would have passed a regression several times the
+        % quantity they bound. The MEASURED figure is in the diagnostic on a
+        % pass as well as a fail, so a drift is readable in the log. Widening
+        % this to make a run pass would be a finding (rule R6).
+        UlpBand = 2
     end
 
     methods (TestClassSetup)

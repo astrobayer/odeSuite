@@ -2135,10 +2135,53 @@ class TestNativeKernel(unittest.TestCase):
         zeros into a plausible trajectory. The seventh evaluation refuses and
         the refusal is what comes out.
         """
-        _, text = self.kernel_input(200)
+        st, text = self.kernel_input(200)
         exe = self.build("gj_conform.c")
         got = self.run_harness(exe, text, "domain")
-        self.assertEqual(got, ["domain", "7"])
+        self.assertEqual(got[0], "domain")
+        self.assertEqual(int(got[1]), 7, "the wrong evaluation refused")
+        # THE COUNT IS THE PROMISE. "A non-zero status abandons the step at
+        # the evaluation that produced it" is 7; a kernel that finished the
+        # step would charge 8, which is precisely what it did while its
+        # callback returned void.
+        self.assertEqual(int(got[2]), 7,
+                         "the step ran past the refusal")
+        # PECE is two evaluations a step, so the refusal at 7 is the
+        # predictor of step 4 and three steps committed before it.
+        self.assertEqual(int(got[3]), st.node + 3)
+
+    def test_an_abandoned_step_leaves_no_trace(self):
+        """[CONTRACT] Atomicity: the state is wholly before or wholly after.
+
+        gj_step advances the summed accumulators BEFORE it evaluates, so
+        until this round a model that refused at the predictor left the
+        kernel neither in the old state nor in a new one - and the node
+        could not be retried. MATLAB has no such hazard, because a source
+        that errors out of accel() leaves the caller's value copy untouched;
+        this asserts the port matches.
+
+        THE COMPARISON IS C AGAINST C AND THEREFORE BITWISE. Three clean
+        steps and an arc that dies in the fourth must leave the identical
+        state, to the last bit - there is no summation-order excuse between
+        one program and itself.
+
+        AND IT COMPARES THE WHOLE STATE, accumulators included. A first
+        version of this test compared only the node and the state vector,
+        and a deliberately injected defect - committing the summed
+        accumulators early, which is what the kernel did before its callback
+        could refuse - passed it unnoticed. Those two commit at the end
+        either way. The accumulators are the thing that moves, so they are
+        the thing that has to be looked at.
+        """
+        exe = self.build("gj_conform.c")
+        _, three = self.kernel_input(3)
+        clean = self.run_harness(exe, three, "state")
+        _, long_arc = self.kernel_input(200)
+        died = self.run_harness(exe, long_arc, "domain")
+        self.assertEqual(len(clean), 1 + 6 * 3,
+                         "the state block is not the shape this compares")
+        self.assertEqual(died[3:], clean,
+                         "the abandoned step moved the state")
 
     def test_a_nan_behind_a_success_status_is_caught(self):
         """[CONTRACT] Trusting the status alone is not enough.
@@ -2153,7 +2196,7 @@ class TestNativeKernel(unittest.TestCase):
         _, text = self.kernel_input(200)
         exe = self.build("gj_conform.c")
         got = self.run_harness(exe, text, "nonfinite")
-        self.assertEqual(got, ["nonFinite", "7"])
+        self.assertEqual(got[0:3], ["nonFinite", "7", "7"])
 
     def test_entry_validation_fires_on_every_defect_and_on_nothing_else(self):
         """[CONTRACT] Fault injection in both directions, in one sequence.

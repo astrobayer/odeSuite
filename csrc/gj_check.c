@@ -26,8 +26,8 @@ static const double MU = 3.986004418e14;
 static const double RE = 6378136.3;
 static const double J2 = 1.0826359e-3;
 
-static void accel_j2(double t, const double *R, const double *V, double *A,
-                     int n, int m, void *user)
+static int accel_j2(double t, const double *R, const double *V, double *A,
+                    int n, int m, void *user)
 {
     const double k = 1.5 * J2 * MU * RE * RE;
     int c;
@@ -44,6 +44,9 @@ static void accel_j2(double t, const double *R, const double *V, double *A,
             a[i] = -MU * r[i] / (rn * r2) + k / (r2 * r2 * rn) * r[i] * shape;
         }
     }
+    /* THIS MODEL CANNOT FAIL, and says so rather than leaving the caller to
+     * infer it. gj_conform.c is where the failing paths are exercised. */
+    return 0;
 }
 
 static double take(void)

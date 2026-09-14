@@ -5111,6 +5111,52 @@ analytic two-body gradient and says why in a comment.
 **Revised prediction: 758 default (747 + 11) and 774 `Full` (763 + 11)**, the
 eleventh test being the direct `tVariational` assertion the split produced.
 
+**D-109 BOTH TIERS GREEN ON COMMIT `13b7c9c`, AND BOTH PREDICTIONS RECONCILED
+EXACTLY.** Quoted from the gate log rather than inferred, which is the whole
+point of quoting.
+
+Default tier, run 34870276850, both jobs green:
+
+    invoked  : CI
+    tags     : unit property contract precision regression
+    result   : 758 / 758 passed, 0 failed, 0 incomplete
+    wall     : 96.32 s
+    gate     : GREEN
+
+`Full` tier, run 34870806442, workflow dispatch on the same commit:
+
+    invoked  : CI
+    tags     : unit property contract precision regression perf
+    result   : 774 / 774 passed, 0 failed, 0 incomplete
+    wall     : 98.83 s
+    gate     : GREEN
+
+34 of 34 classes loaded, 208 files verified against the manifest, version
+literals clean, help conformance clean, `WARNING INVENTORY: none`, failure
+digest empty. The static job's own gates - manifest, repository checks,
+documentation sync, both fault-injection self-tests, the 139-test Python
+mirror - passed ahead of it on both runs. **Three predictions were written
+before their runs and all three came back exact: 757, 758, 774.** Tier: CI
+only. The local MATLAB verdict stays owed, and with it the `pdflatex` build of
+D-105.
+
+**One observation from the `Full` log that is NOT this round's to fix.**
+`tStep`'s perf table printed
+
+    force model           us/step   overhead  MEX ceiling
+    zero                    30.05     100.0% 135328665202856032.00x
+    two-body                30.90     100.0% 139165732085375696.00x
+    synthetic 100 us       190.98      18.2%        1.22x
+
+A "MEX ceiling" of 1.4e17 is not a measurement of anything: at 100 per cent
+interpreter overhead the ceiling is `1 / (1 - overhead)` with a denominator at
+the noise floor, so the printed figure is roundoff scaled by 3e16. The row that
+carries information is the last one, and D-78's conclusion rests on it. This is
+a DIAGNOSTIC PRINT, not an assertion - nothing gates on it and no number in the
+record depends on it - so it is recorded here rather than fixed inside a
+pull request about three other issues. **Owed: give the ceiling a floor, or
+print "unbounded" when the force model costs nothing, and say which.**
+
 ---
 
 ## 5a.4 Errata found while building L0
@@ -5209,7 +5255,7 @@ eleventh test being the direct `tVariational` assertion the split produced.
 | **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 MERGED 2026-09-12** (green both CI tiers, 710 / 710 and 725 / 725; the local MATLAB verdict stays owed) · **L8.3 round A GREEN on CI 2026-09-13, both tiers: 724 / 724 default and 739 / 739 `Full`**, the Gauss-Legendre tableau: `gjToolbox.irkData`, `irkTables`, `irkStageRange`, tIrkTables 14 tests, derivation in `tools/python/irk_reference.py` · decisions D-87 to D-94 · **L8.3 round B BUILT 2026-09-13, MATLAB verdict OWED**: `gjToolbox.altIrkGauss` + tIrkGauss (24 tests), mirror `tools/python/gj_irk_mirror.py` 9/9 and the whole mirror suite 135/135, `gjToolbox.Solution` taught its third formulation · decisions D-96 to D-98 · **GREEN on CI 2026-09-13, default tier: `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`** on commit `a7b3d2e`, run 34780888267 - tIrkGauss 23/23, LOADED 34 of 34, WARNINGS none, MANIFEST OK, STATIC OK. **The count was predicted at 747 in writing before the run and came back 747.** The **`Full` tier's first dispatch (run 34781126758, same commit) was RED on one test** - the perf row's band compared arc totals where the claim it transcribed is per step, D-99; the integrator's cost measured exactly the 31 per step D-97 recorded - fixed, and the FIX ITSELF did not compile (D-100: an unbracketed two-literal `sprintf` format, caught by the load guard rather than by a total) - then a per-interval divisor where the claim is per step (D-101); the ratio now derives both step counts from `ForceEvals.byPhase` rather than from the fixture's N · **BOTH TIERS GREEN ON CI 2026-09-13 on commit `f690c0a`, and both reconciled with the prediction**: default `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`, 92.90 s, empty failure digest (run 34782335100); `Full` **763 / 763**, summed over the per-class table's 34 classes with every row at 0 failed and 0 incomplete, `tIrkGauss 24/24` in 3.70 s and `WARNING INVENTORY: none` (run 34782335694) · **the local MATLAB verdict stays owed, and with it the two bands D-98 leaves at the requirement rather than at the mirror's measurement** · L8.1 `altRkn1210` (deferred, D-91) and L8.4 `altMcpi` remain |
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ◐ **L9.5 work-precision GREEN on CI 2026-09-11 (677 / 677), the rest waits on L8** · `gjToolbox.workPrecision` + tWorkPrecision 21 tests, `buildtool bench` is live · decisions D-80, D-81 · the other five components need the alternative integrators they compare against |
 | **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |
-| **ISS** | Open issues #22, #29, #30 | - | ◐ **BUILT 2026-09-14, CI verdict pending, MATLAB verdict OWED** · #29 the gradient validator's noise floor (D-102, `Dynamics`, 4 mirror tests + 4 in tGjDynamics); #22 I5 `BreakpointKinds` (D-103, `DynamicsSource`, `corePlanLayout`, `FunctionHandleSource` and the two wrapping sources, 5 tests in tPlan and 1 in tVariational) and I1/I7/I9 as interface text (D-104) with one FALSE normative claim corrected and now asserted (1 test in tEvents); #30 recorded as D-106; the sister document renamed to `astrobayer/orbitintegration` at §9 and §5a · the theory PDF's one-pass build fixed (D-105) and OWED a build on a machine with `pdflatex` · **#31 deliberately not started, D-107** · **first run RED on one fixture, D-108** - `756 / 757`, the 757 predicted exactly, the one failure a test asserting through a route no run takes - **revised prediction 758 default (747 + 11) and 774 `Full` (763 + 11)**, mirror 139 (135 + 4, measured) |
+| **ISS** | Open issues #22, #29, #30 | - | ◐ **BUILT 2026-09-14, CI verdict pending, MATLAB verdict OWED** · #29 the gradient validator's noise floor (D-102, `Dynamics`, 4 mirror tests + 4 in tGjDynamics); #22 I5 `BreakpointKinds` (D-103, `DynamicsSource`, `corePlanLayout`, `FunctionHandleSource` and the two wrapping sources, 5 tests in tPlan and 1 in tVariational) and I1/I7/I9 as interface text (D-104) with one FALSE normative claim corrected and now asserted (1 test in tEvents); #30 recorded as D-106; the sister document renamed to `astrobayer/orbitintegration` at §9 and §5a · the theory PDF's one-pass build fixed (D-105) and OWED a build on a machine with `pdflatex` · **#31 deliberately not started, D-107** · **GREEN on BOTH CI tiers 2026-09-14 on commit `13b7c9c`, D-109**: default `result : 758 / 758 passed, 0 failed, 0 incomplete`, `gate : GREEN`, 96.32 s (run 34870276850); `Full` `result : 774 / 774 passed, 0 failed, 0 incomplete`, `gate : GREEN`, 98.83 s, `WARNING INVENTORY: none` (run 34870806442) - **both quoted from the verdict block, and both predictions exact**; the first run was red on one fixture asserting through a route no run takes (D-108) and reconciled at the predicted 757; mirror 139/139 - **the local MATLAB verdict stays owed, and with it the `pdflatex` build of the theory PDF (D-105)** - a `tStep` perf diagnostic prints a meaningless 1.4e17 "MEX ceiling" at zero force cost, recorded in D-109 and owed |
 
 **A level is ticked only when `run_gjToolbox` reports GREEN on the user's MATLAB** (§8 rule S1). Built-and-
 self-consistent is not done: L0 sat in that state for a full round. Every ◐ above means exactly that -

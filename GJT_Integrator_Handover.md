@@ -3912,7 +3912,11 @@ statistics (L7.1), the Koblick GJ8 cross-validation (L9), the ground track
 restarts of the table (a terminal event that continues on a new table) are
 not a feature.
 
-**CI verdict.** Pending: recorded here when the run on `l6/driver` completes.
+**CI verdict.** Run 34804339621 on `3f0ea14` (PR #28; `pull_request` fired by
+itself): static job success (manifest OK, mirror OK); MATLAB gate success,
+**484 / 484, manifest OK (151 files), static OK, warnings none, GATE GREEN**
+on the self-hosted Windows runner. **L6 is green on both tiers: v3.0-minimal
+exists.**
 
 **Debts.** As L5's, unchanged; plus the 330-line driver against the prompt's
 budget, recorded rather than split by force.
@@ -3929,7 +3933,7 @@ budget, recorded rather than split by force.
 | **L3** | The dynamics interface | 09, 10, 11, 24 | ☑ **DONE, both tiers** · default gate 394/394 on R2026a U4/Windows (MCP) and on CI run 34790861171, 2026-09-14; 43 new points across `tGjDynamics`, `tReference`, `tVariational`, `tEncke` · see §5c, D-37..D-40 |
 | **L4** | Numerical kernels | 12, 13, 14, 15, 16, 17, 18 | ☑ **DONE, both tiers** · default gate 444/444 on R2026a U4/Windows (MCP) and on CI run 34794357065, 2026-09-14; 57 new points across seven classes; the Milne error constants stay open for L1.3 (D-44c) · see §5d, D-41..D-44 |
 | **L5** | Planning | 46 | ☑ **DONE, both tiers** · default gate 463/463 on R2026a U4/Windows (MCP) and on CI run 34802152037, 2026-09-14; `tPlan` 13, `tGjOptions` 6; L6.1 pulled forward (D-46), `Grid.Origin` (D-50) · see §5e, D-45..D-50 |
-| **L6** | Driver and results | 19, 20, 21, 22 | ◐ **DONE on Tier A, CI pending** · default gate 484/484 on R2026a U4/Windows (MCP), 2026-09-14; `tGjPropagate` 9, `tSolution` 6, `tGjSelectStep` 4, `tColumns` 3; L6.1 came with L5 (D-46) · see §5f, D-51..D-58 · **v3.0-minimal reached on Tier A** |
+| **L6** | Driver and results | 19, 20, 21, 22 | ☑ **DONE, both tiers** · default gate 484/484 on R2026a U4/Windows (MCP) and on CI run 34804339621, 2026-09-14; `tGjPropagate` 9, `tSolution` 6, `tGjSelectStep` 4, `tColumns` 3; L6.1 came with L5 (D-46) · see §5f, D-51..D-58 · **v3.0-minimal reached** |
 | **L7** | Diagnostics | 27, 28, 29 | ☐ |
 | **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ☐ |
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ☐ |

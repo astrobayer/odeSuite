@@ -3809,7 +3809,10 @@ first-slots-in-spec-order convention; event-driven restarts and
 `needsRestart` in the diagnostics; the `Restarts` option's interaction with
 `propagateBatch`.
 
-**CI verdict.** Pending: recorded here when the run on `l5/plan` completes.
+**CI verdict.** Run 34802152037 on `ab173bd` (PR #27; `pull_request` fired by
+itself): static job success (manifest OK, mirror OK); MATLAB gate success,
+**463 / 463, manifest OK (138 files), static OK, warnings none, GATE GREEN,
+67.13 s** on the self-hosted Windows runner. **L5 is green on both tiers.**
 
 **Debts.** As L4's, unchanged.
 
@@ -3824,7 +3827,7 @@ first-slots-in-spec-order convention; event-driven restarts and
 | **L2** | Time | 08 | ☑ **DONE, both tiers** · default gate 353/353 on R2026a U4/Windows (MCP) and on CI run 34790238712, 2026-09-14, `tGrid` 19/19 · see §5b |
 | **L3** | The dynamics interface | 09, 10, 11, 24 | ☑ **DONE, both tiers** · default gate 394/394 on R2026a U4/Windows (MCP) and on CI run 34790861171, 2026-09-14; 43 new points across `tGjDynamics`, `tReference`, `tVariational`, `tEncke` · see §5c, D-37..D-40 |
 | **L4** | Numerical kernels | 12, 13, 14, 15, 16, 17, 18 | ☑ **DONE, both tiers** · default gate 444/444 on R2026a U4/Windows (MCP) and on CI run 34794357065, 2026-09-14; 57 new points across seven classes; the Milne error constants stay open for L1.3 (D-44c) · see §5d, D-41..D-44 |
-| **L5** | Planning | 46 | ◐ **DONE on Tier A, CI pending** · default gate 463/463 on R2026a U4/Windows (MCP), 2026-09-14; `tPlan` 13, `tGjOptions` 6; L6.1 pulled forward (D-46), `Grid.Origin` (D-50) · see §5e, D-45..D-50 |
+| **L5** | Planning | 46 | ☑ **DONE, both tiers** · default gate 463/463 on R2026a U4/Windows (MCP) and on CI run 34802152037, 2026-09-14; `tPlan` 13, `tGjOptions` 6; L6.1 pulled forward (D-46), `Grid.Origin` (D-50) · see §5e, D-45..D-50 |
 | **L6** | Driver and results | 19, 20, 21, 22 | ◐ L6.1 `Options` delivered with L5 (D-46); 20, 21, 22 ☐ |
 | **L7** | Diagnostics | 27, 28, 29 | ☐ |
 | **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ☐ |

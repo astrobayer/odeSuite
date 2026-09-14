@@ -31,7 +31,7 @@ static const double J2 = 1.0826359e-3;
 static long zero_calls;
 static long j2_calls;
 
-static void accel_zero(double t, const double *R, const double *V, double *A,
+static int accel_zero(double t, const double *R, const double *V, double *A,
                        int n, int m, void *user)
 {
     int i;
@@ -40,9 +40,10 @@ static void accel_zero(double t, const double *R, const double *V, double *A,
         A[i] = 0.0;
     }
     ++zero_calls;
+    return 0;
 }
 
-static void accel_j2(double t, const double *R, const double *V, double *A,
+static int accel_j2(double t, const double *R, const double *V, double *A,
                      int n, int m, void *user)
 {
     const double k = 1.5 * J2 * MU * RE * RE;
@@ -61,13 +62,14 @@ static void accel_j2(double t, const double *R, const double *V, double *A,
         a[2] = -MU * r[2] * inv3 + kq * r[2] * (f - 3.0);
     }
     ++j2_calls;
+    return 0;
 }
 
 /* A synthetic model with a controlled cost, standing in for a spherical
  * harmonic field. The loop is not optimised away because the result feeds
  * the acceleration. */
 static int synth_terms;
-static void accel_synth(double t, const double *R, const double *V, double *A,
+static int accel_synth(double t, const double *R, const double *V, double *A,
                         int n, int m, void *user)
 {
     int i;
@@ -77,6 +79,7 @@ static void accel_synth(double t, const double *R, const double *V, double *A,
         acc += sin((double)i * R[0] * 1e-7) / (double)i;
     }
     A[0] += acc * 1e-30;
+    return 0;
 }
 
 static double now_seconds(void)

@@ -25,9 +25,20 @@
 #define GJ_MAX_M 16 /* order 14 needs M = 15 */
 
 /* The force model, exactly as the frozen interface shapes it: an n-by-m
- * block in, an n-by-m block out, column-major as MATLAB stores it. */
-typedef void (*gj_accel_fn)(double t, const double *R, const double *V,
-                            double *A, int n, int m, void *user);
+ * block in, an n-by-m block out, column-major as MATLAB stores it.
+ *
+ * IT RETURNS A STATUS AND gj_step OBEYS IT: zero to continue, anything else
+ * to abandon the step at THIS evaluation. The kernel deliberately does not
+ * understand what the value MEANS - the taxonomy belongs to gj_native.h and
+ * to whatever context the callback carries - it only needs to know "stop".
+ *
+ * THE VOID RETURN THIS REPLACES COULD NOT KEEP THE CONTRACT. A caller that
+ * learned of a failure only after gj_step returned had already paid the
+ * corrector evaluation: measured, 8 evaluations against the 7 the published
+ * promise allows. The arithmetic is unchanged by the switch, and the mirror
+ * asserts that bitwise rather than trusting it. */
+typedef int (*gj_accel_fn)(double t, const double *R, const double *V,
+                           double *A, int n, int m, void *user);
 
 typedef struct {
     int n;    /* state components */
@@ -56,9 +67,19 @@ typedef struct {
     long evals;
 } gj_state;
 
-/* One predictor-corrector step. ITERS = 1 is PECE, 2 is PECEC. Returns the
- * number of force evaluations charged, so the caller can check the count
- * against the MATLAB budget rather than trust it. */
+/* One predictor-corrector step. ITERS = 1 is PECE, 2 is PECEC.
+ *
+ * RETURNS THE NUMBER OF FORCE EVALUATIONS CHARGED, so the caller can check
+ * the count against the MATLAB budget rather than trust it - and NEGATES it
+ * when ACCEL asked to stop, the magnitude still being the count charged
+ * including the refusal itself. A caller that never fails therefore sees
+ * exactly the positive counts it always saw.
+ *
+ * ON AN ABORT THE STATE IS NOT ADVANCED. The node, the ring slot and the
+ * summed accumulators are left as they were, so the failed step leaves no
+ * trace in the difference table and a caller that handles the failure can
+ * retry the same node. Only st->evals moves, because the evaluations were
+ * genuinely spent. */
 int gj_step(gj_state *st, gj_accel_fn accel, void *user, int iters);
 
 #endif /* GJ_STEP_H */

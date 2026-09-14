@@ -233,6 +233,31 @@ jobs:
       - uses: astrobayer/ci-actions/matlab-probe@v1.0.0
         timeout-minutes: 2
 
+      # THE NATIVE KERNEL, BUILT BEFORE THE GATE RUNS AND NOT AFTER.
+      #
+      # csrc/ is compiled two ways on every branch and neither is redundant.
+      # The static job builds the numerical half with plain gcc and checks it
+      # against the Python mirror; that catches the arithmetic. This builds
+      # the MEX gateway, which needs mex.h and therefore cannot be built
+      # there at all - and the authoring sessions are Tier B, so this job is
+      # the FIRST place the gateway is ever compiled. A marshalling layer
+      # nobody has compiled is exactly the code that does not compile.
+      #
+      # It runs before the gate so that a build failure is reported as a
+      # build failure. Behind the gate it would surface as a MATLAB test
+      # erroring about an undefined function, which names neither the
+      # compiler nor the file.
+      #
+      # buildtool mex also LOADS what it built, because a compile is not a
+      # load: a gateway can build cleanly and still fail to resolve a symbol
+      # the first time MATLAB opens it.
+      - name: Build the native stepping kernel
+        uses: matlab-actions/run-command@bfa857648f4895aa98a446fe41c85e0788421ed5 # v3
+        timeout-minutes: 10
+        with:
+          command: |
+            buildtool mex
+
       - name: Run the gate
         uses: matlab-actions/run-command@bfa857648f4895aa98a446fe41c85e0788421ed5 # v3
         with:

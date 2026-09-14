@@ -15,19 +15,22 @@
 # anything is counted, so a zip round trip through a Windows tool does not
 # report the whole tree as altered.
 
-0d400abbb098  09385-1855262219     446  .github/workflows/ci.yml
+5ab392562fcc  46173-0117992390     471  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-39d678c8fc3e  51104-1992359437    6112  GJT_Integrator_Handover.md
+e196a4e462de  00855-1100855628    6263  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
-6c4494b251a6  10540-1270827859     356  buildfile.m
-96f7ee8fa864  14210-1610275300     192  csrc/gj_bench.c
-069dcfb38f68  26532-0356595600      96  csrc/gj_check.c
-945b4ff0e748  40326-1059716789     250  csrc/gj_conform.c
+deff458a8ff2  36579-1385581460     397  buildfile.m
+36ff6c6162b4  49164-0675208729     113  csrc/gj_arc.c
+fb32a630993a  04248-0428589569      67  csrc/gj_arc.h
+646df4db6b22  16748-1627917036     195  csrc/gj_bench.c
+d2a80f79a8e1  39745-0396641591      99  csrc/gj_check.c
+98ff64d2fe85  40482-1303324058     358  csrc/gj_conform.c
 a4a225cf72dd  18811-0204767451     165  csrc/gj_native.h
-79852e4e35fa  61448-0712033831     112  csrc/gj_step.c
-92b02293cc2a  12004-0270072006      64  csrc/gj_step.h
-c8f1b243d9d4  00292-1850356197     612  doc/theory.tex
+3f15f841a371  05164-1450557536     151  csrc/gj_step.c
+60110e323fb8  48512-0586585776      85  csrc/gj_step.h
+f2d3155155c7  05877-2052082660     320  csrc/gj_stepper_mex.c
+1121426e8ebe  62238-1204348794     633  doc/theory.tex
 f49659cf9849  64976-0102373029      38  examples/gjExample01QuickStart.m
 b2e2f5f24754  43423-0186896906      53  examples/gjExample02Accuracy.m
 b0089251b56a  64175-0104790609      42  examples/gjExample03DenseOutput.m
@@ -63,6 +66,7 @@ ad3b1e286141  37440-1340169278     278  tests/tInterpolant.m
 589d5dffac95  20761-1608643694     795  tests/tIrkGauss.m
 d802cc2d23a8  07087-1278942201     351  tests/tIrkTables.m
 7621bc464468  04519-0974342386     270  tests/tLte.m
+8fa0783b8803  57437-0981223602     112  tests/tNative.m
 aecae4a2f92e  32410-1612942849     374  tests/tPlan.m
 10b496bbaf2a  01933-2146299681     336  tests/tRat.m
 4ff2196ee0d4  55328-0054302664     362  tests/tReference.m
@@ -121,6 +125,7 @@ f41c97ca7a3a  29937-0329988849      74  toolbox/+gjToolbox/mustBeFiniteHandle.m
 4c88b134a9a8  03309-0115122100      41  toolbox/+gjToolbox/mustBeStateMatrix.m
 7ff6089c5c5f  62932-0103825966      40  toolbox/+gjToolbox/mustBeStateVector.m
 516ee82df921  63721-0104995376      41  toolbox/+gjToolbox/mustBeStepSize.m
+c3e84ac8d51e  34282-1168001529     113  toolbox/+gjToolbox/nativeStepper.m
 1e82c61cd983  25406-0156920966      55  toolbox/+gjToolbox/orderRange.m
 024c497b53e3  08989-0413892286     514  toolbox/+gjToolbox/propagate.m
 22bb787433d3  50857-0138742488     380  toolbox/+gjToolbox/propagateBatch.m
@@ -181,6 +186,7 @@ acafb15bc805  05557-0244080343      58  toolbox/doc/html/gjToolbox.mustBeOrder.h
 fe27e534575d  12632-0128332080      46  toolbox/doc/html/gjToolbox.mustBeStateMatrix.html
 9399f8e320a1  07419-0118679619      45  toolbox/doc/html/gjToolbox.mustBeStateVector.html
 3f7f7b49a872  04730-0112343816      45  toolbox/doc/html/gjToolbox.mustBeStepSize.html
+95348e2d92ff  04918-1010419752     100  toolbox/doc/html/gjToolbox.nativeStepper.html
 1ff0f7cdcb6e  48465-0198261112      57  toolbox/doc/html/gjToolbox.orderRange.html
 05b536d1f984  51746-1736432813     130  toolbox/doc/html/gjToolbox.propagate.html
 23a132803e55  39114-1009619472     165  toolbox/doc/html/gjToolbox.propagateBatch.html
@@ -195,8 +201,8 @@ ac8f5cf755dd  22031-0153426123      53  toolbox/doc/html/gjToolbox.referenceTrut
 5e2b73468a66  14423-0131513121      47  toolbox/doc/html/gjToolbox.valueSummary.html
 8e8e442127bc  10732-0772598812      89  toolbox/doc/html/gjToolbox.versionInfo.html
 81fc80d2a443  16408-0011722090     257  toolbox/doc/html/gjToolbox.workPrecision.html
-de32eb0b3a41  12041-1382703065      65  toolbox/doc/html/helptoc.xml
-5fc50f2a457a  59277-1794325898      77  toolbox/doc/html/index.html
+8d42becac0dc  25801-1505065892      66  toolbox/doc/html/helptoc.xml
+a6f2dfba2d38  07802-1925780316      78  toolbox/doc/html/index.html
 85f9fdddbbe6  41853-0009891137      11  toolbox/info.xml
 70f940a07ecd  21699-0990477235     253  tools/+gjToolboxBuild/exportHelpHtml.m
 9f7305659da2  50030-0216855477      84  tools/+gjToolboxBuild/helpBlock.m
@@ -228,4 +234,4 @@ f3ba1bae3c7d  38123-1539012902     228  tools/python/make_manifest.py
 acc635ce03ce  36268-0058442985      21  tools/python/requirements.txt
 af43eadaa68f  51609-0100198210      48  tools/python/roundeddiv.py
 6bf294ac306e  59653-0670526989     102  tools/python/sync_header.py
-d0859c6c4203  54150-1603526323    2732  tools/python/test_l0_mirror.py
+dd8c360a11f4  42609-0846742835    2837  tools/python/test_l0_mirror.py

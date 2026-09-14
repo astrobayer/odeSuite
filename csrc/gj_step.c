@@ -53,19 +53,36 @@ int gj_step(gj_state *st, gj_accel_fn accel, void *user, int iters)
      * warning the next reader has to re-derive. */
     double Rp[3 * 16] = {0}, Vp[3 * 16] = {0}, A1[3 * 16] = {0};
     double sHalfVal[3 * 16] = {0}, SVal[3 * 16] = {0};
+    double sHalfNew[3 * 16] = {0}, sHalfCompNew[3 * 16] = {0};
+    double SNew[3 * 16] = {0}, SCompNew[3 * 16] = {0};
+    double savedOldest[3 * 16] = {0};
     int i, it, charged = 0;
 
     /* The two summed recurrences, in the order the summed form defines:
      * sHalf advances by the NEWEST acceleration, then S advances by the new
-     * sHalf. Doing these the other way round costs an order and still runs. */
+     * sHalf. Doing these the other way round costs an order and still runs.
+     *
+     * THEY ADVANCE IN LOCALS AND ARE COMMITTED AT THE END, which is what
+     * makes a failed step leave no trace. Advancing st->sHalf in place - as
+     * this did before the callback could refuse - means a model that fails
+     * at the predictor has already moved the accumulators, so the state is
+     * neither the old one nor a new one and the node cannot be retried.
+     * MATLAB's kernel has no such hazard, because a source that errors out
+     * of accel() leaves the caller's value copy untouched; this is the port
+     * matching that, and the arithmetic is identical either way - the same
+     * operations on the same values in the same order. */
     const int top = (st->slot + st->M - 1) % st->M;
     for (i = 0; i < nm; ++i) {
-        neumaier(&st->sHalf[i], &st->sHalfComp[i], st->Aw[top * nm + i]);
-        sHalfVal[i] = st->sHalf[i] + st->sHalfComp[i];
+        sHalfNew[i] = st->sHalf[i];
+        sHalfCompNew[i] = st->sHalfComp[i];
+        neumaier(&sHalfNew[i], &sHalfCompNew[i], st->Aw[top * nm + i]);
+        sHalfVal[i] = sHalfNew[i] + sHalfCompNew[i];
     }
     for (i = 0; i < nm; ++i) {
-        neumaier(&st->S[i], &st->SComp[i], sHalfVal[i]);
-        SVal[i] = st->S[i] + st->SComp[i];
+        SNew[i] = st->S[i];
+        SCompNew[i] = st->SComp[i];
+        neumaier(&SNew[i], &SCompNew[i], sHalfVal[i]);
+        SVal[i] = SNew[i] + SCompNew[i];
     }
 
     for (i = 0; i < nm; ++i) {
@@ -76,8 +93,17 @@ int gj_step(gj_state *st, gj_accel_fn accel, void *user, int iters)
     const long node = st->node + 1;
     const double t = st->t0 + (double)node * h;
 
-    accel(t, Rp, Vp, A1, st->n, st->m, user);
     ++charged;
+    if (accel(t, Rp, Vp, A1, st->n, st->m, user) != 0) {
+        st->evals += charged;
+        return -charged;
+    }
+
+    /* The corrector writes into the oldest ring slot, so what was there is
+     * kept until the step is known to have succeeded. */
+    for (i = 0; i < nm; ++i) {
+        savedOldest[i] = st->Aw[st->slot * nm + i];
+    }
 
     for (it = 0; it < iters; ++it) {
         /* The corrector window is the current one with the oldest node
@@ -96,11 +122,24 @@ int gj_step(gj_state *st, gj_accel_fn accel, void *user, int iters)
          * correct, EVALUATE: what enters the table is the acceleration at the
          * CORRECTED state. Storing the predictor's costs an order and looks
          * like a working integrator. */
-        accel(t, Rp, Vp, A1, st->n, st->m, user);
         ++charged;
+        if (accel(t, Rp, Vp, A1, st->n, st->m, user) != 0) {
+            for (i = 0; i < nm; ++i) {
+                st->Aw[st->slot * nm + i] = savedOldest[i];
+            }
+            st->evals += charged;
+            return -charged;
+        }
     }
 
+    /* COMMITTED HERE AND NOWHERE EARLIER: the accumulators, the window, the
+     * state vector, the ring slot and the node all move together, so the
+     * kernel state is either wholly before this step or wholly after it. */
     for (i = 0; i < nm; ++i) {
+        st->sHalf[i] = sHalfNew[i];
+        st->sHalfComp[i] = sHalfCompNew[i];
+        st->S[i] = SNew[i];
+        st->SComp[i] = SCompNew[i];
         st->Aw[st->slot * nm + i] = A1[i];
         st->R[i] = Rp[i];
         st->V[i] = Vp[i];

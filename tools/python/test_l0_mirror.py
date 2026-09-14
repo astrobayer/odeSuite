@@ -2032,9 +2032,14 @@ class TestNativeKernel(unittest.TestCase):
             self.skipTest("no C compiler on PATH; the native prototype "
                           "cannot be built here")
         out = Path(tempfile.mkdtemp()) / "a.out"
+        # EVERY LIBRARY TRANSLATION UNIT, EVERY TIME. gj_arc.c is linked into
+        # harnesses that never call it, which costs a second of compilation
+        # and buys that no file in csrc/ can rot behind -Werror because the
+        # one harness that used it was not the one being built.
         subprocess.run(
             [cc, "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror", "-o",
-             str(out), str(self.CSRC / "gj_step.c"), str(self.CSRC / main),
+             str(out), str(self.CSRC / "gj_step.c"),
+             str(self.CSRC / "gj_arc.c"), str(self.CSRC / main),
              "-lm"], check=True, capture_output=True, text=True)
         return out
 
@@ -2135,10 +2140,53 @@ class TestNativeKernel(unittest.TestCase):
         zeros into a plausible trajectory. The seventh evaluation refuses and
         the refusal is what comes out.
         """
-        _, text = self.kernel_input(200)
+        st, text = self.kernel_input(200)
         exe = self.build("gj_conform.c")
         got = self.run_harness(exe, text, "domain")
-        self.assertEqual(got, ["domain", "7"])
+        self.assertEqual(got[0], "domain")
+        self.assertEqual(int(got[1]), 7, "the wrong evaluation refused")
+        # THE COUNT IS THE PROMISE. "A non-zero status abandons the step at
+        # the evaluation that produced it" is 7; a kernel that finished the
+        # step would charge 8, which is precisely what it did while its
+        # callback returned void.
+        self.assertEqual(int(got[2]), 7,
+                         "the step ran past the refusal")
+        # PECE is two evaluations a step, so the refusal at 7 is the
+        # predictor of step 4 and three steps committed before it.
+        self.assertEqual(int(got[3]), st.node + 3)
+
+    def test_an_abandoned_step_leaves_no_trace(self):
+        """[CONTRACT] Atomicity: the state is wholly before or wholly after.
+
+        gj_step advances the summed accumulators BEFORE it evaluates, so
+        until this round a model that refused at the predictor left the
+        kernel neither in the old state nor in a new one - and the node
+        could not be retried. MATLAB has no such hazard, because a source
+        that errors out of accel() leaves the caller's value copy untouched;
+        this asserts the port matches.
+
+        THE COMPARISON IS C AGAINST C AND THEREFORE BITWISE. Three clean
+        steps and an arc that dies in the fourth must leave the identical
+        state, to the last bit - there is no summation-order excuse between
+        one program and itself.
+
+        AND IT COMPARES THE WHOLE STATE, accumulators included. A first
+        version of this test compared only the node and the state vector,
+        and a deliberately injected defect - committing the summed
+        accumulators early, which is what the kernel did before its callback
+        could refuse - passed it unnoticed. Those two commit at the end
+        either way. The accumulators are the thing that moves, so they are
+        the thing that has to be looked at.
+        """
+        exe = self.build("gj_conform.c")
+        _, three = self.kernel_input(3)
+        clean = self.run_harness(exe, three, "state")
+        _, long_arc = self.kernel_input(200)
+        died = self.run_harness(exe, long_arc, "domain")
+        self.assertEqual(len(clean), 1 + 6 * 3,
+                         "the state block is not the shape this compares")
+        self.assertEqual(died[3:], clean,
+                         "the abandoned step moved the state")
 
     def test_a_nan_behind_a_success_status_is_caught(self):
         """[CONTRACT] Trusting the status alone is not enough.
@@ -2153,7 +2201,7 @@ class TestNativeKernel(unittest.TestCase):
         _, text = self.kernel_input(200)
         exe = self.build("gj_conform.c")
         got = self.run_harness(exe, text, "nonfinite")
-        self.assertEqual(got, ["nonFinite", "7"])
+        self.assertEqual(got[0:3], ["nonFinite", "7", "7"])
 
     def test_entry_validation_fires_on_every_defect_and_on_nothing_else(self):
         """[CONTRACT] Fault injection in both directions, in one sequence.
@@ -2176,6 +2224,63 @@ class TestNativeKernel(unittest.TestCase):
             "shape",       # the stepper wants an n the model does not serve
             "shape",       # the stepper wants a block wider than m_max
         ])
+
+    # -- the arc driver, issue #31 round 2 ---------------------------------
+
+    def test_the_arc_driver_walks_the_same_nodes(self):
+        """[REFERENCE] gj_arc_run reaches the identical state, bit for bit.
+
+        The driver's job is to walk nodes and copy a history. Every
+        numerical decision belongs to gj_step and every contract decision to
+        gj_native.h, so a difference of one bit between the driver and a
+        loop written by hand would mean the driver had opinions of its own -
+        a third place for the answer to come from.
+        """
+        steps = 200
+        exe = self.build("gj_conform.c")
+        _, text = self.kernel_input(steps)
+        by_hand = self.run_harness(exe, text, "state")
+        by_driver = self.run_harness(exe, text, "arc")
+        self.assertEqual(by_driver[:len(by_hand)], by_hand)
+        # PECE, two evaluations a step, whatever walks the loop
+        self.assertEqual(int(by_driver[len(by_hand)]), 2 * steps)
+
+    def test_the_history_is_in_phase_with_the_state(self):
+        """[CONTRACT] The last row written IS the final state.
+
+        A history written one step out of phase is the classic defect here,
+        and it is invisible in every other number the driver reports: the
+        count is right, the final state is right, and every stored row is a
+        real state - just not the one whose node it is filed under.
+        """
+        exe = self.build("gj_conform.c")
+        _, text = self.kernel_input(200)
+        got = self.run_harness(exe, text, "arc")
+        state_block = 1 + 6 * 3
+        final_rv = got[1:7]                       # R and V out of the block
+        last_row = got[state_block + 1:state_block + 7]
+        self.assertEqual(last_row, final_rv)
+
+    def test_a_refused_arc_stops_clean_and_says_where(self):
+        """[CONTRACT] What the driver REPORTS, not merely what it returns.
+
+        Three steps commit, the seventh evaluation refuses, and the arc
+        stops with the node it was ATTEMPTING named - not the node that
+        worked, which is the least useful number available. The state it
+        leaves behind is the last good one, bit for bit what three clean
+        steps produce, because gj_step commits a step whole or not at all.
+        """
+        exe = self.build("gj_conform.c")
+        _, long_arc = self.kernel_input(200)
+        died = self.run_harness(exe, long_arc, "arcfail")
+        st, three = self.kernel_input(3)
+        clean = self.run_harness(exe, three, "state")
+        self.assertEqual(died[0], "domain")
+        self.assertEqual(int(died[1]), 3, "committed the wrong step count")
+        self.assertEqual(int(died[2]), 7, "charged the wrong evaluations")
+        self.assertEqual(int(died[3]), st.node + 4,
+                         "named the node that worked, not the one that failed")
+        self.assertEqual(died[4:], clean, "the failed arc moved the state")
 
     @classmethod
     def abi_version(cls):

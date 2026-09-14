@@ -5289,6 +5289,128 @@ is worth stating: it reads the manifest's own rows and derives no file list of
 its own, so there is exactly one authority for what is covered and the two
 halves cannot come to check different lists under the same name.
 
+
+---
+
+## 5a.3g ISSUE #31 ROUND 2 - THE NATIVE STEPPING CORE, D-115 to D-120
+## *(2026-09-14)*
+
+**D-115 ROUND 1 IS GREEN ON BOTH TIERS, on commit `8d9c5e8`, which is what
+merged as #34.** Quoted from the verdict block, not summed from the per-class
+table.
+
+Default tier, run 34875372089: `tags : unit property contract precision
+regression`, `result : 764 / 764 passed, 0 failed, 0 incomplete`, `wall :
+94.16 s`, `gate : GREEN`. `Full` tier, run 34875791019, same commit: `tags :
+... perf`, `result : 780 / 780 passed, 0 failed, 0 incomplete`, `wall :
+98.78 s`, `gate : GREEN`. 34 of 34 classes loaded, 214 files verified,
+`WARNING INVENTORY: none`, failure digest empty.
+
+**Predicted 764 and 780; came back 764 and 780.** Five predictions in a row now
+reconcile exactly. What was genuinely at risk was six MATLAB tests written
+blind - a static-method function handle, a Constant property reached through
+the class name, `verifyWarningFree` - and all three constructs hold.
+
+**D-116 THE KERNEL COULD NOT KEEP THE PROMISE ROUND 1 PUBLISHED, and the gap
+was one evaluation wide.** The contract says a non-zero status abandons the
+step AT the evaluation that produced it. `gj_step` took a VOID callback, so a
+caller learned of a refusal only after the step had finished and had already
+paid the corrector. **Measured: 8 evaluations where the contract allows 7.**
+
+`gj_accel_fn` now returns a status and `gj_step` obeys it. The kernel
+deliberately does not understand what the value MEANS - the taxonomy belongs to
+`gj_native.h` - it only needs to know "stop". `gj_step` returns the
+evaluations charged as before and NEGATES it on an abort, so a caller whose
+model never fails sees exactly the positive counts it always saw.
+
+**AND THE STEP IS NOW ATOMIC, which the same promise needs and which was a
+second, quieter defect.** The summed accumulators advanced IN PLACE before the
+predictor was evaluated, so a model that refused there left the kernel neither
+in the old state nor in a new one, and the node could not be retried. They now
+advance in locals and commit at the end with the window, the state vector, the
+ring slot and the node - together or not at all. **MATLAB has no such hazard,
+because a source that errors out of `accel()` leaves the caller's value copy
+untouched; this is the port matching that.** Both changes cost no arithmetic,
+and the mirror says so bitwise rather than the commit message saying so.
+
+**D-117 AN INSTRUMENT'S SILENCE IS EVIDENCE ONLY ABOUT WHAT IT INSPECTS, and
+this round caught itself.** The atomicity test first compared the node and the
+state vector after a failed arc against the same after clean steps. A
+deliberately injected defect - committing the accumulators early, exactly the
+old behaviour - **passed it.**
+
+Those two commit at the end either way; the accumulators are the thing that
+moves. The harness gained a `state` mode that prints the whole committed state
+and the test compares all of it; re-injected, the defect now fails it and
+nothing else. **This is the third time in this project that a check has been
+found weaker than its own docstring** (D-75's fourth defect, D-95's fixture,
+now this), and the pattern is the same each time: the assertion was written
+from what the change was ABOUT rather than from what the output CONTAINS.
+
+**D-118 THE ARC DRIVER IS PLAIN C SO THAT IT GATES BEFORE ANY MEX EXISTS.**
+`csrc/gj_arc.{h,c}` walks nodes, copies a history and handles the refusal.
+
+Splitting it from the gateway is not tidiness. The stepping loop is the part
+that carries the cost - D-78 measured 32 us a step against the C kernel's
+0.415 - and it needs no MATLAB headers, so it is built by the Python mirror
+with a bare compiler on every push. **It is the difference between a port
+whose arithmetic is gated on every branch and one whose first verdict comes
+from a Windows runner.** What is left for the gateway is marshalling.
+
+The driver allocates nothing, validates the entry once before the first step
+rather than per evaluation, and on a refusal names the node it was ATTEMPTING
+rather than the node that worked - which is the least useful number available.
+Its history test compares the last row against the final state, because
+**filing every row one step early is the classic defect here and is invisible
+in every other number the driver reports**: the count is right, the final state
+is right, and every stored row is a real state, just not the one whose node it
+is filed under. Injected, it fails that test and no other.
+
+**D-119 THE GATEWAY IS THE ONLY BLIND CODE, AND IT WAS TYPE-CHECKED ANYWAY.**
+`csrc/gj_stepper_mex.c` is the one file in `csrc/` needing MATLAB headers.
+This container has none, so it was compiled against a STUB `mex.h` written in
+the scratchpad - never in the repository, never linked - under `-Wall
+-Wextra`. That catches the arity, spelling and missing-include defects which
+are most of what goes wrong in code nobody has compiled. It found one:
+`uintptr_t` was used without `<stdint.h>`, which `mex.h` does not promise.
+
+`mxGetData` rather than the typed accessors, because the untyped one compiles
+under both complex-API modes and the first real compilation happens on a
+machine this session cannot reach. **The real verdict is CI, and CI can now
+give it: the runner has `mex.h` and MATLAB**, which is why round 2 was built
+at all rather than deferred again.
+
+The MEX lands in `toolbox/+gjToolbox/private`, so only the namespace reaches
+it, and `gjToolbox.nativeStepper` is the reachable name holding no logic -
+logic there would be a third implementation of the stepping loop. `buildtool
+mex` compiles and then LOADS it, because **a compile is not a load**: a gateway
+can build cleanly and still fail to resolve a symbol the first time MATLAB
+opens it.
+
+**D-120 WHAT THE GATE SHOULD DEMAND OF AN UNBUILT TREE IS A POLICY QUESTION,
+and round 2 stops rather than guessing it.** The kernel is a MEX: it exists on
+a machine that built it and not on one that did not. The obvious shape - assume
+the build, skip otherwise - is the one shape this project cannot use, because
+**the green gate counts an incomplete test as not green**, so a skip turns
+every unbuilt tree red for something that is not a defect.
+
+`tNative` therefore asserts in BOTH worlds: the built path where the kernel is
+built, the named refusal where it is not. That is honest and it leaves
+something uncovered, said here rather than discovered later: **on a machine
+without the kernel, the native arithmetic is not exercised by that class at
+all.** CI builds it before the gate, so CI does exercise it - and "green here"
+and "green there" then mean different things.
+
+**Round 3 settles it, and the options are worth writing down before anyone is
+attached to one:** (a) the gate demands the kernel, so an unbuilt tree is red
+and `buildtool mex` joins the documented local workflow; (b) the native tests
+take a tag outside the default set, as `perf` does for the same
+machine-dependence reason, and CI asks for it explicitly; (c) the gate reports
+the kernel's absence in the verdict block without failing, which keeps one
+meaning of green but needs the header to carry a new line. Round 3 also brings
+the comparison against `coreStep` (issue #31 part 3) and the `Binding =
+"native"` path that `gjToolbox.Dynamics` still refuses by name.
+
 ---
 
 ## 5a.4 Errata found while building L0
@@ -5387,7 +5509,8 @@ halves cannot come to check different lists under the same name.
 | **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 MERGED 2026-09-12** (green both CI tiers, 710 / 710 and 725 / 725; the local MATLAB verdict stays owed) · **L8.3 round A GREEN on CI 2026-09-13, both tiers: 724 / 724 default and 739 / 739 `Full`**, the Gauss-Legendre tableau: `gjToolbox.irkData`, `irkTables`, `irkStageRange`, tIrkTables 14 tests, derivation in `tools/python/irk_reference.py` · decisions D-87 to D-94 · **L8.3 round B BUILT 2026-09-13, MATLAB verdict OWED**: `gjToolbox.altIrkGauss` + tIrkGauss (24 tests), mirror `tools/python/gj_irk_mirror.py` 9/9 and the whole mirror suite 135/135, `gjToolbox.Solution` taught its third formulation · decisions D-96 to D-98 · **GREEN on CI 2026-09-13, default tier: `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`** on commit `a7b3d2e`, run 34780888267 - tIrkGauss 23/23, LOADED 34 of 34, WARNINGS none, MANIFEST OK, STATIC OK. **The count was predicted at 747 in writing before the run and came back 747.** The **`Full` tier's first dispatch (run 34781126758, same commit) was RED on one test** - the perf row's band compared arc totals where the claim it transcribed is per step, D-99; the integrator's cost measured exactly the 31 per step D-97 recorded - fixed, and the FIX ITSELF did not compile (D-100: an unbracketed two-literal `sprintf` format, caught by the load guard rather than by a total) - then a per-interval divisor where the claim is per step (D-101); the ratio now derives both step counts from `ForceEvals.byPhase` rather than from the fixture's N · **BOTH TIERS GREEN ON CI 2026-09-13 on commit `f690c0a`, and both reconciled with the prediction**: default `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`, 92.90 s, empty failure digest (run 34782335100); `Full` **763 / 763**, summed over the per-class table's 34 classes with every row at 0 failed and 0 incomplete, `tIrkGauss 24/24` in 3.70 s and `WARNING INVENTORY: none` (run 34782335694) · **the local MATLAB verdict stays owed, and with it the two bands D-98 leaves at the requirement rather than at the mirror's measurement** · L8.1 `altRkn1210` (deferred, D-91) and L8.4 `altMcpi` remain |
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ◐ **L9.5 work-precision GREEN on CI 2026-09-11 (677 / 677), the rest waits on L8** · `gjToolbox.workPrecision` + tWorkPrecision 21 tests, `buildtool bench` is live · decisions D-80, D-81 · the other five components need the alternative integrators they compare against |
 | **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |
-| **#31.1** | Native force-model contract | - | ◐ **BUILT 2026-09-14, CI verdict pending, MATLAB verdict OWED** · `csrc/gj_native.h` (the ABI: one versioned entry struct, status codes, one validation rule both halves compile, lifetime and `parfor`), `csrc/gj_conform.c` (a force model written against it, driven through `gj_step`, 5 mirror tests), `DynamicsSource.NativeEntry` + `NativeAbiVersion` + `checkNativeEntry`, `Binding = "native"` admitted and refused (6 tests in tGjDynamics) · decisions D-110 to D-114 · **the contract adds no arithmetic, measured BITWISE against `gj_check`** · `csrc/` now in the manifest, 214 files · **round 2 is the MEX stepper and CI can gate it: the self-hosted Windows runner has a `mex` compiler** · **count predicted at 764 default (758 + 6) and 780 `Full` (774 + 6), mirror 144 (139 + 5, measured)** |
+| **#31.2** | Native stepping core | - | ◐ **BUILT 2026-09-14, CI verdict pending, MATLAB verdict OWED** · `gj_step` obeys a refusal and commits a step whole or not at all (D-116); `csrc/gj_arc.{h,c}` the arc driver in plain C, gated by the mirror with a bare compiler (D-118); `csrc/gj_stepper_mex.c` the gateway, the only blind code, type-checked against a stub `mex.h` (D-119); `gjToolbox.nativeStepper`, `buildtool mex`, and a CI step that builds it before the gate · 6 new mirror tests, 3 in the new `tNative` · **both kernel changes cost NO arithmetic, measured bitwise** · **the gate's policy for an unbuilt tree is deliberately unsettled, D-120** · **count predicted at 767 default (764 + 3) and 783 `Full` (780 + 3), 35 classes, mirror 148 (measured)** |
+| **#31.1** | Native force-model contract | - | ☑ **GREEN on BOTH CI tiers 2026-09-14 on `8d9c5e8`, D-115**: default `764 / 764`, `Full` `780 / 780`, both `gate : GREEN`, both predicted exactly; merged as #34 · `csrc/gj_native.h` (the ABI: one versioned entry struct, status codes, one validation rule both halves compile, lifetime and `parfor`), `csrc/gj_conform.c` (a force model written against it, driven through `gj_step`, 5 mirror tests), `DynamicsSource.NativeEntry` + `NativeAbiVersion` + `checkNativeEntry`, `Binding = "native"` admitted and refused (6 tests in tGjDynamics) · decisions D-110 to D-114 · **the contract adds no arithmetic, measured BITWISE against `gj_check`** · `csrc/` now in the manifest, 214 files · **round 2 is the MEX stepper and CI can gate it: the self-hosted Windows runner has a `mex` compiler** · **count predicted at 764 default (758 + 6) and 780 `Full` (774 + 6), mirror 144 (139 + 5, measured)** |
 | **ISS** | Open issues #22, #29, #30 | - | ◐ **BUILT 2026-09-14, CI verdict pending, MATLAB verdict OWED** · #29 the gradient validator's noise floor (D-102, `Dynamics`, 4 mirror tests + 4 in tGjDynamics); #22 I5 `BreakpointKinds` (D-103, `DynamicsSource`, `corePlanLayout`, `FunctionHandleSource` and the two wrapping sources, 5 tests in tPlan and 1 in tVariational) and I1/I7/I9 as interface text (D-104) with one FALSE normative claim corrected and now asserted (1 test in tEvents); #30 recorded as D-106; the sister document renamed to `astrobayer/orbitintegration` at §9 and §5a · the theory PDF's one-pass build fixed (D-105) and OWED a build on a machine with `pdflatex` · **#31 deliberately not started, D-107** · **GREEN on BOTH CI tiers 2026-09-14 on commit `13b7c9c`, D-109**: default `result : 758 / 758 passed, 0 failed, 0 incomplete`, `gate : GREEN`, 96.32 s (run 34870276850); `Full` `result : 774 / 774 passed, 0 failed, 0 incomplete`, `gate : GREEN`, 98.83 s, `WARNING INVENTORY: none` (run 34870806442) - **both quoted from the verdict block, and both predictions exact**; the first run was red on one fixture asserting through a route no run takes (D-108) and reconciled at the predicted 757; mirror 139/139 - **the local MATLAB verdict stays owed, and with it the `pdflatex` build of the theory PDF (D-105)** - a `tStep` perf diagnostic prints a meaningless 1.4e17 "MEX ceiling" at zero force cost, recorded in D-109 and owed |
 
 **A level is ticked only when `run_gjToolbox` reports GREEN on the user's MATLAB** (§8 rule S1). Built-and-

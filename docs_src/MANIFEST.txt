@@ -18,7 +18,7 @@
 5ab392562fcc  46173-0117992390     471  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-39d678c8fc3e  51104-1992359437    6112  GJT_Integrator_Handover.md
+11d18c4d650a  43181-1277680054    6235  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
 deff458a8ff2  36579-1385581460     397  buildfile.m
 36ff6c6162b4  49164-0675208729     113  csrc/gj_arc.c
@@ -30,7 +30,7 @@ a4a225cf72dd  18811-0204767451     165  csrc/gj_native.h
 3f15f841a371  05164-1450557536     151  csrc/gj_step.c
 60110e323fb8  48512-0586585776      85  csrc/gj_step.h
 f2d3155155c7  05877-2052082660     320  csrc/gj_stepper_mex.c
-c8f1b243d9d4  00292-1850356197     612  doc/theory.tex
+1121426e8ebe  62238-1204348794     633  doc/theory.tex
 f49659cf9849  64976-0102373029      38  examples/gjExample01QuickStart.m
 b2e2f5f24754  43423-0186896906      53  examples/gjExample02Accuracy.m
 b0089251b56a  64175-0104790609      42  examples/gjExample03DenseOutput.m
@@ -66,6 +66,7 @@ ad3b1e286141  37440-1340169278     278  tests/tInterpolant.m
 589d5dffac95  20761-1608643694     795  tests/tIrkGauss.m
 d802cc2d23a8  07087-1278942201     351  tests/tIrkTables.m
 7621bc464468  04519-0974342386     270  tests/tLte.m
+8fa0783b8803  57437-0981223602     112  tests/tNative.m
 aecae4a2f92e  32410-1612942849     374  tests/tPlan.m
 10b496bbaf2a  01933-2146299681     336  tests/tRat.m
 4ff2196ee0d4  55328-0054302664     362  tests/tReference.m

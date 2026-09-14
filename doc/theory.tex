@@ -472,6 +472,27 @@ Neumaier-compensated loop, and two summation orders do not give one answer.
 The promise is agreement at the level D-73 measured, 10.2\,ulp over 200
 steps.
 
+\paragraph{Where the native stepper is split, and why there.} The port is
+three files and only one of them needs MATLAB. \texttt{gj\_step.c} takes the
+step; \texttt{gj\_arc.c} walks the arc, copies the history and handles a
+refusal; \texttt{gj\_stepper\_mex.c} marshals. The first two are plain C99 and
+are compiled and checked against the Python mirror on every branch with a bare
+compiler; the third cannot be built without \texttt{mex.h} at all. That line is
+not tidiness: it is the difference between a port whose arithmetic is gated on
+every push and one whose first verdict comes from whichever machine happens to
+have MATLAB.
+
+Two properties the kernel owes the contract are worth stating because neither
+is free. A non-zero status abandons the step \emph{at} the evaluation that
+produced it --- with a void callback the corrector had already been paid, 8
+evaluations where 7 are owed. And a step commits whole or not at all: the
+summed accumulators advance in locals and are committed with the window, the
+state vector, the ring slot and the node together, so a refused step leaves a
+state the model never disclaimed and a node that can be retried. MATLAB has no
+such hazard, because a source that errors out of \texttt{accel} leaves the
+caller's value copy untouched; this is the port matching that, and both
+changes cost no arithmetic --- measured bitwise, not asserted.
+
 \paragraph{Validating a gradient against a finite difference has a floor.}
 The eager check of \texttt{gjToolbox.Dynamics} accepts a block when
 \begin{equation*}

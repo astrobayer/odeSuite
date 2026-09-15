@@ -98,9 +98,11 @@ classdef Solution
 %                  [1 x K] times on the axis, s. OUTPUTS r, v, a double
 %                  [K x n]. CONSISTENT: v is exactly dr/dt.
 %     stm          The state transition matrix. INPUTS t1, t2 double [1x1]
-%                  times on the axis, s. OUTPUT Phi double [2n x 2n].
-%     sensitivity  Parameter sensitivities. INPUT t double [1x1]. OUTPUT S
-%                  double [2n x p].
+%                  times on the axis, s, each a STORED NODE (to the roundoff
+%                  of a node time) inside the arc. OUTPUT Phi double
+%                  [2n x 2n].
+%     sensitivity  Parameter sensitivities. INPUT t double [1x1], a stored
+%                  node inside the arc. OUTPUT S double [2n x p].
 %     invariants   Two-body invariants along the arc. INPUT mu double [1x1],
 %                  optional. OUTPUT inv struct [1x1].
 %     report       A formatted numerical health report. INPUTS none. OUTPUT
@@ -130,6 +132,10 @@ classdef Solution
 %                                    contiguous node history and the rows
 %                                    skip nodes.
 %     gjToolbox:solution:outside     A query time is outside the arc.
+%     gjToolbox:solution:offNode     stm() or sensitivity() was given a time
+%                                    inside the arc that is not a stored
+%                                    node. The message names the nodes
+%                                    either side.
 %     gjToolbox:solution:discontinuous  append() was given an arc that does
 %                                    not continue this one: another axis
 %                                    or step, or a first row that is not
@@ -314,7 +320,13 @@ classdef Solution
                     ['This run carried no sensitivity columns: ' ...
                      'Variational was "%s".'], obj.Options.Variational);
             end
-            k = obj.nearestNode(t);
+            if isempty(obj.Y)
+                error('gjToolbox:solution:noHistory', ...
+                    ['The sensitivities need the full column history and ' ...
+                     'the output policy "%s" discarded it.'], ...
+                    obj.Options.OutputSelection);
+            end
+            k = obj.storedRow(t, 'sensitivity');
             n = map.StateSize;
             S = [reshape(obj.Y(:, map.Parameter, k), n, []); ...
                 reshape(obj.Yv(:, map.Parameter, k), n, [])];
@@ -576,9 +588,32 @@ classdef Solution
     end
 
     methods (Access = private)
-        function k = nearestNode(obj, t)
-            %NEARESTNODE The stored node index closest to T.
-            [~, k] = min(abs(obj.T - t));
+        function k = storedRow(obj, t, what)
+            %STOREDROW The row stored AT time T, or a refusal that says why.
+            %   IT USED TO BE THE NEAREST ROW, whatever the distance: 1829 s
+            %   answered with 1800 s's matrix and a time outside the arc with
+            %   the matrix of its end, silently (decision D-166). The
+            %   tolerance is eval's - the roundoff of a node time - so a node
+            %   time one ulp off is the node, and nothing further is.
+            ends = sort([obj.T(1), obj.T(end)]);
+            tol = 4 * eps * max(abs(t), abs(obj.Grid.Step));
+            if t < ends(1) - tol || t > ends(2) + tol
+                error('gjToolbox:solution:outside', ...
+                    ['%s was asked for %.17g s, outside the arc [%.17g ' ...
+                     '%.17g]. The solution says nothing there and will not ' ...
+                     'pretend to.'], what, t, ends(1), ends(2));
+            end
+            [gap, k] = min(abs(obj.T - t));
+            if gap > tol
+                before = max(obj.T(obj.T < t));
+                after = min(obj.T(obj.T > t));
+                error('gjToolbox:solution:offNode', ...
+                    ['%s was asked for %.17g s, which is not a stored node: ' ...
+                     'the nodes either side are %.17g s and %.17g s. It ' ...
+                     'answers at the nodes a solution stores; between them ' ...
+                     'it would need each column''s acceleration history, ' ...
+                     'which is not stored.'], what, t, before, after);
+            end
         end
 
         function P = phiAt(obj, t)
@@ -589,8 +624,7 @@ classdef Solution
                      'history and the output policy discarded it.']);
             end
             map = obj.Columns;
-            n = map.StateSize;
-            k = obj.nearestNode(t);
+            k = obj.storedRow(t, 'stm');
             cols = [map.PhiR, map.PhiV];
             P = [obj.Y(:, cols, k); obj.Yv(:, cols, k)];
         end

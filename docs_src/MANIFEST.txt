@@ -18,7 +18,7 @@
 5ab392562fcc  46173-0117992390     471  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-60af6d720c69  07996-0648392597    8045  GJT_Integrator_Handover.md
+63ed4abf07ab  50886-0837218984    8159  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
 9e8caa98f7aa  64562-1829159756     402  buildfile.m
 ca17e5c4424a  10575-0797095978     123  csrc/gj_arc.c
@@ -74,7 +74,7 @@ e3b83b9b6762  00319-0085476533     380  tests/tPlan.m
 4ff2196ee0d4  55328-0054302664     362  tests/tReference.m
 8575e7ee5130  15829-1413742013     308  tests/tReseed.m
 0c1946ef5315  32572-1382225858     500  tests/tRunner.m
-0ff6a805bd19  60256-1019130750     302  tests/tSolution.m
+9a477eef2f41  09669-1272970261     372  tests/tSolution.m
 32f539a59d45  35205-1880038861     329  tests/tStartup.m
 46554c90594b  24689-1503345990     538  tests/tStep.m
 7c708f6ec82d  00717-1985046794     602  tests/tStormerCowell.m
@@ -93,7 +93,7 @@ e6f2f77fafc6  43728-0822609359     716  toolbox/+gjToolbox/Grid.m
 a8e14382ddda  15016-0299728913      75  toolbox/+gjToolbox/Phase.m
 fe365494af5d  12826-0592045865     191  toolbox/+gjToolbox/Plan.m
 f52ed15076bd  37806-1617059598     465  toolbox/+gjToolbox/Rat.m
-426baa6f5fa4  61736-0272390767     765  toolbox/+gjToolbox/Solution.m
+6eb4155d4efb  10731-1662303347     799  toolbox/+gjToolbox/Solution.m
 8f51306bcfe0  21227-0361041137     254  toolbox/+gjToolbox/VariationalSource.m
 1915c15be7a6  22708-0099940913     737  toolbox/+gjToolbox/altIrkGauss.m
 ea249be0c51c  56571-1601696438     474  toolbox/+gjToolbox/altStormerCowell.m
@@ -155,7 +155,7 @@ ae80a84fc16f  49374-1831567290     221  toolbox/doc/html/gjToolbox.Grid.html
 d331c8af51af  08646-0259273952      64  toolbox/doc/html/gjToolbox.Phase.html
 67c16b50e0f3  21576-0836869605      94  toolbox/doc/html/gjToolbox.Plan.html
 852ddaf0850e  52504-1245925205     111  toolbox/doc/html/gjToolbox.Rat.html
-92dff89f7d3e  13000-1726140740     186  toolbox/doc/html/gjToolbox.Solution.html
+55773f5375e9  39717-2016936216     192  toolbox/doc/html/gjToolbox.Solution.html
 c04ea5641653  20173-1120566935     107  toolbox/doc/html/gjToolbox.VariationalSource.html
 45bd52849b9a  04461-1299417774     285  toolbox/doc/html/gjToolbox.altIrkGauss.html
 27a416459476  38933-0911467358     168  toolbox/doc/html/gjToolbox.altStormerCowell.html

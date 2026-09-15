@@ -7014,6 +7014,8 @@ Tier A unless marked *read*.
 - `stm` and `sensitivity` take the nearest node without saying so, and accept
   times outside the arc. Measured: `stm(0, 1829)` is bit-identical to
   `stm(0, 1800)`, and `stm(0, 1e6)` on a `[0 3600]` arc returns `stm(0, 3600)`.
+  *(Fixed by D-166 and D-167, 5a.3o: refused by name. Phi between nodes is still
+  not available; it needs a stored column acceleration history.)*
 - `sensitivity` returns the carried columns, `[2n x carried]`, where its help
   promises `[2n x p]`. It does not reconstruct closed buckets through Phi as
   section 5.1 describes. Measured: 12 declared parameters, `sensitivity(1800)`
@@ -7213,6 +7215,118 @@ after the default `gjToolboxSetup()`, with the kernel built.
 - **A self-hosted runner can drop mid-gate**, and it looks like a red run. Read
   the step: a gate step with no `result :` line and a "lost communication"
   annotation is re-run, not debugged.
+
+---
+
+## 5a.3o THE TIMES `stm` AND `sensitivity` ACCEPT, D-166 to D-168
+## *(2026-09-15)*
+
+*This fixes the owed finding of 5a.3m that `stm` and `sensitivity` take the
+nearest node without saying so. D-166 was written before the code.*
+
+**D-166 `stm` AND `sensitivity` ANSWER AT THE NODES A SOLUTION STORES, AND
+REFUSE EVERY OTHER TIME, BY NAME.**
+
+*What is true today.* Both read the stored row nearest the time they are
+given. They check neither whether that row is at the time, nor whether the time
+lies inside the arc. Measured in the audit: `stm(0, 1829)` is bit-identical to
+`stm(0, 1800)`, and `stm(0, 1e6)` on a `[0 3600]` arc returns `stm(0, 3600)`.
+There is a second defect: on a run whose output policy kept no column history,
+`sensitivity` fails with MATLAB's index error, where `stm` names the policy.
+For a precise-orbit-determination partial evaluated at an observation epoch
+between nodes, the silence is the defect. The matrix belongs to a time up to
+h/2 away, and nothing says so. Rule R4 forbids exactly that.
+
+*Why refuse rather than interpolate.* Between nodes, Phi would come from the
+same interpolant `eval` uses, and that needs each column's ACCELERATION history.
+A Solution stores the acceleration of the trajectory column only (`A`), and the
+positions and velocities of every column (`Y`, `Yv`). Interpolating Phi
+therefore needs a new stored history and a memory decision of its own. That is
+a feature, not this fix. What this fix owes is that no time gets an answer that
+belongs to another time.
+
+*The rule.*
+1. A time outside the arc raises `gjToolbox:solution:outside`, the identifier
+   `eval` already uses, with the same tolerance: 4*eps*max(|t|, |h|) beyond
+   either end.
+2. A time inside the arc that is not a stored node raises a new
+   **`gjToolbox:solution:offNode`**, naming the two stored nodes either side.
+   "A stored node" is a row of `T` within the same tolerance - the roundoff of
+   a node time, not a snap. `1800 + eps(1800)` is 1800; 1829 is not.
+3. `sensitivity` on a run with no column history raises
+   `gjToolbox:solution:noHistory`, as `stm` does.
+4. Nothing else changes. At a stored node both return what they returned
+   before, bit for bit.
+
+*How it will be shown to work.* Two new `tSolution` tests, each run against
+the unchanged code first:
+- `stm`: an off-node time and an out-of-arc time are refused by name; node times
+  and a node time one ulp off still answer, and the answer is bit-identical to
+  the old one.
+- `sensitivity`: the same, plus the `noHistory` refusal on a `"final"` run.
+
+**D-167 WHAT WAS BUILT, WHAT THE TESTS WERE SHOWN TO CATCH, AND THE COUNT,
+WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
+
+*Built.*
+- `Solution`'s private `nearestNode` is replaced by `storedRow(t, what)`. It
+  refuses a time outside the arc (`outside`) and a time more than the node-time
+  tolerance from every stored row (`offNode`, naming the nodes either side),
+  and returns the row otherwise.
+- `stm` reads both of its times through it, and `sensitivity` its one.
+  `sensitivity` gains the `noHistory` guard `stm` already had.
+- The `Solution` help documents the stored-node requirement and the new
+  identifier. The reference page was regenerated on Tier A
+  (`make_doc_html.py --check`: 0 findings).
+
+*Two new tests*, in `tSolution`, with the fixtures `withStm` and
+`withParameters` (twelve declared parameters, three carried, Gp full width):
+- `tStmAnswersAtStoredNodesAndRefusesOtherTimes`.
+- `tSensitivityAnswersAtStoredNodesAndRefusesOtherTimes`.
+
+**Fault-injected, both ways.**
+- *Against the unchanged code* (`f3c878d`) both fail for the defect. `stm(0,
+  1829)`, `stm(1829, 0)`, `stm(0, 1e6)` and `stm(-60, 0)` threw nothing.
+  `sensitivity(1829)` and `sensitivity(1e6)` threw nothing. A `"final"` run's
+  `sensitivity` threw `MATLAB:badsubscript`. Their at-node assertions passed,
+  which is the rule's fourth clause holding before the change.
+- *The finished code with one mechanism removed*, `Solution.m` restored and
+  compared byte for byte after each:
+  - the off-node check: 2 of 2 fail;
+  - the outside-the-arc check: 2 of 2;
+  - `sensitivity`'s history guard: 1 of 2 (its own test).
+
+**Predicted before the gate:** `804 + 2 =` **806** default and `820 + 2 =`
+**822** `Full`; 35 of 35 classes; **226 files**; `TestRepository` **39** and
+the mirror suite **159**, both unchanged.
+
+**D-168 COMMIT `319ddd5` IS GREEN ON THE LOCAL TIER, BOTH TAG SETS, AND ON CI,
+AT EVERY PREDICTED COUNT.**
+
+*Local tier A.* MATLAB R2026a Update 4, `matlab -batch`, after the default
+`gjToolboxSetup()`, with the kernel built.
+- Default: `result : 806 / 806 passed, 0 failed, 0 incomplete`, `wall : 60.76
+  s`, `gate : GREEN`.
+- `Full`: `result : 822 / 822 passed, 0 failed, 0 incomplete`, `wall : 44.94 s`,
+  `gate : GREEN`.
+- Both: 226 files verified, 35 of 35 classes loaded, `native kernel : BUILT`,
+  warning inventory `none`.
+
+*CI, run 35005633014, same commit, first attempt.*
+- Static job: `manifest: OK`, `TestRepository` `Ran 39 tests`, and the mirror
+  suite `Ran 159 tests`.
+- MATLAB gate: `invoked : CI`, default tags, `result : 806 / 806 passed, 0
+  failed, 0 incomplete`, `wall : 99.83 s`, `gate : GREEN`. Also `manifest OK,
+  226 file(s) verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`,
+  `tSolution 14/14`.
+- The `Full` tier was not dispatched, for D-149's reason.
+
+**WHAT THE NEXT SESSION COULD BE WRONG FOR NOT READING.** `stm` and
+`sensitivity` now REFUSE a time that is not a stored node. A caller that asked
+for Phi at an observation epoch between nodes used to get the nearest node's
+matrix without a word, and now gets `gjToolbox:solution:offNode`, which names the
+nodes either side. Phi between nodes needs a stored column acceleration history,
+and that is owed as a feature.
 
 ---
 

@@ -8541,7 +8541,7 @@ AT EVERY PREDICTED COUNT.**
 
 ---
 
-## 5a.3v THE SMOOTHNESS MONITOR, D-193 and D-194
+## 5a.3v THE SMOOTHNESS MONITOR, D-193 to D-195
 ## *(2026-09-15)*
 
 *This fixes the item of D-185 that was only read: the smoothness monitor cannot
@@ -8745,6 +8745,42 @@ restored.
 **Predicted before the gate:** `822 + 5 =` **827** default and `838 + 5 =`
 **843** `Full`, all five in default tags. 35 of 35 classes; **227
 files**; `TestRepository` **39** and the mirror suite **159**, both unchanged.
+
+**D-195 COMMIT `977e422` IS GREEN ON THE LOCAL TIER, BOTH TAG SETS, AND ON CI,
+AT EVERY PREDICTED COUNT.**
+
+*Local tier A.* MATLAB R2026a Update 4, `matlab -batch`, after the default
+`gjToolboxSetup()`, with the kernel built.
+- Default: `result : 827 / 827 passed, 0 failed, 0 incomplete`, `wall : 53.81
+  s`, `gate : GREEN`.
+- `Full`: `result : 843 / 843 passed, 0 failed, 0 incomplete`, `wall : 44.73 s`,
+  `gate : GREEN`.
+- Both: 227 files verified, 35 of 35 classes loaded, `native kernel : BUILT`,
+  warning inventory `none`, `tGjPropagate 27/27`, `tLte 9/9`.
+  `tStormerCowell` is 21/21 by default and 22/22 in `Full`.
+
+*CI, run 35022123668, same commit, first attempt.*
+- Static job: `manifest: OK`, `TestRepository` `Ran 39 tests`, and the mirror
+  suite `Ran 159 tests`.
+- MATLAB gate: `invoked : CI`, `result : 827 / 827 passed, 0 failed, 0
+  incomplete`, `wall : 104.21 s`, `gate : GREEN`. Also `manifest OK, 227 file(s)
+  verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`.
+- The `Full` tier was not dispatched, for D-149's reason.
+
+**WHAT THE NEXT SESSION COULD BE WRONG FOR NOT READING.**
+- **`gjToolbox:propagate:discontinuity` can now be raised.** A caller whose
+  model has an undeclared step of about 1e-6 m/s^2 or more sees it, with the
+  first time; `Diagnostics.DiscontinuityTimes` has all of them. The cure is a
+  declared breakpoint, not a raised threshold.
+- **The monitor's reach is measured, not general.**
+  - It misses a step below an eccentric arc's own highest difference: 1e-7
+    m/s^2 at e >= 0.1, order 8, h = 60 s.
+  - It has not been run beyond e = 0.5, order 14 and h = 240 s. An arc
+    rougher than that can raise a false flag.
+  - A caller who sees one on a model with no discontinuity should raise
+    `Threshold` or `JumpRatio` on `coreSmoothness`, not switch it off.
+- **A new warning in any test is RED.** A test arc that raises the monitor
+  expects the warning, or carries a declared breakpoint.
 
 ---
 

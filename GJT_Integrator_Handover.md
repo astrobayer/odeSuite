@@ -7686,7 +7686,7 @@ step. D-174's third note, on CRLF rewrites, still holds.
 
 ---
 
-## 5a.3r WHAT AN OUTPUT SELECTION STORES, D-178 and D-179
+## 5a.3r WHAT AN OUTPUT SELECTION STORES, D-178 to D-180
 ## *(2026-09-15)*
 
 *This fixes the owed finding of 5a.3m that `OutputSelection` as an index vector
@@ -7836,6 +7836,44 @@ all clean. `TestRepository` ran 39 tests, OK.
 **Predicted before the gate:** `807 + 5 =` **812** default and `823 + 5 =`
 **828** `Full`. 35 of 35 classes; **226 files** (no file added); `TestRepository`
 **39** and the mirror suite **159**, both unchanged.
+
+**D-180 COMMIT `e08ffdf` IS GREEN ON THE LOCAL TIER, BOTH TAG SETS, AND ON CI,
+AT EVERY PREDICTED COUNT.**
+
+*Local tier A.* MATLAB R2026a Update 4, `matlab -batch`, after the default
+`gjToolboxSetup()`, with the kernel built.
+- Default: `result : 812 / 812 passed, 0 failed, 0 incomplete`, `wall : 55.26
+  s`, `gate : GREEN`.
+- `Full`: `result : 828 / 828 passed, 0 failed, 0 incomplete`, `wall : 45.86 s`,
+  `gate : GREEN`.
+- Both: 226 files verified, 35 of 35 classes loaded, `native kernel : BUILT`,
+  warning inventory `none`, `tSolution 16/16`, `tPlan 21/21`, `tGjOptions 10/10`.
+
+*CI, run 35012011697, same commit, first attempt.*
+- Static job: `manifest: OK`, `TestRepository` `Ran 39 tests`, and the mirror
+  suite `Ran 159 tests`.
+- MATLAB gate: `invoked : CI`, `result : 812 / 812 passed, 0 failed, 0
+  incomplete`, `wall : 100.68 s`, `gate : GREEN`. Also `manifest OK, 226 file(s)
+  verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`,
+  `tSolution 16/16`, `tPlan 21/21`, `tGjOptions 10/10`.
+- The `Full` tier was not dispatched, for D-149's reason.
+
+*The merge order, checked before this was written.* In a detached worktree at
+`main` (`e30e0c0`), the four branch heads were merged in order, each with a
+merge commit: #44 (`9fde393`), #45 (`5190454`), #46 (`ebf8ac6`), #47 (`e08ffdf`).
+Every merge was clean. Every result's tree was identical to the head just
+merged, and `make_manifest.py --check` passed at every step.
+
+**WHAT THE NEXT SESSION COULD BE WRONG FOR NOT READING.**
+- **`"nodes"` no longer keeps the column history**, so `stm` and `sensitivity`
+  on such a run refuse with `noHistory`. A caller who used `"nodes"` as a
+  synonym for `"all"` - it was one - needs `"all"`.
+- **An index vector lists grid nodes, not times.** Node k is at
+  `tspan(1) + k*h`.
+- **`"final"` is priced at one column now**, so a plan's `HistoryBytes` for it
+  is m times smaller than before.
+- **The collected history is the stored one**: code that reads
+  `propagate`'s internal history must go through `Plan.stored`.
 
 ---
 

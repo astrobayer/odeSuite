@@ -7022,7 +7022,7 @@ Tier A unless marked *read*.
   is 6 x 3.
 - `Options.Step` as an `[S x 2]` schedule is validated and then ignored: only
   `firstStep()` is read. Measured: `[60 3600; 30 7200]` gives 121 nodes, all
-  60 s apart, and no warning. *(Fixed by D-172 to D-176, 5a.3q. By the owner's
+  60 s apart, and no warning. *(Fixed by D-172 to D-177, 5a.3q. By the owner's
   ruling, D-175, `Step` is one scalar step size and anything else is refused by
   `Options`. A multi-step run is not owed.)*
 - `OutputSelection` as an index vector crashes in `corePlanLayout` with MATLAB's
@@ -7426,7 +7426,7 @@ with `gjToolbox:budget:exceeded` and the batch's warning.
 
 ---
 
-## 5a.3q A STEP SCHEDULE, D-172 to D-176
+## 5a.3q A STEP SCHEDULE, D-172 to D-177
 ## *(2026-09-15)*
 
 *This fixes the owed finding of 5a.3m that an `[S x 2]` `Options.Step` schedule
@@ -7650,6 +7650,34 @@ all clean.
 `tSegmentTableAndFirstStep` go; the renamed test replaces D-173's one for one.
 35 of 35 classes; **226 files**; `TestRepository` **39** and the mirror suite
 **159**, both unchanged.
+
+**D-177 COMMIT `53cfcae` IS GREEN ON THE LOCAL TIER, BOTH TAG SETS, AND ON CI,
+AT EVERY PREDICTED COUNT.**
+
+*Local tier A.* MATLAB R2026a Update 4, `matlab -batch`, after the default
+`gjToolboxSetup()`, with the kernel built.
+- Default: `result : 807 / 807 passed, 0 failed, 0 incomplete`, `wall : 54.67
+  s`, `gate : GREEN`.
+- `Full`: `result : 823 / 823 passed, 0 failed, 0 incomplete`, `wall : 45.79 s`,
+  `gate : GREEN`.
+- Both: 226 files verified, 35 of 35 classes loaded, `native kernel : BUILT`,
+  warning inventory `none`, `tPlan 19/19`, `tGjOptions 9/9`.
+
+*CI, run 35010830068, same commit, first attempt.*
+- Static job: `manifest: OK`, `TestRepository` `Ran 39 tests`, and the mirror
+  suite `Ran 159 tests`.
+- MATLAB gate: `invoked : CI`, `result : 807 / 807 passed, 0 failed, 0
+  incomplete`, `wall : 100.62 s`, `gate : GREEN`. Also `manifest OK, 226 file(s)
+  verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`,
+  `tPlan 19/19`, `tGjOptions 9/9`.
+- The `Full` tier was not dispatched, for D-149's reason.
+
+**WHAT THE NEXT SESSION COULD BE WRONG FOR NOT READING.** `Options.Step` is one
+number. Section 5's `[h, segmentEndTime]` schedule, D-172's reading of it and
+the two `Options` methods that served it are gone, by the owner's ruling
+(D-175). A caller who wants two step sizes runs two arcs, and those arcs cannot
+be joined: `append` refuses two steps, and `restart` continues at the stored
+step. D-174's third note, on CRLF rewrites, still holds.
 
 ---
 

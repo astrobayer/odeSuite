@@ -6181,13 +6181,13 @@ file every session saw.
 
 ---
 
-## 5a.3k EVENT LOCATION OVER THE WHOLE ARC, D-152 to D-155
+## 5a.3k EVENT LOCATION OVER THE WHOLE ARC, D-152 to D-156
 ## *(2026-09-15)*
 
 *D-152 records what was measured before anything moved, and freezes the scope.
 D-153 and D-154 were written BEFORE the code, as statements of what will be
 true, and the code is built to them; D-155 was written after the code and
-before the gate. D-148 and D-149 are held by the open
+before the gate, and D-156 is the verdicts. D-148 and D-149 are held by the open
 `.gitignore` pull request, which was still recording verdicts when this round
 began; D-150 and D-151 are left to it, so that neither pull request has to
 renumber the other's decisions. This section follows that one.*
@@ -6417,6 +6417,65 @@ and 22. By tag: contract 232 -> 236, unit 147 -> 148, which is +5 again. Declare
 five. **792 on the default tier and 808 on `Full`. 35 classes loaded, 226 files
 in the manifest** - no file was added or removed.
 
+**D-156 ALL FOUR TIERS ARE GREEN ON COMMIT `ddca67c`, AND ALL FOUR PREDICTIONS
+WERE EXACT.** Quoted from the verdict blocks.
+
+Local, Tier A, MATLAB R2026a Update 4, the kernel built by `buildtool mex` from
+this branch's `csrc/`. Default: `invoked : odeSuite branch ddca67c (PR #39), Tier
+A local, D-142 round, predicted 792`, `tags : unit property contract precision
+regression`, `result : 792 / 792 passed, 0 failed, 0 incomplete`, `wall : 51.46
+s`, `gate : GREEN`. `Full`: `result : 808 / 808 passed, 0 failed, 0 incomplete`,
+`wall : 42.48 s`, `gate : GREEN`.
+
+CI, MATLAB R2026a Update 5 on the runner `A8`, after `PASS mex: the gateway
+builds, loads, answers and evaluates.` Default, run 34939669030: `invoked : CI`,
+`result : 792 / 792 passed, 0 failed, 0 incomplete`, `wall : 97.29 s`, `gate :
+GREEN`, with the static job and the mirror green. `Full`, run 34939727368, same
+commit: `tags : ... perf`, `result : 808 / 808 passed, 0 failed, 0 incomplete`,
+`wall : 103.26 s`, `gate : GREEN`.
+
+All four: `226 file(s) verified`, 35 of 35 classes loaded, `WARNINGS : none`,
+`STATIC : OK`, `tEvents 12/12`, `tNative 22/22`. On both machines `tNative: the
+two kernels agree to 1.00 ulp` and `through propagate the engines agree to 1.00
+ulp`, against D-141's band of 2 - this round moved no stepping arithmetic, and
+the figure did not move. The decision-only commit `37bc4cb` had run green on CI
+at the old count, `787 / 787`, before any code, which is the baseline the five
+new tests are counted from.
+
+**`doc/theory.pdf` was built by `buildtool doc`** through the WSL route of D-146,
+from the edited `theory.tex`: `ok built doc/theory.pdf`, zero `undefined` in the
+log. The same task regenerated 65 reference pages, and exactly the three whose
+help blocks changed differ in content from what was committed. The PDF is not
+committed.
+
+**WHAT THE NEXT SESSION COULD BE WRONG FOR NOT READING.**
+
+* **D-142 is fixed by this branch and not yet merged.** `gjToolbox.propagate`
+  looks for events in every interval of the arc it reports, for both engines,
+  at one event-function call per node (D-153). A terminal event now stops a run
+  where it says it does, and costs up to one span of stepping again (D-154) -
+  a caller comparing `ForceEvals` between a terminal and a non-terminal run will
+  see it, and the plan's prediction does not.
+* **The numbering has a hole on purpose.** #38 holds D-148 and D-149, D-150 and
+  D-151 are left to it, and this section starts at D-152. Both pull requests
+  insert their section at the same place and regenerate the manifest, so the
+  one merged second needs those two files rebased: keep both sections, `5a.3j`
+  before `5a.3k`, and regenerate.
+* **A new Windows trap for the manifest.** `gjToolboxSetup()` - and so every gate
+  session - writes `toolbox/doc/html/custom_toolbox.json` (untracked) and
+  `toolbox/doc/html/helpsearch-v4_en/` (ignored), and `make_manifest.py` walks
+  both into the manifest, which then lists 228 files and fails CI's check.
+  Delete both before regenerating. The `.gitignore` of #38 does not cover the
+  first.
+* **A time event cannot test an interpolant.** Its located time is exact
+  whatever the polynomial says; D-155's F3 passed the stencil test until the
+  located STATE was checked. A future event test on a new formulation should
+  check the state against an oracle, not only the time.
+* **Still owed, each for a round of its own:** the `tStep` MEX-ceiling column
+  (D-109), the D-100 lint rule; and events for `altStormerCowell` and
+  `altIrkGauss`, which refuse `Events` by name - the scan form of `coreEvents`
+  is what either would use, given a window per step.
+
 ---
 
 ## 5a.4 Errata found while building L0
@@ -6516,7 +6575,7 @@ in the manifest** - no file was added or removed.
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ◐ **L9.5 work-precision GREEN on CI 2026-09-11 (677 / 677), the rest waits on L8** · `gjToolbox.workPrecision` + tWorkPrecision 21 tests, `buildtool bench` is live · decisions D-80, D-81 · the other five components need the alternative integrators they compare against |
 | **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |
 | **#31.4** | The native binding | - | ☑ **GREEN on BOTH CI tiers AND BOTH LOCAL TIERS 2026-09-14 on `371b0ac`, D-145 and D-147**: CI default `787 / 787` (run 34895623820) and `Full` `803 / 803` (run 34895661530); local default `787 / 787` and `Full` `803 / 803`; all four `gate : GREEN` and all four predicted exactly (D-144); 35 of 35 classes, 226 files · decisions D-132 to D-147 (§5a.3i) · `Binding = "native"` steps every span of a run in C, per run and never per span (D-134); the C step reports the predictor-corrector gap and the contraction factor (D-135); the budget is charged with what the kernel spent (D-136); `Plan.Engine` (D-137); Encke, variational, `OutputFcn`, `"auto"` and a finite `Budget` ceiling refused by name · `gjToolbox.coreStepNative`, `tests/nativeJ2Source.m`, `tNative` 9 -> 22 · every new check fault-injected, and the unbuilt branches run for the first time anywhere (D-143) · **the first local verdict since `c339f50`, on `main` `ec3b112` before the round: `773 / 773` and `789 / 789` (D-132)** · the ulp band from 8 to 2 on an association experiment, holding at 1.00 on both machines (D-141, D-147) · **`doc/theory.pdf` built through `buildtool doc` with a real `pdflatex` for the first time, D-105 discharged (D-146)** · **findings, not fixed here: `propagate` locates events only in the last step of each segment (D-142); `.gitignore` trailing comments disable six patterns (D-147); the mirror's Kepler round trip fails under Windows Python (D-144)** · still owed: the `tStep` MEX-ceiling column (D-109, five observations), the D-100 lint rule |
-| **D-142** | Events over the whole arc | - | ◐ **BUILT 2026-09-15, verdicts OWED** · decisions D-152 to D-155 (§5a.3k), PR #39 · `propagate` examines every interval of the reported arc - startup, stepped spans, restart stencils - once per node and identically for both engines (D-153); a terminal event ends the run at the node closing its step, the span stepped again and charged (D-154) · `coreEvents` scan form, `tEvents` 7 -> 12 · every new test fails on `main`, and eight planted defects each fire (D-155) · **predicted: 792 default, 808 `Full`, 35 classes, 226 files** |
+| **D-142** | Events over the whole arc | - | ☑ **GREEN on BOTH CI tiers AND BOTH LOCAL TIERS 2026-09-15 on `ddca67c`, D-156**: CI default `792 / 792` (run 34939669030) and `Full` `808 / 808` (run 34939727368); local default `792 / 792` and `Full` `808 / 808`; all four `gate : GREEN` and all four predicted exactly (D-155); 35 of 35 classes, 226 files · decisions D-152 to D-156 (§5a.3k), PR #39, **not yet merged** · `propagate` examines every interval of the reported arc - startup, stepped spans, restart stencils - once per node and identically for both engines (D-153); a terminal event ends the run at the node closing its step, the span stepped again and charged (D-154) · `coreEvents` scan form, `tEvents` 7 -> 12 · every new test fails on `main`, and eight planted defects each fire, one of them only after its test was strengthened (D-155) · events cost x1.03 on the MATLAB engine and x1.63 on the native one, one day at 60 s (D-155) |
 | **#31.3** | The comparison instrument | - | ☑ **GREEN on BOTH CI tiers 2026-09-14 on `04237c0`, D-129, and again on `2f5678e` after the band moved, D-131**: default `773 / 773`, `Full` `789 / 789`, all four predicted exactly; merged as #36 · the gate reports the kernel and does not demand it (D-122); one J2 test model in `csrc/gj_model.h` (D-123); `gj_stepper('model')` returns the entry struct (D-124) and `'accel'` evaluates one (D-125); `gjToolbox.nativeState`, the one place the ring conventions meet (D-126); what the comparison may claim (D-127) · the first run counted 773 and was NOT green, on a leaked warning identifier (D-128) · **the two kernels agree to 1.00 ulp over 200 steps, and the band went from 64 to 8 (D-130)** · the local MATLAB verdict stayed owed until D-132 · *this row was missing from the tracker until round 4 added it* |
 | **#31.2** | Native stepping core | - | ☑ **GREEN on BOTH CI tiers 2026-09-14 on `9e31bb0`, D-121**: default `767 / 767`, `Full` `783 / 783`, both `gate : GREEN`, both predicted exactly; 35 of 35 classes; **the MEX gateway compiled, linked and loaded on its first attempt anywhere** · the local MATLAB verdict stays owed · `gj_step` obeys a refusal and commits a step whole or not at all (D-116); `csrc/gj_arc.{h,c}` the arc driver in plain C, gated by the mirror with a bare compiler (D-118); `csrc/gj_stepper_mex.c` the gateway, the only blind code, type-checked against a stub `mex.h` (D-119); `gjToolbox.nativeStepper`, `buildtool mex`, and a CI step that builds it before the gate · 6 new mirror tests, 3 in the new `tNative` · **both kernel changes cost NO arithmetic, measured bitwise** · **the gate's policy for an unbuilt tree is deliberately unsettled, D-120** · **count predicted at 767 default (764 + 3) and 783 `Full` (780 + 3), 35 classes, mirror 148 (measured)** |
 | **#31.1** | Native force-model contract | - | ☑ **GREEN on BOTH CI tiers 2026-09-14 on `8d9c5e8`, D-115**: default `764 / 764`, `Full` `780 / 780`, both `gate : GREEN`, both predicted exactly; merged as #34 · `csrc/gj_native.h` (the ABI: one versioned entry struct, status codes, one validation rule both halves compile, lifetime and `parfor`), `csrc/gj_conform.c` (a force model written against it, driven through `gj_step`, 5 mirror tests), `DynamicsSource.NativeEntry` + `NativeAbiVersion` + `checkNativeEntry`, `Binding = "native"` admitted and refused (6 tests in tGjDynamics) · decisions D-110 to D-114 · **the contract adds no arithmetic, measured BITWISE against `gj_check`** · `csrc/` now in the manifest, 214 files · **round 2 is the MEX stepper and CI can gate it: the self-hosted Windows runner has a `mex` compiler** · **count predicted at 764 default (758 + 6) and 780 `Full` (774 + 6), mirror 144 (139 + 5, measured)** |

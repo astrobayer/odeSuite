@@ -7041,6 +7041,89 @@ Tier A unless marked *read*.
 
 ---
 
+## 5a.3n THE "interpolate" BREAKPOINT, D-163
+## *(2026-09-15)*
+
+*This change fixes two of the owed findings of 5a.3m, in one change on purpose:
+the crash of a declared `"interpolate"` breakpoint, and the positional pairing
+of reseed modes with boundaries. D-163 records the measurement and the rule, and
+was written before the code.*
+
+**D-163 AT A BOUNDARY WHERE THE STEP DOES NOT CHANGE, `"interpolate"` CARRIES
+THE TABLE, AT NO COST, AND EVERY BOUNDARY IS RESEEDED THE WAY THE BREAKPOINT AT
+ITS NODE SAYS.**
+
+*Why the two findings are one change.* Today a declared `"interpolate"`
+breakpoint crashes the run: `propagate` asks `coreReseed` for that mode without
+the `NewGrid` it requires. The positional pairing hands a `"restart"` boundary
+another breakpoint's mode - on a backward arc, or after a breakpoint the startup
+already covers - and at present that mode is `"interpolate"`, which crashes too.
+Fix the crash alone and the same pairing silently carries a genuine
+discontinuity across without restarting. A loud defect would become a quiet
+one, so the pairing is fixed in the same change.
+
+*What `"interpolate"` can mean at an unchanged step, measured first.* It was
+specified for a STEP-SIZE CHANGE (L4.7 of section 5): evaluate the old solution's
+interpolant at the new stencil's nodes, evaluate the model there, seed the sums.
+D-103 gave the same name to a model boundary where only the tabulation changes.
+A run in this toolbox has one grid and one step, so every such boundary is one
+where the step does not change. There, the new stencil's nodes are the stored
+nodes, the interpolant through them returns the stored states, and the model
+evaluated at those states returns the accelerations the table already holds.
+
+Measured on Tier A at order 8, h = 60 s, boundary at 3600 s, end at 7200 s.
+`coreReseed("interpolate")` was run on a same-step grid whose node 0 is the
+boundary, against `carry` and `restart`, and each was compared with the same arc
+integrated at h/8 with a restart at the boundary:
+
+| model | `"interpolate"` | `carry` | `restart` |
+|---|---|---|---|
+| two-body | 9 evaluations; 4.2e-9 m from `carry`; 6.21e-5 m from the reference | 0 evaluations; 6.21e-5 m | 86 evaluations; 6.61e-5 m |
+| two-body plus a kink at 3600 s (a ramp of 1e-7 m/s^2 per 600 s) | 9; 1.1e-8 m from `carry`; 1.53e-4 m | 0; 1.53e-4 m | 86; 6.6e-5 m |
+
+**`"interpolate"` at an unchanged step buys nothing `carry` does not.** It lands
+within 1e-8 m of `carry`, four orders inside the integration error, and spends
+nine evaluations to get there. What a kink in the acceleration costs,
+`"interpolate"` does not recover either: `restart` does, by a factor of 2.3 at
+this amplitude. So the source's choice is between "continuous enough - carry the
+table" and "restart". The name stays, because it is the interface's and the
+source's word for "this boundary is continuous".
+
+*The rule.*
+1. **`propagate` executes a same-step `"interpolate"` as `carry`**: no work,
+   and the sums carry across exactly. The plan still records the kind the
+   source declared.
+2. **The budget prices it at 0.** `corePlanLayout` charged `M` per
+   `"interpolate"`, which was the cost of a reseed that is never run. A
+   step-size change is the only place the interpolating reseed does work, and
+   no plan has one while `Options.Step` schedules stay unread (the owed finding
+   of 5a.3m).
+3. **Each boundary takes the mode of the breakpoint AT ITS NODE**, looked up
+   by node index, not by position. A boundary with no breakpoint - the end of
+   the arc - takes `carry`.
+4. **`coreReseed("interpolate")` refuses a `NewGrid` whose node 0 is not the
+   boundary**, or whose epoch differs, with the `gjToolbox:reseed:grid` its help
+   already documents for that case. That precondition is what makes its
+   `state.Node = 0` right, and today it is not checked. `tReseed`'s step-change
+   fixture builds its new grid from 0 rather than at the boundary, and is
+   corrected to the axis (D-159).
+
+*How it will be shown to work.*
+- `tGjPropagate`: a run declaring an `"interpolate"` breakpoint completes,
+  spends the same evaluations and ends in the same bits as the same run with no
+  breakpoint.
+- `tGjPropagate`: a backward arc with a restart breakpoint, an interpolate
+  breakpoint and one inside the startup restarts exactly at the restart
+  breakpoint's node. That is read from where the Runge-Kutta half-steps of its
+  startup fell, with the mock recording every time. Against positional pairing,
+  put back, it must fail.
+- `tReseed`: a `NewGrid` not starting at the boundary is refused.
+- `tPlan`'s budget identity is updated: an `"interpolate"` boundary is priced
+  at 0, and the saving is the whole startup.
+- Every new test is run against the unchanged code first.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

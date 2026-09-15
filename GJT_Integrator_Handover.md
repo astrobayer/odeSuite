@@ -7027,7 +7027,8 @@ Tier A unless marked *read*.
   `Options`. A multi-step run is not owed.)*
 - `OutputSelection` as an index vector crashes in `corePlanLayout` with MATLAB's
   own "SWITCH expression must be a scalar". Neither `"nodes"` nor an index list
-  is applied when the Solution is assembled.
+  is applied when the Solution is assembled. *(Fixed by D-178 and D-179,
+  5a.3r.)*
 - *Read (D-178, 5a.3r):* `Plan.summary` prints `MemoryEstimate.TotalBytes` as
   "peak memory", and it counts the stored history and the stencil only. A run
   also holds the stepper's full buffer for the span it is stepping, which for an
@@ -7685,7 +7686,7 @@ step. D-174's third note, on CRLF rewrites, still holds.
 
 ---
 
-## 5a.3r WHAT AN OUTPUT SELECTION STORES, D-178
+## 5a.3r WHAT AN OUTPUT SELECTION STORES, D-178 and D-179
 ## *(2026-09-15)*
 
 *This fixes the owed finding of 5a.3m that `OutputSelection` as an index vector
@@ -7762,6 +7763,79 @@ first:
 - `tPlan`: the index beyond the arc refused at zero evaluations, and
   `HistoryBytes` for each selection.
 - `tGjOptions`: each index-vector shape rule 5 refuses.
+
+**D-179 WHAT WAS BUILT, WHAT THE TESTS WERE SHOWN TO CATCH, AND THE COUNT,
+WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
+
+*Built.*
+- **`Plan.stored(nodes)`** returns the rows a history keeps and whether it keeps
+  the column history. It delegates to a hidden static `Plan.storedBy(policy,
+  nodes)`, which `corePlanLayout` also uses to price the history before the Plan
+  exists. There is one rule and no copy of it.
+- **`corePlanLayout`**
+  - An index vector becomes `Selection = "index"` with its nodes, and a node
+    above N raises `gjToolbox:plan:outputSelection`.
+  - `"all"` and `"nodes"` both name every node.
+  - `MemoryEstimate.HistoryBytes` counts one column wherever the rule keeps no
+    column history. *That is `"final"` as well as `"nodes"`: D-178's rule 8 said
+    m columns for `"final"`, but `"final"` has kept no column history since
+    before this change, so as built it is priced at one column (504 bytes
+    become 72 in the measured case).*
+- **`Options`** accepts an index vector only if it is a non-empty, real vector
+  of finite, non-negative integers, strictly increasing. Its help says what each
+  selection keeps.
+- **`propagate`**
+  - `iCollect` asks `plan.stored` about the rows held so far plus the new span's.
+    It copies the held rows only when the rule drops one, which only `"final"`
+    does, and appends only the new rows it keeps, with one column when the
+    column history is not kept.
+  - The startup's (or the join node's) history is collected through the same
+    function.
+  - `iAssemble` selects nothing a second time.
+- **`altStormerCowell`** records the node of every row and applies `plan.stored`
+  when it builds the Solution. **`altIrkGauss`** applies it to rows 0..steps and
+  keeps its whole history for the dense output.
+- **`Solution`**
+  - Its `noHistory` messages name the policy through a new `iSelectionText`:
+    `%s` had turned an index vector into control characters.
+  - The `Y` property says which policies leave it empty.
+- **Help.** `corePlan` and `corePlanLayout` document the new identifier. The
+  reference pages of the changed files were regenerated.
+
+*Five new tests*, as D-178 said. `tSolution` also gains a selection argument on
+`withStm`, whose default keeps every existing call as it was.
+- `tSolution.tEachOutputSelectionStoresWhatItNames` (contract)
+- `tSolution.tEveryIntegratorKeepsTheSameSelection` (contract)
+- `tPlan.tAnOutputIndexBeyondTheArcIsRefused` (contract)
+- `tPlan.tTheMemoryEstimateCountsWhatThePolicyStores` (unit)
+- `tGjOptions.tABadlyShapedOutputIndexIsRefused` (contract)
+
+**Fault-injected, both ways**, on the 177 tests of `tSolution`, `tPlan`,
+`tGjOptions`, `tGjPropagate`, `tStormerCowell`, `tIrkGauss`, `tBatch`,
+`tEvents`, `tEncke` and `tNative`:
+- *Against the unchanged code* (the merged tree `14bff20`, with the tests
+  added): all 5 new tests fail, and none of the other 172.
+- *On the finished code*, one mechanism at a time, each file restored and
+  compared byte for byte afterwards:
+  - `propagate` collecting every row and column again: 2 of 5 new fail (both
+    `tSolution` tests). `tFinalOnlyDegradesWithAClearError` fails with them.
+  - The rule keeping every row for an index vector: 2 of 5.
+  - `altIrkGauss` ignoring the rule's rows: 1 of 5,
+    `tEveryIntegratorKeepsTheSameSelection`.
+  - The planner not checking the last index: 1 of 5,
+    `tAnOutputIndexBeyondTheArcIsRefused`.
+  - The memory estimate keeping m columns for `"nodes"` and `"final"`: 1 of 5,
+    `tTheMemoryEstimateCountsWhatThePolicyStores`.
+  - `Options` accepting any numeric selection: 1 of 5,
+    `tABadlyShapedOutputIndexIsRefused`.
+- *The finished code*: 0 of 177.
+
+*Static, on Tier A:* manifest, `doc_sync`, `sync_header` and the help-page check
+all clean. `TestRepository` ran 39 tests, OK.
+
+**Predicted before the gate:** `807 + 5 =` **812** default and `823 + 5 =`
+**828** `Full`. 35 of 35 classes; **226 files** (no file added); `TestRepository`
+**39** and the mirror suite **159**, both unchanged.
 
 ---
 

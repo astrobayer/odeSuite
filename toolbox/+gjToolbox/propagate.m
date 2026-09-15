@@ -317,7 +317,7 @@ end
 % NODES IS THE RECORD OF WHICH GRID NODE EACH ROW IS, taken from the kernel's
 % own integer indices rather than recovered from T. Every Solution method maps
 % rows to nodes through it; none may assume that row 1 is node 0 (D-159).
-history = struct('T', [], 'R', [], 'V', [], 'A', [], 'Y', [], 'Yv', [], ...
+history = struct('T', zeros(0, 1), 'R', [], 'V', [], 'A', [], ...
     'Nodes', zeros(0, 1));
 
 % THE STARTUP'S OWN NODES ARE PART OF THE ARC (decision D-56). The stepper
@@ -349,11 +349,9 @@ if isempty(resume)
         [evt, scan, terminal] = iLocate(evt, scan, opts.Events, encke, ...
             state, iStencilSpan(stencil, true(1, startupNodes)), C, grid);
     end
-    history.T = arrayfun(@(k) grid.offset(k), stencil.Offsets(:));
-    history.R = stencil.R;
-    history.V = stencil.V;
-    history.A = stencil.A;
-    history.Nodes = stencil.Offsets(:);
+    first = struct('T', arrayfun(@(k) grid.offset(k), stencil.Offsets(:)), ...
+        'R', stencil.R, 'V', stencil.V, 'A', stencil.A, ...
+        'Nodes', stencil.Offsets(:));
 else
     startupNodes = 1;
     if watching
@@ -362,16 +360,16 @@ else
     end
     % THE NEWEST COLUMN OF THE WINDOW IS THE JOIN NODE'S ACCELERATION: Slot
     % is the 1-based column of the newest node, whatever the rotation.
-    history.T = grid.offset(state.Node);
-    history.R = state.R;
-    history.V = state.V;
-    history.A = reshape(state.Aw(:, state.Slot), state.n, state.m);
-    history.Nodes = state.Node;
+    first = struct('T', grid.offset(state.Node), 'R', state.R, ...
+        'V', state.V, ...
+        'A', reshape(state.Aw(:, state.Slot), state.n, state.m), ...
+        'Nodes', state.Node);
 end
 if ~isempty(encke)
-    [history.R, history.V, history.A] = encke.toTotal(history.R, ...
-        history.V, history.A, history.T(:).');
+    [first.R, first.V, first.A] = encke.toTotal(first.R, first.V, first.A, ...
+        first.T(:).');
 end
+history = iCollect(history, first, plan);
 
 worstTheta = 0;
 lteMax = 0;
@@ -442,7 +440,7 @@ for b = 1:numel(boundaries)
             [out.R, out.V, out.A] = encke.toTotal(out.R, out.V, out.A, ...
                 out.T(:).');
         end
-        history = iCollect(history, out, grid);
+        history = iCollect(history, out, plan);
         worstTheta = max(worstTheta, out.Theta);
         lteMax = max(lteMax, out.LteMax);
         lteSum = lteSum + out.LteMean * max(out.Steps, 1);
@@ -501,7 +499,7 @@ for b = 1:numel(boundaries)
                 [out2.R, out2.V, out2.A] = encke.toTotal(out2.R, ...
                     out2.V, out2.A, out2.T(:).');
             end
-            history = iCollect(history, out2, grid);
+            history = iCollect(history, out2, plan);
         end
     end
 end
@@ -548,13 +546,38 @@ end
 end
 
 % =========================================================================
-function history = iCollect(history, out, grid)                   %#ok<INUSD>
-%ICOLLECT Append one segment's history.
-history.T = [history.T; out.T(:)];
-history.R = cat(3, history.R, out.R);
-history.V = cat(3, history.V, out.V);
-history.A = cat(3, history.A, out.A);
-history.Nodes = [history.Nodes; out.Nodes(:)];
+function history = iCollect(history, out, plan)
+%ICOLLECT Append one span's history, keeping only what the plan stores.
+%   THE OUTPUT POLICY IS APPLIED HERE, SPAN BY SPAN (decision D-178), by
+%   gjToolbox.Plan.stored - so what is carried from one span to the next is
+%   the stored history and not the arc's, and the Solution is built from it
+%   with no second selection. The rule is asked about every row held so far
+%   and the new ones: rows already kept stay kept for "all", "nodes" and an
+%   index vector, and are not copied again; "final" keeps only the newest.
+%   The stepper's buffer for the span in hand is still full - that is the
+%   owed peak-memory item of 5a.3m, not something this function can see.
+old = numel(history.Nodes);
+[rows, columns] = plan.stored([reshape(history.Nodes, 1, []), ...
+    reshape(out.Nodes, 1, [])]);
+if ~all(rows(1:old))
+    keep = rows(1:old);
+    history.T = history.T(keep);
+    history.R = history.R(:, :, keep);
+    history.V = history.V(:, :, keep);
+    history.A = history.A(:, :, keep);
+    history.Nodes = history.Nodes(keep);
+end
+take = rows(old + 1:end);
+if columns
+    width = ':';
+else
+    width = 1;
+end
+history.T = [history.T; reshape(out.T(take), [], 1)];
+history.R = cat(3, history.R, out.R(:, width, take));
+history.V = cat(3, history.V, out.V(:, width, take));
+history.A = cat(3, history.A, out.A(:, width, take));
+history.Nodes = [history.Nodes; reshape(out.Nodes(take), [], 1)];
 end
 
 % =========================================================================
@@ -608,17 +631,15 @@ Atraj = reshape(history.A(:, 1, :), n, []).';
 T = history.T;
 nodes = history.Nodes;
 
-if plan.OutputPolicy.Selection == "final"
-    Rtraj = Rtraj(end, :);
-    Vtraj = Vtraj(end, :);
-    Atraj = Atraj(end, :);
-    T = T(end);
-    nodes = nodes(end);
-    Y = [];
-    Yv = [];
-else
+% THE HISTORY IS ALREADY THE STORED ONE (decision D-178): iCollect applied the
+% plan's output policy as it went, so nothing is selected a second time here.
+[~, columns] = plan.stored(reshape(nodes, 1, []));
+if columns
     Y = history.R;
     Yv = history.V;
+else
+    Y = [];
+    Yv = [];
 end
 
 % THE RING BUFFER TRAVELS AS IT IS, ROTATION INCLUDED. The canonical

@@ -46,6 +46,10 @@ function plan = corePlanLayout(dyn, grid, opts)
 %                                       once (decision D-134).
 %     gjToolbox:plan:gradient           Variational without a gradient.
 %     gjToolbox:plan:outputTimes        An output time is outside the span.
+%     gjToolbox:plan:outputSelection    An OutputSelection index vector
+%                                       names a node beyond the arc's last,
+%                                       N. Raised before any force
+%                                       evaluation (decision D-178).
 %     gjToolbox:plan:budget             The prediction exceeds
 %                                       opts.MaxForceEvals, with the
 %                                       breakdown by phase.
@@ -386,17 +390,26 @@ end
 % =========================================================================
 function policy = iOutputPolicy(grid, opts)
 %IOUTPUTPOLICY Which nodes are stored and which times are interpolated.
+%   AN INDEX VECTOR IS A LIST OF GRID NODES (decision D-178). gjToolbox.Options
+%   has checked that it is non-negative integers, strictly increasing; whether
+%   its nodes exist depends on the grid, so that is checked here. The switch
+%   below used to receive the vector itself and die in MATLAB's own
+%   badSwitchExpression, whatever the vector held.
 selection = opts.OutputSelection;
-switch selection
-    case "all"
-        nodes = 0:grid.N;
-    case "final"
-        nodes = grid.N;
-    case "nodes"
-        nodes = 0:grid.N;
-    otherwise
-        nodes = selection;
-        selection = "index";
+if isnumeric(selection)
+    nodes = reshape(double(selection), 1, []);
+    selection = "index";
+    if nodes(end) > grid.N
+        error('gjToolbox:plan:outputSelection', ...
+            ['OutputSelection names node %d, and this arc''s nodes are ' ...
+             '0..%d (%d steps of %.17g s). An index vector lists grid ' ...
+             'nodes, not times.'], nodes(end), grid.N, grid.N, grid.Step);
+    end
+elseif selection == "final"
+    nodes = grid.N;
+else
+    % "all" and "nodes" both name every node; they differ in the columns.
+    nodes = 0:grid.N;
 end
 
 times = opts.OutputTimes(:).';
@@ -461,10 +474,17 @@ function memory = iMemory(n, map, policy, order)
 %
 %   Three arrays are kept per stored node - position, velocity and
 %   acceleration - and the working state is the stencil plus a handful of
-%   scratch copies.
+%   scratch copies. A policy that keeps no column history keeps one column
+%   of them, and gjToolbox.Plan.storedBy is the rule that says which
+%   (decision D-178); "nodes" used to be priced as "all".
 bytesPerDouble = 8;
 stored = numel(policy.Nodes);
-historyBytes = 3 * stored * n * map.Columns * bytesPerDouble;
+[~, keepsColumns] = gjToolbox.Plan.storedBy(policy, policy.Nodes);
+columns = map.Columns;
+if ~keepsColumns
+    columns = 1;
+end
+historyBytes = 3 * stored * n * columns * bytesPerDouble;
 stateBytes = (order + 5) * n * map.Columns * bytesPerDouble;
 memory = struct('HistoryBytes', historyBytes, 'StateBytes', stateBytes, ...
     'TotalBytes', historyBytes + stateBytes);

@@ -146,6 +146,76 @@ classdef tSolution < matlab.unittest.TestCase
                 'gjToolbox:solution:noHistory');
         end
 
+        function tEachOutputSelectionStoresWhatItNames(tc)
+            % [CONTRACT] D-178. "nodes" used to store and price exactly what
+            %   "all" did, and an index vector crashed the planner with
+            %   MATLAB's own badSwitchExpression. A selection chooses what is
+            %   KEPT and never what is computed, so every stored row is the
+            %   "all" run's row at its node, to the bit.
+            full = tSolution.withStm("all");
+            nodes = tSolution.withStm("nodes");
+            some = tSolution.withStm([0 30 60]);
+            last = tSolution.withStm("final");
+
+            tc.verifyEqual(nodes.Nodes.', 0:60);
+            tc.verifyEqual([nodes.R, nodes.V, nodes.A], ...
+                [full.R, full.V, full.A], 'AbsTol', 0);
+            tc.verifyEmpty(nodes.Y, '"nodes" kept the column history');
+            tc.verifyEmpty(nodes.Yv, '"nodes" kept the column history');
+            tc.verifyEqual(nodes.eval(1830), full.eval(1830), 'AbsTol', 0);
+            tc.verifyError(@() nodes.stm(0, 1800), ...
+                'gjToolbox:solution:noHistory');
+
+            rows = [1 31 61];
+            tc.verifyEqual(some.Nodes.', [0 30 60]);
+            tc.verifyEqual(some.T.', [0 1800 3600], 'AbsTol', 0);
+            tc.verifyEqual([some.R, some.V, some.A], ...
+                [full.R(rows, :), full.V(rows, :), full.A(rows, :)], ...
+                'AbsTol', 0);
+            tc.verifyEqual(some.Y, full.Y(:, :, rows), 'AbsTol', 0);
+            tc.verifyEqual(some.Yv, full.Yv(:, :, rows), 'AbsTol', 0);
+            tc.verifyEqual(some.stm(0, 1800), full.stm(0, 1800), 'AbsTol', 0);
+            tc.verifyError(@() some.stm(0, 1200), ...
+                'gjToolbox:solution:offNode');
+            tc.verifyError(@() some.eval(1800), ...
+                'gjToolbox:solution:noHistory');
+
+            tc.verifyEqual(last.Nodes, 60);
+            tc.verifyEqual(last.R, full.R(end, :), 'AbsTol', 0);
+            tc.verifyEmpty(last.Y);
+        end
+
+        function tEveryIntegratorKeepsTheSameSelection(tc)
+            % [CONTRACT] One rule, Plan.stored, applied by every integrator
+            %   (D-178). Each handled "final" in its own copy of the same
+            %   lines and stored "nodes" as "all", and none reached an index
+            %   vector at all.
+            two = gjToolbox.referenceTwoBody();
+            v0 = tSolution.velocity();
+            runs = {
+                @(opts) gjToolbox.propagate(two, [0 600], tSolution.R0, ...
+                    v0, opts)
+                @(opts) gjToolbox.altStormerCowell(two, [0 600], ...
+                    tSolution.R0, v0, opts)
+                @(opts) gjToolbox.altIrkGauss(two, [0 600], tSolution.R0, ...
+                    v0, 4, opts)
+                };
+            for c = 1:numel(runs)
+                what = func2str(runs{c});
+                full = runs{c}(gjToolbox.Options(Step = 60));
+                some = runs{c}(gjToolbox.Options(Step = 60, ...
+                    OutputSelection = [0 5 10]));
+                nodes = runs{c}(gjToolbox.Options(Step = 60, ...
+                    OutputSelection = "nodes"));
+                tc.verifyEqual(some.Nodes.', [0 5 10], what);
+                tc.verifyEqual(some.R, full.R([1 6 11], :), 'AbsTol', 0, what);
+                tc.verifyEqual(some.Y, full.Y(:, :, [1 6 11]), 'AbsTol', 0, ...
+                    what);
+                tc.verifyEqual(nodes.R, full.R, 'AbsTol', 0, what);
+                tc.verifyEmpty(nodes.Y, what);
+            end
+        end
+
         function tImmutability(tc)
             % [CONTRACT] Construct once, in gjToolbox.propagate.
             sol = tSolution.arc("all");
@@ -332,11 +402,15 @@ classdef tSolution < matlab.unittest.TestCase
                 [0 3600], tSolution.R0, tSolution.velocity(), opts);
         end
 
-        function sol = withStm()
+        function sol = withStm(selection)
             %WITHSTM A one-hour two-body arc carrying the transition matrix.
+            arguments
+                selection = "all"
+            end
             sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
                 [0 3600], tSolution.R0, tSolution.velocity(), ...
-                gjToolbox.Options(Order = 8, Step = 60, Variational = "stm"));
+                gjToolbox.Options(Order = 8, Step = 60, Variational = "stm", ...
+                OutputSelection = selection));
         end
 
         function sol = withParameters(selection)

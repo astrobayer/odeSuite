@@ -155,6 +155,31 @@ classdef tGjOptions < matlab.unittest.TestCase
             end
         end
 
+        function tABadlyShapedOutputIndexIsRefused(tc)
+            % [CONTRACT] An index vector names grid nodes: non-negative
+            %   integers, strictly increasing, at least one (D-178). Any
+            %   numeric array used to be accepted, and then crashed the
+            %   planner in MATLAB's own badSwitchExpression.
+            bad = {
+                zeros(1, 0)        % no node at all
+                [0 30 30]          % a repeated node
+                [30 0]             % out of order
+                [0 1.5]            % not a node
+                [-1 0]             % before the arc
+                [0 NaN]            % not a number
+                [0 30; 60 90]      % not a vector
+                };
+            for c = 1:numel(bad)
+                tc.verifyError(@() gjToolbox.Options( ...
+                    OutputSelection = bad{c}), 'gjToolbox:options:value', ...
+                    mat2str(bad{c}));
+            end
+            for good = {[0 30 60], 60, [0; 30; 60]}
+                tc.verifyEqual(gjToolbox.Options( ...
+                    OutputSelection = good{1}).OutputSelection, good{1});
+            end
+        end
+
         function tZonedEpochIsRefused(tc)
             % [CONTRACT] MATLAB has no TAI zone; a zone means a civil scale.
             tc.verifyError(@() gjToolbox.Options( ...

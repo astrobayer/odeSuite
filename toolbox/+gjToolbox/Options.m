@@ -79,7 +79,13 @@ classdef Options
 %     OutputSelection    ("all")        "all" | "final" | "nodes" | an index
 %                                      vector. THE MEMORY POLICY: a 30-day
 %                                      5 s arc with m = 13 is 174 MB if you
-%                                      keep everything.
+%                                      keep everything. "all" keeps every
+%                                      node with its column history; "nodes"
+%                                      every node without it; "final" the
+%                                      last node; an index vector the grid
+%                                      nodes it lists - non-negative
+%                                      integers, strictly increasing - with
+%                                      the column history (decision D-178).
 %     OutputFcn          ([])           stop = f(t, R, V, A), called per
 %                                      step. Lets a precise-orbit-
 %                                      determination run accumulate normal
@@ -106,7 +112,9 @@ classdef Options
 %                                  number: zero, NaN, Inf, empty, complex,
 %                                  or more than one element.
 %     gjToolbox:options:value      A string-valued option is not one of its
-%                                  documented values.
+%                                  documented values, or OutputSelection is
+%                                  neither one of its names nor a vector of
+%                                  strictly increasing non-negative integers.
 %     gjToolbox:options:epoch      Epoch is neither a datetime, a TAI MJD,
 %                                  nor NaT.
 %     gjToolbox:options:handle     Events or OutputFcn is not a function
@@ -324,13 +332,23 @@ classdef Options
             iHandle(obj.Events, 3, 'Events');
             iHandle(obj.OutputFcn, 4, 'OutputFcn');
 
-            if ~(isstring(obj.OutputSelection) && ...
-                    ismember(obj.OutputSelection, ["all", "final", ...
-                    "nodes"])) && ~isnumeric(obj.OutputSelection)
+            % AN INDEX VECTOR LISTS GRID NODES (decision D-178): non-negative
+            % integers, strictly increasing, at least one. Any numeric array
+            % used to pass here and then crash the planner. Whether the
+            % nodes exist depends on the span, so gjToolbox.corePlanLayout
+            % checks that.
+            sel = obj.OutputSelection;
+            named = isstring(sel) && isscalar(sel) && ...
+                ismember(sel, ["all", "final", "nodes"]);
+            indices = isnumeric(sel) && isvector(sel) && ~isempty(sel) && ...
+                isreal(sel) && all(isfinite(sel)) && all(sel == fix(sel)) && ...
+                all(sel >= 0) && all(diff(sel) > 0);
+            if ~(named || indices)
                 error('gjToolbox:options:value', ...
-                    ['OutputSelection must be "all", "final", "nodes" or ' ...
-                     'an index vector; got %s.'], ...
-                    gjToolbox.valueSummary(obj.OutputSelection));
+                    ['OutputSelection must be "all", "final", "nodes" or a ' ...
+                     'vector of grid node indices - non-negative integers, ' ...
+                     'strictly increasing; got %s.'], ...
+                    gjToolbox.valueSummary(sel));
             end
         end
     end

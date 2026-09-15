@@ -90,7 +90,13 @@
     OutputSelection    ("all")        "all" | "final" | "nodes" | an index
                                      vector. THE MEMORY POLICY: a 30-day
                                      5 s arc with m = 13 is 174 MB if you
-                                     keep everything.
+                                     keep everything. "all" keeps every
+                                     node with its column history; "nodes"
+                                     every node without it; "final" the
+                                     last node; an index vector the grid
+                                     nodes it lists - non-negative
+                                     integers, strictly increasing - with
+                                     the column history (decision D-178).
     OutputFcn          ([])           stop = f(t, R, V, A), called per
                                      step. Lets a precise-orbit-
                                      determination run accumulate normal
@@ -117,7 +123,9 @@
                                  number: zero, NaN, Inf, empty, complex,
                                  or more than one element.
     gjToolbox:options:value      A string-valued option is not one of its
-                                 documented values.
+                                 documented values, or OutputSelection is
+                                 neither one of its names nor a vector of
+                                 strictly increasing non-negative integers.
     gjToolbox:options:epoch      Epoch is neither a datetime, a TAI MJD,
                                  nor NaT.
     gjToolbox:options:handle     Events or OutputFcn is not a function

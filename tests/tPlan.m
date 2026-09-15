@@ -66,6 +66,19 @@ classdef tPlan < matlab.unittest.TestCase
                 'the force model was called before the span was checked');
         end
 
+        function tAnOutputIndexBeyondTheArcIsRefused(tc)
+            % [CONTRACT] Node 61 of a 60-step arc does not exist, and saying
+            %   so is free (D-178). An index vector used to die here in
+            %   MATLAB's own badSwitchExpression, whatever it held.
+            [dyn, log] = tPlan.mockDynamics();
+            opts = gjToolbox.Options(Order = 8, Step = 60, ...
+                OutputSelection = [0 30 61]);
+            tc.verifyError(@() gjToolbox.corePlan(dyn, [0 3600], opts), ...
+                'gjToolbox:plan:outputSelection');
+            tc.verifyEqual(log.Accels, 0, ...
+                'the force model was called before the selection was checked');
+        end
+
         function tPlanningNeverEvaluates(tc)
             % [CONTRACT] A VALID plan costs nothing either.
             [dyn, log] = tPlan.mockDynamics();
@@ -318,6 +331,29 @@ classdef tPlan < matlab.unittest.TestCase
 
     % =====================================================================
     methods (Test, TestTags = {'unit'})
+
+        function tTheMemoryEstimateCountsWhatThePolicyStores(tc)
+            % [UNIT] Three arrays per stored node, n = 3, 8 bytes each, and
+            %   m columns - one for "nodes" and "final", which keep no column
+            %   history (D-178). "nodes" used to be priced exactly as "all".
+            src = mockDynamicsSource( ...
+                Gradient = @(t, r, v) deal(zeros(3), zeros(3)));
+            dyn = gjToolbox.Dynamics(src, ValidateGradient = false);
+            selections = {"all", "nodes", "final", [0 30 60]};
+            stored = [61, 61, 1, 3];
+            for c = 1:numel(selections)
+                opts = gjToolbox.Options(Order = 8, Step = 60, ...
+                    Variational = "stm", OutputSelection = selections{c});
+                plan = gjToolbox.corePlan(dyn, [0 3600], opts);
+                m = plan.ColumnMap.Columns;
+                if isstring(selections{c}) && ...
+                        ismember(selections{c}, ["nodes", "final"])
+                    m = 1;
+                end
+                tc.verifyEqual(plan.MemoryEstimate.HistoryBytes, ...
+                    3 * stored(c) * 3 * m * 8, mat2str(selections{c}));
+            end
+        end
 
         function tSummaryReportsEveryField(tc)
             % [UNIT] The report a user reads before a thirty-day run.

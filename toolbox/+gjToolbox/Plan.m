@@ -37,8 +37,11 @@ classdef Plan
 %     ActivationSchedule table [Q x 4]  Variables Column, Parameter,
 %                                   ActiveFrom, ActiveTo. Empty when no
 %                                   sensitivities are carried.
-%     OutputPolicy  struct [1 x 1]  Fields .Selection, .Nodes,
-%                                   .InterpolationTimes, .HasOutputFcn.
+%     OutputPolicy  struct [1 x 1]  Fields .Selection ("all" | "nodes" |
+%                                   "final" | "index"), .Nodes (the grid
+%                                   nodes the policy names; for "final" the
+%                                   arc's last), .InterpolationTimes,
+%                                   .HasOutputFcn. Applied through stored().
 %     BudgetEstimate struct [1 x 1] Predicted evaluations by phase, plus
 %                                   .Total.
 %     MemoryEstimate struct [1 x 1] Fields .HistoryBytes, .StateBytes,
@@ -62,6 +65,13 @@ classdef Plan
 %              exercise the printer.
 %     summary  The whole plan as a readable report. INPUTS none. OUTPUT t
 %              string [1x1] when an output is requested, otherwise printed.
+%     stored   Which rows of a history the output policy keeps - THE rule,
+%              which every integrator applies and none copies (decision
+%              D-178). INPUT nodes double [1xK], the grid node of each row,
+%              in order. OUTPUTS rows logical [1xK]: every row for "all" and
+%              "nodes", the listed nodes for "index", the LAST row for
+%              "final"; columns logical [1x1]: whether the column history
+%              (Solution.Y, .Yv) is kept, false for "nodes" and "final".
 %
 %   ERRORS
 %     gjToolbox:plan:fields  A required field is missing from the struct.
@@ -186,6 +196,39 @@ classdef Plan
             else
                 out = text;
             end
+        end
+
+        function [rows, columns] = stored(obj, nodes)
+            %STORED Which rows of a history the output policy keeps (D-178).
+            %   ONE RULE. gjToolbox.propagate, gjToolbox.altStormerCowell and
+            %   gjToolbox.altIrkGauss each used to handle "final" in a copy of
+            %   the same lines and nothing else, so "nodes" stored what "all"
+            %   did. "final" keeps the LAST of NODES, not node N: a terminal
+            %   event can end the arc early, and the last node it reports is
+            %   the final one. The comparison for "index" is exact, because
+            %   nodes are integers.
+            arguments
+                obj (1, 1) gjToolbox.Plan
+                nodes (1, :) double
+            end
+            [rows, columns] = gjToolbox.Plan.storedBy(obj.OutputPolicy, nodes);
+        end
+    end
+
+    methods (Static, Hidden)
+        function [rows, columns] = storedBy(policy, nodes)
+            %STOREDBY The rule behind stored(), for a policy with no Plan yet.
+            %   gjToolbox.corePlanLayout prices the stored history before the
+            %   Plan exists, and it prices it by this rule rather than by a
+            %   copy of it.
+            rows = true(size(nodes));
+            switch policy.Selection
+                case "final"
+                    rows(1:end - 1) = false;
+                case "index"
+                    rows = ismember(nodes, policy.Nodes);
+            end
+            columns = ~ismember(policy.Selection, ["nodes", "final"]);
         end
     end
 end

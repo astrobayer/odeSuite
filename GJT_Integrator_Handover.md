@@ -8131,6 +8131,114 @@ EVERY ONE TARGETS `main`.**
 
 ---
 
+## 5a.3t THE TIME-WINDOWED SENSITIVITIES AND cond(Phi), D-187
+## *(2026-09-15)*
+
+*This implements D-183 and the `cond(Phi)` half of D-184. The defect D-183 had
+only read was measured before this decision was written, and D-187 was written
+before the code.*
+
+**D-187 EACH DECLARED PARAMETER IS FORCED IN ITS OWN WINDOW, A CLOSED WINDOW IS
+STORED AND RECONSTRUCTED THROUGH Phi, `sensitivity` ANSWERS FOR ALL p, AND
+`cond(Phi)` IS REPORTED.**
+
+*Measured on Tier A.*
+- **The setup.** A two-body source with three empirical accelerations per 900 s
+  bucket. Its `Gp` is the identity in the bucket holding t and zero elsewhere.
+  Four buckets over `[0 3600]`, restarts declared at 900, 1800 and 2700 s,
+  order 8, h = 60 s, one-sided startup, `Variational = "stm+params"`.
+- **The windowed plan** carries 3 columns for the 12 parameters, with
+  `ParameterId = [1 2 3]`. Its schedule gives parameters 1, 4, 7 and 10 the
+  same column.
+- **The reference** is a naive run: the same source declaring all 12 always
+  active, so all 12 columns are carried.
+- **Against it:**
+  - The windowed column holds parameter 1's sensitivity, bit-identical to the
+    reference, for the whole arc.
+  - Parameters 4, 7 and 10 are never computed. At 1320 s the reference
+    sensitivity to parameter 4 has norm 9.44e4, while the column returned for
+    it holds parameter 1's, 8.63e5. At 3600 s: 4.62e6 against 2.13e6.
+  - `sensitivity(t)` is 6 x 3.
+- **A second finding, in the reference itself.** The naive run's column for
+  parameter 4 is 220 at 900 s, the node where its bucket OPENS. The last
+  corrector of the first segment evaluates at 900 s, and the source's `Gp`
+  already answers for bucket 2 there. The sensitivity is taken from the arc's
+  start, so its value at the opening should be zero. Carrying a column naively
+  across a boundary cannot be done exactly with an accel that sees only t.
+  That is why the reference for the tests below is one run per bucket, with
+  the same forcing rule, rather than all columns carried.
+- **`cond(Phi(t, t0))`**, LEO two-body, order 8, h = 60 s, one day:
+  - 1.99e8 at 1 h, 1.96e9 at 4 h, 1.74e10 at 12 h and 6.54e10 at 24 h;
+  - near whole orbits 2, 4, 8 and 15 it is 1.16e9, 4.64e9, 1.86e10 and 6.53e10;
+  - the fitted exponent is **1.998**, so L3.3's "~t^2" holds.
+
+*The rule.*
+1. **A window edge inside the span is a restart.** When a run carries
+   sensitivities, `corePlanLayout` adds every `ActiveFrom` and `ActiveTo`
+   strictly inside the span as a breakpoint of origin `"parameter"` and mode
+   `"restart"`.
+   - A model breakpoint at the same node keeps its origin, and its mode becomes
+     `"restart"`.
+   - An edge that is not on a node raises `gjToolbox:plan:breakpointOffNode`:
+     the source was shown the grid.
+   - Why a restart: a column's forcing switches there, a discontinuity in that
+     column's acceleration; and a reused column changes parameter there, which a
+     carried difference table cannot express.
+2. **Forcing is per segment.** Between two boundaries each carried column serves
+   at most one parameter: the one whose window covers the segment.
+   - `propagate` sets that assignment on the extended dynamics before each
+     segment. Every evaluation in the segment forces the column with `Gp(:, j)`,
+     or with nothing when no parameter is assigned. The direction of the arc
+     decides which edge opens a window.
+   - `modelVariational`'s `Windows` keep their meaning for an extended system
+     used without the planner, which sets no assignment.
+3. **At a boundary, before the reseed:**
+   - where a parameter's window closes, its column's `[R; V]` and
+     `Phi(t_j, t0)` are stored;
+   - where a window opens, its column is set to zero, and the restart builds
+     its stencil from that.
+4. **`Gp` must be full width, as the interface says.** A `Gp` with fewer columns
+   than the parameter it must force raises `gjToolbox:variational:gpWidth`. The
+   old accel skipped such a column silently.
+5. **`sensitivity(sol, t)` returns `[2n x p]`** for every declared parameter:
+   - zero at and before the node where its window opens, and zero for a window
+     the arc has not reached;
+   - its column at node t while the window is open, the closing node included;
+   - `Phi(t, t0) (Phi(t_j, t0) \ S_j(t_j))` after it closes, solving against
+     the stored boundary Phi rather than inverting it.
+
+   The Solution keeps the stored boundaries in a new `Closed` property:
+   parameter, time, node, S, Phi and cond, one entry per closed window.
+6. **`cond(Phi)` is reported**, as `Diagnostics.CondPhi` with `.Final` (the arc's
+   last Phi), `.Closed` (each stored boundary Phi) and `.Max`; `report()` prints
+   it. A run without the state transition columns reports NaN, not a number.
+7. **`restart()` refuses a Solution that carried sensitivity columns**, with
+   `gjToolbox:solution:restartParams`. The continuation's plan lays out its own
+   windows for its own span, and the stored columns belong to the old ones.
+   Continuing across that would start the new windows from the old
+   parameters' values.
+8. *Read, recorded for D-185 and not fixed here:* `append` accepts a fresh arc
+   started from the last state, whose Phi restarts at the identity at the join.
+   So `stm` across the join divides matrices taken from two different origins.
+
+*How it will be shown to work*, each test run against the unchanged code first:
+- **`tVariational`, THE test of L3.3.** Twelve parameters in four buckets,
+  reused columns, against one run per bucket with the same breakpoints and no
+  reuse. Every parameter's sensitivity at nodes inside and after its window
+  agrees to 1e-10 relative.
+- **`tVariational`:** a sensitivity is exactly zero at and before its window
+  opens.
+- **`tVariational`, precision:** `Diagnostics.CondPhi.Final` equals `cond` of
+  the arc's last Phi, and over arcs of 2, 4, 8 and 15 orbits grows with a
+  fitted exponent of 2 within 0.1.
+- **`tVariational`, contract:** the `Gp` width refusal.
+- **`tPlan`:** window edges become restart breakpoints of origin
+  `"parameter"`.
+- **`tSolution`:** the restart refusal. The existing sensitivity test changes
+  from 6 x 3 to 6 x 12 and asserts all three cases of rule 5.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

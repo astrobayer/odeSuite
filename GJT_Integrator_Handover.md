@@ -7424,6 +7424,79 @@ with `gjToolbox:budget:exceeded` and the batch's warning.
 
 ---
 
+## 5a.3q A STEP SCHEDULE, D-172
+## *(2026-09-15)*
+
+*This fixes the owed finding of 5a.3m that an `[S x 2]` `Options.Step` schedule
+is validated and then ignored. It was measured again before this decision was
+written, and D-172 was written before the code.*
+
+**D-172 A RUN IS ONE STEP SIZE. A SCHEDULE WHOSE STEP CHANGES INSIDE THE SPAN, OR
+THAT ENDS BEFORE THE SPAN DOES, IS REFUSED BY NAME AT PLANNING. A SCHEDULE THAT
+DOES NEITHER IS HONOURED AS THE ONE STEP IT GIVES THE SPAN.**
+
+*Measured on Tier A*, two-body, order 8, over `[0 7200]` unless stated:
+
+| `Step` | what ran |
+|---|---|
+| `[60 3600; 30 7200]` | 121 nodes, 60 s apart, bit-identical to `Step = 60` |
+| `[60 1800]`, ending inside the span | the same |
+| `[60 3600; 60 7200]` | the same |
+| `[60 7200; 30 14400]` | the same |
+| `[-60 -3600; -30 -7200]` over `[0 -7200]` | 121 nodes, -60 s apart |
+
+`altStormerCowell` and `propagateBatch` run the same 121 nodes, because all three
+plan through `corePlanGrid`, which reads `opts.firstStep()` and nothing else. Its
+help says "the remaining rows come back in the context", and they do not.
+`Options` accepts a schedule with steps of mixed sign, with end times out of
+order, and with a NaN end time. No warning in any case.
+
+*Why refuse rather than honour.* Section 5 specifies a multi-step run: L5 merges
+segment boundaries from `opts.Step` into the breakpoints, and L4.7's
+`"interpolate"` reseed exists for the step change. That run is not one change.
+Every layer below the planner holds one grid: `prepare()` is shown ONE `Grid`
+and returns breakpoints and a parameter schedule on its nodes; `Solution` keeps
+one `Grid` and `eval`, `stm`, `append` and `restart` read rows through it;
+the native kernel steps one `t0 + node*h`. A step change inside the span touches
+every one. Until that is built, the planner's honest answer to such a schedule is
+a refusal before any force evaluation, not a run at a step the caller did not
+ask for. The feature stays owed, in 5a.3m.
+
+*The rule.*
+1. **`Options` validates what a schedule means on its own**, with the
+   `gjToolbox:options:step` it already documents for "a badly shaped segment
+   table". The steps share one sign. No end time is NaN. The end times are
+   strictly ordered in the direction of the step. An infinite end time may appear
+   only in the last row, where it means the schedule does not end - which is what
+   `segmentTable()` already returns for a scalar step, `[h, Inf]`.
+2. **Row i governs the steps taken after the end time of row i-1, up to and
+   including its own end time**, on the axis `tspan` is written on (D-159).
+3. **`corePlanGrid` reads the rows that govern the span.** If the schedule's
+   last end time falls short of `tspan(2)`, or those rows carry more than one
+   step, it refuses with a new `gjToolbox:plan:stepSchedule`. The message names
+   the time of the change and the two steps, or the end of the schedule and the
+   end of the span, and says how to run it today: two arcs, the second started
+   from the first's final state. Otherwise the grid is built with the one step
+   those rows carry.
+4. **The comparisons are exact.** Both sides are times the caller wrote on one
+   axis, with no arithmetic between them, and a tolerance would move a boundary
+   the caller placed.
+5. A span that runs against the step keeps its existing refusal,
+   `gjToolbox:grid:incommensurate`, from `Grid.fromSpan`.
+
+*What changes for a caller.* A schedule that changes the step inside the span
+used to run at its first step and now errors. A span starting inside a later row
+- `[60 3600; 30 7200]` over `[3600 7200]` - used to run at 60 s and now runs at
+the 30 s the schedule gives it. A scalar step is unchanged.
+
+*How it will be shown to work.* Three new tests, each run against the unchanged
+code first. `tPlan`: the two refusals, forward and backward, with zero force
+evaluations on the counting mock; and the schedules that are honoured, including
+a span starting inside a later row. `tGjOptions`: each of the shapes rule 1
+refuses. `corePlanGrid`'s false sentence about the context is corrected.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

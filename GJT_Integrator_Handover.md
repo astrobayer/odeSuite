@@ -8541,6 +8541,90 @@ AT EVERY PREDICTED COUNT.**
 
 ---
 
+## 5a.3v THE SMOOTHNESS MONITOR, D-193
+## *(2026-09-15)*
+
+*This fixes the item of D-185 that was only read: the smoothness monitor cannot
+fire. It was measured before this decision was written, and D-193 was written
+before the code.*
+
+**D-193 THE MONITOR WATCHES EVERY NODE OF THE ARC AGAINST A TRAILING MEDIAN,
+RESTARTS ITS ROWS AT EVERY DECLARED RESTART, AND COUNTS A RUN OF FLAGGED NODES AS
+ONE DISCONTINUITY.**
+
+*Measured on Tier A.* Two-body motion at order 8 with h = 60 s over one hour,
+plus a step of 1e-6 m/s^2 in x at 1800 s:
+- **Undeclared:** `Diagnostics.DiscontinuitiesFlagged` is 0, with no warning.
+- **Declared** as a breakpoint at 1800 s: 0.
+- **A smooth `referenceJ2` day:** 0.
+- **What a per-node check sees.** The 8th backward difference of the stored
+  accelerations, taken at each node over the M rows ending there, divided by
+  the median of the 64 values before it:
+  - on the undeclared step the ratio peaks at **1.18e4**, three nodes after
+    the step;
+  - on the smooth J2 day it never exceeds **2.25** (highest difference 1.07e-9
+    to 5.73e-9);
+  - the threshold of 10 lies between them, by a factor of more than four on
+    the smooth side and a thousand on the other.
+  - Taken across a declared restart, the stored rows show the same 1.18e4,
+    which is why a monitor must not difference across one.
+
+*Why it cannot fire today.*
+- `propagate` and `altStormerCowell` call `coreSmoothness(state.Aw, C)` once per
+  span, with no history. With no history `coreSmoothness` answers "a single
+  sample cannot be anomalous" and flags nothing.
+- `state.Aw` is also the ring buffer in its current rotation, not the
+  oldest-first window the function documents.
+- A span can be the whole arc, so one look at its last M accelerations would
+  miss a step M nodes before its end even with a history.
+
+*The rule.*
+1. **Every node is examined.** At each node, the M trajectory accelerations
+   ending there give the (M-1)-th backward difference, `coreSmoothness`'s own
+   formula. The difference is flagged when it exceeds `Threshold` (10) times the
+   median of the up to `Window` values before it.
+2. **`Window` is 64 values.**
+   - It is longer than 2M at every order (M <= 15), so the M values that one
+     step contaminates cannot move the median.
+   - It is short enough that the orbital variation inside it - a factor of
+     2.25 over the J2 day - stays under the threshold.
+   - It is an option of `coreSmoothness`, like `Threshold`, and a window that
+     reaches back before a flag keeps the flagged values in its history, as a
+     median can afford.
+3. **A declared restart restarts the rows, not the history.** A window never
+   holds accelerations from both sides of a restart, so a declared
+   discontinuity is never a suspect. An `"interpolate"` or `"carry"` boundary
+   claims continuity, and the rows run straight through it.
+4. **A run of consecutive flagged nodes is one discontinuity.**
+   - `Diagnostics.DiscontinuitiesFlagged` counts runs.
+   - A new `Diagnostics.DiscontinuityTimes` gives the time of each run's first
+     flagged node.
+   - `propagate`'s `gjToolbox:propagate:discontinuity` warning names the first
+     of those times.
+5. **`coreSmoothness` gains a SEQUENCE form.**
+   - An `Awin` with K >= M columns, oldest first, returns one value per window
+     in `.Difference`, with `.Ratio` and `.SuspectDiscontinuity` alongside.
+   - The median trails over `.History` and the sequence's own earlier values.
+   - `.History` returns the last `Window` values.
+   - An M-column call keeps its present meaning, and now uses the same trailing
+     window.
+   - Vectorised, it costs one matrix multiply and one moving median per span,
+     not a function call per node, which is L4's "negligible" in MATLAB.
+6. **`altStormerCowell`** runs the same sequence over its whole history - it
+   refuses breakpoints, so it has no restarts. It reports in `Diagnostics` and
+   `report()`, not with a warning: it is an oracle, not a propagator.
+   `altIrkGauss` has no difference table, and keeps reporting NaN.
+
+*How it will be shown to work*, each test run against the unchanged code first:
+- **`tLte`:** the sequence form flags exactly the windows that hold an injected
+  step, and its per-window values equal the M-column call on each window.
+- **`tGjPropagate`, contract:** the undeclared step is flagged once, near
+  1800 s, with the warning. The declared one is not flagged, with no warning.
+- **`tGjPropagate`, L4's [UNIT]:** a smooth `referenceJ2` day is not flagged.
+- **`tStormerCowell`:** the undeclared step is flagged once.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

@@ -6101,11 +6101,12 @@ to the workflow is never mixed with anything else.
 
 ---
 
-## 5a.3j THE `.gitignore` PATTERNS, D-148
+## 5a.3j THE `.gitignore` PATTERNS, D-148 and D-149
 ## *(2026-09-15)*
 
 *A change to the workflow, in a pull request of its own. It discharges the
-`.gitignore` item D-147 left owed and touches no source and no test.*
+`.gitignore` item D-147 left owed and touches no source and no test. D-148 was
+written before the gate ran; D-149 is the verdict.*
 
 **D-148 EVERY BUILD AND RUN OUTPUT IS IGNORED, `tests/last_run.txt` INCLUDED,
 AND A COMMENT IN `.gitignore` IS A LINE OF ITS OWN.**
@@ -6148,6 +6149,33 @@ the D-147 counts unchanged, since no test and no toolbox file moved.
 *Not built here.* Nothing checks `.gitignore` for a trailing comment, so this
 defect could come back unnoticed. A check for it would be a new check with a
 fault injection of its own, and belongs in a change of its own.
+
+**D-149 COMMIT `4400c9a` IS GREEN ON THE LOCAL TIER, BOTH TAG SETS, AND ON CI,
+ALL THREE AS PREDICTED IN D-148.**
+
+Local tier A: MATLAB R2026a Update 4 on the local desktop, `matlab -batch` over
+the folder the branch was built from, the kernel built first with `buildtool
+mex` as CI does. Default: `tags : unit property contract precision
+regression`, `result : 787 / 787 passed, 0 failed, 0 incomplete`, `wall :
+54.57 s`, `gate : GREEN`. `Full`: `tags : ... perf`, `result : 803 / 803
+passed, 0 failed, 0 incomplete`, `wall : 52.49 s`, `gate : GREEN`. Both: 226
+files verified, 35 of 35 classes loaded, `native kernel : BUILT`, warning
+inventory `none`.
+
+CI, run 34937393104, same commit: `invoked : CI`, default tags, `result : 787 /
+787 passed, 0 failed, 0 incomplete`, `wall : 103.73 s`, `gate : GREEN`;
+`manifest OK, 226 file(s) verified`, `LOADED (35 of 35)`, `WARNINGS : none`,
+`STATIC : OK`, `tNative 22/22`; the static job and the mirror green. The `Full`
+tier was not dispatched on CI: it adds only `perf`, and nothing this change
+touches can move a timing. That is the one cell of the four left empty, and it
+is said here rather than inferred from its absence.
+
+**AND THE FIX SEEN WORKING ON A REAL RUN, NOT ONLY ON STAND-INS.** The local
+default run wrote `tests/last_run.txt` at its default path. Afterwards `git
+status --porcelain` printed nothing, and `--ignored` listed exactly
+`tests/last_run.txt`, the freshly built `gj_stepper.mexw64` and
+`tools/python/__pycache__/`. Before D-148 the first of those was the untracked
+file every session saw.
 
 ---
 

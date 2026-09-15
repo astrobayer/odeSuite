@@ -6214,6 +6214,30 @@ also fire on a line the text check cannot see. The checks live in
 `.gitignore` does not ship and has no line in the manifest, and what it governs
 is git, not MATLAB. The MATLAB count therefore cannot move.
 
+*Built, and written after the code and before the gate.*
+`repo_checks.gitignore_trailing_comments` and `repo_checks.gitignore_dead_patterns`,
+with four tests in `TestRepository`. The first two tests hold the current
+`.gitignore` to the two checks. The other two plant the defect: the first
+nineteen lines of the pre-D-148 file, verbatim, and for the git check also
+`*.out` / ` doc/theory.out` / `!doc/keep.txt`. Its second line is dead with no
+`#` in it, and the live `*.out` above it matches the same path; the third
+cannot be probed.
+
+**Fault-injected on the tree, not only on the fixture.** With the `.gitignore`
+of `d2faee5` put back in the working copy, both tree tests failed, and each
+check named exactly lines `[11, 12, 13, 14, 18, 19]`. With the D-148 file
+restored (`git diff` on it empty), both were silent over all 22 pattern lines.
+**Probing each line alone was measured, not assumed.** In a scratch
+repository holding `*.out` and ` doc/theory.out` together, `git check-ignore
+-v --no-index doc/theory.out` answers `.gitignore:1:*.out`. A check that only
+asked whether the path is ignored would have passed the dead second line.
+
+**Predicted before the gate:** `TestRepository` 34 -> **38**, and the Python
+mirror suite on CI's Linux 152 -> **156**. On this Windows desktop the suite
+also runs 156, with the Kepler round trip failing as it does on untouched
+`main` (D-144). The MATLAB gate is unchanged: **226 files, `787 / 787`
+default, `803 / 803` `Full`, 35 of 35 classes**.
+
 ---
 
 ## 5a.3k EVENT LOCATION OVER THE WHOLE ARC, D-152 to D-156

@@ -583,35 +583,51 @@ classdef tNative < matlab.unittest.TestCase
         end
 
         function tEventsAreLocatedTheSameWayByBothEngines(tc)
-            % [CONTRACT] Events are served, and D-134 says why: propagate
-            %   locates them from the state a span ended in, and that state
-            %   comes back in coreStep's layout. The crossing is placed in
-            %   the LAST step of the arc, where propagate looks (D-142 is the
-            %   finding that this is the only place it looks). If event
-            %   location ever moves inside the stepping loop, the two engines
-            %   stop agreeing here, which is the moment to revisit D-134.
+            % [CONTRACT] Events are served, and D-153 says why: propagate
+            %   locates them from the state a span STARTED in and the history
+            %   the span returned, and both engines hand those back in one
+            %   layout - the acceleration each reports for a step being the
+            %   one it committed to the ring. The crossings are in the MIDDLE
+            %   of the arc; D-142 was the finding that only the last step
+            %   used to be examined, and this test placed its crossing there.
+            %
+            %   AND A TERMINAL EVENT COSTS BOTH ENGINES THE SAME. The second
+            %   pass of D-154 runs on the plan's stepper, so the native run
+            %   must end at the same node, reproduce its own non-terminal
+            %   run to the bit, and be charged the same integers phase by
+            %   phase (D-136). If event location ever moves inside the
+            %   stepping loop, the engines stop agreeing here, which is the
+            %   moment to revisit D-134 and D-153.
             if ~gjToolbox.nativeStepper("available")
                 tc.verifyError(@() tNative.nativeDynamics(), ...
                     'gjToolbox:native:notBuilt');
                 return
             end
             h = tNative.StepSeconds;
-            probe = gjToolbox.propagate(tNative.matlabDynamics(), ...
-                [0 7200], tNative.R0, tNative.V0, ...
-                gjToolbox.Options(Order = tNative.Order, Step = h));
-            z = probe.R(:, 3);
-            k = find(z(1:end - 1) > 0 & z(2:end) <= 0, 1);
-            descending = @(t, r, v) deal(r(3), 0, -1);
-            opts = gjToolbox.Options(Order = tNative.Order, Step = h, ...
-                Events = descending);
-            [solN, solM] = tNative.bothRuns(opts, [0 probe.T(k + 1)]);
-            tc.verifyNumElements(solM.Events.T, 1, ['the fixture no longer ' ...
-                'places one crossing in the last step']);
+            watch = @(term) gjToolbox.Options(Order = tNative.Order, ...
+                Step = h, Events = @(t, r, v) deal(r(3), term, -1));
+            [solN, solM] = tNative.bothRuns(watch(0));
+            tc.assertGreaterThanOrEqual(numel(solM.Events.T), 2, ['the ' ...
+                'fixture no longer holds two descending crossings']);
+            tc.verifyLessThan(max(solM.Events.T), solM.T(end) - h, ...
+                'the last crossing is not in the middle of the arc');
             tc.assertEqual(numel(solN.Events.T), numel(solM.Events.T), ...
                 'the engines located a different number of events');
             tc.verifyLessThanOrEqual(abs(solN.Events.T - solM.Events.T), ...
                 tNative.UlpBand * eps(max(solM.Events.T)), ['the engines ' ...
-                'located the event at different times']);
+                'located the events at different times']);
+
+            [stopN, stopM] = tNative.bothRuns(watch(1));
+            K = numel(stopM.T);
+            tc.assertEqual(numel(stopN.T), K, ['the engines ended a terminal ' ...
+                'run at different nodes']);
+            tc.verifyLessThan(stopM.T(K), solM.T(end), ...
+                'the terminal run did not stop before the end of the arc');
+            tc.verifyEqual(stopN.R, solN.R(1:K, :), ['the native second ' ...
+                'pass did not reproduce the native first pass to the bit']);
+            tc.verifyEqual(stopN.Diagnostics.ForceEvals.byPhase, ...
+                stopM.Diagnostics.ForceEvals.byPhase, ['the engines were ' ...
+                'charged differently for the same terminal run']);
         end
     end
 

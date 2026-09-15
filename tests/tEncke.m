@@ -285,21 +285,20 @@ classdef tEncke < matlab.unittest.TestCase
 
         function tEventsSeeTheTotalState(tc)
             % [CONTRACT] An event function is a caller, so it gets totals.
-            %   THE SPAN IS CHOSEN SO THE CROSSING IS IN THE LAST STEP, and
-            %   that is a statement about the driver rather than about
-            %   Encke: gjToolbox.coreEvents refines inside the last step of
-            %   each SEGMENT, and an arc without breakpoints is one segment,
-            %   so a crossing earlier in the arc is not looked for at all.
-            %   That is an L6 finding, recorded in the handover and not
-            %   fixed here, because widening this component to change the
-            %   driver's event policy would put two changes in one review.
-            %   The orbit is circular with a period of 5676 s, so z returns
-            %   to zero at 2836 s, which with h = 120 sits 76 s into the
-            %   step [2760 2880] - comfortable at both ends of it.
+            %   THE CROSSING IS IN THE MIDDLE OF THE ARC. This test used to
+            %   end its span in the crossing's step, because the driver
+            %   looked nowhere else (D-142); every step is examined now
+            %   (D-153), and the span runs on past it. The orbit is circular
+            %   with a period of 5676 s, so z returns to zero at 2836 s,
+            %   eleven steps before the arc ends at 4200 s; it starts AT
+            %   z = 0 and rising, which is not a crossing and must not be
+            %   reported as one.
             crossing = @(t, r, v) deal(r(3), 0, 0);
             opts = gjToolbox.Options(Order = 8, Step = 120, ...
                 Events = crossing);
-            sol = tEncke.arc(opts, [0 2880], 1e-3);
+            sol = tEncke.arc(opts, [0 4200], 1e-3);
+            tc.verifyNumElements(sol.Events.T, 1, ['the arc holds one ' ...
+                'plane crossing, at about 2836 s']);
             tc.verifyNotEmpty(sol.Events.T, ...
                 'the plane crossing at about 2836 s was not located');
             located = sol.Events.R(:, 1, 1);

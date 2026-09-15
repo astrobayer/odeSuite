@@ -15,7 +15,7 @@ function sol = propagate(dyn, tspan, r0, v0, varargin)
 %       wrapping the dynamics in gjToolbox.modelVariational when the plan
 %       says so;
 %     4 execute - startup or reseed as the plan dictates, step with the
-%       engine the plan names, locate evt, collect;
+%       engine the plan names, locate events in every step, collect;
 %     5 assemble and return a gjToolbox.Solution, storing the Plan inside it.
 %
 %   IT DOES NO ARITHMETIC OF ITS OWN. No coefficients, no summation
@@ -102,8 +102,8 @@ function sol = propagate(dyn, tspan, r0, v0, varargin)
 %     The arc is walked segment by segment. The first segment starts with
 %     gjToolbox.coreStartup in opts.Startup mode; every later one reseeds in
 %     the mode the plan chose from the breakpoint's origin. Within a segment
-%     the stepper runs to the next boundary, gjToolbox.coreEvents looks
-%     inside the last step when evt are asked for, and the history is
+%     the stepper runs to the next boundary, gjToolbox.coreEvents examines
+%     every step it took when events are asked for, and the history is
 %     collected according to the plan's output policy.
 %
 %     THE STEPPER IS THE PLAN'S. gjToolbox.coreStep when Plan.Engine is
@@ -111,6 +111,27 @@ function sol = propagate(dyn, tspan, r0, v0, varargin)
 %     before the loop - the two take the same arguments and return the same
 %     struct, so nothing else in this file knows which ran. Startup, reseeds
 %     and event location stay in MATLAB for both (decisions D-134, D-137).
+%
+%     EVENTS ARE LOOKED FOR IN EVERY INTERVAL OF THE ARC THE SOLUTION
+%     REPORTS - the startup's nodes, every stepped node, every restart's
+%     stencil - and the same way for both engines. The event function is
+%     called once at each reported node, in order, and a step is refined only
+%     where its two values cross; that costs one call per node and about
+%     eight per event, and no force evaluation (decision D-153).
+%
+%     A TERMINAL EVENT ENDS THE RUN AT THE NODE THAT CLOSES ITS STEP - or,
+%     inside a startup or restart stencil, whose nodes converge together, at
+%     that stencil's top node. The Solution is then the Solution of the same
+%     run with its span ending at that node, trajectory and sums bit for bit.
+%     Events are found after the stepper has passed them, so the steps from
+%     the start of that span to the node are TAKEN AGAIN: at most one span
+%     more, charged to the budget and reported in Diagnostics.ForceEvals, and
+%     not part of the plan's prediction (decision D-154).
+%
+%   LIMITATIONS
+%     An OutputFcn has been called for the steps between a terminal event and
+%     the end of the span it lies in, because those steps were taken before
+%     the event was found (decision D-154).
 %
 %   EXAMPLE
 %     mu = 3.986004418e14;
@@ -302,10 +323,22 @@ history = struct('T', [], 'R', [], 'V', [], 'A', [], 'Y', [], 'Yv', []);
 % NOT ON A RESUME. A seeded startup reproduces nodes the previous arc
 % already reported; prepending them would duplicate the join, which is
 % exactly what restart() exists to avoid.
+% EVERY NODE THE ARC REPORTS IS EXAMINED FOR EVENTS, ONCE AND IN ORDER, and
+% the startup's nodes are the first of them (decision D-153). A resume
+% reports none, so its sequence starts at the node it continues from.
+evt = struct('T', zeros(1, 0), 'R', [], 'V', [], 'Index', zeros(1, 0));
+watching = ~isempty(opts.Events);
+scan = [];
+terminal = false;
+
 startupNodes = 0;
 if isempty(resume)
     stencil = startupReport.Stencil;
     startupNodes = numel(stencil.Offsets);
+    if watching
+        [evt, scan, terminal] = iLocate(evt, scan, opts.Events, encke, ...
+            state, iStencilSpan(stencil, true(1, startupNodes)), C, grid);
+    end
     history.T = arrayfun(@(k) grid.offset(k), stencil.Offsets(:));
     history.R = stencil.R;
     history.V = stencil.V;
@@ -314,9 +347,11 @@ if isempty(resume)
         [history.R, history.V, history.A] = encke.toTotal(history.R, ...
             history.V, history.A, history.T(:).');
     end
+elseif watching
+    [evt, scan] = iLocate(evt, scan, opts.Events, encke, state, ...
+        struct('Nodes', state.Node, 'R', state.R, 'V', state.V), C, grid);
 end
 
-evt = struct('T', zeros(1, 0), 'R', [], 'V', [], 'Index', zeros(1, 0));
 worstTheta = 0;
 lteMax = 0;
 lteSum = 0;
@@ -337,8 +372,17 @@ if plan.Engine == "native"
 else
     stepper = @gjToolbox.coreStep;
 end
+stepArgs = {'CorrectorIters', opts.CorrectorIters, ...
+    'MaxCorrectorIters', opts.MaxCorrectorIters, ...
+    'CorrectorTol', opts.CorrectorTol, ...
+    'EstimateError', opts.EstimateError};
 
 for b = 1:numel(boundaries)
+    % A TERMINAL EVENT INSIDE THE STARTUP'S NODES ends the run at the top of
+    % that stencil, the first node with a complete state (decision D-154).
+    if terminal
+        break
+    end
     % THE INNER LOOP EXISTS ONLY FOR ENCKE. A rectification stops the
     % stepper mid-segment, re-osculates the conic, rebuilds the table in
     % closed form and resumes at the SAME node - no force evaluation, no
@@ -346,14 +390,28 @@ for b = 1:numel(boundaries)
     % the condition below never fires and this runs exactly once, which is
     % what it did before.
     while true
-        [state, out] = stepper(dyn, grid, state, C, ...
+        spanStart = state;
+        [state, out] = stepper(dyn, grid, state, C, stepArgs{:}, ...
             LastNode = boundaries(b), ...
-            CorrectorIters = opts.CorrectorIters, ...
-            MaxCorrectorIters = opts.MaxCorrectorIters, ...
-            CorrectorTol = opts.CorrectorTol, ...
-            EstimateError = opts.EstimateError, ...
             OutputFcn = gjToolbox.EnckeSource.outputHook( ...
                 encke, opts.OutputFcn));
+        if watching
+            % BEFORE THE CONIC CAN MOVE: the span's states are deviations
+            % from the conic that was in force while it was stepped.
+            [evt, scan, terminal] = iLocate(evt, scan, opts.Events, ...
+                encke, spanStart, out, C, grid);
+            if terminal && scan.Node < state.Node
+                % THE STEPPER HAS PASSED THE EVENT, and the sums at the node
+                % closing its step exist only inside a stepper. So step
+                % again, from where this span started, to that node: the
+                % same inputs give the same steps to the bit, and this
+                % output replaces the first pass's (decision D-154). The
+                % caller's OutputFcn has already seen these steps.
+                [state, out] = stepper(dyn, grid, spanStart, C, stepArgs{:}, ...
+                    LastNode = scan.Node, ...
+                    OutputFcn = gjToolbox.EnckeSource.outputHook(encke, []));
+            end
+        end
         if ~isempty(encke)
             [out.R, out.V, out.A] = encke.toTotal(out.R, out.V, out.A, ...
                 out.T(:).');
@@ -363,7 +421,7 @@ for b = 1:numel(boundaries)
         lteMax = max(lteMax, out.LteMax);
         lteSum = lteSum + out.LteMean * max(out.Steps, 1);
         lteCount = lteCount + max(out.Steps, 1);
-        if ~out.Stopped
+        if terminal || ~out.Stopped
             break
         end
         % A STOP IS THE USER'S UNLESS THE CONIC ASKED FOR IT. The trigger is
@@ -384,19 +442,7 @@ for b = 1:numel(boundaries)
         end
     end
 
-    if ~isempty(opts.Events)
-        [te, ye, ie, stop] = gjToolbox.coreEvents( ...
-            gjToolbox.EnckeSource.eventHook(encke, ...
-            opts.Events), state, C, grid);
-        if ~isempty(encke) && ~isempty(te)
-            [ye.R, ye.V] = encke.toTotal(ye.R, ye.V, [], te(:).');
-        end
-        evt = iAddEvents(evt, te, ye, ie);
-        if stop
-            break
-        end
-    end
-    if userStopped
+    if terminal || userStopped
         break
     end
 
@@ -419,11 +465,12 @@ for b = 1:numel(boundaries)
         % times either side are both on the grid.
         keep = reseedReport.Stencil.Offsets > before;
         if any(keep)
-            out2 = struct('T', arrayfun(@(k) grid.offset(k), ...
-                    reseedReport.Stencil.Offsets(keep)), ...
-                'R', reseedReport.Stencil.R(:, :, keep), ...
-                'V', reseedReport.Stencil.V(:, :, keep), ...
-                'A', reseedReport.Stencil.A(:, :, keep));
+            out2 = iStencilSpan(reseedReport.Stencil, keep);
+            out2.T = arrayfun(@(k) grid.offset(k), out2.Nodes);
+            if watching
+                [evt, scan, terminal] = iLocate(evt, scan, opts.Events, ...
+                    encke, state, out2, C, grid);
+            end
             if ~isempty(encke)
                 [out2.R, out2.V, out2.A] = encke.toTotal(out2.R, ...
                     out2.V, out2.A, out2.T(:).');
@@ -463,6 +510,31 @@ history.T = [history.T; out.T(:)];
 history.R = cat(3, history.R, out.R);
 history.V = cat(3, history.V, out.V);
 history.A = cat(3, history.A, out.A);
+end
+
+% =========================================================================
+function [evt, scan, stop] = iLocate(evt, scan, userFcn, encke, state, span, ...
+    C, grid)
+%ILOCATE Events over one stretch of the arc, reported in totals (D-153).
+%   SPAN is read against STATE - stepped from it, or inside its stencil -
+%   and SCAN carries the event values of the last node examined, so the
+%   sequence runs unbroken across spans, reseeds and rectifications.
+[te, ye, ie, stop, ~, scan] = gjToolbox.coreEvents( ...
+    gjToolbox.EnckeSource.eventHook(encke, userFcn), state, C, grid, ...
+    Span = span, Scan = scan);
+if ~isempty(encke) && ~isempty(te)
+    [ye.R, ye.V] = encke.toTotal(ye.R, ye.V, [], te(:).');
+end
+evt = iAddEvents(evt, te, ye, ie);
+end
+
+% =========================================================================
+function span = iStencilSpan(stencil, keep)
+%ISTENCILSPAN The KEEP nodes of a startup or restart stencil, as a span.
+span = struct('Nodes', stencil.Offsets(keep), ...
+    'R', stencil.R(:, :, keep), ...
+    'V', stencil.V(:, :, keep), ...
+    'A', stencil.A(:, :, keep));
 end
 
 % =========================================================================

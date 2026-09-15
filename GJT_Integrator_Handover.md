@@ -5926,6 +5926,8 @@ say so. Recorded here for a round of its own and deliberately not fixed in one
 whose subject is the stepping engine, because the fix changes what every
 `propagate` call with `Events` returns.
 
+*(Fixed by D-153 and D-154, §5a.3k, 2026-09-15.)*
+
 **D-143 EVERY NEW CHECK WAS FAULT-INJECTED, AND THE KERNEL'S UNBUILT BRANCHES
 WERE RUN FOR THE FIRST TIME ANYWHERE.** Tier A can do the one thing neither CI
 tier can: CI builds the kernel before the gate, so the "not built" branch of
@@ -6179,6 +6181,303 @@ file every session saw.
 
 ---
 
+## 5a.3k EVENT LOCATION OVER THE WHOLE ARC, D-152 to D-156
+## *(2026-09-15)*
+
+*D-152 records what was measured before anything moved, and freezes the scope.
+D-153 and D-154 were written BEFORE the code, as statements of what will be
+true, and the code is built to them; D-155 was written after the code and
+before the gate, and D-156 is the verdicts. D-148 and D-149 are held by the open
+`.gitignore` pull request, which was still recording verdicts when this round
+began; D-150 and D-151 are left to it, so that neither pull request has to
+renumber the other's decisions. This section follows that one.*
+
+**D-152 THE DEFECT, REPRODUCED ON THIS TIER BEFORE ANYTHING MOVED, AND THE
+SCOPE, FROZEN.** Tier A: MATLAB R2026a on the local desktop, driving the
+worktree the branch is built from, the kernel built by `buildtool mex` from
+`d2faee5`'s `csrc/` (`PASS mex`, `native available: 1`).
+
+D-142's arc - two-body, `r0 = [6878e3; 0; 0]`, 5 per cent above circular speed,
+period 6676.557 s, `Events = @(t, r, v) deal(dot(r, v), 0, -1)`, span
+`[0 16200]`, order 8, h = 60 s - returned `sol.Events.T = zeros(1,0)` against
+apogees at 3338.278 s and 10014.835 s. **And the shipped example says so
+itself**: `gjExample05Events`, one period from perigee, printed `events
+located: 0`, and its terminal run printed `terminal run stopped after 486 nodes
+of 485` - it ran to the end. `tExamples` runs the example and asserts that it
+runs, which it did.
+
+The number the fix has to reproduce was measured through the OLD path, by
+ending one arc inside each apogee's step: located at 3338.278429106 s and
+10014.835287323 s, **2.8e-9 s and 1.3e-8 s** from the analytic half periods.
+That error is the integration's and not the locator's: the position against
+`gjToolbox.referenceKepler` at the two step ends is 3.6e-5 m and 8.9e-5 m, and
+8.9e-5 m over the apogee speed of 6507 m/s is 1.4e-8 s. The locator's own
+tolerance, 4 eps on sigma, is 5e-14 s at h = 60 s.
+
+IN: (1) `gjToolbox.propagate` examines every interval of the arc it reports -
+the startup's nodes, every stepped node, every restart's stencil - for both
+engines (D-153); (2) a terminal event ends the run at the node closing its step
+(D-154); (3) the scan form of `gjToolbox.coreEvents` both of those need; (4)
+tests that fail on the present code, and the three existing tests whose
+comments record the defect as the design (`tEvents`, `tEncke`, `tNative`); (5)
+the example, the theory text and the regenerated reference pages; (6) the
+verdicts.
+
+OUT, each for a reason. The single-step form of `coreEvents` is unchanged, its
+interpolated left bracket included: D-153 says why that bracket is a reason for
+the scan not to use it, and a direct caller who has only one state has no
+stored node to use instead. The plan's force-evaluation prediction grows no
+term for terminal events (D-154). D-109, the D-100 lint rule and D-148 are
+rounds of their own.
+
+**D-153 THE EVENT FUNCTION IS EVALUATED ONCE AT EVERY NODE THE SOLUTION
+REPORTS, AND A STEP IS REFINED EXACTLY WHEN ITS TWO VALUES CROSS.** *Every
+interval of the reported arc is examined once, from the node values taken in
+order; a step whose two values change sign in the direction asked for is
+refined by Brent's method on the interpolant of the window that closed that
+step; and the sequence runs unbroken across spans, reseeds and Encke
+rectifications.*
+
+**WHERE THE WINDOW COMES FROM, AND WHY BOTH ENGINES SERVE IT.** A node the
+stepper produced lies after the state its span STARTED from, and the window
+that closed it is that state's window with the span's first k accelerations
+pushed in - an index computation with no arithmetic in it. Both engines return
+the history in one layout, and the acceleration each reports for a step is the
+one committed to the ring: `coreStep` writes `A1` to `Aw(:, newSlot)` and to
+the history, and `gj_arc.c` copies its history row from `Aw[newest]`. The
+reconstructed window is therefore bitwise the one the kernel held, and
+`gjToolbox.coreInterpolant`, which reads any window oldest-first, returns what
+it would have returned if it had been called after that step. A node a startup
+or a restart produced lies inside that stencil's own window, and is served by
+that window with the interpolant's base moved to it - `coreInterpolant`'s
+`Base`, which exists for exactly this.
+
+**D-134's SENTENCE IS SUPERSEDED.** Events are served for the native engine
+because `propagate` locates them from the state a span STARTED in and the
+history the span returned - both identical in layout for the two engines - and
+not "from the state a span ended in". Locating from the state a span ended in
+is D-142.
+
+**WHY AFTER THE SPAN AND NOT INSIDE THE STEPPING LOOP.** The native arc has no
+per-step hook, and D-74 measured a MATLAB call per step as costing more than
+the port saves. A locator inside the loop would make `Events` a MATLAB-engine
+option, and the two engines' event lists could no longer be compared. After the
+span, one code path serves both.
+
+**WHY THE LEFT BRACKET IS THE STORED NODE AND NOT THE INTERPOLANT.** The
+single-step form evaluates its left bracket on the interpolant at sigma = -1,
+which reproduces the previous node to the interpolation error (8.7e-13 relative
+in the window's last interval, D-08) and not to the bit. Applied step after
+step, a crossing within that error of a node would be seen by both of its steps
+or by neither, according to how two roundings fell. With one value per node,
+every sign change between consecutive values is examined exactly once, by
+construction. The refinement agrees with the right bracket bitwise, because
+the interpolant at sigma = 0 returns its base node exactly (D-08); with the left
+it agrees to the interpolation error, which can move a root by that error and
+cannot lose one.
+
+**THE COST**: one event-function call per reported node, the refinement where a
+step crosses - about eight calls per event (L4.6) - and still no force
+evaluation, which `tLocatingEventsCostsNoForceEvaluations` measures. The old
+path paid two calls per segment and looked nowhere between them.
+
+**THE SCAN IS A FORM OF `coreEvents` (`Span`, `Scan`), NOT A FUNCTION OF ITS
+OWN**, because the refinement - Brent, the direction filter, the signature
+checks - has one authority, and a second file would carry a second copy of it
+(rule R1). It refuses by name, `gjToolbox:events:span`, a span that does not
+continue the sequence it was handed or that reaches outside its window: a gap
+there is an interval nobody examined, which is D-142 again.
+
+**D-154 A TERMINAL EVENT ENDS THE RUN AT THE NODE THAT CLOSES ITS STEP, AND THE
+STEPS FROM THE START OF ITS SPAN TO THAT NODE ARE TAKEN AGAIN.** *The run ends
+at the first node at or after the terminal event at which the kernel holds a
+complete state: the node that closes the event's step or - inside a startup or
+restart stencil, whose nodes converge together - that stencil's top node. The
+Solution is then the Solution of the same run whose span ends at that node, bit
+for bit, trajectory and sums alike; the one thing that differs is the
+force-evaluation count, by the steps taken twice.*
+
+Locating after a span means the stepper has already passed a terminal event
+when it is found, and the sums at the node that closes its step - which
+`restart()` continues from - exist only inside the stepper. So the driver steps
+again, from the state that span started in, with the plan's stepper, to that
+node. A stepper is deterministic in its inputs, so the second pass reproduces
+the first pass's steps to the bit, and its output replaces the first pass's in
+the history and in the diagnostics, which therefore describe the arc reported
+and not steps beyond it. The caller's `OutputFcn` is not handed to the second
+pass, since it has already seen those steps; the Encke trigger is, and it cannot
+fire before the step at which the first pass stopped.
+
+**THE PRICE, STATED RATHER THAN DISCOVERED**: at most one span of stepping
+again - with no breakpoints, one arc - charged to the `Budget`, visible in
+`Diagnostics.ForceEvals` phase by phase, and identical as an integer for the
+two engines. The plan's prediction does not include it. Whether an event is
+terminal is known only once the event function has answered, and a prediction
+that assumed every event terminal would refuse runs that need nothing of the
+kind; `MaxForceEvals` stays what it is, a check on the prediction before
+anything is spent. A `Budget` with a finite `MaxEvals` - MATLAB engine only,
+D-134 - enforces its ceiling on the second pass as on the first.
+
+REJECTED, each for a reason. (a) Rebuilding the sums at that node by replaying
+the compensated accumulators over the history: a third copy of the recurrence
+that `coreStep` and `gj_step.c` already carry, and its bitwise agreement with
+the C one would be a new cross-language claim to hold. (b) Stepping in bounded
+chunks whenever `Events` is set, to bound the second pass: a chunk length with
+no authority to set it, a gateway round trip per chunk on the engine that exists
+to avoid round trips - and it would still need the second pass. (c) Ending at
+the span's end: "stops at the event" would mean up to one arc late, which is
+what `gjExample05Events` printed. (d) Ending at the node but keeping the first
+pass's sums: `restart()` would continue from a node the trajectory does not end
+at.
+
+A LIMITATION, said in the help: a MATLAB-engine `OutputFcn` has been called for
+the steps between a terminal event and the end of its span, because they were
+taken.
+
+**D-155 WHAT WAS BUILT, WHAT THE NEW TESTS WERE SHOWN TO CATCH, AND THE COUNT,
+PREDICTED BEFORE THE GATE.** *Written after the code and before the gate.
+Individual classes were run during development through `run_gjToolbox`'s
+`Suite`, on this tier.*
+
+**Built.** `gjToolbox.coreEvents` gains the scan form (`Span`, `Scan`, a sixth
+output `scan`, the identifier `gjToolbox:events:span`); its step form is the same
+arithmetic as before, the refinement moved into a local function both forms
+call. `gjToolbox.propagate` scans the startup's stencil (or, on a resume, seeds
+the sequence at the node it continues from), every stepper call against the
+state that call started from, and every restart's stencil against the reseeded
+state, and takes the second pass of D-154. The help of `propagate`, `coreEvents`
+and `Options`, three regenerated reference pages, `doc/theory.tex`, and
+`gjExample05Events`, which now prints `events located: 1` and `terminal run
+stopped after 244 nodes of 485`.
+
+**The smoke measurements the tests pin**, on this tier: D-142's arc locates
+both apogees, 2.83e-9 s and 1.29e-8 s from the analytic times - D-152's figures
+through the old path, to the digits printed. The terminal apogee run ends at
+3360 s, the node closing the step `(3300, 3360]`; its trajectory is the full
+run's to the bit, its `Sums` are those of a run over `[0 3360]` to the bit, and
+it cost 722 evaluations against the full run's 618: the 104 of the second pass,
+two a step for 52 steps. Four time events at 90, 1000, 1830 and 2250 s - inside
+the startup, a stepped span, and a restart's stencil after a breakpoint at
+1800 s - are located at exactly those times, their states 1.04e-8 m from
+`referenceKepler`. On the native fixture the two engines' crossings agree to
+the printed digit and their terminal runs end at the same node, charged the
+same integers phase by phase.
+
+**The cost, measured**: one day at 60 s on `tNative`'s J2 fixture, 1445 nodes,
+30 plane crossings, median of 15 per-repeat ratios. MATLAB engine: 255.8 ms, and
+x1.03 with events. Native engine: 11.3 ms, and x1.63 with events - the one
+event-function call per node is a MATLAB call, and on the native engine a node
+costs little else. That is the price D-153 chose over an in-loop hook the native
+arc does not have.
+
+**The new tests, each shown to FAIL on the code this round started from**: a
+scratch worktree of `main` with the new test files copied in, run through the
+runner. `tEvents` 7 of 12 passed and all five new tests failed;
+`tEncke/tEventsSeeTheTotalState` and `tNative/tEventsAreLocatedTheSameWayByBothEngines`,
+rewritten to put their crossings mid-arc, failed. **One rewritten test passed on
+the defect and was fixed before anything else**:
+`tLocatingEventsCostsNoForceEvaluations` had been moved to a whole period, and
+the perigee that closes one put a crossing in the last step, where the old
+driver looked. It runs to three quarters of a period now, and fails on `main`.
+
+**Every new check fault-injected, one defect at a time, on the new code, the
+file restored byte for byte after each** - which tests fired, and nothing else
+did:
+
+    F1 no second pass for a terminal event   -> tATerminalEvent..., tNative events
+    F2 stepped window not rebuilt            -> tEveryApogee..., tATerminalEvent...
+    F3 stencil base left at the newest node  -> tEventsInsideTheStartup...
+    F4 scan continuation check removed       -> tAMalformedSpan...
+    F5 startup stencil not scanned           -> tTheEventFunctionIsCalledOnce...,
+                                                tEventsInsideTheStartup...,
+                                                tATerminalEvent...
+    F6 restart stencil not scanned           -> tTheEventFunctionIsCalledOnce...,
+                                                tEventsInsideTheStartup...
+    F7 second pass's output discarded        -> tATerminalEvent..., tNative events
+    F8 scan runs on past a terminal event    -> tATerminalEvent..., tNative events
+
+**F3 FIRED NOTHING THE FIRST TIME, and that is recorded rather than smoothed
+over.** The stencil test's events were TIME events, whose located time is exact
+whatever the interpolant returns, so a base on the wrong node - kilometres of
+error in the located state - passed. The test now checks each located state and
+velocity against `gjToolbox.referenceKepler`, to three times the arc's own error
+at the neighbouring nodes, and F3 fires. F2 is invisible to `tNative`, as it
+must be: both engines' windows would be rebuilt by the same wrong index, which
+is why the analytic apogee test exists beside the comparison. Not planted: the
+left bracket taken from the interpolant instead of the stored node (D-153),
+whose symptom needs a crossing within 1e-13 of a node and has no fixture here.
+The kernel's unbuilt branches were not re-run with the MEX moved aside:
+`tNative`'s "not built" branch of the one test this round rewrote is the line
+D-143 ran, unchanged.
+
+**THE COUNT, reconciled three ways.** By class: `tEvents` 7 -> 12, +5 (unit +1,
+contract +4); `tEncke` and `tNative` rewrote one test each in place and keep 14
+and 22. By tag: contract 232 -> 236, unit 147 -> 148, which is +5 again. Declared
+530 -> 535. Every added tag is in the default selection, so both tiers move by
+five. **792 on the default tier and 808 on `Full`. 35 classes loaded, 226 files
+in the manifest** - no file was added or removed.
+
+**D-156 ALL FOUR TIERS ARE GREEN ON COMMIT `ddca67c`, AND ALL FOUR PREDICTIONS
+WERE EXACT.** Quoted from the verdict blocks.
+
+Local, Tier A, MATLAB R2026a Update 4, the kernel built by `buildtool mex` from
+this branch's `csrc/`. Default: `invoked : odeSuite branch ddca67c (PR #39), Tier
+A local, D-142 round, predicted 792`, `tags : unit property contract precision
+regression`, `result : 792 / 792 passed, 0 failed, 0 incomplete`, `wall : 51.46
+s`, `gate : GREEN`. `Full`: `result : 808 / 808 passed, 0 failed, 0 incomplete`,
+`wall : 42.48 s`, `gate : GREEN`.
+
+CI, MATLAB R2026a Update 5 on the runner `A8`, after `PASS mex: the gateway
+builds, loads, answers and evaluates.` Default, run 34939669030: `invoked : CI`,
+`result : 792 / 792 passed, 0 failed, 0 incomplete`, `wall : 97.29 s`, `gate :
+GREEN`, with the static job and the mirror green. `Full`, run 34939727368, same
+commit: `tags : ... perf`, `result : 808 / 808 passed, 0 failed, 0 incomplete`,
+`wall : 103.26 s`, `gate : GREEN`.
+
+All four: `226 file(s) verified`, 35 of 35 classes loaded, `WARNINGS : none`,
+`STATIC : OK`, `tEvents 12/12`, `tNative 22/22`. On both machines `tNative: the
+two kernels agree to 1.00 ulp` and `through propagate the engines agree to 1.00
+ulp`, against D-141's band of 2 - this round moved no stepping arithmetic, and
+the figure did not move. The decision-only commit `37bc4cb` had run green on CI
+at the old count, `787 / 787`, before any code, which is the baseline the five
+new tests are counted from.
+
+**`doc/theory.pdf` was built by `buildtool doc`** through the WSL route of D-146,
+from the edited `theory.tex`: `ok built doc/theory.pdf`, zero `undefined` in the
+log. The same task regenerated 65 reference pages, and exactly the three whose
+help blocks changed differ in content from what was committed. The PDF is not
+committed.
+
+**WHAT THE NEXT SESSION COULD BE WRONG FOR NOT READING.**
+
+* **D-142 is fixed by this branch and not yet merged.** `gjToolbox.propagate`
+  looks for events in every interval of the arc it reports, for both engines,
+  at one event-function call per node (D-153). A terminal event now stops a run
+  where it says it does, and costs up to one span of stepping again (D-154) -
+  a caller comparing `ForceEvals` between a terminal and a non-terminal run will
+  see it, and the plan's prediction does not.
+* **The numbering has a hole on purpose.** #38 holds D-148 and D-149, D-150 and
+  D-151 are left to it, and this section starts at D-152. Both pull requests
+  insert their section at the same place and regenerate the manifest, so the
+  one merged second needs those two files rebased: keep both sections, `5a.3j`
+  before `5a.3k`, and regenerate.
+* **A new Windows trap for the manifest.** `gjToolboxSetup()` - and so every gate
+  session - writes `toolbox/doc/html/custom_toolbox.json` (untracked) and
+  `toolbox/doc/html/helpsearch-v4_en/` (ignored), and `make_manifest.py` walks
+  both into the manifest, which then lists 228 files and fails CI's check.
+  Delete both before regenerating. The `.gitignore` of #38 does not cover the
+  first.
+* **A time event cannot test an interpolant.** Its located time is exact
+  whatever the polynomial says; D-155's F3 passed the stencil test until the
+  located STATE was checked. A future event test on a new formulation should
+  check the state against an oracle, not only the time.
+* **Still owed, each for a round of its own:** the `tStep` MEX-ceiling column
+  (D-109), the D-100 lint rule; and events for `altStormerCowell` and
+  `altIrkGauss`, which refuse `Events` by name - the scan form of `coreEvents`
+  is what either would use, given a window per step.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a
@@ -6276,6 +6575,7 @@ file every session saw.
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ◐ **L9.5 work-precision GREEN on CI 2026-09-11 (677 / 677), the rest waits on L8** · `gjToolbox.workPrecision` + tWorkPrecision 21 tests, `buildtool bench` is live · decisions D-80, D-81 · the other five components need the alternative integrators they compare against |
 | **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |
 | **#31.4** | The native binding | - | ☑ **GREEN on BOTH CI tiers AND BOTH LOCAL TIERS 2026-09-14 on `371b0ac`, D-145 and D-147**: CI default `787 / 787` (run 34895623820) and `Full` `803 / 803` (run 34895661530); local default `787 / 787` and `Full` `803 / 803`; all four `gate : GREEN` and all four predicted exactly (D-144); 35 of 35 classes, 226 files · decisions D-132 to D-147 (§5a.3i) · `Binding = "native"` steps every span of a run in C, per run and never per span (D-134); the C step reports the predictor-corrector gap and the contraction factor (D-135); the budget is charged with what the kernel spent (D-136); `Plan.Engine` (D-137); Encke, variational, `OutputFcn`, `"auto"` and a finite `Budget` ceiling refused by name · `gjToolbox.coreStepNative`, `tests/nativeJ2Source.m`, `tNative` 9 -> 22 · every new check fault-injected, and the unbuilt branches run for the first time anywhere (D-143) · **the first local verdict since `c339f50`, on `main` `ec3b112` before the round: `773 / 773` and `789 / 789` (D-132)** · the ulp band from 8 to 2 on an association experiment, holding at 1.00 on both machines (D-141, D-147) · **`doc/theory.pdf` built through `buildtool doc` with a real `pdflatex` for the first time, D-105 discharged (D-146)** · **findings, not fixed here: `propagate` locates events only in the last step of each segment (D-142); `.gitignore` trailing comments disable six patterns (D-147); the mirror's Kepler round trip fails under Windows Python (D-144)** · still owed: the `tStep` MEX-ceiling column (D-109, five observations), the D-100 lint rule |
+| **D-142** | Events over the whole arc | - | ☑ **GREEN on BOTH CI tiers AND BOTH LOCAL TIERS 2026-09-15 on `ddca67c`, D-156**: CI default `792 / 792` (run 34939669030) and `Full` `808 / 808` (run 34939727368); local default `792 / 792` and `Full` `808 / 808`; all four `gate : GREEN` and all four predicted exactly (D-155); 35 of 35 classes, 226 files · decisions D-152 to D-156 (§5a.3k), PR #39, **not yet merged** · `propagate` examines every interval of the reported arc - startup, stepped spans, restart stencils - once per node and identically for both engines (D-153); a terminal event ends the run at the node closing its step, the span stepped again and charged (D-154) · `coreEvents` scan form, `tEvents` 7 -> 12 · every new test fails on `main`, and eight planted defects each fire, one of them only after its test was strengthened (D-155) · events cost x1.03 on the MATLAB engine and x1.63 on the native one, one day at 60 s (D-155) |
 | **#31.3** | The comparison instrument | - | ☑ **GREEN on BOTH CI tiers 2026-09-14 on `04237c0`, D-129, and again on `2f5678e` after the band moved, D-131**: default `773 / 773`, `Full` `789 / 789`, all four predicted exactly; merged as #36 · the gate reports the kernel and does not demand it (D-122); one J2 test model in `csrc/gj_model.h` (D-123); `gj_stepper('model')` returns the entry struct (D-124) and `'accel'` evaluates one (D-125); `gjToolbox.nativeState`, the one place the ring conventions meet (D-126); what the comparison may claim (D-127) · the first run counted 773 and was NOT green, on a leaked warning identifier (D-128) · **the two kernels agree to 1.00 ulp over 200 steps, and the band went from 64 to 8 (D-130)** · the local MATLAB verdict stayed owed until D-132 · *this row was missing from the tracker until round 4 added it* |
 | **#31.2** | Native stepping core | - | ☑ **GREEN on BOTH CI tiers 2026-09-14 on `9e31bb0`, D-121**: default `767 / 767`, `Full` `783 / 783`, both `gate : GREEN`, both predicted exactly; 35 of 35 classes; **the MEX gateway compiled, linked and loaded on its first attempt anywhere** · the local MATLAB verdict stays owed · `gj_step` obeys a refusal and commits a step whole or not at all (D-116); `csrc/gj_arc.{h,c}` the arc driver in plain C, gated by the mirror with a bare compiler (D-118); `csrc/gj_stepper_mex.c` the gateway, the only blind code, type-checked against a stub `mex.h` (D-119); `gjToolbox.nativeStepper`, `buildtool mex`, and a CI step that builds it before the gate · 6 new mirror tests, 3 in the new `tNative` · **both kernel changes cost NO arithmetic, measured bitwise** · **the gate's policy for an unbuilt tree is deliberately unsettled, D-120** · **count predicted at 767 default (764 + 3) and 783 `Full` (780 + 3), 35 classes, mirror 148 (measured)** |
 | **#31.1** | Native force-model contract | - | ☑ **GREEN on BOTH CI tiers 2026-09-14 on `8d9c5e8`, D-115**: default `764 / 764`, `Full` `780 / 780`, both `gate : GREEN`, both predicted exactly; merged as #34 · `csrc/gj_native.h` (the ABI: one versioned entry struct, status codes, one validation rule both halves compile, lifetime and `parfor`), `csrc/gj_conform.c` (a force model written against it, driven through `gj_step`, 5 mirror tests), `DynamicsSource.NativeEntry` + `NativeAbiVersion` + `checkNativeEntry`, `Binding = "native"` admitted and refused (6 tests in tGjDynamics) · decisions D-110 to D-114 · **the contract adds no arithmetic, measured BITWISE against `gj_check`** · `csrc/` now in the manifest, 214 files · **round 2 is the MEX stepper and CI can gate it: the self-hosted Windows runner has a `mex` compiler** · **count predicted at 764 default (758 + 6) and 780 `Full` (774 + 6), mirror 144 (139 + 5, measured)** |

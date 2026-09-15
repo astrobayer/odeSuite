@@ -8379,6 +8379,66 @@ not the run.
 
 ---
 
+## 5a.3u OUTPUT TIMES, D-190
+## *(2026-09-15)*
+
+*This implements the `OutputTimes` half of the owner's ruling D-184. The finding
+was measured in 5a.3m, and D-190 was written before the code.*
+
+**D-190 OUTPUT TIMES ARE EVALUATED AS THE RUN PASSES THEM AND KEPT ON THE
+SOLUTION, WHATEVER THE OUTPUT SELECTION KEEPS.**
+
+*What exists.*
+- `OutputTimes` is range-checked by the planner, recorded as
+  `Plan.OutputPolicy.InterpolationTimes`, and read by nothing. The Solution is
+  identical with and without `OutputTimes = [100 200]` (5a.3m).
+- `eval`'s `noHistory` message recommends asking for `OutputTimes` at plan
+  time, advice that could not work.
+- `altIrkGauss`'s help says `OutputTimes` is "validated ... and then unused".
+- `tGjPropagate.tOutputTimesAreInterpolated` tests `eval`, not `OutputTimes`.
+
+*Why during the run.* A caller who keeps `"final"` for a 30-day arc keeps no
+history, so an output time cannot be answered afterwards. That caller is
+exactly the one who needs output times. The interpolant `eval` uses needs only
+the M nodes ending at the base node of the query (D-62). So the run can answer a
+time as soon as those rows exist, and carry just the last M-1 rows from one span
+to the next.
+
+*The rule.*
+1. **The Solution gains `Output`**: `.T` [K x 1], the output times in the order
+   the caller gave them, and `.R`, `.V`, `.A` [K x n], the trajectory there.
+2. **`propagate` answers each time when its stencil's rows have been collected.**
+   The stencil is the M nodes ending at the base node, by `eval`'s rule. The
+   rows come from a rolling window carried between spans, before the output
+   selection discards them.
+3. **One computation.** The body of `eval`'s interpolation moves into one hidden
+   static function, and `eval` and `propagate` both call it. So for a run that
+   keeps its history, `Output` equals `eval(OutputTimes)` bit for bit, and for
+   one that does not, the same numbers are produced without it.
+4. **A time the run does not reach, because a terminal event ended it, is not
+   output.** `Output.T` lists the times that were answered, and the events
+   record says where the run ended.
+5. **The alternatives honour it too.**
+   - `altStormerCowell` answers from its history with the same function.
+   - `altIrkGauss` answers from its collocation polynomial, the dense output
+     its help promises. It keeps the stage accelerations only when output
+     times or the dense output are asked for.
+   - `propagateBatch` inherits it from `propagate`.
+6. **`MemoryEstimate` gains `.OutputBytes`**, three arrays of n doubles per
+   output time, and `.TotalBytes` includes it.
+
+*How it will be shown to work*, each test run against the unchanged code first:
+- **`tGjPropagate`.** `tOutputTimesAreInterpolated` becomes a test of
+  `OutputTimes`. For `"all"`, `"final"`, `"nodes"` and an index vector, with
+  times at a node, between nodes, inside the startup's nodes and in the caller's
+  order, `Output` is bit-identical to the `"all"` run's `eval` at those times.
+- **`tEvents`:** with a terminal event, only the times before it are output.
+- **`tStormerCowell` and `tIrkGauss`:** each alternative's `Output` equals its
+  own dense output at the requested times.
+- **`tPlan`:** `OutputBytes`.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

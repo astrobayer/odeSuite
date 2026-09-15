@@ -45,7 +45,13 @@ classdef VariationalSource < gjToolbox.DynamicsSource
 %                       .ParameterId  double [1xq]  which parameter each is
 %                       .Mode         string [1x1]
 %     Windows        double  [q x 2]  ActiveFrom and ActiveTo per carried
-%                                     sensitivity column, s.
+%                                     sensitivity column, s. Read only when
+%                                     no Active assignment is set.
+%     Active         double  [1 x q]  The parameter each carried column
+%                                     serves in the SEGMENT being stepped,
+%                                     0 for none; empty when unset. Set by
+%                                     gjToolbox.propagate before every
+%                                     segment (decision D-187).
 %
 %   METHODS
 %     VariationalSource  Constructor. INPUTS dyn gjToolbox.Dynamics; mode
@@ -62,6 +68,10 @@ classdef VariationalSource < gjToolbox.DynamicsSource
 %     withInner     A copy wrapping a replacement inner dynamics, for a
 %                   wrapper below that changes during a run. INPUT dyn
 %                   gjToolbox.Dynamics [1x1]. OUTPUT src.
+%     withActive    A copy whose carried columns serve the given parameters
+%                   for the next segment. INPUT active double [1 x q],
+%                   declared parameter indices, 0 for an unforced column.
+%                   OUTPUT src.
 %     initialState  (Static) The initial n-by-m R and V for a column map.
 %                   INPUTS columnMap struct, r0 double [n x 1], v0 double
 %                   [n x 1]. OUTPUTS R, V double [n x m].
@@ -71,6 +81,10 @@ classdef VariationalSource < gjToolbox.DynamicsSource
 %                                       so there is nothing to linearise.
 %     gjToolbox:variational:columns     R has a different column count from
 %                                       the ColumnMap it was built for.
+%     gjToolbox:variational:gpWidth     Gp has fewer columns than the
+%                                       parameter a carried column must be
+%                                       forced by. Gp is full width over
+%                                       every declared parameter.
 %
 %   ALGORITHM
 %     Column 1 is a(t, r, v). Every state-transition column j obeys
@@ -79,6 +93,14 @@ classdef VariationalSource < gjToolbox.DynamicsSource
 %     which the column obeys the HOMOGENEOUS equation and is simply
 %     transported by Phi, which is what makes the time-windowed scheme
 %     possible.
+%
+%     WHICH PARAMETER A COLUMN SERVES IS DECIDED PER SEGMENT, NOT PER t, when
+%     the driver sets Active. A bucket edge is a node both segments evaluate
+%     at, and t alone cannot say which side an evaluation belongs to; the
+%     segment can. So between two boundaries each column is forced by the
+%     parameter the driver assigned, at every evaluation, or by nothing.
+%     Without an assignment - an extended system used on its own - a column
+%     is forced while t is inside its Windows row (decision D-187).
 %
 %   EXAMPLE
 %     vdyn = gjToolbox.modelVariational(dyn, "stm");
@@ -105,6 +127,7 @@ classdef VariationalSource < gjToolbox.DynamicsSource
         Mode (1, 1) string = "stm"
         ColumnMap
         Windows = zeros(0, 2)
+        Active = zeros(1, 0)
     end
 
     methods
@@ -183,11 +206,29 @@ classdef VariationalSource < gjToolbox.DynamicsSource
             % time-windowed scheme, and the reason a 288-parameter arc
             % carries about ten columns rather than 295.
             for k = 1:numel(map.Parameter)
-                col = map.Parameter(k);
-                pid = map.ParameterId(k);
-                if pid <= size(Gp, 2) && obj.isOpen(k, t)
-                    A(:, col) = A(:, col) + Gp(:, pid);
+                if isempty(obj.Active)
+                    pid = map.ParameterId(k);
+                    forced = obj.isOpen(k, t);
+                else
+                    pid = obj.Active(k);
+                    forced = pid > 0;
                 end
+                if ~forced
+                    continue
+                end
+                % FULL WIDTH, OR A REFUSAL. A narrower Gp used to skip the
+                % column in silence, and the sensitivity came back as a
+                % zero that looked like an answer (D-187).
+                if pid > size(Gp, 2)
+                    error('gjToolbox:variational:gpWidth', ...
+                        ['%s returned Gp with %d column(s) and a carried ' ...
+                         'column must be forced by declared parameter %d. ' ...
+                         'Gp is full width over every declared parameter ' ...
+                         '(ParameterSpec.Count), whatever the run carries.'], ...
+                        class(obj.Inner.Source), size(Gp, 2), pid);
+                end
+                col = map.Parameter(k);
+                A(:, col) = A(:, col) + Gp(:, pid);
             end
         end
 
@@ -207,6 +248,18 @@ classdef VariationalSource < gjToolbox.DynamicsSource
                 dyn (1, 1) gjToolbox.Dynamics
             end
             obj.Inner = dyn;
+        end
+
+        function obj = withActive(obj, active)
+            %WITHACTIVE A copy whose carried columns serve ACTIVE next.
+            %   Set by gjToolbox.propagate before each segment, because which
+            %   parameter a reused column serves changes at a node that both
+            %   segments evaluate at (decision D-187).
+            arguments
+                obj (1, 1) gjToolbox.VariationalSource
+                active (1, :) double
+            end
+            obj.Active = active;
         end
 
         function obj = release(obj)

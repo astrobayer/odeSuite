@@ -21,7 +21,8 @@ classdef Plan
 %     Grid          gjToolbox.Grid [1 x 1]  The time base.
 %     Segments      table [S x 5]   From the grid: the unbroken node ranges.
 %     Breakpoints   table [B x 3]   Variables Time (double, s), Origin
-%                                   (string: "segment" | "model" | "event"),
+%                                   (string: "segment" | "model" | "event" |
+%                                   "parameter"),
 %                                   ReseedMode (string: "carry" |
 %                                   "interpolate" | "restart"). The ORIGIN
 %                                   is kept so a diagnostic can attribute a
@@ -32,7 +33,10 @@ classdef Plan
 %                                   declared in BreakpointKinds, which
 %                                   defaults to "restart" but may be
 %                                   "interpolate" where the source says
-%                                   the acceleration is continuous.
+%                                   the acceleration is continuous. A
+%                                   "parameter" boundary is the edge of a
+%                                   carried sensitivity's window, and is
+%                                   always a "restart" (decision D-187).
 %     ColumnMap     struct [1 x 1]  What every column of the state is.
 %     ActivationSchedule table [Q x 4]  Variables Column, Parameter,
 %                                   ActiveFrom, ActiveTo. Empty when no
@@ -72,6 +76,12 @@ classdef Plan
 %              "nodes", the listed nodes for "index", the LAST row for
 %              "final"; columns logical [1x1]: whether the column history
 %              (Solution.Y, .Yv) is kept, false for "nodes" and "final".
+%     windowNodes  Every declared parameter's activation window as grid
+%              nodes - THE conversion, which the driver and the Solution both
+%              read (decision D-187). INPUTS none. OUTPUTS lo, hi double
+%              [1xp]: the window is nodes lo..hi along the arc, -Inf or +Inf
+%              where it has no edge; slot double [1xp], which of
+%              ColumnMap.Parameter serves each parameter.
 %
 %   ERRORS
 %     gjToolbox:plan:fields  A required field is missing from the struct.
@@ -213,6 +223,36 @@ classdef Plan
             end
             [rows, columns] = gjToolbox.Plan.storedBy(obj.OutputPolicy, nodes);
         end
+
+        function [lo, hi, slot] = windowNodes(obj)
+            %WINDOWNODES Each parameter's window as nodes lo..hi, and its slot.
+            %   IN NODES, NOT TIMES, because the driver decides at a node
+            %   whether a column changes parameter, and comparing a source's
+            %   times with node times in a double would miss by an ulp on any
+            %   grid whose origin or step is not a small integer. The planner
+            %   has already refused an edge that is not on a node, so the
+            %   rounding here moves nothing. A backward arc runs its nodes
+            %   against time, so lo and hi are ordered by node rather than by
+            %   which edge is ActiveFrom (decision D-187).
+            arguments
+                obj (1, 1) gjToolbox.Plan
+            end
+            sched = obj.ActivationSchedule;
+            p = height(sched);
+            lo = -Inf(1, p);
+            hi = Inf(1, p);
+            slot = zeros(1, p);
+            if p == 0
+                return
+            end
+            order = sched.Parameter.';
+            from = iNode(obj.Grid, sched.ActiveFrom.');
+            to = iNode(obj.Grid, sched.ActiveTo.');
+            lo(order) = min(from, to);
+            hi(order) = max(from, to);
+            [~, slot(order)] = ismember(sched.Column.', ...
+                obj.ColumnMap.Parameter);
+        end
     end
 
     methods (Static, Hidden)
@@ -231,4 +271,15 @@ classdef Plan
             columns = ~ismember(policy.Selection, ["nodes", "final"]);
         end
     end
+end
+
+% =========================================================================
+function k = iNode(grid, t)
+%INODE The node of each time on GRID; an infinite time stays infinite.
+k = t;
+finite = isfinite(t);
+k(finite) = round(grid.indexOf(t(finite)));
+if grid.Step < 0
+    k(~finite) = -t(~finite);
+end
 end

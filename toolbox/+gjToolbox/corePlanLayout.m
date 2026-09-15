@@ -30,7 +30,13 @@ function plan = corePlanLayout(dyn, grid, opts)
 %   ERRORS
 %     gjToolbox:plan:sourceNotPrepared  DYN's source has not been prepared.
 %     gjToolbox:plan:breakpointOffNode  A prepared source returned an
-%                                       off-node breakpoint.
+%                                       off-node breakpoint, or a parameter
+%                                       window whose edge is off a node.
+%     gjToolbox:plan:windowEdge         A carried sensitivity's window edge
+%                                       lies where no column can change: at
+%                                       or before the startup's last node,
+%                                       or within a restart's stencil of the
+%                                       boundary before it (decision D-187).
 %     gjToolbox:plan:breakpointKind     A prepared source's
 %                                       BreakpointKinds do not describe
 %                                       its Breakpoints: wrong length, or
@@ -64,6 +70,14 @@ function plan = corePlanLayout(dyn, grid, opts)
 %     means guessing whether the force model is continuous, which only the
 %     model knows - and that is also why an unstated kind reads as the
 %     conservative one rather than the cheap one.
+%
+%     A CARRIED SENSITIVITY'S WINDOW EDGE IS A RESTART. When the run carries
+%     parameter columns, every ActiveFrom and ActiveTo strictly inside the
+%     span becomes a breakpoint of origin "parameter": a column's forcing
+%     switches there, and a reused column changes parameter there, and a
+%     table carried across either is a polynomial fitted through a step. A
+%     model breakpoint at the same node keeps its origin and becomes a
+%     restart (decision D-187).
 %
 %     WHERE A BREAKPOINT IS DECLARED TWICE, once by the grid and once by
 %     the source, the grid's entry survives the de-duplication and the
@@ -121,7 +135,7 @@ if isempty(spec)
 end
 
 % ---- breakpoints, with their origins -------------------------------------
-breaks = iBreakpoints(dyn, grid, opts);
+breaks = iBreakpoints(dyn, grid, opts, spec);
 
 % ---- the engine, and what it cannot honour -------------------------------
 % BEFORE the gradient check, deliberately: a native run asking for the state
@@ -229,7 +243,7 @@ end
 end
 
 % =========================================================================
-function T = iBreakpoints(dyn, grid, opts)
+function T = iBreakpoints(dyn, grid, opts, spec)
 %IBREAKPOINTS Merge, sort, de-duplicate, and keep the ORIGIN of each.
 modelBreaks = dyn.Source.Breakpoints(:).';
 if ~isempty(modelBreaks)
@@ -270,9 +284,28 @@ mode = [repmat("interpolate", 1, numel(gridBreaks)), modelKinds];
 [time, keep] = unique(time, 'stable');
 origin = origin(keep);
 mode = mode(keep);
+
+% THE EDGES OF THE CARRIED SENSITIVITIES' WINDOWS, AFTER the source's own
+% breakpoints so that a source's boundary keeps its origin. They are matched
+% by NODE, not by time: two doubles naming one node can differ by an ulp.
+[edges, edgeNodes] = iWindowEdges(dyn, grid, opts, spec);
+if ~isempty(edges)
+    nodes = round(grid.indexOf(time));
+    shared = ismember(nodes, edgeNodes);
+    mode(shared) = "restart";
+    fresh = ~ismember(edgeNodes, nodes);
+    time = [time, edges(fresh)];
+    origin = [origin, repmat("parameter", 1, nnz(fresh))];
+    mode = [mode, repmat("restart", 1, nnz(fresh))];
+end
+
 [time, orderIdx] = sort(time);
 origin = origin(orderIdx);
 mode = mode(orderIdx);
+
+if ~isempty(edges)
+    iCheckEdges(edgeNodes, round(grid.indexOf(time)), mode, grid, opts);
+end
 
 if opts.Startup == "seeded"
     mode(:) = "carry";
@@ -280,6 +313,73 @@ end
 
 T = table(time(:), origin(:), mode(:), 'VariableNames', ...
     {'Time', 'Origin', 'ReseedMode'});
+end
+
+% =========================================================================
+function [edges, nodes] = iWindowEdges(dyn, grid, opts, spec)
+%IWINDOWEDGES The window edges of a run that carries sensitivities.
+%   STRICTLY INSIDE THE SPAN: an edge at the arc's start is where the columns
+%   start from zero anyway, and one at its end switches nothing that runs.
+edges = zeros(1, 0);
+nodes = zeros(1, 0);
+if ~contains(opts.Variational, "params") || spec.Count == 0
+    return
+end
+ends = sort(grid.span());
+stamps = [spec.ActiveFrom(:).', spec.ActiveTo(:).'];
+inside = isfinite(stamps) & stamps > ends(1) & stamps < ends(2);
+edges = unique(stamps(inside));
+if isempty(edges)
+    return
+end
+k = grid.indexOf(edges);
+offNode = abs(k - round(k)) > 1e-9;
+if any(offNode)
+    error('gjToolbox:plan:breakpointOffNode', ...
+        ['%s declared a parameter window with an edge at %.17g s, which is ' ...
+         '%.6g steps and not a node. A carried sensitivity changes there, ' ...
+         'and the table can restart only at a node; the source was GIVEN ' ...
+         'the grid in its prepare context, so it can see the nodes.'], ...
+        class(dyn.Source), edges(find(offNode, 1)), k(find(offNode, 1)));
+end
+[nodes, keep] = unique(round(k));
+edges = edges(keep);
+end
+
+% =========================================================================
+function iCheckEdges(edgeNodes, breakNodes, modes, grid, opts)
+%ICHECKEDGES Every window edge must be a node where a column CAN change.
+%   The driver switches columns at a boundary it reaches by stepping. The
+%   startup reports nodes up to its stencil's top before the first boundary,
+%   and a restart reports nodes up to M-1 past the boundary it restarted at,
+%   so an edge inside either is stepped over and its column never switches
+%   (decision D-187).
+C = gjToolbox.coeffTables(opts.Order);
+switch opts.Startup
+    case "centred"
+        reached = max(C.nodes);
+    case "onesided"
+        reached = C.M - 1;
+    otherwise
+        reached = 0;
+end
+restarts = sort(breakNodes(modes == "restart"));
+for e = edgeNodes
+    before = restarts(restarts < e);
+    limit = reached;
+    if ~isempty(before)
+        limit = max(limit, before(end) + C.M - 1);
+    end
+    if e <= limit
+        error('gjToolbox:plan:windowEdge', ...
+            ['A carried sensitivity''s window edge is at node %d (%.17g s), ' ...
+             'and the run cannot switch a column there: nodes up to %d ' ...
+             'are reported by the startup or by the restart before it, ' ...
+             'which step over the edge. Space window edges more than %d ' ...
+             'steps apart and past the startup, or use a smaller step.'], ...
+            e, grid.offset(e), limit, C.M - 1);
+    end
+end
 end
 
 % =========================================================================

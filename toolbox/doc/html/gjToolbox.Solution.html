@@ -90,7 +90,13 @@
                                       .LteMean, .Contraction,
                                       .StartupIterations, .StartupNodes,
                                       .Rectifications, .WallTime,
-                                      .DiscontinuitiesFlagged, .Warnings.
+                                      .DiscontinuitiesFlagged, .CondPhi,
+                                      .Warnings.
+                                      .CondPhi is cond(Phi) where it is
+                                      inverted: .Final at the arc's last
+                                      node, .Closed at each window closing
+                                      (as Closed.Cond), and .Max; NaN for a
+                                      run without the transition columns.
                                       .Rectifications is how many times an
                                       Encke run re-osculated its conic; it
                                       is zero for every other formulation
@@ -104,6 +110,16 @@
                                       "nodes on the arc" from "steps
                                       taken".
     Events        struct [1 x 1]      .T, .R, .V, .Index.
+    Closed        struct [1 x 1]      Every carried sensitivity window
+                                      that closed during the arc, one entry
+                                      per parameter: .Parameter [1xB], the
+                                      declared index; .Node and .Time
+                                      [1xB], where it closed; .S [2n x B],
+                                      its d[r;v]/dp there; .Phi
+                                      [2n x 2n x B], Phi(t_j, t0) there;
+                                      .Cond [1xB], cond of that Phi. Empty
+                                      for a run carrying no sensitivities
+                                      (decision D-187).
 </pre>
 <h2>METHODS</h2>
 <pre>    Solution     Constructor. INPUT fields struct [1x1]. OUTPUT sol.
@@ -114,8 +130,13 @@
                  times on the axis, s, each a STORED NODE (to the roundoff
                  of a node time) inside the arc. OUTPUT Phi double
                  [2n x 2n].
-    sensitivity  Parameter sensitivities. INPUT t double [1x1], a stored
-                 node inside the arc. OUTPUT S double [2n x p].
+    sensitivity  Parameter sensitivities d[r;v]/dp. INPUT t double [1x1],
+                 a stored node inside the arc. OUTPUT S double [2n x p],
+                 one column per DECLARED parameter: zero at and before the
+                 node its window opens; its carried column while the
+                 window is open, the closing node included; and
+                 Phi(t,t0) (Phi(t_j,t0) \ S(t_j)) after it closed at t_j
+                 (L3.3, decision D-187).
     invariants   Two-body invariants along the arc. INPUT mu double [1x1],
                  optional. OUTPUT inv struct [1x1].
     report       A formatted numerical health report. INPUTS none. OUTPUT
@@ -130,7 +151,8 @@
     restart      Continue from the stored sums. INPUTS dyn
                  gjToolbox.Dynamics [1x1], tspan double [1x2] on the same
                  axis, starting where this arc ends. OUTPUT sol, whose
-                 first row is the join node.
+                 first row is the join node. Refused for a run that
+                 carried sensitivity columns.
     export       Write to .mat or .csv. INPUT filename string [1x1].
                  OUTPUT none.
 </pre>
@@ -164,6 +186,10 @@
                                    collocation run reaches and which the
                                    Gauss-Jackson stencil cannot be built
                                    for.
+    gjToolbox:solution:restartParams  restart() of a run that carried
+                                   sensitivity columns: the continuation
+                                   would lay out its own windows over
+                                   columns that belong to this run's.
     gjToolbox:encke:resume         restart() was given a dynamics whose
                                    Encke reference does not match the one
                                    that produced this solution - one has a
@@ -177,7 +203,12 @@
     stm(t1, t2) composes Phi(t2,t0) Phi(t1,t0)^-1. THE INVERSE IS THE
     DELICATE STEP over a long arc, so .Diagnostics records cond(Phi) and
     report() prints it: a user must be able to SEE the conditioning
-    degrading rather than infer it from a bad answer.
+    degrading rather than infer it from a bad answer. Over a LEO day it
+    grows as t^2, to 6.5e10 at 24 h at h = 60 s (decision D-187).
+
+    sensitivity(t) reconstructs a closed window by SOLVING against the
+    Phi stored where it closed, never by inverting it, and solves every
+    parameter that closed at one node in one call.
 </pre>
 <h2>EXAMPLE</h2>
 <pre>    sol = gjToolbox.propagate(dyn, [0 86400], r0, v0);

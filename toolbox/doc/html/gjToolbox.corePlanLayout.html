@@ -41,7 +41,13 @@
 <h2>ERRORS</h2>
 <pre>    gjToolbox:plan:sourceNotPrepared  DYN's source has not been prepared.
     gjToolbox:plan:breakpointOffNode  A prepared source returned an
-                                      off-node breakpoint.
+                                      off-node breakpoint, or a parameter
+                                      window whose edge is off a node.
+    gjToolbox:plan:windowEdge         A carried sensitivity's window edge
+                                      lies where no column can change: at
+                                      or before the startup's last node,
+                                      or within a restart's stencil of the
+                                      boundary before it (decision D-187).
     gjToolbox:plan:breakpointKind     A prepared source's
                                       BreakpointKinds do not describe
                                       its Breakpoints: wrong length, or
@@ -75,6 +81,14 @@
     means guessing whether the force model is continuous, which only the
     model knows - and that is also why an unstated kind reads as the
     conservative one rather than the cheap one.
+
+    A CARRIED SENSITIVITY'S WINDOW EDGE IS A RESTART. When the run carries
+    parameter columns, every ActiveFrom and ActiveTo strictly inside the
+    span becomes a breakpoint of origin "parameter": a column's forcing
+    switches there, and a reused column changes parameter there, and a
+    table carried across either is a polynomial fitted through a step. A
+    model breakpoint at the same node keeps its origin and becomes a
+    restart (decision D-187).
 
     WHERE A BREAKPOINT IS DECLARED TWICE, once by the grid and once by
     the source, the grid's entry survives the de-duplication and the

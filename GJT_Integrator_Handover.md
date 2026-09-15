@@ -8026,7 +8026,7 @@ measured.
 
 *Correctness and soundness*
 - **L3.3** - the sensitivities and their reconstruction (D-183), `cond(Phi)`
-  (D-184).
+  (D-184). *(Built by D-187 and D-188, 5a.3t.)*
 - **L4 and L9.4 item 10** - *read:* the smoothness monitor cannot fire through
   `propagate` or `altStormerCowell`. Both call `coreSmoothness(state.Aw, C)`
   without the history it compares against, and with no history it always
@@ -8131,7 +8131,7 @@ EVERY ONE TARGETS `main`.**
 
 ---
 
-## 5a.3t THE TIME-WINDOWED SENSITIVITIES AND cond(Phi), D-187
+## 5a.3t THE TIME-WINDOWED SENSITIVITIES AND cond(Phi), D-187 and D-188
 ## *(2026-09-15)*
 
 *This implements D-183 and the `cond(Phi)` half of D-184. The defect D-183 had
@@ -8236,6 +8236,104 @@ STORED AND RECONSTRUCTED THROUGH Phi, `sensitivity` ANSWERS FOR ALL p, AND
   `"parameter"`.
 - **`tSolution`:** the restart refusal. The existing sensitivity test changes
   from 6 x 3 to 6 x 12 and asserts all three cases of rule 5.
+
+**D-188 WHAT WAS BUILT, WHAT THE TESTS WERE SHOWN TO CATCH, AND THE COUNT,
+WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
+
+*Built.*
+- **`Plan.windowNodes()`** returns every declared parameter's window as grid
+  nodes `lo..hi` and the carried column that serves it. It is the one
+  conversion from window times to nodes; the driver and the Solution both read
+  it. Nodes rather than times, because two doubles naming one node can differ
+  by an ulp.
+- **`corePlanLayout`**
+  - Adds every window edge strictly inside the span as a `"parameter"`
+    restart, and turns a model breakpoint at the same node into a restart.
+    Edges are matched by node.
+  - Refuses an off-node edge with `gjToolbox:plan:breakpointOffNode`.
+  - **One refusal D-187 did not name, found while building it:**
+    `gjToolbox:plan:windowEdge`. The startup reports nodes up to its stencil's
+    top, and a restart reports M-1 nodes past its boundary, so an edge inside
+    either is stepped over and its column never switches. The planner refuses
+    such an edge, and `corePlan` documents it.
+- **`VariationalSource`**
+  - An `Active` assignment set through `withActive`. With one set, a carried
+    column is forced by its assigned parameter at every evaluation of the
+    segment; without, the old `Windows` rule applies.
+  - `gjToolbox:variational:gpWidth` for a `Gp` too narrow for the parameter
+    being forced.
+- **`propagate`**
+  - Sets the first segment's assignment.
+  - At every boundary, before the reseed, `iSwitchWindows` stores each closing
+    window's `[R; V]` and Phi with their `cond`, clears each opening window's
+    column, and sets the next assignment.
+  - Adds `Diagnostics.CondPhi`, and hands the stored record to the Solution as
+    `Closed`.
+  - `iModeAt` now restarts when ANY breakpoint at the node says restart. It
+    used to read only the first.
+- **`Solution`**
+  - `Closed` is optional in the constructor, and `append` carries it with its
+    nodes counted on.
+  - `sensitivity` answers `[2n x p]` by D-187's rule 5, solving once per
+    closing node against the stored Phi.
+  - `report()` prints `cond(Phi)`, and `restart()` refuses a sensitivity run
+    with `gjToolbox:solution:restartParams`.
+- **Help and documents.** The help of `Plan`, `Solution`, `VariationalSource`,
+  `modelVariational`, `corePlan` and `corePlanLayout` says all of this, and
+  their reference pages were regenerated (`make_doc_html.py --check`: 64
+  pages, 0 findings). `doc/theory.tex` gains the two details that make the
+  scheme exact, and the measured t^2.
+- **A new fixture, `tests/bucketDynamicsSource.m`**: two-body motion with three
+  empirical accelerations per bucket, whose `Only = b` declares one bucket.
+
+*Seven tests.*
+- Six are new:
+  - `tVariational`: the reconstruction against one run per bucket;
+    exact zero before a window opens; `cond(Phi)`; the `Gp` width refusal.
+  - `tPlan`: window edges as restarts, and the spacing refusal.
+  - `tSolution`: the restart refusal.
+- One changed: `tSolution`'s sensitivity test answers 6 x 12.
+
+*Measured on the finished code*, against the per-bucket reference over all 60
+nodes:
+- An open window's sensitivity agrees **bit for bit**.
+- A reconstructed closed window agrees to **1.3e-14 relative**, four orders
+  inside L3.3's 1e-10.
+- The windowed run and each reference cost the same 436 force evaluations.
+- `cond(Phi)` is 1.44e6, 1.67e7 and 8.11e7 at the three closings, and 1.99e8
+  at the hour.
+
+**Fault-injected, both ways**, on the 131 tests of `tVariational`, `tPlan`,
+`tSolution`, `tGjPropagate`, `tReseed`, `tEncke`, `tEvents` and `tStartup`:
+- *Against the unchanged code* (`957af29`, tests added): all 7 fail, and none of
+  the other 124. `tAGpNarrowerThanItsParameterIsRefused` failed there for a
+  fixture reason - the mock's `a = -r` stops the startup at h = 60 s before
+  bucket 2 - and was corrected to zero acceleration. So its evidence against the
+  old behaviour is the first injection below, which restores that behaviour
+  exactly.
+- *On the finished code*, one mechanism at a time, each file restored and
+  compared byte for byte afterwards:
+  - a narrow `Gp` skipped in silence again: 1 of 7, the width refusal;
+  - an opening window's column not cleared: 1 of 7, the reconstruction;
+  - a closing window not stored: 2 of 7, the reconstruction and `tSolution`'s
+    sensitivity test;
+  - each column serving its first parameter throughout, the old union rule:
+    2 of 7, the reconstruction and the width refusal, which is never reached;
+  - no window-edge breakpoints in the planner: 3 of 7;
+  - the window-edge spacing not checked: 1 of 7, `tPlan`'s test;
+  - the reconstruction inverting the stored Phi: 1 of 7, `tSolution`'s exact
+    comparison;
+  - `cond` taken of the position half: 1 of 7, the `cond(Phi)` test.
+- *The finished code*: 0 of 131.
+
+*Static, on Tier A:* manifest, `doc_sync`, `sync_header` and the help-page check
+all clean. `TestRepository` ran 39 tests, OK, and its CRLF rewrites were checked and
+restored.
+
+**Predicted before the gate:** `812 + 5 =` **817** default and `828 + 6 =`
+**834** `Full` (the `cond(Phi)` test is tagged `precision`). 35 of 35 classes;
+**227 files** (the fixture is new); `TestRepository` **39** and the mirror
+suite **159**, both unchanged.
 
 ---
 

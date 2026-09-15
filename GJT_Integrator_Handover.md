@@ -8379,7 +8379,7 @@ not the run.
 
 ---
 
-## 5a.3u OUTPUT TIMES, D-190 and D-191
+## 5a.3u OUTPUT TIMES, D-190 to D-192
 ## *(2026-09-15)*
 
 *This implements the `OutputTimes` half of the owner's ruling D-184. The finding
@@ -8503,6 +8503,41 @@ checked and restored.
 **838** `Full` - four new tests, all in default tags, and the rewritten one
 already counted. 35 of 35 classes; **227 files**; `TestRepository` **39** and
 the mirror suite **159**, both unchanged.
+
+**D-192 COMMIT `1d63d3f` IS GREEN ON THE LOCAL TIER, BOTH TAG SETS, AND ON CI,
+AT EVERY PREDICTED COUNT.**
+
+*Local tier A.* MATLAB R2026a Update 4, `matlab -batch`, after the default
+`gjToolboxSetup()`, with the kernel built.
+- Default: `result : 822 / 822 passed, 0 failed, 0 incomplete`, `wall : 54.54
+  s`, `gate : GREEN`.
+- `Full`: `result : 838 / 838 passed, 0 failed, 0 incomplete`, `wall : 45.35 s`,
+  `gate : GREEN`.
+- Both: 227 files verified, 35 of 35 classes loaded, `native kernel : BUILT`,
+  warning inventory `none`, `tGjPropagate 24/24`, `tEvents 13/13`, `tPlan 23/23`.
+  `tStormerCowell` and `tIrkGauss` are 20/20 and 24/24 by default, and one
+  more each in `Full`, their `perf` rows.
+- The logs were written under the D-188 file names in the scratch directory,
+  because the gate script's names were copied and not all were changed. Each
+  carries its own `invoked : local D-191` line, which is what identifies it.
+  D-189 had already quoted the D-188 runs it overwrote.
+
+*CI, run 35019495031, same commit, first attempt.*
+- Static job: `manifest: OK`, `TestRepository` `Ran 39 tests`, and the mirror
+  suite `Ran 159 tests`.
+- MATLAB gate: `invoked : CI`, `result : 822 / 822 passed, 0 failed, 0
+  incomplete`, `wall : 103.71 s`, `gate : GREEN`. Also `manifest OK, 227 file(s)
+  verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`.
+- The `Full` tier was not dispatched, for D-149's reason.
+
+**WHAT THE NEXT SESSION COULD BE WRONG FOR NOT READING.**
+- **`sol.Output` answers `OutputTimes`, and `eval` still works as before.** For
+  a run that keeps its history the two agree to the bit; for one that does
+  not, `Output` is the only place those times exist.
+- **A time a terminal event cut off is absent from `Output.T`**, not NaN.
+  Compare `Output.T` with `Options.OutputTimes` to see which.
+- **`Solution.interpolateRows` is the one dense-output computation.** A change
+  to `eval`'s interpolation is a change to `OutputTimes` too.
 
 ---
 

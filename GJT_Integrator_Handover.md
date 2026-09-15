@@ -8131,7 +8131,7 @@ EVERY ONE TARGETS `main`.**
 
 ---
 
-## 5a.3t THE TIME-WINDOWED SENSITIVITIES AND cond(Phi), D-187 and D-188
+## 5a.3t THE TIME-WINDOWED SENSITIVITIES AND cond(Phi), D-187 to D-189
 ## *(2026-09-15)*
 
 *This implements D-183 and the `cond(Phi)` half of D-184. The defect D-183 had
@@ -8334,6 +8334,48 @@ restored.
 **834** `Full` (the `cond(Phi)` test is tagged `precision`). 35 of 35 classes;
 **227 files** (the fixture is new); `TestRepository` **39** and the mirror
 suite **159**, both unchanged.
+
+**D-189 COMMIT `f897d8c` IS GREEN ON THE LOCAL TIER, BOTH TAG SETS, AND ON CI.
+`Full` CAME BACK AT ITS PREDICTED COUNT; THE DEFAULT TIER DID NOT, AND THE
+PREDICTION WAS WRONG, NOT THE RUN.**
+
+*Local tier A.* MATLAB R2026a Update 4, `matlab -batch`, after the default
+`gjToolboxSetup()`, with the kernel built.
+- Default: `result : 818 / 818 passed, 0 failed, 0 incomplete`, `wall : 61.03
+  s`, `gate : GREEN`.
+- `Full`: `result : 834 / 834 passed, 0 failed, 0 incomplete`, `wall : 47.87 s`,
+  `gate : GREEN`.
+- Both: 227 files verified, 35 of 35 classes loaded, `native kernel : BUILT`,
+  warning inventory `none`, `tVariational 17/17`, `tPlan 22/22`,
+  `tSolution 17/17`.
+
+*CI, run 35017925207, same commit, first attempt.*
+- Static job: `manifest: OK`, `TestRepository` `Ran 39 tests`, and the mirror
+  suite `Ran 159 tests`.
+- MATLAB gate: `invoked : CI`, `result : 818 / 818 passed, 0 failed, 0
+  incomplete`, `wall : 103.01 s`, `gate : GREEN`. Also `manifest OK, 227 file(s)
+  verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`,
+  `tVariational 17/17`, `tPlan 22/22`, `tSolution 17/17`.
+- The `Full` tier was not dispatched, for D-149's reason.
+
+**THE MISSED PREDICTION.** D-188 predicted 817 default, on the reading that a
+`precision` test runs only in `Full`. It does not. `run_gjToolbox`'s default tag
+set is `unit`, `property`, `contract`, `precision` and `regression`; only `perf`
+is added by `Full`, the one machine-dependent tag (the runner's own help says
+why). So the `cond(Phi)` test runs in both tiers: `812 + 6 = 818` default and
+`828 + 6 = 834` `Full`, which is what both came back as. The counting was wrong,
+not the run.
+
+**WHAT THE NEXT SESSION COULD BE WRONG FOR NOT READING.**
+- **`sensitivity(t)` is `[2n x p]` now**, one column per declared parameter. A
+  caller that indexed the old `[2n x carried]` result by carried column reads
+  a different parameter in the same position. `Solution.Closed` holds what was
+  stored at each closing.
+- **A run carrying sensitivities restarts at every window edge**, which costs a
+  startup per edge (86 evaluations at order 8). The plan prints the restarts
+  under origin `"parameter"`.
+- **`restart()` of such a run is refused.** Propagate the next arc afresh.
+- **Only `perf` is outside the default tier.** Count `precision` in both.
 
 ---
 

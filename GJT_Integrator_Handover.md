@@ -7330,6 +7330,49 @@ and that is owed as a feature.
 
 ---
 
+## 5a.3p A BATCH MEMBER'S BUDGET CEILING, D-169
+## *(2026-09-15)*
+
+*This fixes the owed finding of 5a.3m that `propagateBatch` drops a finite
+`MaxEvals`. The audit had only read it; it was measured before this decision
+was written, and D-169 was written before the code.*
+
+**D-169 EVERY BATCH MEMBER COUNTS INTO ITS OWN BUDGET, AND THAT BUDGET CARRIES
+THE CEILING THE CALLER SET ON THE DYNAMICS.**
+
+*Measured on Tier A.* A two-body `gjToolbox.Dynamics` built with
+`Budget = gjToolbox.Budget(150)`, over a one-hour arc at order 8 and h = 60 s:
+- A single `propagate` refuses with `gjToolbox:budget:exceeded`.
+- `propagateBatch` over two members of the same dynamics runs both, 198
+  evaluations each against the ceiling of 150. No error, no warning, and
+  `summary.Failed` is empty.
+
+The cause is one line. D-89 gave each member a counter of its own, so that a
+serial batch does not report running totals, and built that counter as
+`gjToolbox.Budget()`, whose `MaxEvals` is `Inf`. The counter is right; the
+ceiling was lost with it. It also bypasses a planning refusal: a natively bound
+dynamics with a finite ceiling, which `propagate` refuses before any evaluation
+(D-134), runs in a batch.
+
+*The rule.* A member runs on `model.withBudget(gjToolbox.Budget(
+model.Budget.MaxEvals))`: a fresh counter, with the caller's ceiling.
+- **The ceiling is per member**, because a member is one arc, and one arc is
+  what a single `propagate` of that dynamics would be held to. A ceiling shared
+  across the batch cannot be honoured in `parfor` - the workers are separate
+  processes and D-89 exists because of that - and a rule that holds serially but
+  not in parallel is the kind this toolbox refuses.
+- A member that exceeds its ceiling is a failing member, isolated like any
+  other: its slot holds the `MException`, `summary.Failed` names it, and the
+  batch warns once.
+- The caller's own budget is still not charged by the members, as D-89 decided.
+
+*How it will be shown to work.* One new `tBatch` test, run against the
+unchanged code first. A ceiling below one arc's cost makes every member fail with
+`gjToolbox:budget:exceeded`. A ceiling above it lets every member run, with its
+own count equal to the arc's cost, while the caller's budget stays at zero.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

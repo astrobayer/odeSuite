@@ -379,9 +379,14 @@ lteSum = 0;
 lteCount = 0;
 flagged = 0;
 
-boundaries = [round(grid.indexOf(plan.Breakpoints.Time(:).')), grid.N];
-boundaries = unique(boundaries(boundaries > state.Node));
-modes = [plan.Breakpoints.ReseedMode(:).', "carry"];
+% EACH BOUNDARY TAKES THE MODE OF THE BREAKPOINT AT ITS NODE. They used to be
+% paired by position, after the boundaries had been filtered and re-sorted by
+% node: a backward arc reversed them, and a breakpoint the startup had covered
+% shifted every later one - silently, once the mode it handed a restart
+% stopped crashing (decision D-163).
+breakNodes = round(grid.indexOf(plan.Breakpoints.Time(:).'));
+breakModes = plan.Breakpoints.ReseedMode(:).';
+boundaries = unique([breakNodes(breakNodes > state.Node), grid.N]);
 
 % ONE STEPPER, READ FROM THE PLAN AND CHOSEN HERE, ONCE. Plan.Engine is where
 % the choice was made and refused if it could not be honoured; reading it
@@ -475,7 +480,7 @@ for b = 1:numel(boundaries)
     end
 
     if b < numel(boundaries)
-        mode = modes(min(b, numel(modes)));
+        mode = iModeAt(boundaries(b), breakNodes, breakModes);
         before = state.Node;
         [state, reseedReport] = gjToolbox.coreReseed(dyn, grid, ...
             state, C, mode, Floor = reseedFloor);
@@ -522,6 +527,24 @@ diag = struct( ...
     'WallTime', 0, ...
     'DiscontinuitiesFlagged', flagged, ...
     'Warnings', warnings);
+end
+
+% =========================================================================
+function mode = iModeAt(node, breakNodes, breakModes)
+%IMODEAT The reseed a boundary gets: its breakpoint's, read by node.
+%   "carry" for a boundary no breakpoint is at, which is the end of the arc.
+%
+%   "interpolate" IS CARRIED, because this run has one grid and one step.
+%   The interpolating reseed evaluates the old interpolant at the new
+%   stencil's nodes; at an unchanged step those are the stored nodes, the
+%   interpolant returns the stored states there, and the model returns the
+%   accelerations the table already holds. Measured, it lands within 1e-8 m
+%   of carrying and spends M evaluations to do it (decision D-163).
+mode = "carry";
+at = find(breakNodes == node, 1);
+if ~isempty(at) && breakModes(at) == "restart"
+    mode = "restart";
+end
 end
 
 % =========================================================================

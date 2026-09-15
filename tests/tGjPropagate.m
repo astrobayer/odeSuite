@@ -330,6 +330,61 @@ classdef tGjPropagate < matlab.unittest.TestCase
                 'gjToolbox:solution:noStm');
         end
 
+        function tAnInterpolateBreakpointCostsNothingAndChangesNothing(tc)
+            % [CONTRACT] A continuous boundary carries the table (D-163).
+            %   It used to crash the run at the boundary, 337 evaluations in:
+            %   propagate asked coreReseed for "interpolate" without the new
+            %   grid that mode needs. At an unchanged step the interpolant
+            %   through the stored nodes IS the stored window, so the run
+            %   that declares the boundary is the run that does not, to the
+            %   bit and to the evaluation.
+            acc = @(t, R, V) -tGjPropagate.Mu .* R ./ vecnorm(R) .^ 3;
+            opts = gjToolbox.Options(Order = 8, Step = 60);
+            arc = @(src) gjToolbox.propagate(gjToolbox.Dynamics(src, ...
+                FiniteDifferenceFallback = false), [0 7200], ...
+                tGjPropagate.R0, tGjPropagate.velocity(), opts);
+            plain = arc(mockDynamicsSource(Accel = acc));
+            marked = arc(mockDynamicsSource(Accel = acc, ...
+                Breakpoints = 3600, BreakpointKinds = "interpolate"));
+            tc.verifyEqual(marked.Plan.Breakpoints.ReseedMode, "interpolate");
+            tc.verifyEqual(marked.R, plain.R, 'AbsTol', 0);
+            tc.verifyEqual(marked.V, plain.V, 'AbsTol', 0);
+            tc.verifyEqual(marked.Diagnostics.ForceEvals.total, ...
+                plain.Diagnostics.ForceEvals.total);
+            tc.verifyEqual(marked.Plan.BudgetEstimate.Total, ...
+                plain.Plan.BudgetEstimate.Total);
+        end
+
+        function tEachBoundaryIsReseededTheWayItsBreakpointSays(tc)
+            % [CONTRACT] The mode of the breakpoint AT THE NODE (D-163).
+            %   Modes used to be paired with boundaries by POSITION after the
+            %   boundaries were filtered and re-sorted by node. On a backward
+            %   arc that reverses them, and a breakpoint the startup already
+            %   covers shifts every later one; both happen here. A restart is
+            %   read from where its startup's Runge-Kutta half-steps fell -
+            %   the only evaluations off the 60 s nodes - which must be at the
+            %   centred startup around 0 and forward of -1800, and nowhere
+            %   near the interpolate boundary at -5400.
+            src = mockDynamicsSource( ...
+                Accel = @(t, R, V) -tGjPropagate.Mu .* R ./ vecnorm(R) .^ 3, ...
+                Breakpoints = [-120 -1800 -5400], ...
+                BreakpointKinds = ["interpolate", "restart", "interpolate"]);
+            dyn = gjToolbox.Dynamics(src, FiniteDifferenceFallback = false);
+            sol = gjToolbox.propagate(dyn, [0 -7200], tGjPropagate.R0, ...
+                tGjPropagate.velocity(), gjToolbox.Options(Order = 8, ...
+                Step = -60));
+            tc.verifyEqual(sol.T([1 end]).', [0 -7200], 'AbsTol', 0);
+            t = src.Log.Times;
+            halfSteps = t(mod(t, 60) ~= 0);
+            inStartup = halfSteps >= -240 & halfSteps <= 240;
+            atRestart = halfSteps <= -1800 & halfSteps >= -1800 - 8 * 60;
+            tc.verifyTrue(any(atRestart), ...
+                'no startup ran at the restart breakpoint, t = -1800');
+            stray = [halfSteps(~(inStartup | atRestart)), NaN];
+            tc.verifyEqual(numel(stray), 1, sprintf(['a startup ran where ' ...
+                'no restart was declared, first at t = %g'], stray(1)));
+        end
+
         function tASourceIsEvaluatedInsideItsPreparedSpan(tc)
             % [CONTRACT] t lies in context.StencilSpan, as the interface says.
             %   DynamicsSource promises every t it hands to accel() lies

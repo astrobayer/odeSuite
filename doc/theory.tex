@@ -448,10 +448,15 @@ says the acceleration itself is discontinuous there, and the integrator
 re-runs the startup: $4(M-1) + M(1+k)$ evaluations with $k = 5$ typical
 refinement iterations, 86 at order 8.
 \texttt{"interpolate"} says the acceleration is continuous and only the
-tabulation changes, as at an AOD1B three-hour epoch, and the stencil is
-rebuilt from the interpolant for $M$ evaluations. Only the model knows
-which it is, so the integrator never guesses, and the conservative reading
-is the one a silent source gets.
+tabulation changes, as at an AOD1B three-hour epoch, and the table is carried
+across at no cost. At an unchanged step, the interpolant through the stored
+nodes \emph{is} the stored window: rebuilding the stencil from it spends $M$
+evaluations and was measured within $10^{-8}$~m of carrying it. What
+continuity does not buy is smoothness. A kink --- linear interpolation between
+tabulation epochs --- still costs accuracy that \texttt{"restart"} recovers,
+a factor of 2.3 in that measurement. Only the model knows which it is, so the
+integrator never guesses, and the conservative reading is the one a silent
+source gets.
 
 \paragraph{A native force model, and what it is promised in return.}
 Decision D-74 settled that a native stepping kernel pays only when the force

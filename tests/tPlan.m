@@ -235,20 +235,22 @@ classdef tPlan < matlab.unittest.TestCase
         function tTheCheaperReseedIsCheaperByExactlyOneStartup(tc)
             % [PROPERTY] The whole point of I5, as an identity rather than
             %   as a claim. At order 8 a restart costs 4 * (M - 1) RK4
-            %   evaluations plus M * (1 + 5) refinement ones = 86, and an
-            %   interpolate costs the M = 9 that rebuild the stencil. The
-            %   saving is 77 force evaluations per boundary, and on a
-            %   one-day arc with 3 h tabulation boundaries that is seven
-            %   of them.
+            %   evaluations plus M * (1 + 5) refinement ones = 86. An
+            %   interpolate at a boundary where the step does not change -
+            %   every boundary a plan has - CARRIES the table and costs
+            %   nothing, because the interpolant through the stored nodes is
+            %   the stored window (D-163, which measured the reseed that
+            %   used to be priced here at M = 9 landing within 1e-8 m of
+            %   carrying). The saving is the whole startup per boundary.
             restarted = iPlanWithBreak(1800, "restart");
             continuous = iPlanWithBreak(1800, "interpolate");
             M = 9;
             startup = 4 * (M - 1) + M * (1 + 5);
             tc.verifyEqual(restarted.BudgetEstimate.Restart, startup);
-            tc.verifyEqual(continuous.BudgetEstimate.Restart, M);
+            tc.verifyEqual(continuous.BudgetEstimate.Restart, 0);
             tc.verifyEqual( ...
                 restarted.BudgetEstimate.Total - ...
-                continuous.BudgetEstimate.Total, startup - M);
+                continuous.BudgetEstimate.Total, startup);
         end
 
         function tBucketedParametersCollapseToTenColumns(tc)

@@ -33,7 +33,11 @@
                    order+1 force evaluations, against a full startup's
                    ten times that. Accuracy: limited by the interpolant,
                    which is the same order as the integration - so it is
-                   essentially free.
+                   essentially free. AT AN UNCHANGED STEP IT BUYS NOTHING:
+                   the new nodes are the stored ones and the result lands
+                   within 1e-8 m of "carry", so gjToolbox.propagate carries
+                   a same-step "interpolate" boundary instead of calling
+                   this (decision D-163).
     "restart"      A GENUINE DISCONTINUITY. The old accelerations are on
                    the wrong side of it and must not enter the new table
                    at any weight, so a one-sided startup runs forward from
@@ -61,7 +65,10 @@
     C      struct [1 x 1]  Coefficient tables.
     mode   string [1 x 1]  "carry" | "interpolate" | "restart".
     NewGrid gjToolbox.Grid [1 x 1]  The grid to continue on. Required for
-                           "interpolate"; defaults to GRID otherwise.
+                           "interpolate", and its node 0 must be the
+                           boundary on the same axis (same epoch, Origin
+                           at the boundary time); defaults to GRID
+                           otherwise.
     MaxIter double [1 x 1]  Passed to the startup for "restart".
     Floor   double [1 x 1]  Passed to the startup for "restart" as its
                             convergence FLOOR. Default 0, which is what

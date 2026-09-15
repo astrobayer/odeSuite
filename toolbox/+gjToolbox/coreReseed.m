@@ -22,7 +22,11 @@ function [state, report] = coreReseed(dyn, grid, state, C, mode, opt)
 %                    order+1 force evaluations, against a full startup's
 %                    ten times that. Accuracy: limited by the interpolant,
 %                    which is the same order as the integration - so it is
-%                    essentially free.
+%                    essentially free. AT AN UNCHANGED STEP IT BUYS NOTHING:
+%                    the new nodes are the stored ones and the result lands
+%                    within 1e-8 m of "carry", so gjToolbox.propagate carries
+%                    a same-step "interpolate" boundary instead of calling
+%                    this (decision D-163).
 %     "restart"      A GENUINE DISCONTINUITY. The old accelerations are on
 %                    the wrong side of it and must not enter the new table
 %                    at any weight, so a one-sided startup runs forward from
@@ -50,7 +54,10 @@ function [state, report] = coreReseed(dyn, grid, state, C, mode, opt)
 %     C      struct [1 x 1]  Coefficient tables.
 %     mode   string [1 x 1]  "carry" | "interpolate" | "restart".
 %     NewGrid gjToolbox.Grid [1 x 1]  The grid to continue on. Required for
-%                            "interpolate"; defaults to GRID otherwise.
+%                            "interpolate", and its node 0 must be the
+%                            boundary on the same axis (same epoch, Origin
+%                            at the boundary time); defaults to GRID
+%                            otherwise.
 %     MaxIter double [1 x 1]  Passed to the startup for "restart".
 %     Floor   double [1 x 1]  Passed to the startup for "restart" as its
 %                             convergence FLOOR. Default 0, which is what
@@ -152,6 +159,24 @@ switch mode
                  'to rebuild the stencil for a DIFFERENT step size, and ' ...
                  'there is no way to infer the new one.']);
         end
+        % NODE 0 OF NewGrid IS THE BOUNDARY, on the same axis - the
+        % reseeded state comes back at node 0, which is right exactly then.
+        % Documented here from the start and never checked, so a new grid
+        % built from zero reseeded the table at the wrong time and said
+        % nothing (decisions D-159, D-163).
+        boundary = grid.offset(state.Node);
+        sameEpoch = (isnat(grid.Epoch) && isnat(newGrid.Epoch)) || ...
+            (~isnat(grid.Epoch) && ~isnat(newGrid.Epoch) && ...
+            grid.Epoch == newGrid.Epoch);
+        if ~sameEpoch || abs(newGrid.offset(0) - boundary) > ...
+                4 * eps * max(abs(boundary), abs(newGrid.Step))
+            error('gjToolbox:reseed:grid', ...
+                ['NewGrid must start at the boundary, on the same axis: its ' ...
+                 'node 0 is at %.17g s and the boundary, node %d, is at ' ...
+                 '%.17g s%s. Build it with Origin set to the boundary time.'], ...
+                newGrid.offset(0), state.Node, boundary, ...
+                iTernary(sameEpoch, "", ", and the epochs differ"));
+        end
         state = iInterpolateReseed(dyn, grid, state, C, newGrid);
         report = struct('Mode', mode, ...
             'ForceEvals', dyn.Budget.total - startEvals, ...
@@ -234,6 +259,16 @@ state.h = hNew;
 state.sHalf = gjToolbox.compensated.init(sTop - A(:, :, end) / 2);
 state.S = gjToolbox.compensated.init(STop);
 state.Node = 0;
+end
+
+% =========================================================================
+function out = iTernary(condition, a, b)
+%ITERNARY A readable inline choice, for message text only.
+if condition
+    out = a;
+else
+    out = b;
+end
 end
 
 % =========================================================================

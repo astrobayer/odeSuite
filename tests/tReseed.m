@@ -155,6 +155,23 @@ classdef tReseed < matlab.unittest.TestCase
                 "interpolate"), 'gjToolbox:reseed:grid');
         end
 
+        function tInterpolateRefusesAGridNotStartingAtTheBoundary(tc)
+            % [CONTRACT] NewGrid's node 0 IS the boundary, or it is refused.
+            %   The reseeded state comes back at node 0 of NewGrid, which is
+            %   right exactly when that node is the boundary on the axis
+            %   (D-159). The help documented this refusal; nothing raised
+            %   it, so a grid started from zero reseeded the table at the
+            %   wrong time, silently (D-163).
+            [dyn, g, C, state] = tReseed.setup(8, 60, 100);
+            wrong = gjToolbox.Grid.fromSeconds(30, 100);
+            tc.verifyError(@() gjToolbox.coreReseed(dyn, g, state, C, ...
+                "interpolate", NewGrid = wrong), 'gjToolbox:reseed:grid');
+            right = gjToolbox.Grid.fromSeconds(30, 100, ...
+                Origin = g.offset(state.Node));
+            tc.verifyWarningFree(@() gjToolbox.coreReseed(dyn, g, state, ...
+                C, "interpolate", NewGrid = right));
+        end
+
         function tRestartCarriesTheStateThrough(tc)
             % [CONTRACT] Phi does NOT reset at a force discontinuity.
             %   The trajectory's sensitivity to its initial state does not
@@ -276,7 +293,9 @@ classdef tReseed < matlab.unittest.TestCase
             state = gjToolbox.coreStep(dyn, g1, state, C, ...
                 LastNode = 50, Collect = false);
 
-            g2 = gjToolbox.Grid.fromSeconds(h2, 100);
+            % THE NEW GRID STARTS AT THE BOUNDARY, on the same axis: node 0
+            % of g2 is node 50 of g1 (D-159, D-163).
+            g2 = gjToolbox.Grid.fromSeconds(h2, 100, Origin = g1.offset(50));
             [state2, report] = gjToolbox.coreReseed(dyn, g1, state, C, ...
                 "interpolate", NewGrid = g2);
             state2 = gjToolbox.coreStep(dyn, g2, state2, C, ...

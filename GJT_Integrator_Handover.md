@@ -7923,7 +7923,7 @@ merged, and `make_manifest.py --check` passed at every step.
 
 ---
 
-## 5a.3s THE CONSOLIDATION STAGE AND LEVEL L11, D-181 to D-185
+## 5a.3s THE CONSOLIDATION STAGE AND LEVEL L11, D-181 to D-186
 ## *(2026-09-15)*
 
 *Four rulings by the owner, given after reviewing the state of the levels, and the
@@ -8093,11 +8093,38 @@ measured.
 
 *New, and therefore L11 or dropped* - see D-181, rules 3 and 4.
 
+**D-186 THE STACK LOST TWO PULL REQUESTS, AND NO PULL REQUEST IS STACKED AGAIN.
+EVERY ONE TARGETS `main`.**
+
+*What happened, 2026-09-15.*
+- #44 targeted `main`. #45, #46 and #47 each targeted the previous one's branch.
+- #44 was merged and its branch deleted. **GitHub closed #45 unmerged** rather
+  than retargeting it.
+- #46 was merged into its own base, `claude/batch-budget` (commit `9cd7758`), not
+  into `main`. Its branch was deleted, and **#47 was closed unmerged** as well.
+- So `main` held #43 and #44, while #45, #46 and #47 - green on both tiers and
+  recorded - existed only on branches.
+- Nothing was lost. The local `claude/output-selection` at `345e8be` holds all
+  three as verified.
+  - Merged into `main` at `25be796` in a detached worktree, it merged cleanly;
+    the result's tree equalled the branch and `make_manifest.py --check` passed.
+  - So did this branch.
+
+*The rule.*
+1. **A pull request targets `main`**, never another pull request's branch.
+2. **When work depends on an unmerged pull request, its branch contains that
+   pull request's commits and still targets `main`.** Merging the earlier one
+   first shrinks the later one's diff and cannot close it.
+3. **The three are restored as one pull request** from `claude/output-selection`
+   at `345e8be`, unchanged. Their records, D-169 to D-180, stand as written.
+   Each speaks of its old number, and the new pull request points back at them.
+
 **WHAT THE NEXT SESSION COULD BE WRONG FOR NOT READING.**
 - **Do not start anything in L11**, and do not add functionality that is not in
   D-185, until the consolidation stage is recorded as done.
 - **No `.mltbx`.** `buildtool package` is removed in the L10.5 round. Until then
   it exists and must not be used as a gate.
+- **Stack nothing.** Every pull request targets `main` (D-186).
 - **The sensitivities are not trustworthy** for a parameter whose column is
   reused, and not for any parameter beyond the first `carried` (D-183, read).
   Nothing downstream should rely on them before that round.

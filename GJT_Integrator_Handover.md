@@ -6103,12 +6103,13 @@ to the workflow is never mixed with anything else.
 
 ---
 
-## 5a.3j THE `.gitignore` PATTERNS, D-148 and D-149
+## 5a.3j THE `.gitignore` PATTERNS, D-148 to D-151
 ## *(2026-09-15)*
 
 *A change to the workflow, in a pull request of its own. It discharges the
 `.gitignore` item D-147 left owed and touches no source and no test. D-148 was
-written before the gate ran; D-149 is the verdict.*
+written before the gate ran; D-149 is the verdict. D-150 and D-151 are the
+check that keeps it fixed, in a second pull request stacked on the first.*
 
 **D-148 EVERY BUILD AND RUN OUTPUT IS IGNORED, `tests/last_run.txt` INCLUDED,
 AND A COMMENT IN `.gitignore` IS A LINE OF ITS OWN.**
@@ -6178,6 +6179,40 @@ status --porcelain` printed nothing, and `--ignored` listed exactly
 `tests/last_run.txt`, the freshly built `gj_stepper.mexw64` and
 `tools/python/__pycache__/`. Before D-148 the first of those was the untracked
 file every session saw.
+
+**D-150 A `.gitignore` PATTERN THAT MATCHES NOTHING FAILS THE REPOSITORY
+CHECKS, AND GIT IS THE INSTRUMENT THAT SAYS SO.** *Written before the code, as
+a statement of what will be true; the check D-148 left unbuilt, in a pull
+request of its own, stacked on D-148's because on a tree without that fix it
+is red by construction.*
+
+A dead pattern is invisible: git says nothing, and the file it was meant to
+hide shows as untracked, which looks deliberate. Six patterns stayed dead that
+way from L0 until D-148. So `TestRepository` gains two checks, and they look at
+different things on purpose.
+
+* **The text.** No pattern line of `.gitignore` contains whitespace followed by
+  `#`. A line is a comment only when `#` is its first character. This check
+  names the defect that actually shipped, and says how to fix it.
+* **git, not this repository's reading of gitignore syntax.** Each pattern
+  line is written *alone* into the `.gitignore` of a scratch repository, and
+  `git check-ignore -v --no-index` must report that line for the path the line
+  was written for. That path is the first word of the line, with a leading `/`
+  dropped, `*` and `?` read as `x`, and a file placed inside a folder pattern.
+  *Alone*, because git reports only the last matching line, so a dead pattern
+  could hide behind a live one that overlaps it. A line the check cannot turn
+  into a path - a negation, an escape, a bracket class - is **reported, not
+  skipped**, so a new kind of pattern shows that the check has not learned it
+  yet. Without `git` on the path the check is skipped with a reason; CI's
+  static job has it.
+
+Both are fault-injected in the same change. They must fire on the `.gitignore`
+from before D-148, kept verbatim as a fixture, naming exactly the six lines
+D-147 listed, and they must be silent on the current file. The git check must
+also fire on a line the text check cannot see. The checks live in
+`tools/python`, beside the other repository checks, and not in `run_gjToolbox`:
+`.gitignore` does not ship and has no line in the manifest, and what it governs
+is git, not MATLAB. The MATLAB count therefore cannot move.
 
 ---
 

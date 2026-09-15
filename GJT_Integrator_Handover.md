@@ -6556,6 +6556,79 @@ committed.
 
 ---
 
+## 5a.3l THE MANIFEST AND THE BUILD OUTPUTS, D-157 and D-158
+## *(2026-09-15)*
+
+*A change to the workflow, in a pull request of its own. D-157 records the
+measurement and the rule, and was written before the code. D-158 is the
+verdict.*
+
+**D-157 THE MANIFEST LISTS WHAT SHIPS, AND GIT'S IGNORE RULES DECIDE WHAT DOES
+NOT.**
+
+*Measured first, on Tier A, on `main` at `10a4d17`.* `gjToolboxSetup(RegisterDocs
+= false)` writes nothing into the tree. The default `gjToolboxSetup()` - the
+first command of S3 - writes two things:
+- `toolbox/doc/html/custom_toolbox.json`, which git does not ignore. It holds
+  the absolute path of the folder it was built in, user name included.
+- `toolbox/doc/html/helpsearch-v4_en/`, which git ignores through
+  `helpsearch-v*/`.
+
+`make_manifest.py` excluded a folder named exactly `helpsearch-v4`, so it
+listed both files. Afterwards `make_manifest.py --check` reported the manifest
+stale, and regenerating it would have listed 228 files where CI's tree has
+226. That is the trap 5a.3k recorded.
+
+**The defect is wider than that one command.** Stand-in files were planted at
+every ignored build output with a text suffix. The generator then listed eight
+files git ignores: `doc/benchmarks.md` (`buildtool bench`), `doc/coverage/`
+(`buildtool coverage`), `toolbox/+gjToolbox/buildstamp.txt` (`buildtool
+package`), the help search index, and `.idea/`, `.vscode/`, `codegen/` and
+`slprj/`. Only `tests/last_run.txt`, `release/` and `__pycache__` were kept
+out, by lists of names in the generator: a second copy of part of `.gitignore`,
+with nothing comparing the two.
+
+*The first measurement undercounted, and why is part of the rule.* The paths
+were piped to `git check-ignore --stdin` in Python's text mode, which on
+Windows ends every line with CR. git then tested `doc/benchmarks.md\r`, which
+no pattern names, and reported only the folder patterns. Measured again with
+NUL-separated bytes, the count was eight.
+
+*The rule.*
+1. **`.gitignore` gains `toolbox/doc/html/custom_toolbox.json`.** It is a build
+   output, and in a public repository a file holding a local path must never
+   be committed (CLAUDE.md rule 7).
+2. **`make_manifest.py` lists a text file only if git does not ignore it.** One
+   `git check-ignore --stdin -z` call over the candidates, paths as
+   NUL-separated bytes. git never reports a tracked file as ignored, so
+   anything committed ships whatever a pattern says. `.gitignore` becomes the
+   one authority for what is a build output (R1), and the name lists shrink to
+   what is structural: `.git`, the manifest itself and `.gitkeep`. `last_run.txt`,
+   `release`, `__pycache__` and `helpsearch-v4` go, as copies of `.gitignore`.
+3. **Outside the top of a git work tree the generator refuses**, for writing
+   and for `--check` alike, and says why. Without git it cannot tell a build
+   output from a source, and a fallback that listed everything would bring this
+   defect back. S2's other half is untouched: `run_gjToolbox` verifies the
+   listed entries and never walks the tree, so a zip still verifies in MATLAB.
+   Only *generating* the manifest needs a clone, and every route that
+   generates one today is a clone.
+
+*How it will be shown to work.*
+- `make_manifest.py --self-test` gains three cases in scratch repositories: a
+  file git ignores is not listed; a folder that is not a work tree is refused;
+  and a subfolder of a work tree is refused too.
+- `TestRepository` gains one test. It copies the real `.gitignore` into a
+  scratch repository and plants a file under every pattern (a text-suffixed
+  file inside each folder pattern), the two files `gjToolboxSetup()` writes
+  where it writes them, and one control source. The generator must list the
+  control and nothing else. With the git filter bypassed the same tree must list
+  every planted text file, which shows the test depends on git's answer and
+  not on the structural names.
+- On the real tree: with the files `gjToolboxSetup()` wrote still in place,
+  `--check` must be OK and 226 files listed.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

@@ -6101,6 +6101,56 @@ to the workflow is never mixed with anything else.
 
 ---
 
+## 5a.3j THE `.gitignore` PATTERNS, D-148
+## *(2026-09-15)*
+
+*A change to the workflow, in a pull request of its own. It discharges the
+`.gitignore` item D-147 left owed and touches no source and no test.*
+
+**D-148 EVERY BUILD AND RUN OUTPUT IS IGNORED, `tests/last_run.txt` INCLUDED,
+AND A COMMENT IN `.gitignore` IS A LINE OF ITS OWN.**
+
+*Whether `tests/last_run.txt` is meant to be ignored was decided first, because
+the fix makes it so.* It is. S1 makes it the only artefact a review **reads**,
+and nothing makes it one a commit carries: S3 step 3 has it uploaded, CI uploads
+it as the `last_run` artefact and never commits, and `make_manifest.py` leaves
+it out because the run that verifies the manifest rewrites it. A committed copy
+would be the record of some earlier run sitting beside the tree of a later
+commit - a second record, which S1 exists to prevent. It has never been
+committed, on any branch (`git log --all` on the path is empty). The
+`.gitignore` line always said so; the trailing comment kept it from working.
+
+*The fix.* Each of the six comments moved onto its own line above its pattern:
+`release/`, `tests/last_run.txt`, `doc/coverage/`, `doc/theory.pdf`,
+`doc/benchmarks.md`, `toolbox/+gjToolbox/buildstamp.txt`. One pattern was
+missing outright and is added, `doc/theory.toc`: the two-pass build of D-105
+writes it beside `.aux`, `.log` and `.out`, and D-146's build left one in the
+working copy it ran in. A header comment in the file now says why a comment
+may not trail a pattern.
+
+*Measured, and the check fault-injected on the broken file first.* Stand-in
+files were written at all ten paths. **Before**: `git status` listed six
+untracked entries and `git check-ignore -v` printed nothing, exit 1.
+**After**: `check-ignore -v` names the matching line for all ten, exit 0; `git
+status` shows only `.gitignore` modified, and `--ignored` shows the stand-ins.
+The stand-ins were then deleted. **Nothing that is committed became ignored**:
+`git ls-files -ci --exclude-standard` is empty, and `check-ignore --no-index`
+is silent on `toolbox/doc/html/index.html`, a page not yet generated in that
+folder, `docs_src/MANIFEST.txt`, `doc/theory.tex`, `doc/.gitkeep`, a new
+`tests/t*.m` and `csrc/gj_native.h`.
+
+*The manifest.* `.gitignore` is not in it: the suffix list covers named
+extensions, and a dotfile has none. It is regenerated all the same, because
+this entry changes the handover, which is. **Predicted before the gate: 226
+files verified; `787 / 787` default and `803 / 803` `Full`, 35 of 35 classes**,
+the D-147 counts unchanged, since no test and no toolbox file moved.
+
+*Not built here.* Nothing checks `.gitignore` for a trailing comment, so this
+defect could come back unnoticed. A check for it would be a new check with a
+fault injection of its own, and belongs in a change of its own.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

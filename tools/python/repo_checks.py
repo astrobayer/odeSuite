@@ -13,6 +13,8 @@ Generated 2026-07-31 21:05 UTC by Claude Opus 5 (Anthropic).
 from __future__ import annotations
 
 import re
+import subprocess
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -362,4 +364,79 @@ def path_literal_lint(roots=("toolbox", "tests", "tools", "buildfile.m",
                     findings.append((rel, n, (
                         f"fullfile literals spell {chain!r}, but {last!r} "
                         f"lives at {targets[0]!r}")))
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# .gitignore - a pattern that matches nothing (D-150)
+# ---------------------------------------------------------------------------
+# A DEAD PATTERN IS SILENT. git has no trailing-comment syntax, so in
+# "release/   # packaged .mltbx files" the spaces and the note are part of the
+# pattern, which then names a folder nobody will ever create. git reports
+# nothing, and the file the line was meant to hide shows as untracked, which
+# reads as intended. Six patterns sat in that state from L0 until D-148.
+#
+# TWO CHECKS, AND THEY INSPECT DIFFERENT THINGS ON PURPOSE. The first reads
+# the text and names the defect that shipped. The second asks git itself,
+# which is the authority on what a pattern means, and so catches a line that
+# is dead for any reason - not only for the one already seen once.
+# ---------------------------------------------------------------------------
+
+_GITIGNORE_PROBEABLE = re.compile(r"^[A-Za-z0-9_.+~*?/-]+$")
+
+
+def gitignore_trailing_comments(text: str) -> list[tuple[int, str]]:
+    """Return (line_number, line) for every pattern line that carries a note.
+
+    A line is a comment only when '#' is its FIRST character; whitespace
+    followed by '#' anywhere else is part of the pattern. A file name that
+    genuinely contains " #" can be written "[ ]#", which is not flagged.
+    """
+    return [(n, line) for n, line in enumerate(text.splitlines(), 1)
+            if line.strip() and not line.startswith("#")
+            and re.search(r"\s#", line)]
+
+
+def gitignore_dead_patterns(text: str,
+                            git: str = "git") -> list[tuple[int, str, str]]:
+    """Return (line_number, line, reason) for every line git does not honour.
+
+    Each pattern line is written ALONE into the .gitignore of a scratch
+    repository, and "git check-ignore -v --no-index" must report it, as line 1
+    of .gitignore, for the path the line was written for: its first word, the
+    leading "/" dropped, "*" and "?" read as "x", and a file "probe" placed
+    inside a folder pattern. Alone, because git names only the LAST matching
+    line, so a dead pattern could hide behind a live one that overlaps it; and
+    from .gitignore, because a global excludes file that happens to match the
+    probe says nothing about this line.
+
+    A line this cannot turn into a path - a negation, an escape, a bracket
+    class - is REPORTED rather than skipped, so a new kind of pattern shows
+    that this check has not been taught it.
+    """
+    findings = []
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        subprocess.run([git, "init", "-q", tmp], check=True,
+                       capture_output=True)
+        for n, line in enumerate(text.splitlines(), 1):
+            if not line.strip() or line.startswith("#"):
+                continue
+            word = line.split()[0]
+            if not _GITIGNORE_PROBEABLE.match(word):
+                findings.append((n, line, (
+                    f"{word!r} is not a pattern this check can turn into a "
+                    f"path; teach gitignore_dead_patterns before using it")))
+                continue
+            path = word.lstrip("/").replace("*", "x").replace("?", "x")
+            if path.endswith("/"):
+                path += "probe"
+            (Path(tmp) / ".gitignore").write_text(line + "\n",
+                                                  encoding="utf-8")
+            done = subprocess.run(
+                [git, "-C", tmp, "check-ignore", "-v", "--no-index", "--",
+                 path], capture_output=True, text=True)
+            if not done.stdout.startswith(".gitignore:1:"):
+                findings.append((n, line, (
+                    f"git does not ignore {path!r} by this line - it "
+                    f"matches nothing it was written for")))
     return findings

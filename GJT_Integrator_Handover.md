@@ -6103,12 +6103,13 @@ to the workflow is never mixed with anything else.
 
 ---
 
-## 5a.3j THE `.gitignore` PATTERNS, D-148 and D-149
+## 5a.3j THE `.gitignore` PATTERNS, D-148 to D-151
 ## *(2026-09-15)*
 
 *A change to the workflow, in a pull request of its own. It discharges the
 `.gitignore` item D-147 left owed and touches no source and no test. D-148 was
-written before the gate ran; D-149 is the verdict.*
+written before the gate ran; D-149 is the verdict. D-150 and D-151 are the
+check that keeps it fixed, in a second pull request stacked on the first.*
 
 **D-148 EVERY BUILD AND RUN OUTPUT IS IGNORED, `tests/last_run.txt` INCLUDED,
 AND A COMMENT IN `.gitignore` IS A LINE OF ITS OWN.**
@@ -6178,6 +6179,83 @@ status --porcelain` printed nothing, and `--ignored` listed exactly
 `tests/last_run.txt`, the freshly built `gj_stepper.mexw64` and
 `tools/python/__pycache__/`. Before D-148 the first of those was the untracked
 file every session saw.
+
+**D-150 A `.gitignore` PATTERN THAT MATCHES NOTHING FAILS THE REPOSITORY
+CHECKS, AND GIT IS THE INSTRUMENT THAT SAYS SO.** *Written before the code, as
+a statement of what will be true; the check D-148 left unbuilt, in a pull
+request of its own, stacked on D-148's because on a tree without that fix it
+is red by construction.*
+
+A dead pattern is invisible: git says nothing, and the file it was meant to
+hide shows as untracked, which looks deliberate. Six patterns stayed dead that
+way from L0 until D-148. So `TestRepository` gains two checks, and they look at
+different things on purpose.
+
+* **The text.** No pattern line of `.gitignore` contains whitespace followed by
+  `#`. A line is a comment only when `#` is its first character. This check
+  names the defect that actually shipped, and says how to fix it.
+* **git, not this repository's reading of gitignore syntax.** Each pattern
+  line is written *alone* into the `.gitignore` of a scratch repository, and
+  `git check-ignore -v --no-index` must report that line for the path the line
+  was written for. That path is the first word of the line, with a leading `/`
+  dropped, `*` and `?` read as `x`, and a file placed inside a folder pattern.
+  *Alone*, because git reports only the last matching line, so a dead pattern
+  could hide behind a live one that overlaps it. A line the check cannot turn
+  into a path - a negation, an escape, a bracket class - is **reported, not
+  skipped**, so a new kind of pattern shows that the check has not learned it
+  yet. Without `git` on the path the check is skipped with a reason; CI's
+  static job has it.
+
+Both are fault-injected in the same change. They must fire on the `.gitignore`
+from before D-148, kept verbatim as a fixture, naming exactly the six lines
+D-147 listed, and they must be silent on the current file. The git check must
+also fire on a line the text check cannot see. The checks live in
+`tools/python`, beside the other repository checks, and not in `run_gjToolbox`:
+`.gitignore` does not ship and has no line in the manifest, and what it governs
+is git, not MATLAB. The MATLAB count therefore cannot move.
+
+*Built, and written after the code and before the gate.*
+`repo_checks.gitignore_trailing_comments` and `repo_checks.gitignore_dead_patterns`,
+with four tests in `TestRepository`. The first two tests hold the current
+`.gitignore` to the two checks. The other two plant the defect: the first
+nineteen lines of the pre-D-148 file, verbatim, and for the git check also
+`*.out` / ` doc/theory.out` / `!doc/keep.txt`. Its second line is dead with no
+`#` in it, and the live `*.out` above it matches the same path; the third
+cannot be probed.
+
+**Fault-injected on the tree, not only on the fixture.** With the `.gitignore`
+of `d2faee5` put back in the working copy, both tree tests failed, and each
+check named exactly lines `[11, 12, 13, 14, 18, 19]`. With the D-148 file
+restored (`git diff` on it empty), both were silent over all 22 pattern lines.
+**Probing each line alone was measured, not assumed.** In a scratch
+repository holding `*.out` and ` doc/theory.out` together, `git check-ignore
+-v --no-index doc/theory.out` answers `.gitignore:1:*.out`. A check that only
+asked whether the path is ignored would have passed the dead second line.
+
+**Predicted before the gate:** `TestRepository` 34 -> **38**, and the Python
+mirror suite on CI's Linux 152 -> **156**. On this Windows desktop the suite
+also runs 156, with the Kepler round trip failing as it does on untouched
+`main` (D-144). The MATLAB gate is unchanged: **226 files, `787 / 787`
+default, `803 / 803` `Full`, 35 of 35 classes**.
+
+**D-151 COMMIT `a89327d` IS GREEN ON THE LOCAL TIER, BOTH TAG SETS, AND ON CI,
+AND EVERY COUNT D-150 PREDICTED WAS THE COUNT.**
+
+Local tier A: MATLAB R2026a Update 4 on the local desktop, `matlab -batch`, the
+kernel built first. Default: `result : 787 / 787 passed, 0 failed, 0
+incomplete`, `wall : 50.55 s`, `gate : GREEN`. `Full`: `tags : ... perf`,
+`result : 803 / 803 passed, 0 failed, 0 incomplete`, `wall : 42.14 s`, `gate :
+GREEN`. Both: 226 files verified, 35 of 35 classes loaded, `native kernel :
+BUILT`, warning inventory `none`.
+
+CI, run 34943345278, same commit. Static job: `TestRepository` `Ran 38 tests`,
+OK; the mirror suite on Linux `Ran 156 tests`, OK. All four new tests report
+`... ok` in both, none of them skipped, so CI's git was the instrument. MATLAB
+gate: `invoked : CI`, default tags, `result : 787 / 787 passed, 0 failed, 0
+incomplete`, `wall : 97.62 s`, `gate : GREEN`; `manifest OK, 226 file(s)
+verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`. The `Full`
+tier was not dispatched on CI, for D-149's reason: nothing here can move a
+timing.
 
 ---
 

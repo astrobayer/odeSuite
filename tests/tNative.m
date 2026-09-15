@@ -213,17 +213,27 @@ classdef tNative < matlab.unittest.TestCase
             % [CONTRACT] t0 + node*h IS gjToolbox.Grid.offset(node), bitwise.
             %   NO KERNEL NEEDED, and this is the claim that would otherwise
             %   have been invisible. The kernel evaluates at t0 + node*h;
-            %   Grid.offset(k) is the high part of twoProduct(k, h), which is
-            %   fl(k*h). They agree for every node exactly when t0 is zero -
-            %   and a t0 taken from the epoch would have agreed with every
-            %   test model in this repository, all of which ignore t, and
-            %   failed on the first time-dependent force (D-126).
+            %   Grid.offset(k) is the high part of twoProduct(k, h) followed
+            %   by a two-sum with the grid's Origin, which is
+            %   fl(Origin + fl(k*h)). They agree for every node exactly when
+            %   t0 IS the origin - and a t0 taken from the epoch would have
+            %   agreed with every test model in this repository, all of
+            %   which ignore t, and failed on the first time-dependent force
+            %   (D-126). The origin case is checked with an awkward origin,
+            %   because 0 and 3600 would pass for a t0 that ignored it
+            %   (D-159).
             [~, grid, ~, state] = tNative.fixture(gjToolbox.referenceJ2());
             flat = gjToolbox.nativeState("pack", state);
             k = 0:grid.N;
             tc.verifyEqual(flat.t0 + k * state.h, grid.offset(k), ...
                 ['the native kernel would evaluate the force at a ' ...
                  'different instant from the one the grid names']);
+            shifted = gjToolbox.Grid.fromSeconds(state.h, grid.N, ...
+                Origin = 1e6 + 1 / 3);
+            state.Origin = shifted.Origin;
+            flat = gjToolbox.nativeState("pack", state);
+            tc.verifyEqual(flat.t0 + k * state.h, shifted.offset(k), ...
+                'with an origin, the native clock is not the grid''s');
         end
 
         function tTheTestModelIsAUsableEntryOrTheRefusalIsNamed(tc)

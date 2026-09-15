@@ -22,6 +22,7 @@ classdef mockDynamicsSource < gjToolbox.DynamicsSource
 %     src = mockDynamicsSource(ParametersPerBucket = 3, BucketSeconds = 900)
 %     src = mockDynamicsSource(AvailableFrom = 0)
 %     src = mockDynamicsSource(Gp = @(t, r, v) eye(3, 5))
+%     src = mockDynamicsSource(EnforceSpan = true)
 %
 %   PROPERTIES
 %     StateSize      double  [1 x 1]  n, default 3.
@@ -30,6 +31,12 @@ classdef mockDynamicsSource < gjToolbox.DynamicsSource
 %                                     Releases, Times, Columns.
 %     AvailableFrom  double  [1 x 1]  The earliest time this source can
 %                                     serve. -Inf by default.
+%     EnforceSpan    logical [1 x 1]  Refuse, in accel(), any t outside the
+%                                     StencilSpan the source was prepared
+%                                     for - the integrator's side of the
+%                                     contract, checked where a real
+%                                     tabulating model would fail (D-159).
+%                                     False by default.
 %
 %   METHODS
 %     mockDynamicsSource  Constructor.
@@ -41,7 +48,9 @@ classdef mockDynamicsSource < gjToolbox.DynamicsSource
 %
 %   ERRORS
 %     gjToolbox:dynamics:spanUnavailable  The context's StencilSpan starts
-%                                         before AvailableFrom.
+%                                         before AvailableFrom; or, with
+%                                         EnforceSpan, accel() was asked for
+%                                         a t outside that span.
 %
 %   ALGORITHM
 %     None. This is a fixture.
@@ -71,6 +80,8 @@ classdef mockDynamicsSource < gjToolbox.DynamicsSource
         ClaimsGradient (1, 1) logical = false
         ParametersPerBucket = 0
         BucketSeconds = 900
+        EnforceSpan (1, 1) logical = false
+        Served (1, 2) double = [-Inf Inf]
     end
 
     methods
@@ -87,7 +98,9 @@ classdef mockDynamicsSource < gjToolbox.DynamicsSource
                 opt.Breakpoints (1, :) double = []
                 opt.BreakpointKinds (1, :) string = strings(1, 0)
                 opt.NativeEntry = []
+                opt.EnforceSpan (1, 1) logical = false
             end
+            obj.EnforceSpan = opt.EnforceSpan;
             obj.StateSize = opt.StateSize;
             obj.AccelFcn = opt.Accel;
             if isempty(obj.AccelFcn)
@@ -123,11 +136,25 @@ classdef mockDynamicsSource < gjToolbox.DynamicsSource
             end
             obj.Log.Prepares = obj.Log.Prepares + 1;
             obj.ParameterSpec = obj.buildSpec(context);
+            if isfield(context, 'StencilSpan')
+                obj.Served = sort(context.StencilSpan);
+            end
             obj.IsPrepared = true;
         end
 
         function A = accel(obj, t, R, V)
             obj.requirePrepared();
+            % THE STENCIL SPAN IS A PROMISE ABOUT t, and a model that
+            % tabulates over it fails exactly here when the promise is broken.
+            % The slack is the roundoff of a node time, not a margin.
+            slack = 4 * eps * max(abs(obj.Served));
+            if obj.EnforceSpan && (t < obj.Served(1) - slack || ...
+                    t > obj.Served(2) + slack)
+                error('gjToolbox:dynamics:spanUnavailable', ...
+                    ['accel() was called at t = %.17g, outside the stencil ' ...
+                     'span [%.17g %.17g] this source was prepared for.'], ...
+                    t, obj.Served(1), obj.Served(2));
+            end
             obj.Log.Accels = obj.Log.Accels + 1;
             obj.Log.Times(end + 1) = t;
             obj.Log.Columns(end + 1) = size(R, 2);

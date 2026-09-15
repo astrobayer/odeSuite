@@ -241,6 +241,19 @@ MATLAB has no TAI time zone, so the epoch is an \emph{unzoned}
 \texttt{datetime} carrying a constant \texttt{TimeScale} property that says
 \texttt{"TAI"}. A zoned datetime is refused rather than reinterpreted.
 
+\paragraph{One time axis.} Every time a run takes or returns is measured in
+seconds from \texttt{opts.Epoch}, the axis the caller writes \texttt{tspan}
+on. The span's start is the grid's \emph{origin}: node $k$ is at
+$t_{\text{origin}} + kh$, formed as a two-product for $kh$ followed by a
+two-sum with the origin, so the pair is the node time to twice working
+precision. An arc over $[3600, 7200]$ reports its nodes from 3600 to 7200,
+hands the force model $t$ on that same axis --- the one its preparation
+context describes --- and a continuation of it reports its join node at 7200
+and joins it there. Earlier versions re-based every run onto its own
+$t_0$, so every result counted from zero. A continuation then handed a
+time-dependent force model the first hour's times for the second hour,
+missing the long run by 5.1~m in a test built to show it.
+
 \subsection{Startup}
 
 Gauss--Jackson is not self-starting, and the startup error is a hard floor

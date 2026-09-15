@@ -54,6 +54,32 @@ def index_of(t: float, t_lo: float, h: float) -> float:
     return k0 + residual / h
 
 
+def two_sum(a: float, b: float) -> tuple[float, float]:
+    """Knuth's two-sum: fl(a+b) and the exact residual, for any a and b."""
+    s = a + b
+    bb = s - a
+    e = (a - (s - bb)) + (b - bb)
+    return s, e
+
+
+def offset(origin: float, k: float, h: float) -> tuple[float, float]:
+    """Node K on the caller's axis, ORIGIN + K*H, as a two-part pair (D-159).
+
+    The two-product first, then a two-sum with the origin: the high part is
+    fl(origin + fl(k*h)), which is what a C kernel evaluating t0 + node*h
+    computes, and the low part carries both residuals.
+    """
+    p, p_lo = two_product(float(k), h)
+    t, s_lo = two_sum(origin, p)
+    return t, s_lo + p_lo
+
+
+def index_on_axis(t: float, t_lo: float, origin: float, h: float) -> float:
+    """Invert offset: the index of a time on the axis, fractional in general."""
+    d, d_lo = two_sum(t, -origin)
+    return index_of(d, d_lo + t_lo, h)
+
+
 def steps_in_span(h: float, tspan: tuple[float, float]):
     """N, or the reason it does not exist. Mirrors Grid.stepsInSpan."""
     width = tspan[1] - tspan[0]

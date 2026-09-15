@@ -31,13 +31,17 @@ function out = nativeState(action, state, flat)
 %   THE SHAPES. R, V and the accumulators are n-by-m in MATLAB and flat in C,
 %   column-major both ways, so a reshape and nothing else.
 %
-%   AND t0 IS ZERO, which is derived and not assumed. The kernel evaluates at
-%   t0 + node*h; gjToolbox.Grid.offset(k) is the high part of twoProduct(k,
-%   h), which is fl(k*h). The two agree for every node exactly when t0 is
-%   zero, and tNative asserts that against a real Grid rather than trusting
+%   AND t0 IS THE GRID'S ORIGIN, which is derived and not assumed. The kernel
+%   evaluates at t0 + node*h; gjToolbox.Grid.offset(k) is the high part of
+%   a two-product for k*h followed by a two-sum with the grid's Origin, which
+%   is fl(Origin + fl(k*h)). The two agree for every node exactly when t0 is
+%   the origin - zero for an arc that starts at zero - and tNative asserts
+%   that against real Grids, one with an awkward origin, rather than trusting
 %   this sentence. A t0 taken from the epoch would have agreed perfectly
 %   against every test model here - all of them ignore t - and failed on the
-%   first time-dependent force.
+%   first time-dependent force. The origin is read from state.Origin, which
+%   gjToolbox.coreStartup sets; a state without one is on an axis starting
+%   at zero (D-159).
 %
 %   SYNTAX
 %     flat  = gjToolbox.nativeState("pack", state)
@@ -47,7 +51,8 @@ function out = nativeState(action, state, flat)
 %     action  string [1 x 1]  "pack" or "unpack".
 %     state   struct [1 x 1]  A kernel state from gjToolbox.coreStartup or
 %                             gjToolbox.coreStep. Fields read: n, m, M, h,
-%                             Node, Slot, R, V, Aw, sHalf, S. For "unpack"
+%                             Node, Slot, R, V, Aw, sHalf, S, and Origin
+%                             when present (0 otherwise). For "unpack"
 %                             it is the state that was packed, supplying the
 %                             shapes and everything the kernel does not
 %                             return (Order, Epoch, h).
@@ -140,9 +145,13 @@ if action == "pack"
     iCount(state.sHalf.comp, nm, 'state.sHalf.comp');
     iCount(state.S.sum, nm, 'state.S.sum');
     iCount(state.S.comp, nm, 'state.S.comp');
+    t0 = 0;
+    if isfield(state, 'Origin')
+        t0 = state.Origin;
+    end
     out = struct( ...
         'n', n, 'm', m, 'M', M, 'h', state.h, ...
-        't0', 0, ...
+        't0', t0, ...
         'node', state.Node, ...
         'slot', mod(state.Slot, M), ...
         'R', state.R(:), 'V', state.V(:), ...

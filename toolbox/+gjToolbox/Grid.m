@@ -27,6 +27,14 @@ classdef Grid
 %   - a caller who set a zone is thinking in a civil scale this toolbox does
 %   not convert. Recorded as a decision rather than taken silently.
 %
+%   ONE TIME AXIS, AND NODE 0 SITS ON IT AT Origin (decision D-159). Every
+%   time this class takes or returns is seconds from Epoch - the axis a
+%   caller writes tspan on - and node k is at Origin + k*Step. fromSpan keeps
+%   the caller's epoch and sets Origin = tspan(1). It used to re-base the grid
+%   onto epoch + tspan(1) instead, which put node 0 at 0 and handed every time
+%   back measured from the start of the arc, while the force-model contract
+%   and the next arc measured from the epoch.
+%
 %   ONE GRID IS ONE STEP SIZE. A run with several step sizes is a SEQUENCE of
 %   grids, assembled by the planner at L5; it is not one grid with a Step
 %   column. The Segments table here partitions the node range at the
@@ -37,6 +45,7 @@ classdef Grid
 %   SYNTAX
 %     g = gjToolbox.Grid(epoch, h, N)
 %     g = gjToolbox.Grid(epoch, h, N, Breakpoints = bp)
+%     g = gjToolbox.Grid(epoch, h, N, Origin = t0)
 %     g = gjToolbox.Grid.fromMjd(mjd, h, N)
 %     g = gjToolbox.Grid.fromUTC(utc, h, N)
 %     g = gjToolbox.Grid.fromSeconds(h, N)
@@ -47,10 +56,12 @@ classdef Grid
 %     k = g.indexOf(t)
 %
 %   PROPERTIES
-%     Epoch        datetime [1 x 1]  The instant of node 0, UNZONED and on
-%                                    the scale named by TimeScale. NaT for a
-%                                    grid built by fromSeconds, which has no
-%                                    absolute epoch at all.
+%     Epoch        datetime [1 x 1]  The instant the axis counts from, which
+%                                    is node 0 only when Origin is 0.
+%                                    UNZONED and on the scale named by
+%                                    TimeScale. NaT for a grid built by
+%                                    fromSeconds, which has no absolute
+%                                    epoch at all.
 %     TimeScale    string   [1 x 1]  Always "TAI". Constant, and present so
 %                                    that an epoch handed to another
 %                                    function carries its scale with it
@@ -58,49 +69,59 @@ classdef Grid
 %     EpochMjd     double   [1 x 2]  The same instant as a two-part MJD,
 %                                    [integerDay, fractionOfDay], for
 %                                    interop. NaN for a fromSeconds grid.
+%     Origin       double   [1 x 1]  The time of node 0 on the axis, s from
+%                                    Epoch. tspan(1) for a grid built by
+%                                    fromSpan; 0 by default.
 %     Step         double   [1 x 1]  h, seconds. May be negative: a backward
 %                                    arc is a grid with a negative step, not
 %                                    a reversed index.
 %     N            double   [1 x 1]  Number of steps. Nodes are 0..N.
-%     Breakpoints  double   [1 x B]  Offsets, s, where the difference table
-%                                    must restart. Always exactly on nodes.
+%     Breakpoints  double   [1 x B]  Times on the axis, s, where the
+%                                    difference table must restart. Always
+%                                    exactly on nodes.
 %     Segments     table    [S x 5]  One row per unbroken node range.
 %                                    Variables Index, FirstNode, LastNode,
-%                                    StartOffset, EndOffset.
+%                                    StartOffset, EndOffset - the last two
+%                                    times on the axis.
 %
 %   METHODS
 %     Grid         Constructor. INPUTS epoch datetime [1x1] TimeZone "TAI",
 %                  h double [1x1] nonzero finite, N double [1x1] positive
-%                  integer, Breakpoints double [1xB] offsets in s (optional,
-%                  default []). OUTPUT g gjToolbox.Grid [1x1].
-%     offset       Exact node time. INPUT k double [1xK] integer or
-%                  fractional index. OUTPUTS t double [1xK] offset in s from
-%                  Epoch; tLo double [1xK] the exact residual, so t + tLo is
-%                  k*h to twice working precision.
+%                  integer, Breakpoints double [1xB] times on the axis in s
+%                  (optional, default []), Origin double [1x1] the time of
+%                  node 0 in s (optional, default 0). OUTPUT g
+%                  gjToolbox.Grid [1x1].
+%     offset       Exact node time on the axis. INPUT k double [1xK] integer
+%                  or fractional index. OUTPUTS t double [1xK] Origin + k*h,
+%                  s from Epoch; tLo double [1xK] its residual, so t + tLo
+%                  is the node time to twice working precision.
 %     datetime     Absolute node time. INPUT k double [1xK]. OUTPUT dt
 %                  datetime [1xK] TimeZone "TAI".
-%     indexOf      Index of an offset. INPUTS t double [1xK] offset in s;
-%                  tLo double [1xK] its residual (optional, default 0).
-%                  OUTPUT k double [1xK], fractional in general.
-%     segment      Restrict to one segment. INPUT i double [1x1] row of
-%                  Segments. OUTPUT sub gjToolbox.Grid [1x1].
+%     indexOf      Index of a time on the axis. INPUTS t double [1xK] s from
+%                  Epoch; tLo double [1xK] its residual (optional, default
+%                  0). OUTPUT k double [1xK], fractional in general.
+%     segment      Restrict to one segment, on the same axis. INPUT i double
+%                  [1x1] row of Segments. OUTPUT sub gjToolbox.Grid [1x1]
+%                  with the same Epoch and its Origin at the segment's first
+%                  node.
 %     reverse      Traverse backwards. INPUTS none. OUTPUT g2
-%                  gjToolbox.Grid [1x1] with the far end as its epoch and
-%                  the step negated.
+%                  gjToolbox.Grid [1x1] with the same Epoch, the far end as
+%                  its Origin and the step negated.
 %     span         The covered interval. INPUTS none. OUTPUT tf double
 %                  [1x2], [offset(0) offset(N)].
-%     contains     Is an offset inside the span. INPUT t double [1xK].
-%                  OUTPUT tf logical [1xK].
+%     contains     Is a time on the axis inside the span. INPUT t double
+%                  [1xK]. OUTPUT tf logical [1xK].
 %     fromMjd      (Static) Build from a TAI MJD. INPUTS mjd double [1x1] or
 %                  [1x2] two-part, h, N, Breakpoints. OUTPUT g.
 %     fromUTC      (Static) Build from a UTC datetime, applying the leap
 %                  seconds. INPUTS utc datetime [1x1] TimeZone "UTC", h, N,
 %                  Breakpoints. OUTPUT g.
 %     fromSeconds  (Static) Build with NO absolute epoch, for unit tests.
-%                  INPUTS h, N, Breakpoints. OUTPUT g.
+%                  INPUTS h, N, Breakpoints, Origin. OUTPUT g.
 %     fromSpan     (Static) Derive N from a requested interval. INPUTS epoch,
-%                  h double [1x1], tspan double [1x2] offsets in s,
-%                  Breakpoints. OUTPUT g. Errors rather than truncating.
+%                  h double [1x1], tspan double [1x2] times on the axis in
+%                  s, Breakpoints. OUTPUT g with Epoch = epoch and Origin =
+%                  tspan(1). Errors rather than truncating.
 %     utcToTai     (Static) UTC to TAI with the leap-second table. INPUT utc
 %                  datetime [1x1]. OUTPUT tai datetime [1x1], unzoned.
 %                  Exposed because a caller who needs the conversion for
@@ -112,6 +133,7 @@ classdef Grid
 %                                    The message names the required scale and
 %                                    points at fromUTC.
 %     gjToolbox:grid:step            H is zero, NaN or Inf.
+%     gjToolbox:grid:origin          Origin is NaN or Inf.
 %     gjToolbox:grid:nodeCount       N is not a positive integer.
 %     gjToolbox:grid:incommensurate  A requested span is not an integer
 %                                    number of steps. The message gives the
@@ -141,7 +163,19 @@ classdef Grid
 %     is an EXACT index round trip at any h, and a claim about offset()
 %     that stays true when someone integrates at h = 0.1 s.
 %
-%     indexOf inverts it the same way: round t/h to k0, form the EXACT
+%     THE ORIGIN IS ADDED THE SAME WAY. offset(k) is the two-product for
+%     k*h followed by a TWO-SUM with Origin, so the high part is
+%     fl(Origin + fl(k*h)) - exactly what a C kernel computes as t0 + node*h
+%     with t0 = Origin - and the low part carries both residuals. The pair
+%     is the node time to twice working precision; with Origin = 0 both
+%     parts are the two-product's own, bit for bit. The mirror,
+%     tools/python/gj_grid_mirror.offset, proves the claim in rationals. The
+%     datetime Epoch still never meets k*h in a double: Origin is an offset
+%     the caller chose, and one near zero keeps eps(t) small - at Origin =
+%     1e6 s it is 1.2e-10 s, 0.9 um along-track at 7.6 km/s.
+%
+%     indexOf inverts it the same way: take Origin off with a two-sum, round
+%     the quotient to k0, form the EXACT
 %     residual t - k0*h from the two-product, and correct by residual/h. The
 %     round trip indexOf(offset(k)) is then exact for every integer k, for
 %     any h, when the residual is carried; without it the single double
@@ -184,6 +218,7 @@ classdef Grid
     properties (SetAccess = immutable)
         Epoch
         EpochMjd
+        Origin
         Step
         N
         Breakpoints
@@ -198,27 +233,31 @@ classdef Grid
                 h (1, 1) double
                 N (1, 1) double
                 opt.Breakpoints (1, :) double = []
+                opt.Origin (1, 1) double = 0
             end
             gjToolbox.Grid.checkEpoch(epoch);
             gjToolbox.Grid.checkStep(h);
             gjToolbox.Grid.checkNodeCount(N);
+            gjToolbox.Grid.checkOrigin(opt.Origin);
 
             obj.Epoch = epoch;
             obj.EpochMjd = gjToolbox.Grid.toMjd(epoch);
+            obj.Origin = opt.Origin;
             obj.Step = h;
             obj.N = N;
             [obj.Breakpoints, nodes] = gjToolbox.Grid.snapBreakpoints( ...
-                opt.Breakpoints, h, N);
-            obj.Segments = gjToolbox.Grid.buildSegments(nodes, h, N);
+                opt.Breakpoints, h, N, opt.Origin);
+            obj.Segments = gjToolbox.Grid.buildSegments(nodes, h, N, ...
+                opt.Origin);
         end
 
         function [t, tLo] = offset(obj, k)
-            %OFFSET Exact offset in seconds from Epoch for node index K.
+            %OFFSET Exact time of node K on the axis: Origin + K*Step, in s.
             arguments
                 obj (1, 1) gjToolbox.Grid
                 k (1, :) double
             end
-            [t, tLo] = gjToolbox.Grid.twoProduct(k, obj.Step);
+            [t, tLo] = gjToolbox.Grid.nodeTime(obj.Origin, k, obj.Step);
         end
 
         function dt = datetime(obj, k)
@@ -237,23 +276,30 @@ classdef Grid
         end
 
         function k = indexOf(obj, t, tLo)
-            %INDEXOF Index, possibly fractional, of an offset in seconds.
+            %INDEXOF Index, possibly fractional, of a time on the axis, in s.
             arguments
                 obj (1, 1) gjToolbox.Grid
                 t (1, :) double
                 tLo (1, :) double = 0
             end
-            k0 = round(t ./ obj.Step);
+            % THE ORIGIN COMES OFF FIRST, AND EXACTLY. A two-sum, so t -
+            % Origin is carried as a pair and nothing is rounded before the
+            % quotient; with Origin = 0 it is t itself and a zero residual,
+            % and the arithmetic below is the arithmetic this method always
+            % did (D-159).
+            [d, dLo] = gjToolbox.Grid.twoSum(t, -obj.Origin);
+            dLo = dLo + tLo;
+            k0 = round(d ./ obj.Step);
             [p, pLo] = gjToolbox.Grid.twoProduct(k0, obj.Step);
-            % The residual is formed EXACTLY: t - p is exact by Sterbenz's
+            % The residual is formed EXACTLY: d - p is exact by Sterbenz's
             % lemma whenever the two are within a factor of two, which they
             % are because k0 is the rounded quotient.
-            residual = (t - p) + (tLo - pLo);
+            residual = (d - p) + (dLo - pLo);
             k = k0 + residual ./ obj.Step;
         end
 
         function sub = segment(obj, i)
-            %SEGMENT The grid restricted to segment I.
+            %SEGMENT The grid restricted to segment I, on the same axis.
             arguments
                 obj (1, 1) gjToolbox.Grid
                 i (1, 1) double
@@ -266,8 +312,8 @@ classdef Grid
             end
             first = obj.Segments.FirstNode(i);
             last = obj.Segments.LastNode(i);
-            sub = gjToolbox.Grid(obj.epochOfNode(first), obj.Step, ...
-                last - first);
+            sub = gjToolbox.Grid(obj.Epoch, obj.Step, last - first, ...
+                Origin = obj.offset(first));
         end
 
         function g2 = reverse(obj)
@@ -276,14 +322,15 @@ classdef Grid
             %   breakpoints are re-derived from INTEGER indices rather than
             %   by reflecting their offsets - reflecting would put a
             %   rounding into a quantity the whole class exists to keep
-            %   exact.
+            %   exact. The epoch stays; the origin moves to the far end.
             arguments
                 obj (1, 1) gjToolbox.Grid
             end
-            kOld = round(obj.Breakpoints ./ obj.Step);
-            bp = gjToolbox.Grid.twoProduct(obj.N - kOld, -obj.Step);
-            g2 = gjToolbox.Grid(obj.epochOfNode(obj.N), -obj.Step, obj.N, ...
-                Breakpoints = sort(bp));
+            kOld = round(obj.indexOf(obj.Breakpoints));
+            origin = obj.offset(obj.N);
+            bp = gjToolbox.Grid.nodeTime(origin, obj.N - kOld, -obj.Step);
+            g2 = gjToolbox.Grid(obj.Epoch, -obj.Step, obj.N, ...
+                Origin = origin, Breakpoints = sort(bp));
         end
 
         function tf = span(obj)
@@ -362,13 +409,16 @@ classdef Grid
             %   rather than inventing an instant. A grid that reported a
             %   plausible absolute time it did not have would be worse than
             %   one that has none, because only the first needs you to know
-            %   what to doubt.
+            %   what to doubt. It still has an AXIS: Origin places node 0 on
+            %   it, as for any other grid.
             arguments
                 h (1, 1) double
                 N (1, 1) double
                 opt.Breakpoints (1, :) double = []
+                opt.Origin (1, 1) double = 0
             end
-            g = gjToolbox.Grid(NaT, h, N, Breakpoints = opt.Breakpoints);
+            g = gjToolbox.Grid(NaT, h, N, Breakpoints = opt.Breakpoints, ...
+                Origin = opt.Origin);
         end
 
         function g = fromSpan(epoch, h, tspan, opt)
@@ -378,6 +428,12 @@ classdef Grid
             %   of a run, having produced a solution over an interval the
             %   caller did not ask for. This errors before anything is paid
             %   for, and names two step sizes that would have worked.
+            %
+            %   THE EPOCH IS THE CALLER'S AND THE SPAN'S START IS THE ORIGIN.
+            %   This used to build the grid at epoch + tspan(1), which put
+            %   node 0 at offset 0 and handed every time back measured from
+            %   the start of the arc - while the force-model contract, the
+            %   caller and the next arc all measured from the epoch (D-159).
             arguments
                 epoch (1, 1) datetime
                 h (1, 1) double
@@ -386,8 +442,8 @@ classdef Grid
             end
             gjToolbox.Grid.checkStep(h);
             N = gjToolbox.Grid.stepsInSpan(h, tspan);
-            g = gjToolbox.Grid(epoch + seconds(tspan(1)), h, N, ...
-                Breakpoints = opt.Breakpoints - tspan(1));
+            g = gjToolbox.Grid(epoch, h, N, Origin = tspan(1), ...
+                Breakpoints = opt.Breakpoints);
         end
 
         function tai = utcToTai(utc)
@@ -465,6 +521,42 @@ classdef Grid
             e(~isfinite(p)) = 0;
         end
 
+        function [s, e] = twoSum(a, b)
+            %TWOSUM The rounded sum and its EXACT residual, for any a and b.
+            %   Knuth (1969). s = fl(a+b) and e = a+b - s exactly, with no
+            %   ordering requirement on the magnitudes - which is why this
+            %   and not Dekker's fast two-sum: the origin and k*h can be
+            %   either way round.
+            s = a + b;
+            bb = s - a;
+            e = (a - (s - bb)) + (b - bb);
+            e(~isfinite(s)) = 0;
+        end
+
+        function [t, tLo] = nodeTime(origin, k, h)
+            %NODETIME ORIGIN + K*H as a two-part pair. THE formula (D-159).
+            %   The two-product first, then a two-sum with the origin. The
+            %   high part is fl(origin + fl(k*h)), which is exactly what a C
+            %   kernel evaluating t0 + node*h computes with t0 = origin, and
+            %   the low part carries both residuals, so the pair represents
+            %   the node time to twice working precision. With origin = 0
+            %   both the high and the low part are the two-product's own,
+            %   bit for bit. tools/python/gj_grid_mirror.offset is its mirror
+            %   and proves the claim in rationals.
+            [p, pLo] = gjToolbox.Grid.twoProduct(k, h);
+            [t, sLo] = gjToolbox.Grid.twoSum(origin, p);
+            tLo = sLo + pLo;
+        end
+
+        function checkOrigin(origin)
+            %CHECKORIGIN A finite offset. Node 0 has to be somewhere.
+            if ~isfinite(origin)
+                error('gjToolbox:grid:origin', ...
+                    ['Origin, the time of node 0 on the axis, must be ' ...
+                     'finite; got %s.'], gjToolbox.valueSummary(origin));
+            end
+        end
+
         function origin = mjdOrigin()
             %MJDORIGIN MJD 0, unzoned, on the TAI scale. One authority.
             origin = datetime(1858, 11, 17);
@@ -537,17 +629,17 @@ classdef Grid
             end
         end
 
-        function [bp, nodes] = snapBreakpoints(bp, h, N)
+        function [bp, nodes] = snapBreakpoints(bp, h, N, origin)
             %SNAPBREAKPOINTS Move each breakpoint to its nearest node, loudly.
-            %   Returns the offsets AND the integer node indices, because
-            %   every later use wants the index and re-deriving it by
-            %   dividing would put a rounding back in.
+            %   Returns the times on the axis AND the integer node indices,
+            %   because every later use wants the index and re-deriving it
+            %   by dividing would put a rounding back in.
             nodes = zeros(1, 0);
             if isempty(bp)
                 bp = zeros(1, 0);
                 return
             end
-            ends = sort([0, N * h]);
+            ends = sort(gjToolbox.Grid.nodeTime(origin, [0, N], h));
             tol = 4 * eps * max(abs(bp), abs(h));
             outside = bp < ends(1) - tol | bp > ends(2) + tol;
             if any(outside)
@@ -557,8 +649,9 @@ classdef Grid
                      'mistake, not something to clamp.'], ...
                     bp(find(outside, 1)), ends(1), ends(2));
             end
-            k = round(bp ./ h);
-            [snapped, snappedLo] = gjToolbox.Grid.twoProduct(k, h);
+            [d, dLo] = gjToolbox.Grid.twoSum(bp, -origin);
+            k = round((d + dLo) ./ h);
+            [snapped, snappedLo] = gjToolbox.Grid.nodeTime(origin, k, h);
             shift = (snapped - bp) + snappedLo;
             if any(shift ~= 0)
                 warning('gjToolbox:grid:breakpointSnapped', ...
@@ -571,18 +664,18 @@ classdef Grid
             % The ARC ENDS are not interior restarts: the difference table
             % starts at node 0 and stops at node N whatever anyone declares.
             nodes = unique(k(k > 0 & k < N));
-            bp = gjToolbox.Grid.twoProduct(nodes, h);
+            bp = gjToolbox.Grid.nodeTime(origin, nodes, h);
             bp = reshape(bp, 1, []);
             nodes = reshape(nodes, 1, []);
         end
 
-        function T = buildSegments(nodes, h, N)
-            %BUILDSEGMENTS The node ranges between breakpoints.
+        function T = buildSegments(nodes, h, N, origin)
+            %BUILDSEGMENTS The node ranges between breakpoints, on the axis.
             edges = sort(unique([0, nodes, N]));
             first = edges(1:end - 1).';
             last = edges(2:end).';
-            startOffset = gjToolbox.Grid.twoProduct(first, h);
-            endOffset = gjToolbox.Grid.twoProduct(last, h);
+            startOffset = gjToolbox.Grid.nodeTime(origin, first.', h).';
+            endOffset = gjToolbox.Grid.nodeTime(origin, last.', h).';
             T = table((1:numel(first)).', first, last, startOffset, ...
                 endOffset, 'VariableNames', {'Index', 'FirstNode', ...
                 'LastNode', 'StartOffset', 'EndOffset'});
@@ -607,17 +700,6 @@ classdef Grid
 
     % =====================================================================
     methods (Access = private)
-
-        function ep = epochOfNode(obj, k)
-            %EPOCHOFNODE The epoch a sub-grid starting at node K should have.
-            %   NaT stays NaT: a grid with no absolute epoch produces
-            %   sub-grids with none either, rather than acquiring one.
-            if isnat(obj.Epoch)
-                ep = obj.Epoch;
-            else
-                ep = obj.datetime(k);
-            end
-        end
 
         function requireEpoch(obj, what)
             %REQUIREEPOCH Refuse absolute time on a grid that has none.

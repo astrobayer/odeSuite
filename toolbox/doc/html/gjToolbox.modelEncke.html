@@ -66,13 +66,12 @@
                           defaults to empty rather than to r0 so that
                           omitting it is refused instead of guessed.
     V0    double [3 x 1]  Velocity the conic osculates, m/s. REQUIRED.
-    Epoch double [1 x 1]  Offset, s, at which R0 and V0 hold, measured
-                          from the START OF THE ARC rather than from
-                          opts.Epoch: gjToolbox.Grid re-bases every run
-                          onto its own tspan(1), and this is the same
-                          clock the model's accel() is given. Default 0,
-                          the arc's own beginning, which is what the
-                          usual call wants.
+    Epoch double [1 x 1]  Time, s, at which R0 and V0 hold, on the axis
+                          of opts.Epoch - the axis tspan is written on and
+                          the one the model's accel() is given (D-159).
+                          Default 0: right for an arc whose tspan starts
+                          at zero; an arc starting elsewhere passes its
+                          own tspan(1).
     Tolerance double [1 x 1]  Rectification threshold on |d|/|r_ref|.
                           Default 1e-3. Rectification is analytic and
                           costs no force evaluation (decision D-63).

@@ -45,7 +45,10 @@ function sol = propagate(dyn, tspan, r0, v0, varargin)
 %   INPUTS
 %     dyn    gjToolbox.Dynamics | gjToolbox.DynamicsSource | function_handle
 %            The model. A bare @(t, r, v) is wrapped with no ceremony.
-%     tspan  double [1 x 2]  Offsets in seconds from opts.Epoch.
+%     tspan  double [1 x 2]  Times in seconds from opts.Epoch. That axis is
+%                            the ONE axis of the run: sol.T, the events,
+%                            the t the model's accel() is given and every
+%                            later eval() are on it (decision D-159).
 %     r0     double [n x 1]  Initial position, m.
 %     v0     double [n x 1]  Initial velocity, m/s.
 %     h      double [1 x 1]  Step size, s. A shorthand for
@@ -311,7 +314,11 @@ end
 [state, startupReport] = gjToolbox.coreStartup(dyn, grid, R0, V0, C, ...
     startupOpts{:});
 
-history = struct('T', [], 'R', [], 'V', [], 'A', [], 'Y', [], 'Yv', []);
+% NODES IS THE RECORD OF WHICH GRID NODE EACH ROW IS, taken from the kernel's
+% own integer indices rather than recovered from T. Every Solution method maps
+% rows to nodes through it; none may assume that row 1 is node 0 (D-159).
+history = struct('T', [], 'R', [], 'V', [], 'A', [], 'Y', [], 'Yv', [], ...
+    'Nodes', zeros(0, 1));
 
 % THE STARTUP'S OWN NODES ARE PART OF THE ARC (decision D-56). The stepper
 % reports what IT produced, which begins one node past the top of the
@@ -320,18 +327,21 @@ history = struct('T', [], 'R', [], 'V', [], 'A', [], 'Y', [], 'Yv', []);
 % would report its own span wrongly. They are converged states, not a
 % guess, so they are kept.
 %
-% NOT ON A RESUME. A seeded startup reproduces nodes the previous arc
-% already reported; prepending them would duplicate the join, which is
-% exactly what restart() exists to avoid.
+% ON A RESUME, ONLY THE JOIN NODE. A seeded startup's other nodes reproduce
+% what the previous arc already reported, and prepending them would duplicate
+% it. The join node is different: it is the one node the two arcs share, it is
+% the state the seed was handed - coreStartup returns it verbatim - and without
+% it a continuation over [3600 7200] would begin at 3660, eval could not answer
+% at 3600, and append would have no state to check the join against
+% (decision D-160).
 % EVERY NODE THE ARC REPORTS IS EXAMINED FOR EVENTS, ONCE AND IN ORDER, and
-% the startup's nodes are the first of them (decision D-153). A resume
-% reports none, so its sequence starts at the node it continues from.
+% the startup's nodes are the first of them (decision D-153). On a resume the
+% join node opens the sequence and cannot close a step of its own.
 evt = struct('T', zeros(1, 0), 'R', [], 'V', [], 'Index', zeros(1, 0));
 watching = ~isempty(opts.Events);
 scan = [];
 terminal = false;
 
-startupNodes = 0;
 if isempty(resume)
     stencil = startupReport.Stencil;
     startupNodes = numel(stencil.Offsets);
@@ -343,13 +353,24 @@ if isempty(resume)
     history.R = stencil.R;
     history.V = stencil.V;
     history.A = stencil.A;
-    if ~isempty(encke)
-        [history.R, history.V, history.A] = encke.toTotal(history.R, ...
-            history.V, history.A, history.T(:).');
+    history.Nodes = stencil.Offsets(:);
+else
+    startupNodes = 1;
+    if watching
+        [evt, scan] = iLocate(evt, scan, opts.Events, encke, state, ...
+            struct('Nodes', state.Node, 'R', state.R, 'V', state.V), C, grid);
     end
-elseif watching
-    [evt, scan] = iLocate(evt, scan, opts.Events, encke, state, ...
-        struct('Nodes', state.Node, 'R', state.R, 'V', state.V), C, grid);
+    % THE NEWEST COLUMN OF THE WINDOW IS THE JOIN NODE'S ACCELERATION: Slot
+    % is the 1-based column of the newest node, whatever the rotation.
+    history.T = grid.offset(state.Node);
+    history.R = state.R;
+    history.V = state.V;
+    history.A = reshape(state.Aw(:, state.Slot), state.n, state.m);
+    history.Nodes = state.Node;
+end
+if ~isempty(encke)
+    [history.R, history.V, history.A] = encke.toTotal(history.R, ...
+        history.V, history.A, history.T(:).');
 end
 
 worstTheta = 0;
@@ -358,7 +379,7 @@ lteSum = 0;
 lteCount = 0;
 flagged = 0;
 
-boundaries = [round(plan.Breakpoints.Time(:).' ./ grid.Step), grid.N];
+boundaries = [round(grid.indexOf(plan.Breakpoints.Time(:).')), grid.N];
 boundaries = unique(boundaries(boundaries > state.Node));
 modes = [plan.Breakpoints.ReseedMode(:).', "carry"];
 
@@ -510,6 +531,7 @@ history.T = [history.T; out.T(:)];
 history.R = cat(3, history.R, out.R);
 history.V = cat(3, history.V, out.V);
 history.A = cat(3, history.A, out.A);
+history.Nodes = [history.Nodes; out.Nodes(:)];
 end
 
 % =========================================================================
@@ -561,12 +583,14 @@ Rtraj = reshape(history.R(:, 1, :), n, []).';
 Vtraj = reshape(history.V(:, 1, :), n, []).';
 Atraj = reshape(history.A(:, 1, :), n, []).';
 T = history.T;
+nodes = history.Nodes;
 
 if plan.OutputPolicy.Selection == "final"
     Rtraj = Rtraj(end, :);
     Vtraj = Vtraj(end, :);
     Atraj = Atraj(end, :);
     T = T(end);
+    nodes = nodes(end);
     Y = [];
     Yv = [];
 else
@@ -594,6 +618,7 @@ sums = struct('Formulation', "summed", 'sHalf', state.sHalf, 'S', state.S, ...
 sol = gjToolbox.Solution(struct( ...
     'Grid', plan.Grid, ...
     'T', T, ...
+    'Nodes', nodes, ...
     'R', Rtraj, ...
     'V', Vtraj, ...
     'A', Atraj, ...

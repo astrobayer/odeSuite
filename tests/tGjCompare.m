@@ -158,13 +158,13 @@ classdef tGjCompare < matlab.unittest.TestCase
 
         function tArcsAtDifferentEpochsAreRefused(tc)
             % [CONTRACT] The trap that a span check CANNOT catch.
-            %   gjToolbox.Grid.fromSpan re-bases every run onto its own
-            %   tspan(1), so an arc over [0 1800] and one over [3600 5400]
-            %   BOTH report T = 0 .. 1800 and nothing in T tells them
-            %   apart. This test was written against the span first and
-            %   discovered that: two arcs an hour apart overlap perfectly
-            %   as far as T is concerned. The epoch is the only thing left
-            %   that can distinguish them.
+            %   A run's times are on the axis of its own opts.Epoch
+            %   (D-159), so two arcs over [0 1800] from epochs an hour apart
+            %   both report T = 0 .. 1800: the same numbers, on two
+            %   different axes. Nothing in T tells them apart, and the epoch
+            %   is what does. (This test once described the premise as the
+            %   re-basing of every run onto its tspan(1), D-76; that
+            %   re-basing is gone and the premise stands for this reason.)
             % UNZONED, which is this toolbox's convention: gjToolbox.Grid
             % declares TimeScale = "TAI" as a constant and the epoch datetime
             % carries no time zone. "TAI" is not an IANA zone and MATLAB
@@ -177,8 +177,8 @@ classdef tGjCompare < matlab.unittest.TestCase
                  'times despite being an hour apart']);
             tc.verifyError(@() gjToolbox.compare(early, late), ...
                 'gjToolbox:compare:epoch');
-            % WITHOUT an epoch there is nothing to check against, and the
-            % arc-relative reading is the caller's deliberate choice.
+            % WITHOUT an epoch there is nothing to check against, and one
+            % shared axis is the caller's deliberate choice.
             plain = tGjCompare.arc(8, 60, 1800);
             tc.verifyWarningFree(@() gjToolbox.compare(plain, plain));
         end

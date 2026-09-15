@@ -70,6 +70,8 @@ function [state, report] = coreStartup(dyn, grid, R0, V0, C, opt)
 %       .sHalf   struct [1 x 1]    compensated accumulator, s_n - a_n/2
 %       .S       struct [1 x 1]    compensated accumulator, the second sum
 %       .n .m .h .Order .M         sizes and the step
+%       .Epoch .Origin             the grid's epoch and the time of its
+%                                  node 0 on the axis (D-159)
 %       .R .V                      state at the newest node
 %     report  struct [1 x 1]  Diagnostics. Fields .Iterations, .Residual,
 %                             .ForceEvals, .Mode, .Converged, and .Stencil.
@@ -455,6 +457,9 @@ else
     state.V = h * (sTop + iContract(A, C.bSummed(top, :)));
 end
 state.Epoch = grid.Epoch;
+% THE ORIGIN TRAVELS WITH THE STATE, as the epoch does, because the native
+% kernel evaluates at t0 + node*h and has no grid to read it from (D-159).
+state.Origin = grid.Origin;
 
 keep = idx0:M;
 K = numel(keep);

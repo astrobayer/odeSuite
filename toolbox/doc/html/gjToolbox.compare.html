@@ -53,19 +53,16 @@
 <pre>    cmp  gjToolbox.Comparison [1 x 1]
 </pre>
 <h2>ERRORS</h2>
-<pre>    gjToolbox:compare:epoch    The two arcs carry DIFFERENT epochs. Every
-                               solution reports T from zero, so two arcs
-                               over different absolute windows look
-                               simultaneous; this is the only thing that
-                               can tell them apart.
-    gjToolbox:compare:overlap  The two spans do not overlap. A GUARD
-                               RATHER THAN A REACHABLE STATE today: every
-                               solution's T starts at zero, so two arcs
-                               always overlap and the epoch check above is
-                               what actually protects the caller. It is
-                               kept because it is the invariant the
-                               comparison rests on, and it would fire the
-                               day the time convention changes.
+<pre>    gjToolbox:compare:epoch    The two arcs carry DIFFERENT epochs. A
+                               solution's T is on the axis of its own
+                               epoch, so arcs from different epochs can
+                               report the same numbers for different
+                               instants; the epoch is what tells them
+                               apart.
+    gjToolbox:compare:overlap  The two spans do not overlap on their
+                               shared axis - an arc over [0 1800] and one
+                               over [3600 5400] from the same epoch
+                               (D-159).
     gjToolbox:compare:times    A requested time lies outside one of the
                                arcs, or fewer than two times remain.
     gjToolbox:compare:input    B is neither a Solution nor a handle.

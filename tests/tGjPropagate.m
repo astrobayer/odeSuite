@@ -329,10 +329,54 @@ classdef tGjPropagate < matlab.unittest.TestCase
             tc.verifyError(@() sol.stm(0, 600), ...
                 'gjToolbox:solution:noStm');
         end
+
+        function tASourceIsEvaluatedInsideItsPreparedSpan(tc)
+            % [CONTRACT] t lies in context.StencilSpan, as the interface says.
+            %   DynamicsSource promises every t it hands to accel() lies
+            %   inside the stencil span it was prepared for, as an offset
+            %   from context.Epoch. For an arc that did not start at zero the
+            %   kernel used to count from the start of the arc instead:
+            %   prepared for [3600 7200], this source was evaluated from
+            %   t = -240 (D-159). A tabulating model fails at the first
+            %   call; this one is told to, so the defect cannot pass quietly.
+            src = mockDynamicsSource(Accel = tGjPropagate.timeDependent(), ...
+                EnforceSpan = true);
+            dyn = gjToolbox.Dynamics(src, FiniteDifferenceFallback = false);
+            sol = gjToolbox.propagate(dyn, [3600 7200], tGjPropagate.R0, ...
+                tGjPropagate.velocity(), gjToolbox.Options(Order = 8, ...
+                Step = 60));
+            half = 4 * 60;
+            tc.verifyGreaterThanOrEqual(min(src.Log.Times), 3600 - half);
+            tc.verifyLessThanOrEqual(max(src.Log.Times), 7200 + half);
+            tc.verifyEqual(sol.T([1 end]).', [3600 7200], 'AbsTol', 0);
+        end
     end
 
     % =====================================================================
     methods (Test, TestTags = {'precision'})
+
+        function tRestartOfATimeDependentModelIsBitForBit(tc)
+            % [PRECISION] The continuation sees the SAME t as the long run.
+            %   The two-body restart test cannot see the time axis: its model
+            %   ignores t, so a continuation that counted from zero again
+            %   reproduced the long run anyway. This model does not ignore t,
+            %   and on the re-based axis the second hour was integrated
+            %   against the perturbation of the first (D-159).
+            opts = gjToolbox.Options(Order = 8, Step = 60);
+            model = @() gjToolbox.Dynamics(mockDynamicsSource( ...
+                Accel = tGjPropagate.timeDependent()), ...
+                FiniteDifferenceFallback = false);
+            v0 = tGjPropagate.velocity();
+            long = gjToolbox.propagate(model(), [0 7200], tGjPropagate.R0, ...
+                v0, opts);
+            first = gjToolbox.propagate(model(), [0 3600], ...
+                tGjPropagate.R0, v0, opts);
+            second = first.restart(model(), [3600 7200]);
+            tc.verifyEqual(second.T([1 end]).', [3600 7200], 'AbsTol', 0);
+            tc.verifyEqual(second.R(end, :), long.R(end, :), 'AbsTol', 0, ...
+                'the continuation of a time-dependent model is not the long run');
+            tc.verifyEqual(second.V(end, :), long.V(end, :), 'AbsTol', 0);
+        end
 
         function tRestartReproducesALongRunBitForBit(tc)
             % [PRECISION] The strongest statement about the stored sums.
@@ -371,6 +415,17 @@ classdef tGjPropagate < matlab.unittest.TestCase
 
         function v0 = velocity()
             v0 = [0; sqrt(tGjPropagate.Mu / 6.878e6 * 1.1); 0];
+        end
+
+        function f = timeDependent()
+            %TIMEDEPENDENT Two-body plus a perturbation that DEPENDS ON t.
+            %   1e-6 m/s^2 rotating once per 5400 s: small enough to leave the
+            %   orbit an orbit, large enough that an hour's shift in t moves
+            %   the end state by metres rather than by the last bit.
+            mu = tGjPropagate.Mu;
+            w = 2 * pi / 5400;
+            f = @(t, R, V) -mu .* R ./ vecnorm(R) .^ 3 + ...
+                1e-6 .* [sin(w * t); cos(w * t); 0];
         end
 
         function sol = withStm(step)

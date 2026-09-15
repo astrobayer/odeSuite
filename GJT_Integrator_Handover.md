@@ -6695,6 +6695,28 @@ be preceded by the DEFAULT `gjToolboxSetup()`, as S3 prescribes. That is the
 call which wrote the two files, so the local gate's manifest check covers
 exactly the case this decision fixes.
 
+**D-158 COMMIT `e731c33` IS GREEN ON THE LOCAL TIER, BOTH TAG SETS, AND ON CI,
+AND EVERY COUNT D-157 PREDICTED WAS THE COUNT.**
+
+Local tier A: MATLAB R2026a Update 4 on the local desktop, `matlab -batch`. The
+session began with the DEFAULT `gjToolboxSetup()`, and it printed
+`custom_toolbox.json present: 1` and `helpsearch-v4_en present : 1` before the
+kernel was built and the gate ran. Default: `result : 792 / 792 passed, 0
+failed, 0 incomplete`, `wall : 61.19 s`, `gate : GREEN`. `Full`: `tags : ...
+perf`, `result : 808 / 808 passed, 0 failed, 0 incomplete`, `wall : 48.57 s`,
+`gate : GREEN`. Both: **`226 file(s) verified` with both setup files in the
+tree**, 35 of 35 classes loaded, `native kernel : BUILT`, warning inventory
+`none`. Afterwards `git status --porcelain` printed nothing, `--ignored` listed
+both setup files, and `make_manifest.py --check` said `OK`.
+
+CI, run 34975272857, same commit. Static job: `manifest: OK`, the manifest
+self-test `OK`, `TestRepository` `Ran 39 tests`, OK, and the mirror suite on
+Linux `Ran 156` -> `Ran 157 tests`, OK. The new test reports `... ok` in both
+runs. MATLAB gate: `invoked : CI`, default tags, `result : 792 / 792 passed, 0
+failed, 0 incomplete`, `wall : 97.86 s`, `gate : GREEN`; `manifest OK, 226
+file(s) verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`. The
+`Full` tier was not dispatched on CI, for D-149's reason.
+
 ---
 
 ## 5a.4 Errata found while building L0

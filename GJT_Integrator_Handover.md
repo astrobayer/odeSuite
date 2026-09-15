@@ -7022,15 +7022,23 @@ Tier A unless marked *read*.
   is 6 x 3.
 - `Options.Step` as an `[S x 2]` schedule is validated and then ignored: only
   `firstStep()` is read. Measured: `[60 3600; 30 7200]` gives 121 nodes, all
-  60 s apart, and no warning.
+  60 s apart, and no warning. *(Fixed by D-172 to D-177, 5a.3q. By the owner's
+  ruling, D-175, `Step` is one scalar step size and anything else is refused by
+  `Options`. A multi-step run is not owed.)*
 - `OutputSelection` as an index vector crashes in `corePlanLayout` with MATLAB's
   own "SWITCH expression must be a scalar". Neither `"nodes"` nor an index list
-  is applied when the Solution is assembled.
+  is applied when the Solution is assembled. *(Fixed by D-178 and D-179,
+  5a.3r.)*
+- *Read (D-178, 5a.3r):* `Plan.summary` prints `MemoryEstimate.TotalBytes` as
+  "peak memory", and it counts the stored history and the stencil only. A run
+  also holds the stepper's full buffer for the span it is stepping, which for an
+  arc with no breakpoints is the whole arc.
 - `OutputTimes` is range-checked and then never evaluated. Measured: the Solution
   is identical with and without it, and `eval`'s `noHistory` message recommends
   it.
 - *Read:* `propagateBatch` gives every member `gjToolbox.Budget()`, which drops a
-  finite `MaxEvals` the caller set on the dynamics.
+  finite `MaxEvals` the caller set on the dynamics. *(Measured and fixed by
+  D-169 and D-170, 5a.3p.)*
 - `cond(Phi)` is described as recorded and reported (`Solution` help,
   `modelVariational` help, theory section 5.1), and nothing computes it.
 - Help text. `Grid` still documents an epoch with `TimeZone "TAI"` in METHODS,
@@ -7327,6 +7335,545 @@ for Phi at an observation epoch between nodes used to get the nearest node's
 matrix without a word, and now gets `gjToolbox:solution:offNode`, which names the
 nodes either side. Phi between nodes needs a stored column acceleration history,
 and that is owed as a feature.
+
+---
+
+## 5a.3p A BATCH MEMBER'S BUDGET CEILING, D-169 to D-171
+## *(2026-09-15)*
+
+*This fixes the owed finding of 5a.3m that `propagateBatch` drops a finite
+`MaxEvals`. The audit had only read it; it was measured before this decision
+was written, and D-169 was written before the code.*
+
+**D-169 EVERY BATCH MEMBER COUNTS INTO ITS OWN BUDGET, AND THAT BUDGET CARRIES
+THE CEILING THE CALLER SET ON THE DYNAMICS.**
+
+*Measured on Tier A.* A two-body `gjToolbox.Dynamics` built with
+`Budget = gjToolbox.Budget(150)`, over a one-hour arc at order 8 and h = 60 s:
+- A single `propagate` refuses with `gjToolbox:budget:exceeded`.
+- `propagateBatch` over two members of the same dynamics runs both, 198
+  evaluations each against the ceiling of 150. No error, no warning, and
+  `summary.Failed` is empty.
+
+The cause is one line. D-89 gave each member a counter of its own, so that a
+serial batch does not report running totals, and built that counter as
+`gjToolbox.Budget()`, whose `MaxEvals` is `Inf`. The counter is right; the
+ceiling was lost with it. It also bypasses a planning refusal: a natively bound
+dynamics with a finite ceiling, which `propagate` refuses before any evaluation
+(D-134), runs in a batch.
+
+*The rule.* A member runs on `model.withBudget(gjToolbox.Budget(
+model.Budget.MaxEvals))`: a fresh counter, with the caller's ceiling.
+- **The ceiling is per member**, because a member is one arc, and one arc is
+  what a single `propagate` of that dynamics would be held to. A ceiling shared
+  across the batch cannot be honoured in `parfor` - the workers are separate
+  processes and D-89 exists because of that - and a rule that holds serially but
+  not in parallel is the kind this toolbox refuses.
+- A member that exceeds its ceiling is a failing member, isolated like any
+  other: its slot holds the `MException`, `summary.Failed` names it, and the
+  batch warns once.
+- The caller's own budget is still not charged by the members, as D-89 decided.
+
+*How it will be shown to work.* One new `tBatch` test, run against the
+unchanged code first. A ceiling below one arc's cost makes every member fail with
+`gjToolbox:budget:exceeded`. A ceiling above it lets every member run, with its
+own count equal to the arc's cost, while the caller's budget stays at zero.
+
+**D-170 WHAT WAS BUILT, WHAT THE TEST WAS SHOWN TO CATCH, AND THE COUNT,
+WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
+
+*Built.* In `propagateBatch`, `iMember` runs a member on
+`model.withBudget(gjToolbox.Budget(model.Budget.MaxEvals))`. Its help (ALGORITHM,
+step 3) says so, and the reference page was regenerated on Tier A
+(`make_doc_html.py --check`: 0 findings).
+
+*One new test*, `tBatch.tAMemberKeepsTheBudgetCeilingOfTheDynamics`. A ceiling
+one below an arc's cost makes both members fail with `gjToolbox:budget:exceeded`,
+with the batch's warning. A ceiling equal to it lets both run, each counting
+exactly the arc's cost, while the caller's own counter stays at 0.
+
+**Fault-injected, both ways.**
+- *Against the unchanged code* (`62bd0b4`) it fails for the defect: no
+  warning, `summary.Failed` empty, and both slots Solutions.
+  `tMembersDoNotShareACounter` passed, as it should.
+- *The finished code with the ceiling dropped again*: 1 of 2 fail (the new
+  test), with the file restored and compared byte for byte afterwards.
+
+**Predicted before the gate:** `806 + 1 =` **807** default and `822 + 1 =`
+**823** `Full`; 35 of 35 classes; **226 files**; `TestRepository` **39** and the
+mirror suite **159**, both unchanged.
+
+**D-171 COMMIT `225b26a` IS GREEN ON THE LOCAL TIER, BOTH TAG SETS, AND ON CI,
+AT EVERY PREDICTED COUNT.**
+
+*Local tier A.* MATLAB R2026a Update 4, `matlab -batch`, after the default
+`gjToolboxSetup()`, with the kernel built.
+- Default: `result : 807 / 807 passed, 0 failed, 0 incomplete`, `wall : 56.64
+  s`, `gate : GREEN`.
+- `Full`: `result : 823 / 823 passed, 0 failed, 0 incomplete`, `wall : 48.97 s`,
+  `gate : GREEN`.
+- Both: 226 files verified, 35 of 35 classes loaded, `native kernel : BUILT`,
+  warning inventory `none`.
+
+*CI, run 35006504676, same commit, first attempt.*
+- Static job: `manifest: OK`, `TestRepository` `Ran 39 tests`, and the mirror
+  suite `Ran 159 tests`.
+- MATLAB gate: `invoked : CI`, `result : 807 / 807 passed, 0 failed, 0
+  incomplete`, `wall : 100.89 s`, `gate : GREEN`. Also `manifest OK, 226 file(s)
+  verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`,
+  `tBatch 13/13`.
+- The `Full` tier was not dispatched, for D-149's reason.
+
+**WHAT THE NEXT SESSION COULD BE WRONG FOR NOT READING.** A batch whose
+dynamics carries a finite `MaxEvals` now holds EACH member to it. A caller who
+relied on a batch ignoring the ceiling - it never should have - sees members fail
+with `gjToolbox:budget:exceeded` and the batch's warning.
+
+---
+
+## 5a.3q A STEP SCHEDULE, D-172 to D-177
+## *(2026-09-15)*
+
+*This fixes the owed finding of 5a.3m that an `[S x 2]` `Options.Step` schedule
+is validated and then ignored. It was measured again before this decision was
+written, and D-172 was written before the code.*
+
+**D-172 A RUN IS ONE STEP SIZE. A SCHEDULE WHOSE STEP CHANGES INSIDE THE SPAN, OR
+THAT ENDS BEFORE THE SPAN DOES, IS REFUSED BY NAME AT PLANNING. A SCHEDULE THAT
+DOES NEITHER IS HONOURED AS THE ONE STEP IT GIVES THE SPAN.**
+
+*Measured on Tier A*, two-body, order 8, over `[0 7200]` unless stated:
+
+| `Step` | what ran |
+|---|---|
+| `[60 3600; 30 7200]` | 121 nodes, 60 s apart, bit-identical to `Step = 60` |
+| `[60 1800]`, ending inside the span | the same |
+| `[60 3600; 60 7200]` | the same |
+| `[60 7200; 30 14400]` | the same |
+| `[-60 -3600; -30 -7200]` over `[0 -7200]` | 121 nodes, -60 s apart |
+
+`altStormerCowell` and `propagateBatch` run the same 121 nodes, because all three
+plan through `corePlanGrid`, which reads `opts.firstStep()` and nothing else. Its
+help says "the remaining rows come back in the context", and they do not.
+`Options` accepts a schedule with steps of mixed sign, with end times out of
+order, and with a NaN end time. No warning in any case.
+
+*Why refuse rather than honour.* Section 5 specifies a multi-step run: L5 merges
+segment boundaries from `opts.Step` into the breakpoints, and L4.7's
+`"interpolate"` reseed exists for the step change. That run is not one change.
+Every layer below the planner holds one grid: `prepare()` is shown ONE `Grid`
+and returns breakpoints and a parameter schedule on its nodes; `Solution` keeps
+one `Grid` and `eval`, `stm`, `append` and `restart` read rows through it;
+the native kernel steps one `t0 + node*h`. A step change inside the span touches
+every one. Until that is built, the planner's honest answer to such a schedule is
+a refusal before any force evaluation, not a run at a step the caller did not
+ask for. The feature stays owed, in 5a.3m.
+
+*The rule.*
+1. **`Options` validates what a schedule means on its own**, with the
+   `gjToolbox:options:step` it already documents for "a badly shaped segment
+   table". The steps share one sign. No end time is NaN. The end times are
+   strictly ordered in the direction of the step. An infinite end time may appear
+   only in the last row, where it means the schedule does not end - which is what
+   `segmentTable()` already returns for a scalar step, `[h, Inf]`.
+2. **Row i governs the steps taken after the end time of row i-1, up to and
+   including its own end time**, on the axis `tspan` is written on (D-159).
+3. **`corePlanGrid` reads the rows that govern the span.** If the schedule's
+   last end time falls short of `tspan(2)`, or those rows carry more than one
+   step, it refuses with a new `gjToolbox:plan:stepSchedule`. The message names
+   the time of the change and the two steps, or the end of the schedule and the
+   end of the span, and says how to run it today: two arcs, the second started
+   from the first's final state. Otherwise the grid is built with the one step
+   those rows carry.
+4. **The comparisons are exact.** Both sides are times the caller wrote on one
+   axis, with no arithmetic between them, and a tolerance would move a boundary
+   the caller placed.
+5. A span that runs against the step keeps its existing refusal,
+   `gjToolbox:grid:incommensurate`, from `Grid.fromSpan`.
+
+*What changes for a caller.* A schedule that changes the step inside the span
+used to run at its first step and now errors. A span starting inside a later row
+- `[60 3600; 30 7200]` over `[3600 7200]` - used to run at 60 s and now runs at
+the 30 s the schedule gives it. A scalar step is unchanged.
+
+*How it will be shown to work.* Three new tests, each run against the unchanged
+code first. `tPlan`: the two refusals, forward and backward, with zero force
+evaluations on the counting mock; and the schedules that are honoured, including
+a span starting inside a later row. `tGjOptions`: each of the shapes rule 1
+refuses. `corePlanGrid`'s false sentence about the context is corrected.
+
+**D-173 WHAT WAS BUILT, WHAT THE TESTS WERE SHOWN TO CATCH, AND THE COUNT,
+WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
+
+*Built.*
+- `Options` validates a schedule's meaning in a new local `iSchedule`, with
+  rule 1's four refusals under `gjToolbox:options:step`. The `Step` property and
+  the ERRORS entry say what a row governs.
+- `corePlanGrid` builds the grid with `iStepOverSpan(opts.segmentTable(),
+  tspan)`, which raises `gjToolbox:plan:stepSchedule` for rule 3's two cases.
+  Its ALGORITHM paragraph replaces the false sentence about the context.
+  `corePlan`'s ERRORS names the new identifier.
+- `Grid`'s help no longer says the planner assembles a sequence of grids.
+- The four reference pages were regenerated (`make_doc_html.py --check`:
+  64 pages, 0 findings).
+
+*Three new tests.*
+- `tPlan.tAStepScheduleThatChangesInsideTheSpanIsRefused` (contract). Three
+  schedules are refused: the step halving forward, a schedule ending first, and
+  the step halving backward. The counting mock records 0 evaluations and 0
+  preparations, and the message names "from 60 s to 30 s at 3600 s".
+- `tPlan.tAStepScheduleIsHonouredAsTheStepItGivesTheSpan` (unit). Five
+  schedules, among them `[60 3600; 30 7200]` over `[3600 7200]` at 30 s, and one
+  backward at -30 s. Each builds a grid with the governing step and the
+  requested span.
+- `tGjOptions.tABadlyShapedStepScheduleIsRefused` (contract). The six shapes
+  of rule 1 are refused, and three well-shaped schedules, forward, backward and
+  open, are accepted.
+
+**Fault-injected, both ways.**
+- *Against the unchanged code* (`499fdd4`) all 3 fail for the defect. The
+  planner prepared all three refused schedules. It built three of the five
+  honoured ones at the first row's step, whose governing step is 30 s or -30 s,
+  and `Options` accepted all six bad shapes.
+- *On the finished code*, one mechanism at a time, each file restored and
+  compared byte for byte afterwards:
+  - the planner reading `firstStep()` again: 2 of 3 fail (both `tPlan` tests);
+  - `Options` without `iSchedule`: 1 of 3 (the `tGjOptions` test);
+  - a row governing its own start time (`>=` for `>`): 1 of 3 (the honoured
+    test, whose span starts at a row's end time).
+
+*Static, on Tier A:* manifest, `doc_sync`, `sync_header` and the help-page check
+all clean. `TestRepository` ran 39 tests, OK. It rewrites four tracked files with
+CRLF on Windows; they were checked to be CR-only and restored.
+
+**Predicted before the gate:** `807 + 3 =` **810** default and `823 + 3 =`
+**826** `Full`; 35 of 35 classes; **226 files**; `TestRepository` **39** and the
+mirror suite **159**, both unchanged.
+
+**D-174 COMMIT `d09520b` IS GREEN ON THE LOCAL TIER, BOTH TAG SETS, AND ON CI,
+AT EVERY PREDICTED COUNT.**
+
+*Local tier A.* MATLAB R2026a Update 4, `matlab -batch`, after the default
+`gjToolboxSetup()`, with the kernel built.
+- Default: `result : 810 / 810 passed, 0 failed, 0 incomplete`, `wall : 54.09
+  s`, `gate : GREEN`.
+- `Full`: `result : 826 / 826 passed, 0 failed, 0 incomplete`, `wall : 43.89 s`,
+  `gate : GREEN`.
+- Both: 226 files verified, 35 of 35 classes loaded, `native kernel : BUILT`,
+  warning inventory `none`, `tPlan 21/21`, `tGjOptions 10/10`.
+
+*CI, run 35008434485, same commit, first attempt.*
+- Static job: `manifest: OK`, `TestRepository` `Ran 39 tests`, and the mirror
+  suite `Ran 159 tests`.
+- MATLAB gate: `invoked : CI`, `result : 810 / 810 passed, 0 failed, 0
+  incomplete`, `wall : 99.77 s`, `gate : GREEN`. Also `manifest OK, 226 file(s)
+  verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`,
+  `tPlan 21/21`, `tGjOptions 10/10`.
+- The `Full` tier was not dispatched, for D-149's reason.
+
+**WHAT THE NEXT SESSION COULD BE WRONG FOR NOT READING.**
+- **A step schedule is not a multi-step run.** It chooses the one step a span
+  runs at, and a schedule that changes the step inside the span is refused with
+  `gjToolbox:plan:stepSchedule`. A caller who wants two step sizes runs two arcs.
+  Those arcs cannot be joined: `append` refuses two steps, and `restart`
+  continues at the stored step.
+- **A span that starts inside a later row now runs at that row's step**, where it
+  used to run at the first row's.
+- **`make_doc_html.py` and `TestRepository` rewrite tracked files with CRLF on
+  Windows** - all 64 pages for the first. `git diff` hides it, because the
+  index normalises line endings, and `git status` does not. Compare with
+  `tr -d '\r'` against `HEAD` and check the files out again.
+
+**D-175 RULING BY THE PROJECT OWNER, 2026-09-15: ONE STEP SIZE. `Options.Step` IS
+A SCALAR, AND A MULTI-ROW OR MULTI-COLUMN `Step` IS AN ERROR.** It supersedes
+D-172's rules 1 to 5, and the first two notes of D-174.
+
+*What it replaces.* D-172 kept the `[S x 2]` schedule of section 5 (L6.1) and
+gave it a meaning: the rows that govern the span must carry one step, a span
+starting inside a later row runs at that row's step, and `corePlanGrid` refuses
+the rest with `gjToolbox:plan:stepSchedule`. The ruling removes the schedule
+instead. A schedule that can only ever name one step is a second way to write a
+scalar, with rules of its own and a planning refusal behind it, and a multi-step
+run is not being built.
+
+*The rule.*
+1. **`Options` accepts `Step` only as one real, finite, nonzero number**, the
+   step in seconds, negative for a backward arc. Anything else - a row, a column,
+   an `[S x 2]` schedule, empty - raises the `gjToolbox:options:step` it already
+   documents, before a plan exists.
+2. **The schedule's machinery goes.** `Options.firstStep` and
+   `Options.segmentTable` are removed, with D-172's `iSchedule`; `corePlanGrid`
+   reads `opts.Step`; `gjToolbox:plan:stepSchedule` is no longer raised or
+   documented.
+3. **Section 5's `[S x 2]` form (L6.1, and L5's "segment boundaries from
+   opts.Step") is superseded by this ruling.** It is not owed as a feature.
+4. **The help says so**: `Options` (the `Step` property, METHODS and ERRORS),
+   `corePlanGrid` (ALGORITHM and ERRORS), `corePlan` (ERRORS) and `Grid`
+   ("ONE GRID IS ONE STEP SIZE").
+
+*What changes for a caller, against D-172.* Every multi-row schedule is refused,
+including one whose rows all carry the same step. A span starting inside a
+later row no longer exists as a case. A scalar step is unchanged.
+
+*How it will be shown to work.* `tPlan`'s two schedule tests from D-173 and
+`tGjOptions.tSegmentTableAndFirstStep` test machinery that is gone, and are
+removed. `tGjOptions.tABadlyShapedStepScheduleIsRefused` becomes
+`tAStepIsOneStepSize`: a row, a column, a schedule, an open schedule and an empty
+`Step` are each refused, and positive and negative scalars are accepted. It is
+run against the unchanged code first.
+
+**D-176 WHAT WAS BUILT FOR THE RULING, WHAT THE TEST WAS SHOWN TO CATCH, AND THE
+COUNT, WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
+
+*Built.*
+- `Options.validate` accepts `Step` only when it is numeric, scalar, real,
+  finite and nonzero, and raises `gjToolbox:options:step` otherwise, with a
+  message saying a run is one step size. `firstStep`, `segmentTable` and
+  `iSchedule` are removed.
+- `corePlanGrid` builds the grid with `opts.Step`. `iStepOverSpan` and the
+  `gjToolbox:plan:stepSchedule` entry are removed, and its ALGORITHM paragraph
+  says one grid is one step size.
+- `corePlan` is byte-identical to its state before D-173, and so is its
+  reference page.
+- The help of `Options` and `Grid` says it too. The four reference pages were
+  regenerated (`make_doc_html.py --check`: 64 pages, 0 findings).
+- `tPlan` is byte-identical to its state before D-173. `tGjOptions` loses
+  `tSegmentTableAndFirstStep`, and D-173's test becomes `tAStepIsOneStepSize`.
+
+**Fault-injected, both ways**, on `tGjOptions` and `tPlan` whole (28 tests):
+- *Against the unchanged code* (`c5abc38`): 1 of 28 fails, the new test. A row,
+  a schedule and an open schedule were accepted.
+- *On the finished code with `isscalar` replaced by "not empty"*: 1 of 28, the
+  same test. `Options.m` was restored and compared byte for byte afterwards.
+- *The finished code*: 0 of 28.
+
+*Static, on Tier A:* manifest, `doc_sync`, `sync_header` and the help-page check
+all clean.
+
+**Predicted before the gate:** `810 - 2 - 1 =` **807** default and
+`826 - 3 =` **823** `Full`. `tPlan`'s two schedule tests and
+`tSegmentTableAndFirstStep` go; the renamed test replaces D-173's one for one.
+35 of 35 classes; **226 files**; `TestRepository` **39** and the mirror suite
+**159**, both unchanged.
+
+**D-177 COMMIT `53cfcae` IS GREEN ON THE LOCAL TIER, BOTH TAG SETS, AND ON CI,
+AT EVERY PREDICTED COUNT.**
+
+*Local tier A.* MATLAB R2026a Update 4, `matlab -batch`, after the default
+`gjToolboxSetup()`, with the kernel built.
+- Default: `result : 807 / 807 passed, 0 failed, 0 incomplete`, `wall : 54.67
+  s`, `gate : GREEN`.
+- `Full`: `result : 823 / 823 passed, 0 failed, 0 incomplete`, `wall : 45.79 s`,
+  `gate : GREEN`.
+- Both: 226 files verified, 35 of 35 classes loaded, `native kernel : BUILT`,
+  warning inventory `none`, `tPlan 19/19`, `tGjOptions 9/9`.
+
+*CI, run 35010830068, same commit, first attempt.*
+- Static job: `manifest: OK`, `TestRepository` `Ran 39 tests`, and the mirror
+  suite `Ran 159 tests`.
+- MATLAB gate: `invoked : CI`, `result : 807 / 807 passed, 0 failed, 0
+  incomplete`, `wall : 100.62 s`, `gate : GREEN`. Also `manifest OK, 226 file(s)
+  verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`,
+  `tPlan 19/19`, `tGjOptions 9/9`.
+- The `Full` tier was not dispatched, for D-149's reason.
+
+**WHAT THE NEXT SESSION COULD BE WRONG FOR NOT READING.** `Options.Step` is one
+number. Section 5's `[h, segmentEndTime]` schedule, D-172's reading of it and
+the two `Options` methods that served it are gone, by the owner's ruling
+(D-175). A caller who wants two step sizes runs two arcs, and those arcs cannot
+be joined: `append` refuses two steps, and `restart` continues at the stored
+step. D-174's third note, on CRLF rewrites, still holds.
+
+---
+
+## 5a.3r WHAT AN OUTPUT SELECTION STORES, D-178 to D-180
+## *(2026-09-15)*
+
+*This fixes the owed finding of 5a.3m that `OutputSelection` as an index vector
+crashes the planner, and that neither `"nodes"` nor an index list is applied. It
+was measured again before this decision was written, and D-178 was written
+before the code. `OutputTimes`, the neighbouring finding, is a change of its
+own. D-178 was committed as D-175 (`37d1a26`) and renumbered when the owner's
+ruling in 5a.3q took that number first.*
+
+**D-178 EACH OUTPUT SELECTION STORES WHAT ITS NAME SAYS, BY ONE RULE THAT EVERY
+INTEGRATOR APPLIES, AND `propagate` APPLIES IT AS THE HISTORY IS COLLECTED.**
+
+*Measured on Tier A*, two-body with an analytic gradient, order 8, h = 60 s,
+`[0 3600]`, `Variational = "stm"` (m = 7):
+
+| `OutputSelection` | plan `HistoryBytes` | `R` | `Y` | `eval(1800)` | `stm(0, 1800)` |
+|---|---|---|---|---|---|
+| `"all"` | 30 744 | 61 x 3 | 3 x 7 x 61 | answers | answers |
+| `"nodes"` | 30 744 | 61 x 3 | 3 x 7 x 61 | answers | answers |
+| `"final"` | 504 | 1 x 3 | empty | `noHistory` | `noHistory` |
+| `[0 30 60]` | - | - | - | - | - |
+
+The index vector never reaches a run: `corePlanLayout` dies with
+`MATLAB:badSwitchExpression`. `"nodes"` is stored and priced exactly as `"all"`.
+`altStormerCowell` stores 61 rows for `"nodes"` too. Every integrator handles
+`"final"` in its own copy of the same four lines and nothing else.
+
+*Read, not measured:* `propagate` appends every span's full history and applies
+`"final"` only when the Solution is built. So a run holds the whole arc's
+history until its last line, whatever the plan's `MemoryEstimate` - which it
+prints as "peak memory" - says.
+
+*The rule.*
+1. **`"all"`**: every node the run reports, with the trajectory (`R`, `V`,
+   `A`) and the column history (`Y`, `Yv`). Unchanged.
+2. **`"nodes"`**: every node the run reports, with the trajectory and NO column
+   history, so `Y` and `Yv` are empty. This is the middle of the memory policy:
+   at m = 13 it keeps one column in thirteen of the position and velocity
+   history. `eval` answers. `stm` and `sensitivity` refuse with the
+   `gjToolbox:solution:noHistory` they already raise for `"final"`.
+3. **An index vector** names grid nodes of the arc: integers from 0 to N,
+   strictly increasing. Those nodes, and only those, are stored with the
+   trajectory and the column history, and `Solution.Nodes` names them. `stm`
+   and `sensitivity` answer at them (D-166). `eval` answers only if they are
+   contiguous and at least a stencil wide, as it already checks. A node the
+   run does not reach, because a terminal event ended it, is not stored. The
+   events record says where the run ended.
+4. **`"final"`**: the last node the run reports. Unchanged.
+5. **Refusals.** `Options` refuses an index vector that is empty, non-integer,
+   negative or not strictly increasing, with `gjToolbox:options:value`, which
+   it already raises for a bad `OutputSelection`. The planner refuses an index
+   above N with a new `gjToolbox:plan:outputSelection`, before any force
+   evaluation.
+6. **One authority.** A new `Plan.stored(nodes)` answers which rows of a
+   history the plan's policy keeps, and whether their column history is kept.
+   `propagate`, `altStormerCowell` and `altIrkGauss` all call it; none carries
+   a copy.
+7. **`propagate` applies it span by span**, as `iCollect` appends. The history
+   it carries between spans is then the stored one, and the Solution is built
+   from it with no second selection. The stepper's buffer for the span it is
+   stepping is still full: a run's peak is the stored history plus its longest
+   span, not the stored history alone. Across 96 fifteen-minute buckets a day
+   that span is 180 nodes at h = 5 s; for an arc with no breakpoints it is the
+   whole arc. **That the plan prints its `MemoryEstimate` as a peak stays owed**
+   (5a.3m).
+8. **`MemoryEstimate.HistoryBytes` counts what is stored**: the stored nodes,
+   times one column for `"nodes"` and m columns otherwise.
+
+*How it will be shown to work.* New tests, each run against the unchanged code
+first:
+- `tSolution`: the four selections through `propagate`, and every stored row
+  bit-identical to the `"all"` run's row at its node. The same index vector
+  and `"nodes"` through `altStormerCowell` and `altIrkGauss`.
+- `tPlan`: the index beyond the arc refused at zero evaluations, and
+  `HistoryBytes` for each selection.
+- `tGjOptions`: each index-vector shape rule 5 refuses.
+
+**D-179 WHAT WAS BUILT, WHAT THE TESTS WERE SHOWN TO CATCH, AND THE COUNT,
+WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
+
+*Built.*
+- **`Plan.stored(nodes)`** returns the rows a history keeps and whether it keeps
+  the column history. It delegates to a hidden static `Plan.storedBy(policy,
+  nodes)`, which `corePlanLayout` also uses to price the history before the Plan
+  exists. There is one rule and no copy of it.
+- **`corePlanLayout`**
+  - An index vector becomes `Selection = "index"` with its nodes, and a node
+    above N raises `gjToolbox:plan:outputSelection`.
+  - `"all"` and `"nodes"` both name every node.
+  - `MemoryEstimate.HistoryBytes` counts one column wherever the rule keeps no
+    column history. *That is `"final"` as well as `"nodes"`: D-178's rule 8 said
+    m columns for `"final"`, but `"final"` has kept no column history since
+    before this change, so as built it is priced at one column (504 bytes
+    become 72 in the measured case).*
+- **`Options`** accepts an index vector only if it is a non-empty, real vector
+  of finite, non-negative integers, strictly increasing. Its help says what each
+  selection keeps.
+- **`propagate`**
+  - `iCollect` asks `plan.stored` about the rows held so far plus the new span's.
+    It copies the held rows only when the rule drops one, which only `"final"`
+    does, and appends only the new rows it keeps, with one column when the
+    column history is not kept.
+  - The startup's (or the join node's) history is collected through the same
+    function.
+  - `iAssemble` selects nothing a second time.
+- **`altStormerCowell`** records the node of every row and applies `plan.stored`
+  when it builds the Solution. **`altIrkGauss`** applies it to rows 0..steps and
+  keeps its whole history for the dense output.
+- **`Solution`**
+  - Its `noHistory` messages name the policy through a new `iSelectionText`:
+    `%s` had turned an index vector into control characters.
+  - The `Y` property says which policies leave it empty.
+- **Help.** `corePlan` and `corePlanLayout` document the new identifier. The
+  reference pages of the changed files were regenerated.
+
+*Five new tests*, as D-178 said. `tSolution` also gains a selection argument on
+`withStm`, whose default keeps every existing call as it was.
+- `tSolution.tEachOutputSelectionStoresWhatItNames` (contract)
+- `tSolution.tEveryIntegratorKeepsTheSameSelection` (contract)
+- `tPlan.tAnOutputIndexBeyondTheArcIsRefused` (contract)
+- `tPlan.tTheMemoryEstimateCountsWhatThePolicyStores` (unit)
+- `tGjOptions.tABadlyShapedOutputIndexIsRefused` (contract)
+
+**Fault-injected, both ways**, on the 177 tests of `tSolution`, `tPlan`,
+`tGjOptions`, `tGjPropagate`, `tStormerCowell`, `tIrkGauss`, `tBatch`,
+`tEvents`, `tEncke` and `tNative`:
+- *Against the unchanged code* (the merged tree `14bff20`, with the tests
+  added): all 5 new tests fail, and none of the other 172.
+- *On the finished code*, one mechanism at a time, each file restored and
+  compared byte for byte afterwards:
+  - `propagate` collecting every row and column again: 2 of 5 new fail (both
+    `tSolution` tests). `tFinalOnlyDegradesWithAClearError` fails with them.
+  - The rule keeping every row for an index vector: 2 of 5.
+  - `altIrkGauss` ignoring the rule's rows: 1 of 5,
+    `tEveryIntegratorKeepsTheSameSelection`.
+  - The planner not checking the last index: 1 of 5,
+    `tAnOutputIndexBeyondTheArcIsRefused`.
+  - The memory estimate keeping m columns for `"nodes"` and `"final"`: 1 of 5,
+    `tTheMemoryEstimateCountsWhatThePolicyStores`.
+  - `Options` accepting any numeric selection: 1 of 5,
+    `tABadlyShapedOutputIndexIsRefused`.
+- *The finished code*: 0 of 177.
+
+*Static, on Tier A:* manifest, `doc_sync`, `sync_header` and the help-page check
+all clean. `TestRepository` ran 39 tests, OK.
+
+**Predicted before the gate:** `807 + 5 =` **812** default and `823 + 5 =`
+**828** `Full`. 35 of 35 classes; **226 files** (no file added); `TestRepository`
+**39** and the mirror suite **159**, both unchanged.
+
+**D-180 COMMIT `e08ffdf` IS GREEN ON THE LOCAL TIER, BOTH TAG SETS, AND ON CI,
+AT EVERY PREDICTED COUNT.**
+
+*Local tier A.* MATLAB R2026a Update 4, `matlab -batch`, after the default
+`gjToolboxSetup()`, with the kernel built.
+- Default: `result : 812 / 812 passed, 0 failed, 0 incomplete`, `wall : 55.26
+  s`, `gate : GREEN`.
+- `Full`: `result : 828 / 828 passed, 0 failed, 0 incomplete`, `wall : 45.86 s`,
+  `gate : GREEN`.
+- Both: 226 files verified, 35 of 35 classes loaded, `native kernel : BUILT`,
+  warning inventory `none`, `tSolution 16/16`, `tPlan 21/21`, `tGjOptions 10/10`.
+
+*CI, run 35012011697, same commit, first attempt.*
+- Static job: `manifest: OK`, `TestRepository` `Ran 39 tests`, and the mirror
+  suite `Ran 159 tests`.
+- MATLAB gate: `invoked : CI`, `result : 812 / 812 passed, 0 failed, 0
+  incomplete`, `wall : 100.68 s`, `gate : GREEN`. Also `manifest OK, 226 file(s)
+  verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`,
+  `tSolution 16/16`, `tPlan 21/21`, `tGjOptions 10/10`.
+- The `Full` tier was not dispatched, for D-149's reason.
+
+*The merge order, checked before this was written.* In a detached worktree at
+`main` (`e30e0c0`), the four branch heads were merged in order, each with a
+merge commit: #44 (`9fde393`), #45 (`5190454`), #46 (`ebf8ac6`), #47 (`e08ffdf`).
+Every merge was clean. Every result's tree was identical to the head just
+merged, and `make_manifest.py --check` passed at every step.
+
+**WHAT THE NEXT SESSION COULD BE WRONG FOR NOT READING.**
+- **`"nodes"` no longer keeps the column history**, so `stm` and `sensitivity`
+  on such a run refuse with `noHistory`. A caller who used `"nodes"` as a
+  synonym for `"all"` - it was one - needs `"all"`.
+- **An index vector lists grid nodes, not times.** Node k is at
+  `tspan(1) + k*h`.
+- **`"final"` is priced at one column now**, so a plan's `HistoryBytes` for it
+  is m times smaller than before.
+- **The collected history is the stored one**: code that reads
+  `propagate`'s internal history must go through `Plan.stored`.
 
 ---
 

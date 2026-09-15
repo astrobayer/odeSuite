@@ -39,7 +39,9 @@ classdef Solution
 %     R, V, A       double [N x n]      Trajectory history, column 1 of the
 %                                       state.
 %     Y             double [n x m x N]  POSITION for every column, or empty
-%                                       if the output policy reduced it.
+%                                       when the output policy keeps no
+%                                       column history: "nodes" and "final"
+%                                       (decision D-178).
 %     Yv            double [n x m x N]  VELOCITY for every column, likewise.
 %                                       Two arrays and not one: the state
 %                                       transition matrix needs both halves
@@ -272,9 +274,9 @@ classdef Solution
             if size(obj.A, 1) < width
                 error('gjToolbox:solution:noHistory', ...
                     ['eval needs the acceleration history and the output ' ...
-                     'policy "%s" discarded it. Re-run with ' ...
+                     'policy %s discarded it. Re-run with ' ...
                      'OutputSelection = "all", or ask for OutputTimes at ' ...
-                     'plan time.'], obj.Options.OutputSelection);
+                     'plan time.'], iSelectionText(obj.Options));
             end
             ends = sort([obj.T(1), obj.T(end)]);
             tol = 4 * eps * max(abs(tq), abs(obj.Grid.Step));
@@ -323,8 +325,8 @@ classdef Solution
             if isempty(obj.Y)
                 error('gjToolbox:solution:noHistory', ...
                     ['The sensitivities need the full column history and ' ...
-                     'the output policy "%s" discarded it.'], ...
-                    obj.Options.OutputSelection);
+                     'the output policy %s discarded it.'], ...
+                    iSelectionText(obj.Options));
             end
             k = obj.storedRow(t, 'sensitivity');
             n = map.StateSize;
@@ -697,6 +699,19 @@ if isnat(epoch)
     text = "none";
 else
     text = string(epoch, 'yyyy-MM-dd HH:mm:ss.SSS');
+end
+end
+
+% =========================================================================
+function text = iSelectionText(opts)
+%ISELECTIONTEXT The output policy as a message says it. A NAME IS QUOTED, AND
+%   AN INDEX VECTOR IS COUNTED: sprintf's %s turns the vector [0 30 60] into
+%   three control characters, which is not a diagnosis (decision D-178).
+sel = opts.OutputSelection;
+if isnumeric(sel)
+    text = sprintf('of %d listed nodes', numel(sel));
+else
+    text = sprintf('"%s"', sel);
 end
 end
 

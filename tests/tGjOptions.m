@@ -70,16 +70,6 @@ classdef tGjOptions < matlab.unittest.TestCase
                 'the template was mutated, so Options is not a value class');
         end
 
-        function tSegmentTableAndFirstStep(tc)
-            % [UNIT] A scalar step and a segment schedule.
-            scalarStep = gjToolbox.Options(Step = 30);
-            tc.verifyEqual(scalarStep.firstStep(), 30);
-            tc.verifyEqual(scalarStep.segmentTable(), [30 Inf]);
-            segmented = gjToolbox.Options(Step = [5 1800; 30 Inf]);
-            tc.verifyEqual(segmented.firstStep(), 5);
-            tc.verifySize(segmented.segmentTable(), [2 2]);
-        end
-
         function tEpochForms(tc)
             % [UNIT] datetime, scalar MJD, two-part MJD and none.
             none = gjToolbox.Options();
@@ -142,6 +132,52 @@ classdef tGjOptions < matlab.unittest.TestCase
                 'gjToolbox:options:value');
             tc.verifyError(@() gjToolbox.Options(Events = @(t) t), ...
                 'gjToolbox:options:handle');
+        end
+
+        function tAStepIsOneStepSize(tc)
+            % [CONTRACT] One step size, by the owner's ruling (D-175): a
+            %   multi-row or multi-column Step is an error. Each of these
+            %   used to be accepted as an [S x 2] schedule, and the run went
+            %   at its first step without a word.
+            bad = {
+                [60 30]                  % a row
+                [60; 30]                 % a column
+                [60 3600; 30 7200]       % a schedule
+                [60 Inf]                 % an open one-row schedule
+                zeros(1, 0)              % no step at all
+                };
+            for c = 1:numel(bad)
+                tc.verifyError(@() gjToolbox.Options(Step = bad{c}), ...
+                    'gjToolbox:options:step', mat2str(bad{c}));
+            end
+            for good = [60, -60, 0.5]
+                tc.verifyEqual(gjToolbox.Options(Step = good).Step, good);
+            end
+        end
+
+        function tABadlyShapedOutputIndexIsRefused(tc)
+            % [CONTRACT] An index vector names grid nodes: non-negative
+            %   integers, strictly increasing, at least one (D-178). Any
+            %   numeric array used to be accepted, and then crashed the
+            %   planner in MATLAB's own badSwitchExpression.
+            bad = {
+                zeros(1, 0)        % no node at all
+                [0 30 30]          % a repeated node
+                [30 0]             % out of order
+                [0 1.5]            % not a node
+                [-1 0]             % before the arc
+                [0 NaN]            % not a number
+                [0 30; 60 90]      % not a vector
+                };
+            for c = 1:numel(bad)
+                tc.verifyError(@() gjToolbox.Options( ...
+                    OutputSelection = bad{c}), 'gjToolbox:options:value', ...
+                    mat2str(bad{c}));
+            end
+            for good = {[0 30 60], 60, [0; 30; 60]}
+                tc.verifyEqual(gjToolbox.Options( ...
+                    OutputSelection = good{1}).OutputSelection, good{1});
+            end
         end
 
         function tZonedEpochIsRefused(tc)

@@ -50,7 +50,9 @@
     R, V, A       double [N x n]      Trajectory history, column 1 of the
                                       state.
     Y             double [n x m x N]  POSITION for every column, or empty
-                                      if the output policy reduced it.
+                                      when the output policy keeps no
+                                      column history: "nodes" and "final"
+                                      (decision D-178).
     Yv            double [n x m x N]  VELOCITY for every column, likewise.
                                       Two arrays and not one: the state
                                       transition matrix needs both halves

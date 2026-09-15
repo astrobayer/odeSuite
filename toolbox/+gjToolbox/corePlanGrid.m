@@ -42,11 +42,11 @@ function [grid, context] = corePlanGrid(tspan, opts, stateSize)
 %     gjToolbox:grid:step            The step is zero or non-finite.
 %
 %   ALGORITHM
-%     The step may be a scalar or an [h, segmentEndTime] table. A table
-%     means several constant-h segments, and THIS FUNCTION BUILDS ONLY THE
-%     FIRST: one grid is one step size, and a multi-step run is a sequence
-%     of grids that the driver walks. The remaining rows come back in the
-%     context so the model can see the whole arc.
+%     ONE GRID IS ONE STEP SIZE AND A RUN IS ONE GRID: prepare() is shown
+%     one, and the Solution and the native kernel each hold one. The grid is
+%     built with opts.Step, which gjToolbox.Options accepts only as a single
+%     number (decision D-175). An [h, segmentEndTime] schedule used to be
+%     accepted there and read here for its first step alone.
 %
 %   EXAMPLE
 %     opts = gjToolbox.Options(Order = 8, Step = 60);
@@ -68,7 +68,7 @@ arguments
     stateSize (1, 1) double = 3
 end
 
-h = opts.firstStep();
+h = opts.Step;
 epoch = opts.epochDatetime();
 grid = gjToolbox.Grid.fromSpan(epoch, h, tspan);
 

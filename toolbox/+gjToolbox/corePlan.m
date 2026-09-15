@@ -62,6 +62,8 @@ function [plan, dyn] = corePlan(dyn, tspan, opts)
 %     gjToolbox:plan:gradient           Variational is not "none" and the
 %                                       dynamics has no gradient.
 %     gjToolbox:plan:outputTimes        An output time lies outside the span.
+%     gjToolbox:plan:outputSelection    An OutputSelection index vector
+%                                       names a node beyond the arc's last.
 %     gjToolbox:plan:budget             The predicted force-evaluation count
 %                                       exceeds opts.MaxForceEvals. The
 %                                       message carries the breakdown by

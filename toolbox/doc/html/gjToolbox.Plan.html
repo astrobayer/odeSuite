@@ -48,8 +48,11 @@
     ActivationSchedule table [Q x 4]  Variables Column, Parameter,
                                   ActiveFrom, ActiveTo. Empty when no
                                   sensitivities are carried.
-    OutputPolicy  struct [1 x 1]  Fields .Selection, .Nodes,
-                                  .InterpolationTimes, .HasOutputFcn.
+    OutputPolicy  struct [1 x 1]  Fields .Selection ("all" | "nodes" |
+                                  "final" | "index"), .Nodes (the grid
+                                  nodes the policy names; for "final" the
+                                  arc's last), .InterpolationTimes,
+                                  .HasOutputFcn. Applied through stored().
     BudgetEstimate struct [1 x 1] Predicted evaluations by phase, plus
                                   .Total.
     MemoryEstimate struct [1 x 1] Fields .HistoryBytes, .StateBytes,
@@ -73,6 +76,13 @@
              exercise the printer.
     summary  The whole plan as a readable report. INPUTS none. OUTPUT t
              string [1x1] when an output is requested, otherwise printed.
+    stored   Which rows of a history the output policy keeps - THE rule,
+             which every integrator applies and none copies (decision
+             D-178). INPUT nodes double [1xK], the grid node of each row,
+             in order. OUTPUTS rows logical [1xK]: every row for "all" and
+             "nodes", the listed nodes for "index", the LAST row for
+             "final"; columns logical [1x1]: whether the column history
+             (Solution.Y, .Yv) is kept, false for "nodes" and "final".
 </pre>
 <h2>ERRORS</h2>
 <pre>    gjToolbox:plan:fields  A required field is missing from the struct.

@@ -294,13 +294,15 @@ end
 stencil = startupReport.Stencil;
 history = struct( ...
     'T', arrayfun(@(k) grid.offset(k), stencil.Offsets(:)), ...
-    'R', stencil.R, 'V', stencil.V, 'A', stencil.A);
+    'R', stencil.R, 'V', stencil.V, 'A', stencil.A, ...
+    'Nodes', stencil.Offsets(:));
 
 [state, out] = iStep(dyn, grid, state, C, opts);
 history.T = [history.T; out.T(:)];
 history.R = cat(3, history.R, out.R);
 history.V = cat(3, history.V, out.V);
 history.A = cat(3, history.A, out.A);
+history.Nodes = [history.Nodes; out.Nodes(:)];
 
 flagged = 0;
 if opts.SmoothnessMonitor
@@ -428,21 +430,20 @@ end
 function sol = iAssemble(plan, state, history, diag, C, opts, dyn, n)
 %IASSEMBLE The same Solution gjToolbox.propagate builds, MARKED.
 map = plan.ColumnMap;
-Rtraj = reshape(history.R(:, 1, :), n, []).';
-Vtraj = reshape(history.V(:, 1, :), n, []).';
-Atraj = reshape(history.A(:, 1, :), n, []).';
-T = history.T;
-
-if plan.OutputPolicy.Selection == "final"
-    Rtraj = Rtraj(end, :);
-    Vtraj = Vtraj(end, :);
-    Atraj = Atraj(end, :);
-    T = T(end);
+% THE PLAN'S RULE, NOT A COPY OF IT (decision D-178). This used to handle
+% "final" in the same lines gjToolbox.propagate had, and nothing else.
+[rows, columns] = plan.stored(reshape(history.Nodes, 1, []));
+Rtraj = reshape(history.R(:, 1, rows), n, []).';
+Vtraj = reshape(history.V(:, 1, rows), n, []).';
+Atraj = reshape(history.A(:, 1, rows), n, []).';
+T = history.T(rows);
+nodes = history.Nodes(rows);
+if columns
+    Y = history.R(:, :, rows);
+    Yv = history.V(:, :, rows);
+else
     Y = [];
     Yv = [];
-else
-    Y = history.R;
-    Yv = history.V;
 end
 
 % THE MARKER IS THE POINT OF THIS STRUCT. There are no sums to store - that
@@ -456,6 +457,7 @@ sums = struct('Formulation', "ordinate", 'Node', state.Node, ...
 sol = gjToolbox.Solution(struct( ...
     'Grid', plan.Grid, ...
     'T', T, ...
+    'Nodes', nodes, ...
     'R', Rtraj, ...
     'V', Vtraj, ...
     'A', Atraj, ...

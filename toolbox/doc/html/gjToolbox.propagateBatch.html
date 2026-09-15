@@ -129,8 +129,10 @@
       the Parallel Computing Toolbox must be installed and licensed, and
       gcp("nocreate") must return a pool. Any of the three missing means
       serial, with the warning above.
-    3 Run the members, each with its OWN gjToolbox.Budget, catching a
-      member's error into its slot.
+    3 Run the members, each with its OWN gjToolbox.Budget carrying the
+      MaxEvals of DYN's budget - one arc, held to the ceiling one arc of
+      that dynamics is held to - catching a member's error, an exceeded
+      ceiling included, into its slot (decision D-169).
     4 Aggregate. Every number in the summary is read from what came back.
 </pre>
 <h2>LIMITATIONS</h2>

@@ -38,8 +38,12 @@ classdef Options
 %                                      EXACT FOR; the global convergence
 %                                      order is Order+2. See
 %                                      gjToolbox.coreStep.
-%     Step               double  (60)  h in seconds, or an [S x 2] array of
-%                                      [h, segmentEndTime]. May be negative.
+%     Step               double  (60)  h in seconds, ONE real, finite,
+%                                      nonzero number; negative for a
+%                                      backward arc. A RUN IS ONE STEP SIZE
+%                                      (decision D-175): a row, a column or
+%                                      an [h, segmentEndTime] schedule is
+%                                      refused.
 %     Epoch              (NaT)         datetime (unzoned TAI), a scalar or
 %                                      two-part TAI MJD, or NaT for an arc
 %                                      with no absolute epoch.
@@ -75,7 +79,13 @@ classdef Options
 %     OutputSelection    ("all")        "all" | "final" | "nodes" | an index
 %                                      vector. THE MEMORY POLICY: a 30-day
 %                                      5 s arc with m = 13 is 174 MB if you
-%                                      keep everything.
+%                                      keep everything. "all" keeps every
+%                                      node with its column history; "nodes"
+%                                      every node without it; "final" the
+%                                      last node; an index vector the grid
+%                                      nodes it lists - non-negative
+%                                      integers, strictly increasing - with
+%                                      the column history (decision D-178).
 %     OutputFcn          ([])           stop = f(t, R, V, A), called per
 %                                      step. Lets a precise-orbit-
 %                                      determination run accumulate normal
@@ -90,10 +100,6 @@ classdef Options
 %   METHODS
 %     Options           Constructor. INPUTS an optional gjToolbox.Options to
 %                       copy from, then name-value pairs. OUTPUT opt.
-%     firstStep         The scalar h of the first segment. INPUTS none.
-%                       OUTPUT h double [1x1].
-%     segmentTable      The step schedule as an [S x 2] array. INPUTS none.
-%                       OUTPUT t double [S x 2].
 %     epochDatetime     The epoch as an unzoned TAI datetime. INPUTS none.
 %                       OUTPUT dt datetime [1x1], NaT when there is none.
 %     correctorEstimate The expected corrector evaluations per step, for the
@@ -102,10 +108,13 @@ classdef Options
 %
 %   ERRORS
 %     gjToolbox:options:order      Order is outside 2..14 or not an integer.
-%     gjToolbox:options:step       Step is zero, non-finite, or a badly
-%                                  shaped segment table.
+%     gjToolbox:options:step       Step is not one real, finite, nonzero
+%                                  number: zero, NaN, Inf, empty, complex,
+%                                  or more than one element.
 %     gjToolbox:options:value      A string-valued option is not one of its
-%                                  documented values.
+%                                  documented values, or OutputSelection is
+%                                  neither one of its names nor a vector of
+%                                  strictly increasing non-negative integers.
 %     gjToolbox:options:epoch      Epoch is neither a datetime, a TAI MJD,
 %                                  nor NaT.
 %     gjToolbox:options:handle     Events or OutputFcn is not a function
@@ -170,21 +179,6 @@ classdef Options
                 end
             end
             obj.validate();
-        end
-
-        function h = firstStep(obj)
-            %FIRSTSTEP The scalar step of the first segment.
-            t = obj.segmentTable();
-            h = t(1, 1);
-        end
-
-        function t = segmentTable(obj)
-            %SEGMENTTABLE The step schedule, as [h, segmentEndTime] rows.
-            if isscalar(obj.Step)
-                t = [obj.Step, Inf];
-            else
-                t = obj.Step;
-            end
         end
 
         function dt = epochDatetime(obj)
@@ -288,12 +282,15 @@ classdef Options
                     kMin, kMax, gjToolbox.valueSummary(obj.Order));
             end
 
-            t = obj.segmentTable();
-            if size(t, 2) ~= 2 || isempty(t) || ...
-                    any(~isfinite(t(:, 1))) || any(t(:, 1) == 0)
+            % ONE STEP SIZE (decision D-175). An [h, segmentEndTime] schedule
+            % used to be accepted and then read for its first step alone.
+            if ~(isnumeric(obj.Step) && isscalar(obj.Step) && ...
+                    isreal(obj.Step) && isfinite(obj.Step) && obj.Step ~= 0)
                 error('gjToolbox:options:step', ...
-                    ['Step must be a nonzero finite scalar or an [S x 2] ' ...
-                     'array of [h, segmentEndTime]; got %s.'], ...
+                    ['Step must be one real, finite, nonzero step size in ' ...
+                     'seconds, negative for a backward arc; got %s. A run is ' ...
+                     'one step size: a row, a column or a schedule of ' ...
+                     'several is not accepted.'], ...
                     gjToolbox.valueSummary(obj.Step));
             end
 
@@ -335,13 +332,23 @@ classdef Options
             iHandle(obj.Events, 3, 'Events');
             iHandle(obj.OutputFcn, 4, 'OutputFcn');
 
-            if ~(isstring(obj.OutputSelection) && ...
-                    ismember(obj.OutputSelection, ["all", "final", ...
-                    "nodes"])) && ~isnumeric(obj.OutputSelection)
+            % AN INDEX VECTOR LISTS GRID NODES (decision D-178): non-negative
+            % integers, strictly increasing, at least one. Any numeric array
+            % used to pass here and then crash the planner. Whether the
+            % nodes exist depends on the span, so gjToolbox.corePlanLayout
+            % checks that.
+            sel = obj.OutputSelection;
+            named = isstring(sel) && isscalar(sel) && ...
+                ismember(sel, ["all", "final", "nodes"]);
+            indices = isnumeric(sel) && isvector(sel) && ~isempty(sel) && ...
+                isreal(sel) && all(isfinite(sel)) && all(sel == fix(sel)) && ...
+                all(sel >= 0) && all(diff(sel) > 0);
+            if ~(named || indices)
                 error('gjToolbox:options:value', ...
-                    ['OutputSelection must be "all", "final", "nodes" or ' ...
-                     'an index vector; got %s.'], ...
-                    gjToolbox.valueSummary(obj.OutputSelection));
+                    ['OutputSelection must be "all", "final", "nodes" or a ' ...
+                     'vector of grid node indices - non-negative integers, ' ...
+                     'strictly increasing; got %s.'], ...
+                    gjToolbox.valueSummary(sel));
             end
         end
     end

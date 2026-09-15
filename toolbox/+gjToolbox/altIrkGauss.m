@@ -691,21 +691,21 @@ end
 function sol = iAssemble(plan, history, diagnostics, T, opts, dyn, n)
 %IASSEMBLE The same Solution gjToolbox.propagate builds, MARKED.
 map = plan.ColumnMap;
-Rtraj = history.R.';
-Vtraj = history.V.';
-Atraj = history.A.';
-tOut = history.T;
-
-if plan.OutputPolicy.Selection == "final"
-    Rtraj = Rtraj(end, :);
-    Vtraj = Vtraj(end, :);
-    Atraj = Atraj(end, :);
-    tOut = tOut(end);
+% THE PLAN'S RULE, NOT A COPY OF IT (decision D-178). Row k is node k - 1,
+% whichever way the arc runs. The history itself stays whole, because the
+% dense output this function can return reads every step of it.
+nodes = 0:history.Steps;
+[rows, columns] = plan.stored(nodes);
+Rtraj = history.R(:, rows).';
+Vtraj = history.V(:, rows).';
+Atraj = history.A(:, rows).';
+tOut = history.T(rows);
+if columns
+    Y = reshape(history.R(:, rows), n, 1, []);
+    Yv = reshape(history.V(:, rows), n, 1, []);
+else
     Y = [];
     Yv = [];
-else
-    Y = reshape(history.R, n, 1, []);
-    Yv = reshape(history.V, n, 1, []);
 end
 
 % "collocation" IS A THIRD FORMULATION, not a variant of either. It stores
@@ -719,6 +719,7 @@ sums = struct('Formulation', "collocation", 'Node', history.Steps, ...
 sol = gjToolbox.Solution(struct( ...
     'Grid', plan.Grid, ...
     'T', tOut, ...
+    'Nodes', nodes(rows), ...
     'R', Rtraj, ...
     'V', Vtraj, ...
     'A', Atraj, ...

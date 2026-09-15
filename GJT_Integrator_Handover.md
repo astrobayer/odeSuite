@@ -6257,6 +6257,13 @@ verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`. The `Full`
 tier was not dispatched on CI, for D-149's reason: nothing here can move a
 timing.
 
+*(Rebased before it merged, on top of #39: `a89327d` became `26c81e8`, and the
+head `e6816b7` became `40b9ceb`. Each commit's own change is identical. Only
+the manifest was regenerated; the handover merged without conflict. CI run
+34962148046 is green on `40b9ceb` at `792 / 792`, the count after #39, with
+`TestRepository` 38 and the mirror 156. The local tiers were not rerun.
+2026-09-15.)*
+
 ---
 
 ## 5a.3k EVENT LOCATION OVER THE WHOLE ARC, D-152 to D-156
@@ -6520,6 +6527,13 @@ the figure did not move. The decision-only commit `37bc4cb` had run green on CI
 at the old count, `787 / 787`, before any code, which is the baseline the five
 new tests are counted from.
 
+*(Rebased before it merged, after #38: `ddca67c` became `94733d6`, and the head
+`7b35975` became `a73f1c9`. Outside the handover and the manifest the change
+is byte-identical. The handover gained 5a.3j ahead of this section, and the
+manifest was regenerated at each record commit. CI run 34955157848 is green on
+`a73f1c9` at `792 / 792`. The local tiers and CI's `Full` tier were not rerun.
+2026-09-15.)*
+
 **`doc/theory.pdf` was built by `buildtool doc`** through the WSL route of D-146,
 from the edited `theory.tex`: `ok built doc/theory.pdf`, zero `undefined` in the
 log. The same task regenerated 65 reference pages, and exactly the three whose
@@ -6544,7 +6558,8 @@ committed.
   `toolbox/doc/html/helpsearch-v4_en/` (ignored), and `make_manifest.py` walks
   both into the manifest, which then lists 228 files and fails CI's check.
   Delete both before regenerating. The `.gitignore` of #38 does not cover the
-  first.
+  first. *(Fixed by D-157, 5a.3l: both are ignored and neither is listed, so
+  nothing needs deleting.)*
 * **A time event cannot test an interpolant.** Its located time is exact
   whatever the polynomial says; D-155's F3 passed the stencil test until the
   located STATE was checked. A future event test on a new formulation should

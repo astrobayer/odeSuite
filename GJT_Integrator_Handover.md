@@ -7331,7 +7331,7 @@ and that is owed as a feature.
 
 ---
 
-## 5a.3p A BATCH MEMBER'S BUDGET CEILING, D-169 and D-170
+## 5a.3p A BATCH MEMBER'S BUDGET CEILING, D-169 to D-171
 ## *(2026-09-15)*
 
 *This fixes the owed finding of 5a.3m that `propagateBatch` drops a finite
@@ -7395,6 +7395,32 @@ exactly the arc's cost, while the caller's own counter stays at 0.
 **Predicted before the gate:** `806 + 1 =` **807** default and `822 + 1 =`
 **823** `Full`; 35 of 35 classes; **226 files**; `TestRepository` **39** and the
 mirror suite **159**, both unchanged.
+
+**D-171 COMMIT `225b26a` IS GREEN ON THE LOCAL TIER, BOTH TAG SETS, AND ON CI,
+AT EVERY PREDICTED COUNT.**
+
+*Local tier A.* MATLAB R2026a Update 4, `matlab -batch`, after the default
+`gjToolboxSetup()`, with the kernel built.
+- Default: `result : 807 / 807 passed, 0 failed, 0 incomplete`, `wall : 56.64
+  s`, `gate : GREEN`.
+- `Full`: `result : 823 / 823 passed, 0 failed, 0 incomplete`, `wall : 48.97 s`,
+  `gate : GREEN`.
+- Both: 226 files verified, 35 of 35 classes loaded, `native kernel : BUILT`,
+  warning inventory `none`.
+
+*CI, run 35006504676, same commit, first attempt.*
+- Static job: `manifest: OK`, `TestRepository` `Ran 39 tests`, and the mirror
+  suite `Ran 159 tests`.
+- MATLAB gate: `invoked : CI`, `result : 807 / 807 passed, 0 failed, 0
+  incomplete`, `wall : 100.89 s`, `gate : GREEN`. Also `manifest OK, 226 file(s)
+  verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`,
+  `tBatch 13/13`.
+- The `Full` tier was not dispatched, for D-149's reason.
+
+**WHAT THE NEXT SESSION COULD BE WRONG FOR NOT READING.** A batch whose
+dynamics carries a finite `MaxEvals` now holds EACH member to it. A caller who
+relied on a batch ignoring the ceiling - it never should have - sees members fail
+with `gjToolbox:budget:exceeded` and the batch's warning.
 
 ---
 

@@ -6719,6 +6719,328 @@ file(s) verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`. The
 
 ---
 
+## 5a.3m THE AUDIT OF 2026-09-15, AND ONE TIME AXIS, D-159 to D-162
+## *(2026-09-15)*
+
+*An audit of the code, the help text, the reference pages and the theory
+document, on `main` at `3cc3168`, Tier A. D-159 is written before any code
+and changes none. The rest of the audit's findings are listed at the end as
+owed, each for a change of its own.*
+
+**D-159 THERE IS ONE TIME AXIS: SECONDS FROM `opts.Epoch`, THE AXIS THE CALLER
+WRITES `tspan` ON. EVERY TIME THE TOOLBOX TAKES OR RETURNS IS ON IT, AND NO RUN
+RE-BASES IT. This supersedes the re-basing of D-65, the premise of D-76 and the
+reading of D-90.**
+
+*What is true today.* `Grid.fromSpan` builds every run's grid at `epoch +
+tspan(1)`, so node 0 is the start of the arc and every offset the kernel forms
+counts from there. D-65, D-76 and D-90 recorded that convention three times, and
+each time the symptom was patched where it had surfaced. The conic's epoch is
+shifted in `restart`. `compare` refuses arcs whose epochs differ, because their
+`T` cannot. A test's expected end time was changed from 7200 to 3600. The audit
+found the same convention at the root of three more defects. Two produce wrong
+numbers, and none raises an error.
+
+1. **The force-model contract is broken for every arc that does not start at
+   zero.** `DynamicsSource` promises that `accel` receives `t` as an offset from
+   `context.Epoch`, and that `t` always lies inside `context.StencilSpan`.
+   `corePlanGrid` fills the context on the caller's axis: `Epoch` is `opts.Epoch`
+   and `Span` is `tspan`. The kernel then calls `accel` on the re-based one.
+   Measured with `tests/mockDynamicsSource`: prepared for `[3600 7200]`, the
+   source was evaluated at `t` from -240 to 3600, and 188 of its 198 calls lay
+   outside the stencil span it had been promised. A source declaring
+   `AvailableFrom = 3000` accepted the run and was then evaluated at `t = -240`.
+   Every `Solution.restart` starts at a non-zero `tspan(1)`. The two-body
+   fixtures do not depend on time, which is why no test has seen it.
+2. **`eval` on a resumed arc reads the wrong node.** `Solution` assumes that row
+   `g+1` holds grid node `g`. A resumed arc reports no startup nodes (D-56), so
+   its first row is node 1. Measured: `first.restart(dyn, [3600 7200])` evaluated
+   at its own first three node times differs from its own stored positions by
+   456 677 m, which is one 60 s step at 7.6 km/s.
+3. **`append` cannot join an arc to its own continuation.** It compares
+   `other.T(1)` with `obj.T(end)`. On the re-based axis a continuation starts at
+   `h`, and the first arc ends at its length. Measured: `first.append(
+   first.restart(dyn, [3600 7200]))` throws `gjToolbox:solution:discontinuous`,
+   "starts at 60 s and the first ends at 3600 s". No test covers an append that
+   succeeds.
+
+*The ruling.* One axis, the caller's. It already exists. `tspan`, `OutputTimes`,
+`restart`'s `tspan` and the `context` a source is prepared with already use it,
+and the times a source declares - its `Breakpoints` and its `ParameterSpec`
+windows - are computed from that context. What diverges is the grid, and so
+everything the grid hands back: `Solution.T`, `Events.T`, the times `eval`, `stm`
+and `sensitivity` take, and the `t` passed to `accel`. The contract is normative
+for both toolboxes (theory section 6), so the implementation is brought to the
+contract, and the contract text does not change.
+
+*What that means, as statements the code will be built to.*
+- `gjToolbox.Grid` gains `Origin`, the offset of node 0 from `Epoch` in seconds.
+  `fromSpan(epoch, h, tspan)` keeps `Epoch = epoch` and sets `Origin = tspan(1)`.
+  `offset(k)` returns `Origin + k*h` as the two-part pair `(t, tLo)`: a
+  two-product for `k*h`, then a two-sum with `Origin`. The pair still represents
+  the node time to twice working precision. `datetime`, `indexOf`, `span`,
+  `contains`, `segment` and `reverse` all read `Origin`. R3 stands: the datetime
+  `Epoch` still never meets `k*h` in a double. `Origin` is an offset the caller
+  chose, and a caller who keeps `tspan` near zero keeps `eps(t)` small. At
+  `Origin` = 1e6 s, `eps(t)` is 1.2e-10 s, 0.9 um along-track at 7.6 km/s.
+  `fromSeconds` grids get an `Origin` too, so an arc with no epoch has an axis.
+- **`accel` receives `t` on the caller's axis.** That is the contract as written,
+  and it holds from the startup's Runge-Kutta guess to the last corrector.
+- **`Solution.T` and `Events.T` are on the caller's axis.** An arc over
+  `[3600 7200]` reports `T` from 3600 to 7200, and a continuation of it over
+  `[7200 10800]` reports from 7200 on. `eval`, `stm`, `sensitivity` and `compare`
+  take times on the same axis.
+- **A `Solution` records the grid node of every row it stores**, and every method
+  maps rows to nodes through that record. Nothing may assume that row 1 is node 0.
+  This is what fixes finding 2, and it holds for every output policy and for a
+  resumed arc alike.
+- **`append` joins arcs on one axis and one step, at the join node.** A second arc
+  that repeats the join node has that row dropped, as now. A second arc that
+  begins at the next node - which is what a resumed arc reports - is kept whole.
+  Which case applies is read from the second arc's recorded first node, never
+  guessed from a tolerance. The position check stays, applied at the join node.
+- **`restart` no longer shifts the Encke conic** (D-65's shift). The conic's
+  epoch is on the caller's axis like everything else, so it means the same thing
+  in the next arc.
+- **`compare` keeps refusing arcs with different epochs.** It does so because
+  those arcs are on different axes, no longer because their `T` look alike. Its
+  overlap check becomes reachable between real solutions, as D-76 said it could
+  not be.
+
+*Rejected: keep the re-based axis and move the contract onto it.* That would mean
+passing `Epoch = opts.Epoch + tspan(1)` and arc-relative spans in the context.
+It would make findings 1 and 2 consistent, but it returns every result on an axis
+the caller never wrote down. `append` and `restart` would still need the origin
+stored to join arcs, so the toolbox would carry two axes and a conversion where
+this ruling carries one. And the re-based axis is the thing that has now surfaced
+six times: people reason in the caller's frame, tests included, and every
+occurrence was someone doing exactly that.
+
+*Compatibility, measured rather than assumed.* Every result of a run whose
+`tspan(1)` is zero is unchanged: `Origin` is 0, `T` is unchanged, and `accel`
+sees the same `t` bit for bit. Only arcs that start elsewhere change, and those
+are the ones the audit found wrong. `astrobayer/orbitintegration` was read at
+`454105c`. Its `Source` anchors on `context.Grid.EpochMjd` and indexes
+`context.StencilSpan` by `span / h`, and every call it makes uses `tspan = [0
+duration]` (`orbitintegration.m`, the P4, P6 and P8 experiments). It is
+therefore unaffected. Inside this repository, what flips back is exactly what
+D-65, D-76 and D-90 changed: the conic shift, the premise in `compare`'s
+comment, and `tStormerCowell`'s expected end time.
+
+*What the change that implements this owes, stated now so that the count can be
+predicted then.*
+- A time-dependent fixture source that fails when `t` leaves its prepared span,
+  run over `[3600 7200]` and through `restart`. It must be fault-injected against
+  the re-based axis first.
+- `eval` on a resumed arc against the long run at the same instants, to the last
+  bit at the nodes.
+- A successful `append` of an arc and its `restart`, and one of an arc and a
+  second run that repeats the join node.
+- The existing tests that assert the re-based axis, updated to this ruling and
+  each one named in the record.
+- The Python grid mirror, the help text of `Grid`, `Solution`, `propagate` and
+  `compare`, theory section 4.1, and the regenerated reference pages.
+
+**D-160 A RESUMED ARC REPORTS ITS JOIN NODE AS ITS FIRST ROW, AND `append`
+JOINS ONLY AT A REPEATED JOIN NODE. This replaces one bullet of D-159, and was
+written before the code.** D-159 said that a second arc beginning at the next
+node - what a resumed arc reports today - would be kept whole, and that the
+position check would still be applied at the join node. Those two statements
+cannot both hold. A resumed arc stores no state at the join node, so there is
+nothing to check against there, and the only ways to supply one are to store
+the seed a second time or to extrapolate, which would be the tolerance D-159
+ruled out.
+
+The join node is not scaffolding. It is the state the seeded startup was handed,
+and `coreStartup` returns it verbatim (`state.R = R0`), so reporting it costs
+nothing and adds no arithmetic. D-56's reason for reporting nothing on a resume
+was that the seeded stencil would duplicate the previous arc's nodes. That still
+holds for the stencil's other M-1 nodes. It does not hold for the one node the
+two arcs genuinely share.
+
+What becomes true:
+- **Every Solution's `T` begins at `tspan(1)` and ends at `tspan(2)`**, resumed
+  or not. A continuation over `[3600 7200]` reports 3600 to 7200, and `eval`
+  answers at 3600.
+- Its first row is the seed state. Its acceleration is the newest column of the
+  stored window, so the trajectory column is bit-identical to the first arc's
+  last row. `Diagnostics.StartupNodes` counts it: rows that did not come from a
+  step.
+- `append` has one case. The second arc's first node must be the first arc's
+  last node, on one axis with one step. That row is dropped, and the position
+  check compares the two states at that node, as it always has. A second arc
+  that starts anywhere else is refused, and the message says where it starts.
+
+**D-161 WHAT WAS BUILT, WHAT THE TESTS WERE SHOWN TO CATCH, AND THE COUNT,
+WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
+
+*Built.*
+- `gjToolbox.Grid` gains `Origin`. `offset` is `nodeTime(Origin, k, Step)`: a
+  two-product, then a two-sum. `indexOf` takes the origin off with a two-sum
+  before dividing, and breakpoints, `Segments`, `segment`, `reverse`, `span`
+  and `contains` all read the axis. `fromSpan` keeps the epoch and sets
+  `Origin = tspan(1)`, and `fromSeconds` takes an `Origin`. There is a new
+  refusal, `gjToolbox:grid:origin`. With `Origin` 0 every formula reduces to
+  the one it replaced, bit for bit.
+- `corePlanLayout` and `propagate` turn breakpoint times into nodes through
+  `grid.indexOf`. `propagate` reports a resumed arc's join node - the seed
+  state and the newest window column - and keeps each row's node in
+  `history.Nodes`. `coreStartup` puts `Origin` on the kernel state, and
+  `nativeState` packs it as the C arc's `t0`.
+- `gjToolbox.Solution` gains `Nodes`, recovered from `T` when a solution is
+  built without it. `eval` reads rows through it and refuses a history that
+  skips nodes. `append` requires one axis and one step and joins at the
+  repeated node. `restart` carries the Encke conic unshifted.
+- The help of `Grid`, `Solution`, `propagate`, `compare`, `EnckeSource`,
+  `modelEncke`, `coreStartup` and `nativeState`, and theory section 4.1, were
+  updated. The eight reference pages were regenerated by
+  `gjToolboxBuild.exportHelpHtml` on Tier A, and `make_doc_html.py --check`
+  agrees: 0 findings. The PDF was built through WSL: 11 pages, no undefined
+  reference.
+- `gj_grid_mirror` gains `two_sum`, `offset` and `index_on_axis`, with two
+  mirror tests against rationals. `mockDynamicsSource` gains `EnforceSpan`,
+  which makes `accel` raise the contract's own `spanUnavailable` for any `t`
+  outside the stencil span it was prepared for.
+
+*Nine new tests.*
+- `tGrid`: `tOriginOffsetIsTheMirrorsBitForBit` (ten mirror rows, seven with
+  a nonzero low part), `tOriginRoundTripIsExact`,
+  `tFromSpanKeepsTheEpochAndSetsTheOrigin` and
+  `tBreakpointsSegmentsAndReverseStayOnTheAxis`.
+- `tGjPropagate`: `tASourceIsEvaluatedInsideItsPreparedSpan` and
+  `tRestartOfATimeDependentModelIsBitForBit`.
+- `tSolution`: `tAppendJoinsARunThatRepeatsTheJoinNode`,
+  `tAResumedArcIsTheLongArcOnTheSameAxis` (rows and dense output against one
+  long run, and the pair appended into it, all to the bit) and
+  `tEvalReadsRowsThroughTheirNodes`.
+
+*Four existing tests encoded the re-based axis.*
+- `tStormerCowell.tRestartRefusesAnOrdinateSolution` now asserts `T` from
+  3600 to 7200 and 61 rows, where it asserted 60 rows starting at zero.
+- `tNative.tTheNativeClockIsTheGridsClock` gains a grid whose origin is
+  1e6 + 1/3.
+- `tIrkGauss` and `tGjCompare` changed comments only; their assertions still
+  hold on the new axis.
+
+**Fault-injected, both ways.**
+- *The tests against the unchanged code* (the tree of `a022301`): all ten then
+  written fail, each for the defect.
+  - The span-checked source raised `gjToolbox:dynamics:spanUnavailable`.
+  - The time-dependent continuation reported `T` from 60 to 3600, and its end
+    state missed the long run by 5.11 m.
+  - `append` threw `gjToolbox:solution:discontinuous`.
+  - `fromSpan` put the epoch at 01:00.
+  - The rest failed on `Origin` and `Nodes` not existing.
+- *The finished code with one mechanism put back.* Four single injections,
+  each run against the D-159 tests:
+  - the re-based `fromSpan`: 6 of 10 fail;
+  - `nativeState` packing `t0 = 0`: 1 of 10 (`tNative`);
+  - a resumed arc without its join row: 3 of 10.
+- **The fourth injection found a hole, and it is recorded rather than tidied
+  away.** `eval` reading row `g+1` for node `g`, as it used to, failed **0 of
+  10**. After D-160 every history `propagate` stores begins at its own grid's
+  node 0, so the record-based mapping and the old one coincide on everything
+  the toolbox produces. The node record D-159 requires had no test that could
+  see it. `tEvalReadsRowsThroughTheirNodes` builds a history that starts at node
+  12, and against the same injection it fails, 1 of 11.
+- *The mirror*: an `offset` that drops the two-sum's residual fails both new
+  mirror tests.
+
+*Measured.* Near the join, a continuation's dense output and the long run's
+differ by 8.6e-9 m. Their stencils are different, since the continuation has
+no history before its join node, but they run through the same nodes. The
+test's bound is 1e-7 m, about ten times the measurement, and far inside the
+1.2e-5 m a wrong stencil would show (theory section 4.3).
+
+*The development gate before the ninth test*, default tags, the kernel built:
+`result : 800 / 800 passed, 0 failed, 0 incomplete`. It read NOT GREEN only
+because the manifest had not yet been regenerated. Every existing test passed
+on the new axis, apart from the four named above.
+
+**Predicted before the gate:** `792 + 9 =` **801** default and `808 + 9 =`
+**817** `Full`; 35 of 35 classes; **226 files** (no file added); `TestRepository`
+**39**, unchanged; the mirror suite on CI's Linux `157 + 2 =` **159**.
+
+**D-162 COMMIT `51548c9` IS GREEN ON THE LOCAL TIER, BOTH TAG SETS, AND ON CI,
+AND EVERY COUNT D-161 PREDICTED WAS THE COUNT.**
+
+*Local tier A.* MATLAB R2026a Update 4 on the local desktop, `matlab -batch`.
+The run began with the default `gjToolboxSetup()`, then the kernel was built.
+- Default: `result : 801 / 801 passed, 0 failed, 0 incomplete`, `wall : 58.26
+  s`, `gate : GREEN`.
+- `Full`: `tags : ... perf`, `result : 817 / 817 passed, 0 failed, 0
+  incomplete`, `wall : 47.48 s`, `gate : GREEN`.
+- Both: 226 files verified, 35 of 35 classes loaded, `native kernel : BUILT`,
+  warning inventory `none`.
+
+*CI, run 34989942651, same commit.*
+- Static job: `manifest: OK`, `TestRepository` `Ran 39 tests`, and the mirror
+  suite on Linux `Ran 159 tests`, OK.
+- MATLAB gate: `invoked : CI`, default tags, `result : 801 / 801 passed, 0
+  failed, 0 incomplete`, `wall : 99.85 s`, `gate : GREEN`. Also `manifest OK,
+  226 file(s) verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`,
+  and `tGrid 38/38`, `tGjPropagate 22/22`, `tSolution 12/12`,
+  `tStormerCowell 19/19`, `tNative 22/22`.
+- The `Full` tier was not dispatched on CI. This change moves no stepping
+  arithmetic, and the local `Full` run above covers `perf`.
+
+**WHAT THE NEXT SESSION COULD BE WRONG FOR NOT READING.**
+- **Times are on the caller's axis now, and results of arcs that start
+  elsewhere than zero have changed.** An arc over `[3600 7200]` reports `T`
+  from 3600 to 7200, and its model sees `t` on that axis. A caller who had
+  compensated for the old re-basing by adding `tspan(1)` now adds it twice.
+  Every arc that starts at zero is unchanged, and so is every arc
+  `orbitintegration` runs. What moved in this repository is the continuations:
+  their `T` and their first row, as D-160 says, and nothing in their end
+  states.
+- **`modelEncke`'s `Epoch` is a time on that axis.** An Encke arc starting
+  elsewhere than zero passes its own `tspan(1)`, where it used to pass 0.
+- **A restart's first row is its join node.** Code that indexed a
+  continuation's rows by assuming the first was a step has to read `Nodes`.
+- **Still owed:** the audit's other findings listed below; D-109's `tStep`
+  MEX-ceiling column; the D-100 lint rule; events for `altStormerCowell` and
+  `altIrkGauss`.
+
+**THE AUDIT'S OTHER FINDINGS, OWED, EACH FOR A CHANGE OF ITS OWN.** Measured on
+Tier A unless marked *read*.
+- `BreakpointKinds = "interpolate"` is accepted by the planner and budgeted, but
+  `propagate` calls `coreReseed` without the `NewGrid` that mode requires.
+  Measured: `gjToolbox:reseed:grid` after 337 force evaluations. That branch
+  would also reset `state.Node` to 0.
+- `propagate` pairs reseed modes with boundaries by position, after filtering
+  and re-sorting. Measured on the plan: on a backward arc the two modes are
+  swapped, and a breakpoint inside the centred startup shifts every later
+  pairing by one.
+- `stm` and `sensitivity` take the nearest node without saying so, and accept
+  times outside the arc. Measured: `stm(0, 1829)` is bit-identical to
+  `stm(0, 1800)`, and `stm(0, 1e6)` on a `[0 3600]` arc returns `stm(0, 3600)`.
+- `sensitivity` returns the carried columns, `[2n x carried]`, where its help
+  promises `[2n x p]`. It does not reconstruct closed buckets through Phi as
+  section 5.1 describes. Measured: 12 declared parameters, `sensitivity(1800)`
+  is 6 x 3.
+- `Options.Step` as an `[S x 2]` schedule is validated and then ignored: only
+  `firstStep()` is read. Measured: `[60 3600; 30 7200]` gives 121 nodes, all
+  60 s apart, and no warning.
+- `OutputSelection` as an index vector crashes in `corePlanLayout` with MATLAB's
+  own "SWITCH expression must be a scalar". Neither `"nodes"` nor an index list
+  is applied when the Solution is assembled.
+- `OutputTimes` is range-checked and then never evaluated. Measured: the Solution
+  is identical with and without it, and `eval`'s `noHistory` message recommends
+  it.
+- *Read:* `propagateBatch` gives every member `gjToolbox.Budget()`, which drops a
+  finite `MaxEvals` the caller set on the dynamics.
+- `cond(Phi)` is described as recorded and reported (`Solution` help,
+  `modelVariational` help, theory section 5.1), and nothing computes it.
+- Help text. `Grid` still documents an epoch with `TimeZone "TAI"` in METHODS,
+  ERRORS and EXAMPLE, and the example fails on its first line. `mustBeDynamics`
+  documents the pre-L3 degraded branch, and its example throws. 17 of the 62
+  EXAMPLE blocks do not run. `Dynamics` raises `gjToolbox:dynamics:noGradient`
+  without documenting it. L10.1's `Contents.m` does not exist.
+- `CHANGELOG.md`'s `[Unreleased]` section holds only L0, and theory section 9's
+  public-surface table omits more than half the public functions.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

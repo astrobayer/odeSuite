@@ -84,6 +84,24 @@ classdef tSolution < matlab.unittest.TestCase
                 'gjToolbox:solution:discontinuous');
         end
 
+        function tAppendJoinsARunThatRepeatsTheJoinNode(tc)
+            % [CONTRACT] A fresh run from the last state joins at its node 0.
+            %   On one axis the second run over [3600 7200] starts AT 3600,
+            %   where the first ends, so append drops that repeated row and
+            %   keeps the rest (D-160). On the re-based axis it started at 0
+            %   and append refused every real pair of arcs.
+            first = tSolution.arc("all");
+            fresh = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
+                [3600 7200], first.R(end, :).', first.V(end, :).', ...
+                gjToolbox.Options(Order = 8, Step = 60));
+            joined = first.append(fresh);
+            tc.verifyEqual(numel(joined.T), numel(first.T) + ...
+                numel(fresh.T) - 1);
+            tc.verifyEqual(joined.T([1 end]).', [0 7200], 'AbsTol', 0);
+            tc.verifyEqual(joined.Nodes.', 0:120);
+            tc.verifyEqual(diff(joined.T), 60 * ones(120, 1), 'AbsTol', 0);
+        end
+
         function tImmutability(tc)
             % [CONTRACT] Construct once, in gjToolbox.propagate.
             sol = tSolution.arc("all");
@@ -167,6 +185,75 @@ classdef tSolution < matlab.unittest.TestCase
             tc.verifySize(v, [numel(mid), 3]);
         end
 
+        function tAResumedArcIsTheLongArcOnTheSameAxis(tc)
+            % [PROPERTY] Rows, dense output and append, against one long run.
+            %   A continuation over [3600 7200] reports its join node first
+            %   (D-160), so its T is 3600 .. 7200; its rows are the long
+            %   run's rows bit for bit; and eval reads them through the node
+            %   each row belongs to - on the re-based axis it read the row
+            %   one node late and was 456 677 m out at its own nodes (D-159).
+            [long, first, second] = tSolution.continuation();
+            C = gjToolbox.coeffTables(8);
+            M = C.M;
+            tc.verifyEqual(second.T([1 end]).', [3600 7200], 'AbsTol', 0);
+            tc.verifyEqual(second.Nodes.', 0:60);
+            tc.verifyEqual(second.R, long.R(61:end, :), 'AbsTol', 0, ...
+                'the continuation''s rows are not the long run''s');
+            % WHERE THE TWO STENCILS ARE THE SAME NODES the answers are the
+            % same bits: from the M-th row of the continuation on, both
+            % interpolate from an identical window.
+            tq = [second.T(M:end - 1).', second.T(M:end - 1).' + 30];
+            tc.verifyEqual(second.eval(tq), long.eval(tq), 'AbsTol', 0);
+            % IN ITS FIRST M-1 INTERVALS the continuation has no history
+            % before its join node, so its stencil is the one hung from row
+            % M rather than the long run's own. Both are the order-8
+            % interpolant through the same nodes, and measured on this
+            % fixture they differ by 8.6e-9 m. The bound is 1e-7 m, about
+            % ten times that: far inside the 1.2e-5 m an interpolant misses
+            % Kepler truth by in a window's last interval (theory section
+            % 4.3, 8.7e-13 relative, twice, times |r|), which is the size a
+            % wrong or extrapolating stencil would show.
+            early = linspace(3600, second.T(M), 17);
+            bound = 1e-7;
+            tc.verifyLessThan(max(vecnorm(second.eval(early) - ...
+                long.eval(early), 2, 2)), bound);
+            % AND THE PAIR APPENDS INTO THE LONG RUN, bit for bit.
+            joined = first.append(second);
+            tc.verifyEqual(joined.T, long.T, 'AbsTol', 0);
+            tc.verifyEqual(joined.R, long.R, 'AbsTol', 0);
+            tc.verifyEqual(joined.V, long.V, 'AbsTol', 0);
+            tc.verifyEqual(joined.Nodes, long.Nodes);
+        end
+
+        function tEvalReadsRowsThroughTheirNodes(tc)
+            % [PROPERTY] A history that does not begin at node 0 reads right.
+            %   Every run stores rows from its own node 0, so the row a node
+            %   lives in and the node plus one coincide - and a mapping that
+            %   assumed so would pass every other test (D-159's record was
+            %   fault-injected that way and nothing failed). This history is
+            %   the same arc with its first twelve rows dropped; eval must
+            %   read each kept window through the nodes the rows record and
+            %   return the full arc's bits.
+            full = tSolution.arc("all");
+            fields = struct();
+            for p = string(properties(full)).'
+                fields.(p) = full.(p);
+            end
+            keep = 13:numel(full.T);
+            fields.T = full.T(keep);
+            fields.Nodes = full.Nodes(keep);
+            fields.R = full.R(keep, :);
+            fields.V = full.V(keep, :);
+            fields.A = full.A(keep, :);
+            fields.Y = full.Y(:, :, keep);
+            fields.Yv = full.Yv(:, :, keep);
+            part = gjToolbox.Solution(fields);
+            M = gjToolbox.coeffTables(8).M;
+            tq = [part.T(M:end - 1).', part.T(M:end - 1).' + 30];
+            tc.verifyEqual(part.eval(tq), full.eval(tq), 'AbsTol', 0, ...
+                'a history that starts at node 12 was not read by node');
+        end
+
         function tInvariantsAreReadFromTheArc(tc)
             % [PROPERTY] Energy and angular momentum, not recomputed here.
             sol = tSolution.arc("all");
@@ -199,6 +286,17 @@ classdef tSolution < matlab.unittest.TestCase
                 OutputSelection = selection);
             sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
                 [0 3600], tSolution.R0, tSolution.velocity(), opts);
+        end
+
+        function [long, first, second] = continuation()
+            %CONTINUATION One two-hour run, and the same two hours restarted.
+            opts = gjToolbox.Options(Order = 8, Step = 60);
+            two = gjToolbox.referenceTwoBody();
+            long = gjToolbox.propagate(two, [0 7200], tSolution.R0, ...
+                tSolution.velocity(), opts);
+            first = gjToolbox.propagate(two, [0 3600], tSolution.R0, ...
+                tSolution.velocity(), opts);
+            second = first.restart(gjToolbox.Dynamics(two), [3600 7200]);
         end
     end
 end

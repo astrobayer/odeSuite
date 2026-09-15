@@ -37,7 +37,16 @@
 </pre>
 <h2>PROPERTIES</h2>
 <pre>    Grid          gjToolbox.Grid [1 x 1]
-    T             double [N x 1]      Node offsets, s.
+    T             double [N x 1]      Node times, s, on the axis of
+                                      opts.Epoch - the axis tspan was
+                                      written on. A run over [3600 7200]
+                                      reports 3600 .. 7200, a restart
+                                      included (decisions D-159, D-160).
+    Nodes         double [N x 1]      The grid node of every row. Every
+                                      method reads rows through it; none
+                                      assumes row 1 is node 0. Recovered
+                                      from T on Grid when a Solution is
+                                      built without it.
     R, V, A       double [N x n]      Trajectory history, column 1 of the
                                       state.
     Y             double [n x m x N]  POSITION for every column, or empty
@@ -87,18 +96,20 @@
                                       it is not.
                                       .StartupNodes is how many leading
                                       rows of T came from the startup
-                                      stencil rather than from a step,
-                                      which is what separates "nodes on
-                                      the arc" from "steps taken".
+                                      stencil - or, for a restart, the one
+                                      join node it reports - rather than
+                                      from a step, which is what separates
+                                      "nodes on the arc" from "steps
+                                      taken".
     Events        struct [1 x 1]      .T, .R, .V, .Index.
 </pre>
 <h2>METHODS</h2>
 <pre>    Solution     Constructor. INPUT fields struct [1x1]. OUTPUT sol.
     eval         Dense output on the native interpolant. INPUT tq double
-                 [1 x K] offsets, s. OUTPUTS r, v, a double [K x n].
-                 CONSISTENT: v is exactly dr/dt.
+                 [1 x K] times on the axis, s. OUTPUTS r, v, a double
+                 [K x n]. CONSISTENT: v is exactly dr/dt.
     stm          The state transition matrix. INPUTS t1, t2 double [1x1]
-                 offsets, s. OUTPUT Phi double [2n x 2n].
+                 times on the axis, s. OUTPUT Phi double [2n x 2n].
     sensitivity  Parameter sensitivities. INPUT t double [1x1]. OUTPUT S
                  double [2n x p].
     invariants   Two-body invariants along the arc. INPUT mu double [1x1],
@@ -108,20 +119,33 @@
                  call that tells a user whether to trust the run. It
                  names the stepping engine, read from the stored Plan.
     append       Concatenate contiguous arcs. INPUT other
-                 gjToolbox.Solution [1x1]. OUTPUT sol.
+                 gjToolbox.Solution [1x1], on the same axis with the same
+                 step, whose first row is this arc's last node - which a
+                 restart and a fresh run from the last state both are.
+                 That row is dropped. OUTPUT sol.
     restart      Continue from the stored sums. INPUTS dyn
-                 gjToolbox.Dynamics [1x1], tspan double [1x2]. OUTPUT sol.
+                 gjToolbox.Dynamics [1x1], tspan double [1x2] on the same
+                 axis, starting where this arc ends. OUTPUT sol, whose
+                 first row is the join node.
     export       Write to .mat or .csv. INPUT filename string [1x1].
                  OUTPUT none.
 </pre>
 <h2>ERRORS</h2>
-<pre>    gjToolbox:solution:fields      A required field is missing.
+<pre>    gjToolbox:solution:fields      A required field is missing; Nodes does
+                                   not have one entry per row; or, built
+                                   without Nodes, a row of T is not a node
+                                   of Grid.
     gjToolbox:solution:noStm       stm() on a run without Variational.
     gjToolbox:solution:noHistory   A method needs .Y and the output
-                                   policy discarded it.
+                                   policy discarded it, or eval() needs a
+                                   contiguous node history and the rows
+                                   skip nodes.
     gjToolbox:solution:outside     A query time is outside the arc.
     gjToolbox:solution:discontinuous  append() was given an arc that does
-                                   not continue this one.
+                                   not continue this one: another axis
+                                   or step, or a first row that is not
+                                   this arc's last node, or a position
+                                   that does not match there.
     gjToolbox:solution:export      An unsupported file extension.
     gjToolbox:solution:formulation restart() or append() was given a
                                    solution the summed kernel did not

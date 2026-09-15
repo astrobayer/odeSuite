@@ -134,10 +134,8 @@ classdef tIrkGauss < matlab.unittest.TestCase
                     sprintf('stage count in Sums, s = %d', s));
                 tc.verifyEqual(numel(sol.T), 11, ...
                     sprintf('node count, s = %d', s));
-                % AND T STARTS AT ZERO, because gjToolbox.Grid.fromSpan
-                % re-bases every run onto its own tspan(1) - decisions D-65,
-                % D-76 and D-90, the last of which is a test that asserted
-                % otherwise.
+                % AND T STARTS AT tspan(1), which is zero here, because the
+                % run's times are on the caller's axis (D-159).
                 tc.verifyEqual(sol.T(1), 0, sprintf('T(1), s = %d', s));
                 tc.verifyTrue(all(isfinite(sol.R(:))), ...
                     sprintf('finite positions, s = %d', s));

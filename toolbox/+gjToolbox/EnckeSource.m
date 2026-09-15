@@ -63,10 +63,10 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 %                                     acceleration and the point-mass term
 %                                     is removed here; "direct" - INNER
 %                                     returns the perturbation alone.
-%     Epoch          double  [1 x 1]  Offset from the START OF THE ARC, s,
-%                                     at which the conic osculates - the
-%                                     same clock accel() is given. Moves on
-%                                     rectification.
+%     Epoch          double  [1 x 1]  Time, s, on the axis of opts.Epoch, at
+%                                     which the conic osculates - the same
+%                                     clock accel() is given (D-159). Moves
+%                                     on rectification.
 %     ConicR         double  [3 x 1]  Conic position at Epoch, m.
 %     ConicV         double  [3 x 1]  Conic velocity at Epoch, m/s.
 %     Tolerance      double  [1 x 1]  Rectification threshold on
@@ -422,11 +422,12 @@ classdef EnckeSource < gjToolbox.DynamicsSource
             %   source whole would resume the arc against a snapshot's
             %   budget and report zero force evaluations for it.
             %
-            %   SHIFT IS NOT OPTIONAL BOOKKEEPING. gjToolbox.Grid.fromSpan
-            %   re-bases every run's epoch onto its own tspan(1), so the t
-            %   an integrator passes to accel() is seconds from the START OF
-            %   THIS ARC and a conic carried across a restart is that much
-            %   older than its stored epoch says.
+            %   SHIFT IS FOR A CALLER WHO MOVES A CONIC BETWEEN AXES, and is
+            %   0 otherwise. Every run's times are on the axis of opts.Epoch
+            %   (D-159), so a conic carried into the continuation of its own
+            %   arc means the same thing there and restart() passes none. It
+            %   used to pass the length of the first arc, because each run
+            %   was re-based onto its own tspan(1) (D-65).
             arguments
                 obj (1, 1) gjToolbox.EnckeSource
                 other (1, 1) gjToolbox.EnckeSource

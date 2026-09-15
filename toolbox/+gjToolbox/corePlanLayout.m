@@ -226,9 +226,11 @@ end
 function T = iBreakpoints(dyn, grid, opts)
 %IBREAKPOINTS Merge, sort, de-duplicate, and keep the ORIGIN of each.
 modelBreaks = dyn.Source.Breakpoints(:).';
-h = grid.Step;
 if ~isempty(modelBreaks)
-    k = modelBreaks ./ h;
+    % NODES ARE COUNTED FROM THE GRID'S ORIGIN. A source's breakpoints are
+    % times on the caller's axis, like everything it was prepared with, so
+    % dividing them by the step alone would count from zero instead (D-159).
+    k = grid.indexOf(modelBreaks);
     offNode = abs(k - round(k)) > 1e-9;
     if any(offNode)
         error('gjToolbox:plan:breakpointOffNode', ...

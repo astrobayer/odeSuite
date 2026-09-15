@@ -413,13 +413,13 @@ classdef tStormerCowell < matlab.unittest.TestCase
                 [3600 7200]);
             tc.verifyClass(cont, 'gjToolbox.Solution');
             tc.verifyEqual(cont.Sums.Formulation, "summed");
-            % AND ITS T STARTS AT ZERO, not at 3600 (decisions D-65, D-76).
-            % gjToolbox.Grid.fromSpan re-bases every run onto its own
-            % tspan(1), so a continuation reports seconds from the start of
-            % ITS arc. What says it stepped is the node count: 60 nodes at
-            % h = 60 is the hour, and a seeded startup prepends none of them
-            % because the previous arc already reported those.
-            tc.verifyEqual(numel(cont.T), 60);
+            % AND ITS T IS THE HOUR IT WAS ASKED FOR, 3600 .. 7200, on the
+            % axis the caller wrote tspan on (D-159). It used to start at
+            % zero, and D-90 recorded this very assertion being corrected to
+            % match. 61 rows: the join node the seed was handed (D-160) and
+            % the 60 steps of the hour.
+            tc.verifyEqual(cont.T([1 end]).', [3600 7200], 'AbsTol', 0);
+            tc.verifyEqual(numel(cont.T), 61);
         end
 
         function tAppendRefusesToJoinTwoFormulations(tc)

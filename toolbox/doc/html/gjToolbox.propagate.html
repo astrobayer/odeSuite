@@ -56,7 +56,10 @@
 <h2>INPUTS</h2>
 <pre>    dyn    gjToolbox.Dynamics | gjToolbox.DynamicsSource | function_handle
            The model. A bare @(t, r, v) is wrapped with no ceremony.
-    tspan  double [1 x 2]  Offsets in seconds from opts.Epoch.
+    tspan  double [1 x 2]  Times in seconds from opts.Epoch. That axis is
+                           the ONE axis of the run: sol.T, the events,
+                           the t the model's accel() is given and every
+                           later eval() are on it (decision D-159).
     r0     double [n x 1]  Initial position, m.
     v0     double [n x 1]  Initial velocity, m/s.
     h      double [1 x 1]  Step size, s. A shorthand for

@@ -42,19 +42,16 @@ function cmp = compare(a, b, opt)
 %     cmp  gjToolbox.Comparison [1 x 1]
 %
 %   ERRORS
-%     gjToolbox:compare:epoch    The two arcs carry DIFFERENT epochs. Every
-%                                solution reports T from zero, so two arcs
-%                                over different absolute windows look
-%                                simultaneous; this is the only thing that
-%                                can tell them apart.
-%     gjToolbox:compare:overlap  The two spans do not overlap. A GUARD
-%                                RATHER THAN A REACHABLE STATE today: every
-%                                solution's T starts at zero, so two arcs
-%                                always overlap and the epoch check above is
-%                                what actually protects the caller. It is
-%                                kept because it is the invariant the
-%                                comparison rests on, and it would fire the
-%                                day the time convention changes.
+%     gjToolbox:compare:epoch    The two arcs carry DIFFERENT epochs. A
+%                                solution's T is on the axis of its own
+%                                epoch, so arcs from different epochs can
+%                                report the same numbers for different
+%                                instants; the epoch is what tells them
+%                                apart.
+%     gjToolbox:compare:overlap  The two spans do not overlap on their
+%                                shared axis - an arc over [0 1800] and one
+%                                over [3600 5400] from the same epoch
+%                                (D-159).
 %     gjToolbox:compare:times    A requested time lies outside one of the
 %                                arcs, or fewer than two times remain.
 %     gjToolbox:compare:input    B is neither a Solution nor a handle.
@@ -121,16 +118,18 @@ end
 % =========================================================================
 function iCheckEpoch(a, b)
 %ICHECKEPOCH Two arcs at different epochs are not simultaneous.
-%   EVERY SOLUTION'S T STARTS AT ZERO. gjToolbox.Grid.fromSpan re-bases each
-%   run onto its own tspan(1), so an arc over [0 1800] and an arc over
-%   [3600 5400] both report T = 0 .. 1800 and NOTHING IN T DISTINGUISHES
-%   THEM. Differencing them node for node would compare two different hours
-%   of the orbit and report the result as an integration error.
+%   A SOLUTION'S T IS ON THE AXIS OF ITS OWN EPOCH (D-159). Two arcs over
+%   [0 1800] from epochs an hour apart both report T = 0 .. 1800, and
+%   NOTHING IN T DISTINGUISHES THEM: the same numbers, on two axes.
+%   Differencing them node for node would compare two different hours of the
+%   orbit and report the result as an integration error.
 %
-%   The epoch is the only thing that can tell them apart, so when both arcs
-%   carry one and the two differ, this refuses. When either is NaT there is
-%   nothing to compare against and the arc-relative reading is all there is -
-%   which is why the help says the caller owns that choice.
+%   The epoch is what tells them apart, so when both arcs carry one and the
+%   two differ, this refuses. When either is NaT there is nothing to compare
+%   against and one shared axis is the caller's reading - which is why the
+%   help says the caller owns that choice. (This check used to exist because
+%   every run was re-based onto its tspan(1), D-76; that is gone, and arcs
+%   from one epoch now separate by their T alone.)
 if ~isa(b, 'gjToolbox.Solution')
     return
 end
@@ -140,10 +139,10 @@ if isnat(ea) || isnat(eb) || ea == eb
     return
 end
 error('gjToolbox:compare:epoch', ...
-    ['The arcs are anchored to different epochs, %s and %s TAI, and every ' ...
-     'solution reports T from zero - so their times look identical and ' ...
-     'are not. Re-propagate both from one epoch, or pass arcs without an ' ...
-     'epoch and accept the arc-relative reading deliberately.'], ...
+    ['The arcs are anchored to different epochs, %s and %s TAI, and each ' ...
+     'reports T on the axis of its own - so equal times are not equal ' ...
+     'instants. Re-propagate both from one epoch, or pass arcs without an ' ...
+     'epoch and accept one shared axis deliberately.'], ...
     string(ea, 'yyyy-MM-dd HH:mm:ss'), string(eb, 'yyyy-MM-dd HH:mm:ss'));
 end
 

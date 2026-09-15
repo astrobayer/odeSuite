@@ -26,7 +26,16 @@ classdef Solution
 %
 %   PROPERTIES
 %     Grid          gjToolbox.Grid [1 x 1]
-%     T             double [N x 1]      Node offsets, s.
+%     T             double [N x 1]      Node times, s, on the axis of
+%                                       opts.Epoch - the axis tspan was
+%                                       written on. A run over [3600 7200]
+%                                       reports 3600 .. 7200, a restart
+%                                       included (decisions D-159, D-160).
+%     Nodes         double [N x 1]      The grid node of every row. Every
+%                                       method reads rows through it; none
+%                                       assumes row 1 is node 0. Recovered
+%                                       from T on Grid when a Solution is
+%                                       built without it.
 %     R, V, A       double [N x n]      Trajectory history, column 1 of the
 %                                       state.
 %     Y             double [n x m x N]  POSITION for every column, or empty
@@ -76,18 +85,20 @@ classdef Solution
 %                                       it is not.
 %                                       .StartupNodes is how many leading
 %                                       rows of T came from the startup
-%                                       stencil rather than from a step,
-%                                       which is what separates "nodes on
-%                                       the arc" from "steps taken".
+%                                       stencil - or, for a restart, the one
+%                                       join node it reports - rather than
+%                                       from a step, which is what separates
+%                                       "nodes on the arc" from "steps
+%                                       taken".
 %     Events        struct [1 x 1]      .T, .R, .V, .Index.
 %
 %   METHODS
 %     Solution     Constructor. INPUT fields struct [1x1]. OUTPUT sol.
 %     eval         Dense output on the native interpolant. INPUT tq double
-%                  [1 x K] offsets, s. OUTPUTS r, v, a double [K x n].
-%                  CONSISTENT: v is exactly dr/dt.
+%                  [1 x K] times on the axis, s. OUTPUTS r, v, a double
+%                  [K x n]. CONSISTENT: v is exactly dr/dt.
 %     stm          The state transition matrix. INPUTS t1, t2 double [1x1]
-%                  offsets, s. OUTPUT Phi double [2n x 2n].
+%                  times on the axis, s. OUTPUT Phi double [2n x 2n].
 %     sensitivity  Parameter sensitivities. INPUT t double [1x1]. OUTPUT S
 %                  double [2n x p].
 %     invariants   Two-body invariants along the arc. INPUT mu double [1x1],
@@ -97,20 +108,33 @@ classdef Solution
 %                  call that tells a user whether to trust the run. It
 %                  names the stepping engine, read from the stored Plan.
 %     append       Concatenate contiguous arcs. INPUT other
-%                  gjToolbox.Solution [1x1]. OUTPUT sol.
+%                  gjToolbox.Solution [1x1], on the same axis with the same
+%                  step, whose first row is this arc's last node - which a
+%                  restart and a fresh run from the last state both are.
+%                  That row is dropped. OUTPUT sol.
 %     restart      Continue from the stored sums. INPUTS dyn
-%                  gjToolbox.Dynamics [1x1], tspan double [1x2]. OUTPUT sol.
+%                  gjToolbox.Dynamics [1x1], tspan double [1x2] on the same
+%                  axis, starting where this arc ends. OUTPUT sol, whose
+%                  first row is the join node.
 %     export       Write to .mat or .csv. INPUT filename string [1x1].
 %                  OUTPUT none.
 %
 %   ERRORS
-%     gjToolbox:solution:fields      A required field is missing.
+%     gjToolbox:solution:fields      A required field is missing; Nodes does
+%                                    not have one entry per row; or, built
+%                                    without Nodes, a row of T is not a node
+%                                    of Grid.
 %     gjToolbox:solution:noStm       stm() on a run without Variational.
 %     gjToolbox:solution:noHistory   A method needs .Y and the output
-%                                    policy discarded it.
+%                                    policy discarded it, or eval() needs a
+%                                    contiguous node history and the rows
+%                                    skip nodes.
 %     gjToolbox:solution:outside     A query time is outside the arc.
 %     gjToolbox:solution:discontinuous  append() was given an arc that does
-%                                    not continue this one.
+%                                    not continue this one: another axis
+%                                    or step, or a first row that is not
+%                                    this arc's last node, or a position
+%                                    that does not match there.
 %     gjToolbox:solution:export      An unsupported file extension.
 %     gjToolbox:solution:formulation restart() or append() was given a
 %                                    solution the summed kernel did not
@@ -153,6 +177,7 @@ classdef Solution
     properties (SetAccess = immutable)
         Grid
         T
+        Nodes
         R
         V
         A
@@ -186,6 +211,21 @@ classdef Solution
             end
             for f = required
                 obj.(f) = fields.(f);
+            end
+            % THE NODE OF EVERY ROW, recorded by the integrator that knows it.
+            % A solution built without the record - by an alternative
+            % integrator, or saved before the record existed - has its rows'
+            % nodes RECOVERED from T on its own grid, and a row that is not
+            % on the grid is refused rather than rounded onto it (D-159).
+            if isfield(fields, 'Nodes')
+                obj.Nodes = reshape(fields.Nodes, [], 1);
+            else
+                obj.Nodes = iNodesOf(fields.Grid, fields.T);
+            end
+            if numel(obj.Nodes) ~= numel(obj.T)
+                error('gjToolbox:solution:fields', ...
+                    ['Nodes has %d entries and T has %d; there is one node ' ...
+                     'per stored row.'], numel(obj.Nodes), numel(obj.T));
             end
         end
 
@@ -379,13 +419,31 @@ classdef Solution
                      'computed, carrying one of the two windows.'], ...
                     mine, theirs);
             end
+            % ONE AXIS AND ONE STEP, OR THE JOINED ROWS MEAN NOTHING. The
+            % joined Solution keeps this arc's grid, and every later eval()
+            % reads the other arc's rows through it (D-159).
+            sameAxis = (isnat(obj.Grid.Epoch) && isnat(other.Grid.Epoch)) || ...
+                (~isnat(obj.Grid.Epoch) && ~isnat(other.Grid.Epoch) && ...
+                obj.Grid.Epoch == other.Grid.Epoch);
+            if ~sameAxis || other.Grid.Step ~= obj.Grid.Step
+                error('gjToolbox:solution:discontinuous', ...
+                    ['The arcs are not on one axis with one step: epochs ' ...
+                     '%s and %s, steps %.17g s and %.17g s. append joins an ' ...
+                     'arc to its own continuation, whose times are on the ' ...
+                     'same axis and whose nodes are the same step apart.'], ...
+                    iEpochText(obj.Grid.Epoch), iEpochText(other.Grid.Epoch), ...
+                    obj.Grid.Step, other.Grid.Step);
+            end
+            % AT THE JOIN NODE: the second arc's first row is this arc's last
+            % node, which every run - a restart included - reports (D-160).
             gap = other.T(1) - obj.T(end);
             if abs(gap) > 4 * eps * max(abs(obj.T(end)), abs(obj.Grid.Step))
                 error('gjToolbox:solution:discontinuous', ...
                     ['The second arc starts at %.17g s and the first ' ...
                      'ends at %.17g s, a gap of %.3g s. append joins ' ...
-                     'CONTIGUOUS arcs; it does not interpolate across a ' ...
-                     'hole.'], other.T(1), obj.T(end), gap);
+                     'CONTIGUOUS arcs at the node they share; it does not ' ...
+                     'interpolate across a hole.'], other.T(1), obj.T(end), ...
+                    gap);
             end
             jump = norm(other.R(1, :) - obj.R(end, :));
             scale = max(norm(obj.R(end, :)), realmin);
@@ -402,6 +460,10 @@ classdef Solution
                 fields.(f) = obj.(f);
             end
             fields.T = [obj.T; other.T(2:end)];
+            % INTEGER ARITHMETIC, NOT A ROUNDING: the other arc's nodes,
+            % counted on from this arc's last one.
+            fields.Nodes = [obj.Nodes; ...
+                obj.Nodes(end) + (other.Nodes(2:end) - other.Nodes(1))];
             fields.R = [obj.R; other.R(2:end, :)];
             fields.V = [obj.V; other.V(2:end, :)];
             fields.A = [obj.A; other.A(2:end, :)];
@@ -471,12 +533,15 @@ classdef Solution
                     iTernary(isempty(live), "has none", "has"));
             end
             if ~isempty(stored)
-                % ONLY THE CONIC TRAVELS. The caller's dynamics keeps its
-                % own budget and its own inner model; what it cannot know
-                % is which conic the stored sums belong to, which after a
-                % rectification is not the one it was constructed with.
+                % ONLY THE CONIC TRAVELS, AND IT TRAVELS UNSHIFTED. The
+                % caller's dynamics keeps its own budget and its own inner
+                % model; what it cannot know is which conic the stored sums
+                % belong to, which after a rectification is not the one it
+                % was constructed with. Its epoch is a time on the same axis
+                % as the next arc's, so it means the same thing there
+                % (D-159, which retired D-65's shift).
                 dyn = gjToolbox.EnckeSource.rebind(dyn, ...
-                    live.withConic(stored, obj.T(end)));
+                    live.withConic(stored));
             end
             opts = gjToolbox.Options(obj.Options, Startup = "seeded");
             sol = gjToolbox.propagate(dyn, tspan, obj.R(end, :).', ...
@@ -546,6 +611,21 @@ a = zeros(K, n);
 C = gjToolbox.coeffTables(sol.Coefficients.Order);
 M = C.M;
 
+% ROWS ARE READ THROUGH THE NODES THEY RECORD, and nothing assumes row 1 is
+% node 0 (D-159). Every history propagate stores today does begin at its own
+% grid's node 0 - a resumed arc included, since it reports its join node
+% (D-160), which is what removed the 456 677 m a continuation used to be out
+% by at its own nodes. A history that does not, tSolution builds one, is read
+% through its record here. The window below is M consecutive ROWS, so it is M
+% consecutive NODES only when the rows are contiguous, and that is checked
+% rather than assumed.
+nodes = sol.Nodes;
+if any(diff(nodes) ~= 1)
+    error('gjToolbox:solution:noHistory', ...
+        ['eval needs a contiguous node history and this solution''s rows ' ...
+         'skip nodes. Re-run with OutputSelection = "all".']);
+end
+first = nodes(1);
 k = sol.Grid.indexOf(tq);
 % CEIL, NOT FLOOR: THE STENCIL ENDS AT THE BASE NODE. The interpolant is
 % built on the M nodes UP TO and including the base, so a query must sit at
@@ -555,7 +635,7 @@ k = sol.Grid.indexOf(tq);
 % for event refinement and warns about, and which is less accurate than the
 % interpolation that was asked for. The warning was the symptom; a dense
 % output that quietly extrapolated everywhere was the defect. Decision D-62.
-base = min(max(ceil(k), M - 1), numel(sol.T) - 1);
+base = min(max(ceil(k), first + M - 1), nodes(end));
 % A ROW, and the transpose that used to be here was a silent bug rather
 % than a style question: "for g = <column>" runs ONCE with the whole
 % column bound to g, so a query at several times reached the colon
@@ -564,14 +644,48 @@ base = min(max(ceil(k), M - 1), numel(sol.T) - 1);
 groups = reshape(unique(base), 1, []);
 for g = groups
     pick = base == g;
-    state = struct('Aw', reshape(sol.A((g - M + 2):(g + 1), :).', n, M), ...
+    row = g - first + 1;
+    state = struct('Aw', reshape(sol.A((row - M + 1):row, :).', n, M), ...
         'Slot', M, 'n', n, 'm', 1, 'M', M, 'h', sol.Grid.Step, ...
-        'R', sol.R(g + 1, :).', 'V', sol.V(g + 1, :).');
+        'R', sol.R(row, :).', 'V', sol.V(row, :).');
     sigma = k(pick) - g;
     [Rq, Vq, Aq] = gjToolbox.coreInterpolant(state, C, sigma);
     r(pick, :) = reshape(Rq(:, 1, :), n, []).';
     v(pick, :) = reshape(Vq(:, 1, :), n, []).';
     a(pick, :) = reshape(Aq(:, 1, :), n, []).';
+end
+end
+
+% =========================================================================
+function text = iEpochText(epoch)
+%IEPOCHTEXT An epoch for a message. NaT has no text, and sprintf refuses it.
+if isnat(epoch)
+    text = "none";
+else
+    text = string(epoch, 'yyyy-MM-dd HH:mm:ss.SSS');
+end
+end
+
+% =========================================================================
+function nodes = iNodesOf(grid, T)
+%INODESOF The node of every row, recovered from its time on GRID.
+%   Only for a Solution built without the record. indexOf carries the node
+%   time's residual, so a row the integrator put on the grid comes back
+%   within a few ulp of its integer; a row further off than 1e-6 of a step is
+%   not on this grid, and saying so is better than rounding it onto one.
+nodes = zeros(numel(T), 1);
+if isempty(T)
+    return
+end
+k = grid.indexOf(reshape(T, 1, []));
+nodes = reshape(round(k), [], 1);
+off = abs(k(:) - nodes) > 1e-6;
+if any(off)
+    error('gjToolbox:solution:fields', ...
+        ['Row %d of T, %.17g s, is not a node of the solution''s grid ' ...
+         '(%.9g steps from its origin), so the row cannot be read through ' ...
+         'the node it belongs to.'], find(off, 1), T(find(off, 1)), ...
+        k(find(off, 1)));
 end
 end
 

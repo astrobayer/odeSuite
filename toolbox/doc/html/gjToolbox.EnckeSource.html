@@ -74,10 +74,10 @@
                                     acceleration and the point-mass term
                                     is removed here; "direct" - INNER
                                     returns the perturbation alone.
-    Epoch          double  [1 x 1]  Offset from the START OF THE ARC, s,
-                                    at which the conic osculates - the
-                                    same clock accel() is given. Moves on
-                                    rectification.
+    Epoch          double  [1 x 1]  Time, s, on the axis of opts.Epoch, at
+                                    which the conic osculates - the same
+                                    clock accel() is given (D-159). Moves
+                                    on rectification.
     ConicR         double  [3 x 1]  Conic position at Epoch, m.
     ConicV         double  [3 x 1]  Conic velocity at Epoch, m/s.
     Tolerance      double  [1 x 1]  Rectification threshold on

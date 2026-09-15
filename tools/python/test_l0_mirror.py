@@ -1272,6 +1272,35 @@ class TestGrid(unittest.TestCase):
                 self.assertLessEqual(abs(back - k), eps * max(k, 1),
                                      f"h={h!r} k={k}")
 
+    ORIGINS = (0.0, 3600.0, 1e6 + 0.1, -7200.5, 2592000 + 1 / 3)
+
+    def test_an_origin_keeps_the_pair_exact_to_twice_working_precision(self):
+        """[PROPERTY] ORIGIN + k*h, in rationals, to the low part's own ulp (D-159).
+
+        The low part is fl(twoSum residual + twoProduct residual), so the pair
+        can miss the true sum by the rounding of that one addition and by
+        nothing else - half an ulp of the low part, which is what twice
+        working precision means here.
+        """
+        half_ulp = F(2.220446049250313e-16) / 2
+        for origin in self.ORIGINS:
+            for h in self.STEPS:
+                for k in self.INDICES:
+                    t, lo = gj_grid_mirror.offset(origin, k, h)
+                    miss = abs(F(t) + F(lo) - (F(origin) + F(k) * F(h)))
+                    self.assertLessEqual(miss, half_ulp * abs(F(lo)),
+                                         f"origin={origin!r} h={h!r} k={k}")
+
+    def test_an_index_round_trip_on_the_axis_is_exact(self):
+        """[PRECISION] index_on_axis(offset(k)) == k, for every origin and step."""
+        for origin in self.ORIGINS:
+            for h in self.STEPS:
+                for k in self.INDICES:
+                    t, lo = gj_grid_mirror.offset(origin, k, h)
+                    self.assertEqual(
+                        gj_grid_mirror.index_on_axis(t, lo, origin, h),
+                        float(k), f"origin={origin!r} h={h!r} k={k}")
+
     def test_incommensurate_span_names_two_workable_steps(self):
         """[CONTRACT] The suggested step sizes must actually fit.
 

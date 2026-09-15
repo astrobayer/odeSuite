@@ -6719,7 +6719,7 @@ file(s) verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`. The
 
 ---
 
-## 5a.3m THE AUDIT OF 2026-09-15, AND ONE TIME AXIS, D-159 to D-161
+## 5a.3m THE AUDIT OF 2026-09-15, AND ONE TIME AXIS, D-159 to D-162
 ## *(2026-09-15)*
 
 *An audit of the code, the help text, the reference pages and the theory
@@ -6960,6 +6960,44 @@ on the new axis, apart from the four named above.
 **Predicted before the gate:** `792 + 9 =` **801** default and `808 + 9 =`
 **817** `Full`; 35 of 35 classes; **226 files** (no file added); `TestRepository`
 **39**, unchanged; the mirror suite on CI's Linux `157 + 2 =` **159**.
+
+**D-162 COMMIT `51548c9` IS GREEN ON THE LOCAL TIER, BOTH TAG SETS, AND ON CI,
+AND EVERY COUNT D-161 PREDICTED WAS THE COUNT.**
+
+*Local tier A.* MATLAB R2026a Update 4 on the local desktop, `matlab -batch`.
+The run began with the default `gjToolboxSetup()`, then the kernel was built.
+- Default: `result : 801 / 801 passed, 0 failed, 0 incomplete`, `wall : 58.26
+  s`, `gate : GREEN`.
+- `Full`: `tags : ... perf`, `result : 817 / 817 passed, 0 failed, 0
+  incomplete`, `wall : 47.48 s`, `gate : GREEN`.
+- Both: 226 files verified, 35 of 35 classes loaded, `native kernel : BUILT`,
+  warning inventory `none`.
+
+*CI, run 34989942651, same commit.*
+- Static job: `manifest: OK`, `TestRepository` `Ran 39 tests`, and the mirror
+  suite on Linux `Ran 159 tests`, OK.
+- MATLAB gate: `invoked : CI`, default tags, `result : 801 / 801 passed, 0
+  failed, 0 incomplete`, `wall : 99.85 s`, `gate : GREEN`. Also `manifest OK,
+  226 file(s) verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`,
+  and `tGrid 38/38`, `tGjPropagate 22/22`, `tSolution 12/12`,
+  `tStormerCowell 19/19`, `tNative 22/22`.
+- The `Full` tier was not dispatched on CI. This change moves no stepping
+  arithmetic, and the local `Full` run above covers `perf`.
+
+**WHAT THE NEXT SESSION COULD BE WRONG FOR NOT READING.**
+- **Times are on the caller's axis now, and results of arcs that start
+  elsewhere than zero have changed.** An arc over `[3600 7200]` reports `T`
+  from 3600 to 7200, and its model sees `t` on that axis. A caller who had
+  compensated for the old re-basing by adding `tspan(1)` now adds it twice.
+  Inside this repository and in `orbitintegration` every arc started at zero,
+  and none of those numbers moved.
+- **`modelEncke`'s `Epoch` is a time on that axis.** An Encke arc starting
+  elsewhere than zero passes its own `tspan(1)`, where it used to pass 0.
+- **A restart's first row is its join node.** Code that indexed a
+  continuation's rows by assuming the first was a step has to read `Nodes`.
+- **Still owed:** the audit's other findings listed below; D-109's `tStep`
+  MEX-ceiling column; the D-100 lint rule; events for `altStormerCowell` and
+  `altIrkGauss`.
 
 **THE AUDIT'S OTHER FINDINGS, OWED, EACH FOR A CHANGE OF ITS OWN.** Measured on
 Tier A unless marked *read*.

@@ -204,6 +204,43 @@ classdef tBatch < matlab.unittest.TestCase
                 'gjToolbox:propagateBatch:memberFailed');
         end
 
+        function tAMemberKeepsTheBudgetCeilingOfTheDynamics(tc)
+            % [CONTRACT] A ceiling set on the dynamics holds for each arc.
+            %   Each member counts into a budget of its own (D-89), and that
+            %   budget used to be a fresh one with no ceiling: a dynamics
+            %   limited to 150 evaluations refused a single propagate and
+            %   let every batch member spend 198 (D-169). Below one arc's
+            %   cost every member fails by name; above it every member runs,
+            %   counts its own arc, and leaves the caller's counter alone.
+            [R0, V0] = tBatch.members(2);
+            opts = gjToolbox.Options(Order = 8, Step = 60);
+            alone = gjToolbox.propagate(tBatch.model(), tBatch.Span, ...
+                R0(:, 1), V0(:, 1), opts).Diagnostics.ForceEvals.total;
+
+            tight = gjToolbox.Dynamics(tBatch.model(), ...
+                Budget = gjToolbox.Budget(alone - 1));
+            [sols, s] = tc.verifyWarning(@() gjToolbox.propagateBatch( ...
+                tight, tBatch.Span, R0, V0, opts), ...
+                'gjToolbox:propagateBatch:memberFailed');
+            tc.verifyEqual(s.Failed, [1 2]);
+            for k = 1:2
+                tc.verifyClass(sols{k}, 'MException', sprintf('member %d', k));
+                tc.verifyEqual(sols{k}.identifier, 'gjToolbox:budget:exceeded');
+            end
+
+            ample = gjToolbox.Dynamics(tBatch.model(), ...
+                Budget = gjToolbox.Budget(alone));
+            [sols, s] = gjToolbox.propagateBatch(ample, tBatch.Span, R0, ...
+                V0, opts);
+            tc.verifyEmpty(s.Failed);
+            for k = 1:2
+                tc.verifyEqual(sols{k}.Diagnostics.ForceEvals.total, alone, ...
+                    sprintf('member %d', k));
+            end
+            tc.verifyEqual(ample.Budget.total, 0, ...
+                'a member charged the caller''s own counter');
+        end
+
         function tTheSummaryIsReadFromTheMembersAndNotDeclared(tc)
             % [CONTRACT] R3. Every number in the summary must be derivable
             % from the returned members, because a summary that was

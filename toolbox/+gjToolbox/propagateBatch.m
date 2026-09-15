@@ -118,8 +118,10 @@ function [sols, summary] = propagateBatch(dyn, tspan, R0, V0, opts)
 %       the Parallel Computing Toolbox must be installed and licensed, and
 %       gcp("nocreate") must return a pool. Any of the three missing means
 %       serial, with the warning above.
-%     3 Run the members, each with its OWN gjToolbox.Budget, catching a
-%       member's error into its slot.
+%     3 Run the members, each with its OWN gjToolbox.Budget carrying the
+%       MaxEvals of DYN's budget - one arc, held to the ceiling one arc of
+%       that dynamics is held to - catching a member's error, an exceeded
+%       ceiling included, into its slot (decision D-169).
 %     4 Aggregate. Every number in the summary is read from what came back.
 %
 %   LIMITATIONS
@@ -300,10 +302,16 @@ function out = iMember(model, tspan, r0, v0, opts, k, verbose)
 %   report correctly, which is worse: the defect would only appear where it
 %   could not be debugged.
 %
+%   AND IT CARRIES THE CALLER'S CEILING. The counter used to be a fresh
+%   gjToolbox.Budget() with no ceiling at all, so a dynamics limited to 150
+%   evaluations refused a single propagate and let every member of a batch
+%   spend 198, silently. A member is one arc, and one arc of that dynamics is
+%   held to its ceiling (decision D-169).
+%
 %   A MEMBER RUNS WITH Parallel = "off". It is one arc, and the arc is
 %   sequential; leaving "batch" set would make gjToolbox.propagate warn,
 %   correctly, that an option it cannot honour was passed to it.
-mine = model.withBudget(gjToolbox.Budget());
+mine = model.withBudget(gjToolbox.Budget(model.Budget.MaxEvals));
 if opts.Parallel ~= "off"
     opts = gjToolbox.Options(opts, Parallel = "off");
 end

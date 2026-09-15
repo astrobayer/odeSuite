@@ -7030,7 +7030,8 @@ Tier A unless marked *read*.
   is identical with and without it, and `eval`'s `noHistory` message recommends
   it.
 - *Read:* `propagateBatch` gives every member `gjToolbox.Budget()`, which drops a
-  finite `MaxEvals` the caller set on the dynamics.
+  finite `MaxEvals` the caller set on the dynamics. *(Measured and fixed by
+  D-169 and D-170, 5a.3p.)*
 - `cond(Phi)` is described as recorded and reported (`Solution` help,
   `modelVariational` help, theory section 5.1), and nothing computes it.
 - Help text. `Grid` still documents an epoch with `TimeZone "TAI"` in METHODS,
@@ -7330,7 +7331,7 @@ and that is owed as a feature.
 
 ---
 
-## 5a.3p A BATCH MEMBER'S BUDGET CEILING, D-169
+## 5a.3p A BATCH MEMBER'S BUDGET CEILING, D-169 and D-170
 ## *(2026-09-15)*
 
 *This fixes the owed finding of 5a.3m that `propagateBatch` drops a finite
@@ -7370,6 +7371,30 @@ model.Budget.MaxEvals))`: a fresh counter, with the caller's ceiling.
 unchanged code first. A ceiling below one arc's cost makes every member fail with
 `gjToolbox:budget:exceeded`. A ceiling above it lets every member run, with its
 own count equal to the arc's cost, while the caller's budget stays at zero.
+
+**D-170 WHAT WAS BUILT, WHAT THE TEST WAS SHOWN TO CATCH, AND THE COUNT,
+WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
+
+*Built.* In `propagateBatch`, `iMember` runs a member on
+`model.withBudget(gjToolbox.Budget(model.Budget.MaxEvals))`. Its help (ALGORITHM,
+step 3) says so, and the reference page was regenerated on Tier A
+(`make_doc_html.py --check`: 0 findings).
+
+*One new test*, `tBatch.tAMemberKeepsTheBudgetCeilingOfTheDynamics`. A ceiling
+one below an arc's cost makes both members fail with `gjToolbox:budget:exceeded`,
+with the batch's warning. A ceiling equal to it lets both run, each counting
+exactly the arc's cost, while the caller's own counter stays at 0.
+
+**Fault-injected, both ways.**
+- *Against the unchanged code* (`62bd0b4`) it fails for the defect: no
+  warning, `summary.Failed` empty, and both slots Solutions.
+  `tMembersDoNotShareACounter` passed, as it should.
+- *The finished code with the ceiling dropped again*: 1 of 2 fail (the new
+  test), with the file restored and compared byte for byte afterwards.
+
+**Predicted before the gate:** `806 + 1 =` **807** default and `822 + 1 =`
+**823** `Full`; 35 of 35 classes; **226 files**; `TestRepository` **39** and the
+mirror suite **159**, both unchanged.
 
 ---
 

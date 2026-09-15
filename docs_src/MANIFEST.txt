@@ -18,7 +18,7 @@
 5ab392562fcc  46173-0117992390     471  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-afdcd12ee153  50237-0570285828    8202  GJT_Integrator_Handover.md
+e0144b7db4f9  27022-1891542622    8227  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
 9e8caa98f7aa  64562-1829159756     402  buildfile.m
 ca17e5c4424a  10575-0797095978     123  csrc/gj_arc.c
@@ -47,7 +47,7 @@ a282cd8e6245  20068-0157020831      63  tests/callCounter.m
 c99adb7cf970  51070-0823783498     214  tests/mockDynamicsSource.m
 0a14852c9bcd  43353-0949351476     119  tests/nativeJ2Source.m
 483264251746  27899-1230103896    1578  tests/run_gjToolbox.m
-6a847ac63130  28534-0824259471     393  tests/tBatch.m
+a95013be0695  38202-1546777014     430  tests/tBatch.m
 b606cb09da75  36006-1950159931     297  tests/tBudget.m
 3691270f18c2  21916-0397667721     562  tests/tCoeffGenerate.m
 4f000b7e2646  64032-1128450989     353  tests/tCoeffTables.m
@@ -132,7 +132,7 @@ df567819b665  49280-1741038201     219  toolbox/+gjToolbox/nativeState.m
 aa43d9d6723d  62276-0650707360     160  toolbox/+gjToolbox/nativeStepper.m
 1e82c61cd983  25406-0156920966      55  toolbox/+gjToolbox/orderRange.m
 1d958737c21c  33973-0553095115     659  toolbox/+gjToolbox/propagate.m
-22bb787433d3  50857-0138742488     380  toolbox/+gjToolbox/propagateBatch.m
+8d67f8e281c0  29604-0856837859     388  toolbox/+gjToolbox/propagateBatch.m
 1b091d2b406f  32305-0586465999      97  toolbox/+gjToolbox/referenceInvariants.m
 c171eb842969  24663-1216092127     133  toolbox/+gjToolbox/referenceJ2.m
 f4a984e715a1  05007-0504557209      88  toolbox/+gjToolbox/referenceJ2Secular.m
@@ -195,7 +195,7 @@ c5da8a1c1501  17229-1470651230     119  toolbox/doc/html/gjToolbox.nativeState.h
 f0a681a94bfb  26062-0345376520     144  toolbox/doc/html/gjToolbox.nativeStepper.html
 1ff0f7cdcb6e  48465-0198261112      57  toolbox/doc/html/gjToolbox.orderRange.html
 0fed281061cb  42915-1025155153     168  toolbox/doc/html/gjToolbox.propagate.html
-23a132803e55  39114-1009619472     165  toolbox/doc/html/gjToolbox.propagateBatch.html
+a9e814f34f9d  52869-1126686127     167  toolbox/doc/html/gjToolbox.propagateBatch.html
 de8b45f00522  54120-0419708512      74  toolbox/doc/html/gjToolbox.referenceInvariants.html
 4ee41d389e46  40501-0592465529      84  toolbox/doc/html/gjToolbox.referenceJ2.html
 09bc9787ec3c  46891-0397132341      71  toolbox/doc/html/gjToolbox.referenceJ2Secular.html

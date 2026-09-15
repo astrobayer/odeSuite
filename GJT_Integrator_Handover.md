@@ -7022,9 +7022,9 @@ Tier A unless marked *read*.
   is 6 x 3.
 - `Options.Step` as an `[S x 2]` schedule is validated and then ignored: only
   `firstStep()` is read. Measured: `[60 3600; 30 7200]` gives 121 nodes, all
-  60 s apart, and no warning. *(Fixed by D-172 and D-173, 5a.3q: refused by name
-  when the step changes inside the span. A step change within one run is still
-  owed as a feature.)*
+  60 s apart, and no warning. *(Fixed by D-172 to D-176, 5a.3q. By the owner's
+  ruling, D-175, `Step` is one scalar step size and anything else is refused by
+  `Options`. A multi-step run is not owed.)*
 - `OutputSelection` as an index vector crashes in `corePlanLayout` with MATLAB's
   own "SWITCH expression must be a scalar". Neither `"nodes"` nor an index list
   is applied when the Solution is assembled.
@@ -7426,7 +7426,7 @@ with `gjToolbox:budget:exceeded` and the batch's warning.
 
 ---
 
-## 5a.3q A STEP SCHEDULE, D-172 to D-174
+## 5a.3q A STEP SCHEDULE, D-172 to D-175
 ## *(2026-09-15)*
 
 *This fixes the owed finding of 5a.3m that an `[S x 2]` `Options.Step` schedule
@@ -7578,6 +7578,44 @@ AT EVERY PREDICTED COUNT.**
   Windows** - all 64 pages for the first. `git diff` hides it, because the
   index normalises line endings, and `git status` does not. Compare with
   `tr -d '\r'` against `HEAD` and check the files out again.
+
+**D-175 RULING BY THE PROJECT OWNER, 2026-09-15: ONE STEP SIZE. `Options.Step` IS
+A SCALAR, AND A MULTI-ROW OR MULTI-COLUMN `Step` IS AN ERROR.** It supersedes
+D-172's rules 1 to 5, and the first two notes of D-174.
+
+*What it replaces.* D-172 kept the `[S x 2]` schedule of section 5 (L6.1) and
+gave it a meaning: the rows that govern the span must carry one step, a span
+starting inside a later row runs at that row's step, and `corePlanGrid` refuses
+the rest with `gjToolbox:plan:stepSchedule`. The ruling removes the schedule
+instead. A schedule that can only ever name one step is a second way to write a
+scalar, with rules of its own and a planning refusal behind it, and a multi-step
+run is not being built.
+
+*The rule.*
+1. **`Options` accepts `Step` only as one real, finite, nonzero number**, the
+   step in seconds, negative for a backward arc. Anything else - a row, a column,
+   an `[S x 2]` schedule, empty - raises the `gjToolbox:options:step` it already
+   documents, before a plan exists.
+2. **The schedule's machinery goes.** `Options.firstStep` and
+   `Options.segmentTable` are removed, with D-172's `iSchedule`; `corePlanGrid`
+   reads `opts.Step`; `gjToolbox:plan:stepSchedule` is no longer raised or
+   documented.
+3. **Section 5's `[S x 2]` form (L6.1, and L5's "segment boundaries from
+   opts.Step") is superseded by this ruling.** It is not owed as a feature.
+4. **The help says so**: `Options` (the `Step` property, METHODS and ERRORS),
+   `corePlanGrid` (ALGORITHM and ERRORS), `corePlan` (ERRORS) and `Grid`
+   ("ONE GRID IS ONE STEP SIZE").
+
+*What changes for a caller, against D-172.* Every multi-row schedule is refused,
+including one whose rows all carry the same step. A span starting inside a
+later row no longer exists as a case. A scalar step is unchanged.
+
+*How it will be shown to work.* `tPlan`'s two schedule tests from D-173 and
+`tGjOptions.tSegmentTableAndFirstStep` test machinery that is gone, and are
+removed. `tGjOptions.tABadlyShapedStepScheduleIsRefused` becomes
+`tAStepIsOneStepSize`: a row, a column, a schedule, an open schedule and an empty
+`Step` are each refused, and positive and negative scalars are accepted. It is
+run against the unchanged code first.
 
 ---
 

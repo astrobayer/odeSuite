@@ -228,28 +228,35 @@ classdef tGjPropagate < matlab.unittest.TestCase
         end
 
         function tStmMatchesFiniteDifferences(tc)
-            % [PROPERTY] Against differences of the PROPAGATED trajectory,
-            %   to eight digits - not five. The gradients are analytic, so
-            %   a loose tolerance would hide a real sign error.
+            % [PROPERTY] Against central differences of the PROPAGATED
+            %   trajectory, to eight digits, all six columns and both halves
+            %   of each - L3.3's figure (D-196). The gradients are analytic,
+            %   so a loose tolerance would hide a real sign error.
+            % THE PERTURBATION IS 1 m AND 1e-3 m/s, AND LARGER IS BETTER HERE.
+            % Measured on Tier A, the worst relative agreement at h = 60 s is
+            % 5.3e-10 at 1 m, 9.0e-9 at 0.1 m, 9.0e-8 at 1e-2 m and 3.8e-5 at
+            % 1e-4 m: down to 1 m the limit is the difference's roundoff -
+            % final positions of 7e6 m carrying the startup's convergence
+            % tolerance - and not its curvature. So 1e-8 holds at 1 m with a
+            % margin of 19, and could not at the 1e-2 m this test used, which
+            % is why it asserted 1e-6.
             sol = tGjPropagate.withStm();
             Phi = sol.stm(0, 2400);
             v0 = tGjPropagate.velocity();
             opts = gjToolbox.Options(Order = 8, Step = 60, ...
                 OutputSelection = "final");
-            step = 1e-2;                  % metres: large enough against
-                                          % 1e-11 integration noise, small
-                                          % enough that curvature is 1e-9
-            for j = 1:3
-                dr = zeros(3, 1);
-                dr(j) = step;
+            steps = [1, 1, 1, 1e-3, 1e-3, 1e-3];
+            for j = 1:6
+                d = zeros(6, 1);
+                d(j) = steps(j);
                 plus = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
-                    [0 2400], tGjPropagate.R0 + dr, v0, opts);
+                    [0 2400], tGjPropagate.R0 + d(1:3), v0 + d(4:6), opts);
                 minus = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
-                    [0 2400], tGjPropagate.R0 - dr, v0, opts);
-                column = (plus.R(end, :).' - minus.R(end, :).') / ...
-                    (2 * step);
-                tc.verifyEqual(column, Phi(1:3, j), 'RelTol', 1e-6, ...
-                    sprintf('d r(T) / d r0(%d)', j));
+                    [0 2400], tGjPropagate.R0 - d(1:3), v0 - d(4:6), opts);
+                column = [plus.R(end, :).' - minus.R(end, :).'; ...
+                    plus.V(end, :).' - minus.V(end, :).'] / (2 * steps(j));
+                tc.verifyEqual(column, Phi(:, j), 'RelTol', 1e-8, ...
+                    sprintf('d [r;v](T) / d x0(%d)', j));
             end
         end
 

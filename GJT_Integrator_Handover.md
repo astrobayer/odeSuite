@@ -8044,11 +8044,11 @@ measured.
 - **Acceptance gates.** L1 to L10, each run and recorded with measured numbers
   against its gate text. The L6 gate's Koblick cross-validation has never been
   run, and it is L9.6's `tExternal`.
-- **L1** - D-85's ninth `coeffVerify` property for the ordinate rows. D-31's
+- **L1** - D-85's ninth `coeffVerify` property for the ordinate rows. *(Done by D-196 and D-197, 5a.3w; D-31's improvement stays open.)* D-31's
   exactness check above order 10 on the Lagrange basis. Section 11.5's
   "generator not yet written" is stale.
 - **L3.3** - Phi against central finite differences to 8 digits; today
-  `tGjPropagate` asserts RelTol 1e-6.
+  `tGjPropagate` asserts RelTol 1e-6. *(Done by D-196 and D-197, 5a.3w.)*
 - **L4** - D-109's `tStep` MEX-ceiling column; D-100's structural lint rule.
 - **L8.1** `altRkn1210`. Deferred by D-91 because its coefficients could not be
   sourced from that environment. **The source is the blocker**, and the round
@@ -8784,7 +8784,7 @@ AT EVERY PREDICTED COUNT.**
 
 ---
 
-## 5a.3w TWO OWED L1 AND L3.3 CHECKS, D-196
+## 5a.3w TWO OWED L1 AND L3.3 CHECKS, D-196 and D-197
 ## *(2026-09-15)*
 
 *Two items of D-185 that finish existing levels without new functionality. D-196
@@ -8848,6 +8848,52 @@ one.
   1e-2 m.
 - The four new `tCorruptionIsDetected` parameters fail against the verifier
   without the new property.
+
+**D-197 WHAT WAS BUILT, WHAT THE TESTS WERE SHOWN TO CATCH, AND THE COUNT,
+WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
+
+*Built.*
+- **`tGjPropagate.tStmMatchesFiniteDifferences`** perturbs by 1 m and
+  1e-3 m/s, checks all six columns and both halves, and asserts `RelTol 1e-8`.
+  Its comment carries D-196's measurement.
+- **`coeffVerify` gains `iOrdinateStep`**, property 7 in its help, which now
+  counts seven.
+  - In index units, from the exact position and velocity at the top node, one
+    ordinate predictor step and one corrector step must be exact on every
+    monomial of degree 0..order.
+  - Its tolerance is the roundoff budget the other properties use.
+  - The shipped tables pass it at every order, 2 to 14, with
+    `tResidualsAreWellInsideTolerance`'s margin of ten.
+- **`tCoeffVerify`**: the four ordinate rows join `rowTable`, `reTranspose`
+  keeps their transposed copies in step, and the comment explaining their
+  absence goes. The reference page was regenerated.
+
+**Fault-injected, both ways**, on the 204 tests of `tGjPropagate`,
+`tCoeffVerify`, `tStormerCowell` and `tCoeffTables`:
+- *Against the unchanged code* (`bf115b6`, tests changed):
+  - the four new `tCorruptionIsDetected` parameters fail, and none of the
+    other 199;
+  - the tightened finite-difference test passes, as a change to a test alone
+    must.
+- *On the finished code*, one mechanism at a time, each file restored and
+  compared byte for byte afterwards:
+  - the finite-difference test's old 1e-2 m perturbation: it fails at 1e-8.
+    That is the evidence D-196 asked for.
+  - `coeffVerify` without `iOrdinateStep`: the 4 new parameters fail.
+  - Phi's position and velocity ROWS swapped in `Solution.phiAt`: the
+    finite-difference test fails, and no other test does.
+- **One injection is not evidence, and is recorded so it is not repeated:**
+  swapping Phi's position and velocity COLUMN blocks. `stm` is P2 / P1, so a
+  permutation of both matrices' columns cancels, and it is an equivalent mutant.
+- *The finished code*: 0 of 204.
+
+*Static, on Tier A:* manifest, `doc_sync`, `sync_header` and the help-page check
+all clean; `TestRepository` ran 39 tests, OK.
+
+**Predicted before the gate:** `827 + 4 =` **831** default and `843 + 4 =`
+**847** `Full` - four parameters of one existing test. 35 of 35 classes;
+**227 files**; `TestRepository` **39** and the mirror suite **159**, both
+unchanged.
 
 ---
 

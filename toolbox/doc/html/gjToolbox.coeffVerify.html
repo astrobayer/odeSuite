@@ -72,7 +72,7 @@
                                    properties and their residuals.
 </pre>
 <h2>ALGORITHM</h2>
-<pre>    Six properties, each stated so that a wrong coefficient cannot cancel.
+<pre>    Seven properties, each stated so that a wrong coefficient cannot cancel.
 
     1 EXACTNESS. For every monomial a(u) = (u/scale)^d with d &lt;= order, the
       summed recursions must reproduce the exact motion with zero residual:
@@ -134,6 +134,15 @@
       must reproduce r_corr - r_exact. On a degree-(order+1) acceleration
       the identity is EXACT, so the residual is roundoff and the check has
       teeth; a factor-of-two criterion here could not fail.
+
+    7 THE ORDINATE ROWS, ONE STEP (decision D-196). The non-summed
+      Stormer-Cowell recursion gjToolbox.altStormerCowell steps with,
+        r* = r_n + v_n + aOrdPredict . W_n,  v* = v_n + bOrdPredict . W_n
+        r_(n+1) = r_n + v_n + aOrdCorrect . W_(n+1),
+        v_(n+1) = v_n + bOrdCorrect . W_(n+1)
+      in index units, must be exact on every monomial of degree 0..order,
+      both steps and both halves. D-85 shipped these rows and no property
+      read them; the generator's own check covers them only to order 10.
 
     TOLERANCES. Nothing here is judged against a number chosen by eye.
     Every residual is compared against 8*M*eps times a BUDGET: the sum of

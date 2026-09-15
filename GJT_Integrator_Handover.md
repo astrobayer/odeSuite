@@ -6627,6 +6627,59 @@ NUL-separated bytes, the count was eight.
 - On the real tree: with the files `gjToolboxSetup()` wrote still in place,
   `--check` must be OK and 226 files listed.
 
+*Found while building, and inside this decision.* The same leak had a second
+consumer. `make_doc_html.check()` reports every entry of `toolbox/doc/html`
+that no help block renders as `has no source and should be deleted`. With the
+two setup files present it reported both. It told the user to delete what the
+next setup call writes again, and its self-test then stopped at `the tree is
+already out of step`. So on any tree `gjToolboxSetup()` had touched, two
+`TestRepository` tests failed: `test_reference_pages_are_what_the_help_renders`
+and `test_reference_page_generator_self_test`. It went unseen because the local
+gates of D-149 and D-151 called `gjToolboxSetup(RegisterDocs = false)`, which
+writes neither file, and 5a.3k's advice was to delete both before regenerating
+the manifest. The orphan rule now leaves out what git ignores,
+asked through the same `make_manifest.ignored_by_git`: one place asks git, and
+nothing keeps a second list. Its self-test gains a planted `.html` page that no
+help block renders and nothing ignores, which must still be reported, so the
+narrower rule is not a silent one.
+
+*Built, and written after the code and before the gate.* `.gitignore` gains the
+pattern. In `make_manifest.py`, `ignored_by_git` and `ManifestError` are new,
+`listed_files` asks git, the name lists are cut to `.git`, `MANIFEST.txt` and
+`.gitkeep`, and `main` exits 2 with `manifest: REFUSED`. `make_doc_html.check`
+leaves out ignored entries. `repo_checks.gitignore_probe` is the probe of
+D-150, factored out so that the new test plants under the same paths the
+`.gitignore` check probes.
+
+**Fault-injected.**
+- *`main`'s `make_manifest.py` with the new `.gitignore`:* the new test failed,
+  listing ten planted build outputs beside the control: both setup files,
+  `doc/benchmarks.md`, `buildstamp.txt`, `doc/coverage/`, the search index
+  folder pattern, `.idea/`, `.vscode/`, `codegen/` and `slprj/`. The three it
+  kept out, `tests/last_run.txt`, `release/` and `__pycache__`, are exactly the
+  old name list.
+- *The new generator with `main`'s `.gitignore`:* the test failed naming only
+  `toolbox/doc/html/custom_toolbox.json`, and the real tree listed 227 files.
+- *`main`'s `make_doc_html.py`, setup files present:* the two failures above.
+- *After the fix, setup files present:* `make_manifest.py --check` OK at 226
+  files, `make_doc_html.py --check` `0 finding(s)`, both self-tests OK, and
+  `TestRepository` `Ran 39 tests`, OK.
+- *Refusal:* a fresh temporary folder is refused with `is not the top of a git
+  work tree`.
+
+*A measuring slip, reported rather than tidied away.* The first attempt at
+the second injection ran `git show origin/main:.gitignore` in Git Bash. MSYS
+rewrote that argument as a path and `git show` failed, so the redirect left
+`.gitignore` empty. The failure it produced tested the wrong file. It was
+rerun with `MSYS_NO_PATHCONV=1`, and the result above is from that rerun.
+
+**Predicted before the gate:** `TestRepository` 38 -> **39**, the mirror suite
+on CI's Linux 156 -> **157**. The MATLAB gate is unchanged at **226 files,
+`792 / 792` default, `808 / 808` `Full`, 35 of 35 classes**. The local runs will
+be preceded by the DEFAULT `gjToolboxSetup()`, as S3 prescribes. That is the
+call which wrote the two files, so the local gate's manifest check covers
+exactly the case this decision fixes.
+
 ---
 
 ## 5a.4 Errata found while building L0
@@ -7086,6 +7139,10 @@ is worse than no check.
 
 **Regenerate the manifest after every edit**, before building the zip:
 `python3 tools/python/make_manifest.py`.
+
+It lists only what git does not ignore, so `.gitignore` is what keeps a build
+output out of it. For the same reason it runs only at the top of a clone, and
+refuses anywhere else. Verifying a zip in MATLAB needs neither (D-157).
 
 ### S3 — The round protocol
 

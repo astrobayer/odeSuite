@@ -948,6 +948,52 @@ class TestRepository(unittest.TestCase):
         import make_manifest
         self.assertEqual(make_manifest.self_test(), [])
 
+    def test_manifest_lists_nothing_gitignore_calls_a_build_output(self):
+        """[CONTRACT] A build output never enters the manifest (D-157).
+
+        The real .gitignore goes into a scratch repository, and a file is
+        planted under every pattern in it (a text file inside each folder
+        pattern), plus the two files gjToolboxSetup() writes, where it writes
+        them, plus one source. The generator must list the source and nothing
+        else. Until D-157 a list of names kept three build outputs out and let
+        the rest in, so the first gate session after gjToolboxSetup(), or after
+        buildtool bench, coverage or package, found the manifest stale.
+
+        AND IT HAS TEETH: with git's answer taken away, the same tree lists
+        every planted text file, so the pass is git's doing and not that of the
+        structural exclusions.
+        """
+        from unittest import mock
+        import make_manifest
+        text = (rc.REPO_ROOT / ".gitignore").read_text(encoding="utf-8")
+        planted = ["toolbox/doc/html/custom_toolbox.json",
+                   "toolbox/doc/html/helpsearch-v4_en/index_meta.json"]
+        for line in text.splitlines():
+            if line.strip() and not line.startswith("#"):
+                probe = rc.gitignore_probe(line, leaf="probe.m")
+                self.assertIsNotNone(probe, f"nothing to plant under {line!r}")
+                planted.append(probe)
+        source = "toolbox/+gjToolbox/kept.m"
+        exposed = sorted({rel for rel in planted if Path(rel).suffix.lower()
+                          in make_manifest.TEXT_SUFFIXES} | {source})
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            root = Path(tmp)
+            subprocess.run(["git", "init", "-q", tmp], check=True,
+                           capture_output=True)
+            (root / ".gitignore").write_text(text, encoding="utf-8")
+            for rel in planted + [source]:
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text("planted\n", encoding="utf-8")
+
+            def listed():
+                return [p.relative_to(root).as_posix()
+                        for p in make_manifest.listed_files(root)]
+
+            self.assertEqual(listed(), [source])
+            with mock.patch.object(make_manifest, "ignored_by_git",
+                                   return_value=set()):
+                self.assertEqual(listed(), exposed)
+
     def test_every_discovered_test_file_is_a_classdef(self):
         """[CONTRACT] run_gjToolbox globs tests/t*.m and runs the classdef ones."""
         for f in sorted((rc.REPO_ROOT / "tests").glob("t*.m")):

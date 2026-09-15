@@ -66,6 +66,38 @@ classdef tPlan < matlab.unittest.TestCase
                 'the force model was called before the span was checked');
         end
 
+        function tAStepScheduleThatChangesInsideTheSpanIsRefused(tc)
+            % [CONTRACT] A run is one step size (D-172), and the refusal is
+            %   free. The planner used to read a schedule's first row alone:
+            %   [60 3600; 30 7200] over [0 7200] ran 121 nodes 60 s apart,
+            %   bit-identical to Step = 60, without a word.
+            [dyn, log] = tPlan.mockDynamics();
+            refused = {
+                [60 3600; 30 7200],     [0 7200]    % the step halves
+                [60 1800],              [0 7200]    % the schedule ends first
+                [-60 -3600; -30 -7200], [0 -7200]   % backward, the step halves
+                };
+            for c = 1:size(refused, 1)
+                opts = gjToolbox.Options(Order = 8, Step = refused{c, 1});
+                tc.verifyError(@() gjToolbox.corePlan(dyn, refused{c, 2}, ...
+                    opts), 'gjToolbox:plan:stepSchedule', sprintf( ...
+                    'Step = %s over %s', mat2str(refused{c, 1}), ...
+                    mat2str(refused{c, 2})));
+            end
+            tc.verifyEqual(log.Accels, 0, ...
+                'the force model was called before the schedule was checked');
+            tc.verifyEqual(log.Prepares, 0, ...
+                'the source was prepared for a run that was refused');
+            % The message names the change: where, and from what to what.
+            try
+                gjToolbox.corePlan(dyn, [0 7200], ...
+                    gjToolbox.Options(Order = 8, Step = [60 3600; 30 7200]));
+            catch err
+                tc.verifyTrue(contains(err.message, "from 60 s to 30 s at " + ...
+                    "3600 s"), err.message);
+            end
+        end
+
         function tPlanningNeverEvaluates(tc)
             % [CONTRACT] A VALID plan costs nothing either.
             [dyn, log] = tPlan.mockDynamics();
@@ -335,6 +367,28 @@ classdef tPlan < matlab.unittest.TestCase
             % (D-137). The native side of the field is asserted in tNative,
             % where a kernel can be built.
             tc.verifyEqual(plan.Engine, "matlab");
+        end
+
+        function tAStepScheduleIsHonouredAsTheStepItGivesTheSpan(tc)
+            % [UNIT] Row i governs the steps after row i-1's end time, up to
+            %   and including its own (D-172). A span the governing rows give
+            %   one step is run at that step - including a span that starts
+            %   inside a later row, which used to run at the first row's.
+            honoured = {
+                [60 3600; 60 7200],     [0 7200],        60
+                [60 7200; 30 14400],    [0 7200],        60
+                [60 3600; 30 7200],     [3600 7200],     30
+                [60 1000; 30 Inf],      [3600 7200],     30
+                [-60 -3600; -30 -7200], [-3600 -7200],  -30
+                };
+            for c = 1:size(honoured, 1)
+                opts = gjToolbox.Options(Order = 8, Step = honoured{c, 1});
+                g = gjToolbox.corePlanGrid(honoured{c, 2}, opts, 3);
+                what = sprintf('Step = %s over %s', ...
+                    mat2str(honoured{c, 1}), mat2str(honoured{c, 2}));
+                tc.verifyEqual(g.Step, honoured{c, 3}, what);
+                tc.verifyEqual(g.span(), honoured{c, 2}, what);
+            end
         end
 
         function tPlanIsImmutable(tc)

@@ -7022,7 +7022,9 @@ Tier A unless marked *read*.
   is 6 x 3.
 - `Options.Step` as an `[S x 2]` schedule is validated and then ignored: only
   `firstStep()` is read. Measured: `[60 3600; 30 7200]` gives 121 nodes, all
-  60 s apart, and no warning.
+  60 s apart, and no warning. *(Fixed by D-172 and D-173, 5a.3q: refused by name
+  when the step changes inside the span. A step change within one run is still
+  owed as a feature.)*
 - `OutputSelection` as an index vector crashes in `corePlanLayout` with MATLAB's
   own "SWITCH expression must be a scalar". Neither `"nodes"` nor an index list
   is applied when the Solution is assembled.
@@ -7424,7 +7426,7 @@ with `gjToolbox:budget:exceeded` and the batch's warning.
 
 ---
 
-## 5a.3q A STEP SCHEDULE, D-172
+## 5a.3q A STEP SCHEDULE, D-172 and D-173
 ## *(2026-09-15)*
 
 *This fixes the owed finding of 5a.3m that an `[S x 2]` `Options.Step` schedule
@@ -7494,6 +7496,54 @@ code first. `tPlan`: the two refusals, forward and backward, with zero force
 evaluations on the counting mock; and the schedules that are honoured, including
 a span starting inside a later row. `tGjOptions`: each of the shapes rule 1
 refuses. `corePlanGrid`'s false sentence about the context is corrected.
+
+**D-173 WHAT WAS BUILT, WHAT THE TESTS WERE SHOWN TO CATCH, AND THE COUNT,
+WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
+
+*Built.*
+- `Options` validates a schedule's meaning in a new local `iSchedule`, with
+  rule 1's four refusals under `gjToolbox:options:step`. The `Step` property and
+  the ERRORS entry say what a row governs.
+- `corePlanGrid` builds the grid with `iStepOverSpan(opts.segmentTable(),
+  tspan)`, which raises `gjToolbox:plan:stepSchedule` for rule 3's two cases.
+  Its ALGORITHM paragraph replaces the false sentence about the context.
+  `corePlan`'s ERRORS names the new identifier.
+- `Grid`'s help no longer says the planner assembles a sequence of grids.
+- The four reference pages were regenerated (`make_doc_html.py --check`:
+  64 pages, 0 findings).
+
+*Three new tests.*
+- `tPlan.tAStepScheduleThatChangesInsideTheSpanIsRefused` (contract). Three
+  schedules are refused: the step halving forward, a schedule ending first, and
+  the step halving backward. The counting mock records 0 evaluations and 0
+  preparations, and the message names "from 60 s to 30 s at 3600 s".
+- `tPlan.tAStepScheduleIsHonouredAsTheStepItGivesTheSpan` (unit). Five
+  schedules, among them `[60 3600; 30 7200]` over `[3600 7200]` at 30 s, and one
+  backward at -30 s. Each builds a grid with the governing step and the
+  requested span.
+- `tGjOptions.tABadlyShapedStepScheduleIsRefused` (contract). The six shapes
+  of rule 1 are refused, and three well-shaped schedules, forward, backward and
+  open, are accepted.
+
+**Fault-injected, both ways.**
+- *Against the unchanged code* (`499fdd4`) all 3 fail for the defect. The
+  planner prepared all three refused schedules. It built three of the five
+  honoured ones at the first row's step, whose governing step is 30 s or -30 s,
+  and `Options` accepted all six bad shapes.
+- *On the finished code*, one mechanism at a time, each file restored and
+  compared byte for byte afterwards:
+  - the planner reading `firstStep()` again: 2 of 3 fail (both `tPlan` tests);
+  - `Options` without `iSchedule`: 1 of 3 (the `tGjOptions` test);
+  - a row governing its own start time (`>=` for `>`): 1 of 3 (the honoured
+    test, whose span starts at a row's end time).
+
+*Static, on Tier A:* manifest, `doc_sync`, `sync_header` and the help-page check
+all clean. `TestRepository` ran 39 tests, OK. It rewrites four tracked files with
+CRLF on Windows; they were checked to be CR-only and restored.
+
+**Predicted before the gate:** `807 + 3 =` **810** default and `823 + 3 =`
+**826** `Full`; 35 of 35 classes; **226 files**; `TestRepository` **39** and the
+mirror suite **159**, both unchanged.
 
 ---
 

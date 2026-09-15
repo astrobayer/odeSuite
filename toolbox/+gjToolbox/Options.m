@@ -40,6 +40,13 @@ classdef Options
 %                                      gjToolbox.coreStep.
 %     Step               double  (60)  h in seconds, or an [S x 2] array of
 %                                      [h, segmentEndTime]. May be negative.
+%                                      Row i governs the steps after row
+%                                      i-1's end time, up to and including
+%                                      its own, on the axis tspan is written
+%                                      on; only the last row may end at Inf.
+%                                      A RUN IS ONE STEP SIZE: a schedule
+%                                      whose step changes inside the span is
+%                                      refused at planning (decision D-172).
 %     Epoch              (NaT)         datetime (unzoned TAI), a scalar or
 %                                      two-part TAI MJD, or NaT for an arc
 %                                      with no absolute epoch.
@@ -103,7 +110,10 @@ classdef Options
 %   ERRORS
 %     gjToolbox:options:order      Order is outside 2..14 or not an integer.
 %     gjToolbox:options:step       Step is zero, non-finite, or a badly
-%                                  shaped segment table.
+%                                  shaped segment table: steps of both
+%                                  signs, or end times that are NaN, not
+%                                  strictly ordered in the direction of the
+%                                  step, or infinite before the last row.
 %     gjToolbox:options:value      A string-valued option is not one of its
 %                                  documented values.
 %     gjToolbox:options:epoch      Epoch is neither a datetime, a TAI MJD,
@@ -296,6 +306,7 @@ classdef Options
                      'array of [h, segmentEndTime]; got %s.'], ...
                     gjToolbox.valueSummary(obj.Step));
             end
+            iSchedule(t, obj.Step);
 
             iMember(obj.Startup, ["centred", "onesided", "seeded"], ...
                 'Startup');
@@ -365,6 +376,37 @@ for k = 1:2:numel(args)
             strjoin(known, ", "));
     end
     s.(name) = args{k + 1};
+end
+end
+
+% =========================================================================
+function iSchedule(t, step)
+%ISCHEDULE What a step schedule means on its own (decision D-172).
+%   Row i governs the steps taken after row i-1's end time, up to and
+%   including its own. That reading needs the steps to run one way and the
+%   end times to be strictly ordered that way, and an infinite end time -
+%   "the schedule does not end" - can only be said by the last row. Each
+%   shape refused here used to be accepted and then ignored.
+s = sign(t(1, 1));
+ends = t(:, 2);
+open = isinf(ends);
+problem = "";
+if any(sign(t(:, 1)) ~= s)
+    problem = "its steps differ in sign";
+elseif any(isnan(ends))
+    problem = "an end time is NaN";
+elseif any(open(1:end - 1))
+    problem = "an end time before the last row is infinite";
+elseif any(s * diff(ends(~open)) <= 0)
+    problem = "its end times are not strictly ordered in the direction " + ...
+        "of the step";
+end
+if problem ~= ""
+    error('gjToolbox:options:step', ...
+        ['Step is a schedule of [h, segmentEndTime] rows, and %s; got %s. ' ...
+         'Row i governs the steps after row i-1''s end time, up to and ' ...
+         'including its own, and only the last row may end at Inf.'], ...
+        problem, mat2str(step));
 end
 end
 

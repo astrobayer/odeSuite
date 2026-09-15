@@ -51,6 +51,13 @@
                                      gjToolbox.coreStep.
     Step               double  (60)  h in seconds, or an [S x 2] array of
                                      [h, segmentEndTime]. May be negative.
+                                     Row i governs the steps after row
+                                     i-1's end time, up to and including
+                                     its own, on the axis tspan is written
+                                     on; only the last row may end at Inf.
+                                     A RUN IS ONE STEP SIZE: a schedule
+                                     whose step changes inside the span is
+                                     refused at planning (decision D-172).
     Epoch              (NaT)         datetime (unzoned TAI), a scalar or
                                      two-part TAI MJD, or NaT for an arc
                                      with no absolute epoch.
@@ -114,7 +121,10 @@
 <h2>ERRORS</h2>
 <pre>    gjToolbox:options:order      Order is outside 2..14 or not an integer.
     gjToolbox:options:step       Step is zero, non-finite, or a badly
-                                 shaped segment table.
+                                 shaped segment table: steps of both
+                                 signs, or end times that are NaN, not
+                                 strictly ordered in the direction of the
+                                 step, or infinite before the last row.
     gjToolbox:options:value      A string-valued option is not one of its
                                  documented values.
     gjToolbox:options:epoch      Epoch is neither a datetime, a TAI MJD,

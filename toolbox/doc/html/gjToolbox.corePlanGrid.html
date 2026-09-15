@@ -51,13 +51,22 @@
                                    steps. The message names two step sizes
                                    that would work.
     gjToolbox:grid:step            The step is zero or non-finite.
+    gjToolbox:plan:stepSchedule    The step schedule changes the step
+                                   inside the span, or ends before the span
+                                   does. The message names the change, or
+                                   the two ends. Raised before the model is
+                                   prepared.
 </pre>
 <h2>ALGORITHM</h2>
-<pre>    The step may be a scalar or an [h, segmentEndTime] table. A table
-    means several constant-h segments, and THIS FUNCTION BUILDS ONLY THE
-    FIRST: one grid is one step size, and a multi-step run is a sequence
-    of grids that the driver walks. The remaining rows come back in the
-    context so the model can see the whole arc.
+<pre>    The step may be a scalar or an [h, segmentEndTime] schedule, in which
+    row i governs the steps taken after row i-1's end time, up to and
+    including its own. ONE GRID IS ONE STEP SIZE AND A RUN IS ONE GRID:
+    prepare() is shown one, and the Solution and the native kernel each
+    hold one. So the rows that govern the span must give it a single step,
+    and the grid is built with that step; a schedule that changes the step
+    inside the span, or ends before it, is refused (decision D-172). This
+    function used to read the first row alone, and a whole schedule ran at
+    its first step without a word.
 </pre>
 <h2>EXAMPLE</h2>
 <pre>    opts = gjToolbox.Options(Order = 8, Step = 60);

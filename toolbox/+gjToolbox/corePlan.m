@@ -50,6 +50,11 @@ function [plan, dyn] = corePlan(dyn, tspan, opts)
 %                                       the arc and then threw from the
 %                                       dense-output routine after the whole
 %                                       integration had been paid for.
+%     gjToolbox:plan:stepSchedule       The step schedule changes the step
+%                                       inside the span, or ends before the
+%                                       span does. A run is one step size
+%                                       (decision D-172). Raised before the
+%                                       model is prepared.
 %     gjToolbox:plan:sourceNotPrepared  Stage 2 was called with an
 %                                       unprepared source. That single check
 %                                       makes the lifecycle unskippable

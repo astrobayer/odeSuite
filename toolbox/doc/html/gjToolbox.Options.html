@@ -77,6 +77,10 @@
     EstimateError      logical (true)  Run the Milne device.
     SmoothnessMonitor  logical (true)
     Events             ([])           Function handle, ODE convention.
+                                     Called once at every node of the
+                                     arc; a terminal event ends the run
+                                     at the node closing its step. See
+                                     gjToolbox.propagate.
     OutputTimes        double  ([])   Evaluate the solution at these
                                      offsets, s.
     OutputSelection    ("all")        "all" | "final" | "nodes" | an index

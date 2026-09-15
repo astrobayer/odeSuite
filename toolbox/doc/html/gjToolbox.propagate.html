@@ -26,7 +26,7 @@
       wrapping the dynamics in gjToolbox.modelVariational when the plan
       says so;
     4 execute - startup or reseed as the plan dictates, step with the
-      engine the plan names, locate evt, collect;
+      engine the plan names, locate events in every step, collect;
     5 assemble and return a gjToolbox.Solution, storing the Plan inside it.
 
   IT DOES NO ARITHMETIC OF ITS OWN. No coefficients, no summation
@@ -113,8 +113,8 @@
 <pre>    The arc is walked segment by segment. The first segment starts with
     gjToolbox.coreStartup in opts.Startup mode; every later one reseeds in
     the mode the plan chose from the breakpoint's origin. Within a segment
-    the stepper runs to the next boundary, gjToolbox.coreEvents looks
-    inside the last step when evt are asked for, and the history is
+    the stepper runs to the next boundary, gjToolbox.coreEvents examines
+    every step it took when events are asked for, and the history is
     collected according to the plan's output policy.
 
     THE STEPPER IS THE PLAN'S. gjToolbox.coreStep when Plan.Engine is
@@ -122,6 +122,27 @@
     before the loop - the two take the same arguments and return the same
     struct, so nothing else in this file knows which ran. Startup, reseeds
     and event location stay in MATLAB for both (decisions D-134, D-137).
+</pre>
+<h2>EVENTS ARE LOOKED FOR IN EVERY INTERVAL OF THE ARC THE SOLUTION</h2>
+<pre>    REPORTS - the startup's nodes, every stepped node, every restart's
+    stencil - and the same way for both engines. The event function is
+    called once at each reported node, in order, and a step is refined only
+    where its two values cross; that costs one call per node and about
+    eight per event, and no force evaluation (decision D-153).
+
+    A TERMINAL EVENT ENDS THE RUN AT THE NODE THAT CLOSES ITS STEP - or,
+    inside a startup or restart stencil, whose nodes converge together, at
+    that stencil's top node. The Solution is then the Solution of the same
+    run with its span ending at that node, trajectory and sums bit for bit.
+    Events are found after the stepper has passed them, so the steps from
+    the start of that span to the node are TAKEN AGAIN: at most one span
+    more, charged to the budget and reported in Diagnostics.ForceEvals, and
+    not part of the plan's prediction (decision D-154).
+</pre>
+<h2>LIMITATIONS</h2>
+<pre>    An OutputFcn has been called for the steps between a terminal event and
+    the end of the span it lies in, because those steps were taken before
+    the event was found (decision D-154).
 </pre>
 <h2>EXAMPLE</h2>
 <pre>    mu = 3.986004418e14;

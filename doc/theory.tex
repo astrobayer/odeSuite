@@ -402,7 +402,9 @@ will find it.
 \paragraph{One thing a model must not assume.} \texttt{accel} is called
 non-monotonically and repeatedly at the same $t$. Predictor and corrector
 both evaluate at $t_{n+1}$; a centred startup evaluates backwards from its
-seed; a reseed re-walks nodes the run has already passed. A model that
+seed; a reseed re-walks nodes the run has already passed; and a terminal
+event, found only after the stepper has passed it, has the span it lies in
+stepped a second time up to the node that closes its step. A model that
 advances an internal data cursor will produce silently wrong values.
 
 \paragraph{Where \texttt{accel} is called.} A model that tabulates
@@ -415,7 +417,10 @@ finite-difference gradient fallback, and the prepare-time gradient probe,
 which evaluates at $t = 0$ at a synthetic state lying on no trajectory at
 all. Neither \texttt{Solution.eval} nor event location calls
 \texttt{accel}: both read the integrator's own interpolant, so locating
-fifty events costs no force evaluations.
+fifty events costs no force evaluations. The event function itself is called
+once at every node the arc reports and about eight times per located event.
+The one cost an event can add is the second pass of a terminal one, and that
+is stepping, charged to the budget like any other.
 
 \paragraph{Five rules.} Parameter values never cross the interface; the
 integrator never interprets parameter identity; gradients are optional but
@@ -536,8 +541,12 @@ corrector count, a budget ceiling enforced per evaluation --- is refused by
 name before the startup is paid for, because a run whose engine depended on an
 option nobody connected to it is precisely what a plan exists to prevent. The
 startup, the reseeds at breakpoints and event location stay in MATLAB for both
-engines; each reads the state a span ended in, which comes back in the MATLAB
-kernel's layout. And a run that asked for the native engine on a tree without
+engines. The first two read the state a span ended in; event location reads the
+state a span started in together with the history the span returned, and
+rebuilds from them the window that closed each step. All of it comes back in the
+MATLAB kernel's layout, and the acceleration either engine reports for a step
+is the one it committed to its difference table, so the rebuilt window is the
+kernel's own, bit for bit. And a run that asked for the native engine on a tree without
 the compiled kernel is refused when its dynamics is built, rather than quietly
 stepped in MATLAB under the native name.
 

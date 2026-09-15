@@ -32,7 +32,10 @@ if ~isempty(sol.Events.T)
         (norm(sol.Events.R(:, :, 1)) * norm(sol.Events.V(:, :, 1))));
 end
 
-%% A terminal event stops the run AT the event, not at the next node
+%% A terminal event ends the run at the node that closes the event's step
+% The trajectory up to that node, and the sums restart() continues from, are
+% those of a run whose span ended there. The steps of the span are taken a
+% second time to get them, and Diagnostics.ForceEvals says so.
 terminal = @(t, r, v) deal(dot(r, v), 1, -1);
 stopped = gjToolbox.propagate(gjToolbox.referenceTwoBody(mu), ...
     [0 N * 20], r0, v0, ...

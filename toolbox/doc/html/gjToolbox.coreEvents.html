@@ -28,50 +28,122 @@
   epoch, 7.5e8 s past J2000, eps(t) is 1.2e-7 s, so a tolerance expressed
   in seconds silently becomes a tolerance of a millimetre of along-track
   position - or, if it is set tighter than eps(t), never converges at all.
+
+  TWO FORMS, ONE REFINEMENT.
+    The STEP form looks inside the newest step of STATE, and nowhere else.
+    The SCAN form looks inside every step of a stretch of the arc - the
+    nodes a stepper call produced, or the nodes a startup or a restart
+    converged - and is what gjToolbox.propagate uses (decision D-153). It
+    evaluates the event function ONCE PER NODE, in order, carrying the last
+    value from one call to the next in SCAN, and refines exactly the steps
+    whose two values cross. The left bracket is therefore the stored node
+    the previous step closed on, not the interpolant's reconstruction of
+    it, so a crossing that lies within the interpolation error of a node
+    is examined once - never by both of its steps, and never by neither.
 </pre>
 <h2>SYNTAX</h2>
 <pre>    [te, ye, ie, stop] = gjToolbox.coreEvents(eventFcn, state, C, grid)
     [te, ye, ie, stop, evals] = gjToolbox.coreEvents(..., Tol = 4*eps)
+    [te, ye, ie, stop, evals, scan] = gjToolbox.coreEvents(eventFcn, ...
+        state, C, grid, Span = span, Scan = scan)
 </pre>
 <h2>INPUTS</h2>
 <pre>    eventFcn  function_handle  [value, isterminal, direction] =
                                f(t, r, v), MATLAB's ODE convention. VALUE
                                may be a vector: several events at once.
-    state     struct [1 x 1]   The kernel state AFTER the step that may
-                               contain the event. Its newest node is the
-                               right-hand bracket.
+    state     struct [1 x 1]   STEP form: the kernel state AFTER the step
+                               that may contain the event; its newest node
+                               is the right-hand bracket. SCAN form: the
+                               state the nodes of SPAN are read against. A
+                               node AFTER state.Node was stepped from it,
+                               and the window that closed that node is
+                               this state's window with SPAN's
+                               accelerations pushed in. A node AT OR BEFORE
+                               state.Node lies inside this state's window,
+                               as a startup or restart stencil does.
     C         struct [1 x 1]   Coefficient tables.
     grid      gjToolbox.Grid [1 x 1]  For the node-to-offset mapping.
     Tol       double [1 x 1]   Convergence tolerance on sigma. Default
                                4*eps.
     MaxIter   double [1 x 1]   Iteration cap per event. Default 60.
+    Span      struct [1 x 1]   Selects the SCAN form. Fields:
+                .Nodes  double [1 x K]      absolute node indices,
+                                            consecutive
+                .R .V   double [n x m x K]  the state at each node, in the
+                                            coordinates STATE carries
+                .A      double [n x m x K]  the acceleration at each node;
+                                            read only for nodes after
+                                            state.Node
+                The out struct of gjToolbox.coreStep and
+                gjToolbox.coreStepNative is such a struct, and so is the
+                Stencil of gjToolbox.coreStartup's report.
+    Scan      struct [1 x 1]   The SCAN output of the previous call, or []
+                               for the first: then SPAN's first node only
+                               starts the sequence and no step closes on
+                               it.
 </pre>
 <h2>OUTPUTS</h2>
-<pre>    te     double [1 x E]      Offsets of the located events, s.
+<pre>    te     double [1 x E]      Offsets of the located events, s, earliest
+                               first.
     ye     struct [1 x 1]      Fields .R and .V, each [n x m x E].
     ie     double [1 x E]      Which component of VALUE crossed.
-    stop   logical [1 x 1]     A terminal event was located.
+    stop   logical [1 x 1]     A terminal event was located. Nothing after
+                               it is reported, and no node after the one
+                               closing its step was evaluated.
     evals  double [1 x 1]      Event-function calls made.
+    scan   struct [1 x 1]      The last node examined: .Node, .Time and
+                               .Value, the event values there. When STOP
+                               is true, .Node is the node that closes the
+                               terminal event's step (decision D-154).
 </pre>
 <h2>ERRORS</h2>
 <pre>    gjToolbox:events:signature  EVENTFCN did not return three outputs, or
                                 returned inconsistent sizes.
+    gjToolbox:events:span       SPAN does not continue SCAN at the next
+                                node, its nodes are not consecutive, a
+                                stepped node leaves a gap after
+                                state.Node, a step reaches outside the
+                                window, or an array does not have one page
+                                per node. Every one of those is an interval
+                                of the arc that would silently go
+                                unexamined.
 </pre>
 <h2>ALGORITHM</h2>
 <pre>    1. Evaluate the event function at both bracketing nodes and keep the
-       components whose sign changed in the direction asked for.
+       components whose sign changed in the direction asked for. In the
+       SCAN form the left value is the one the previous node returned.
     2. Refine each with Brent's method on sigma in [-1, 0], measured back
-       from the newest node.
+       from the node that closes the step, on the interpolant of the window
+       that closed it.
     3. Report the interpolated state at the located sigma.
 
     DIRECTION IS APPLIED BEFORE REFINEMENT, not after. Filtering
     afterwards would spend eight interpolant evaluations locating a
     crossing that was then discarded, which on a node-crossing detector
     over a long arc is half the work.
+
+    THE WINDOW OF A STEPPED NODE IS REBUILT BY INDEXING ALONE. Both
+    stepping kernels report, for every step, the acceleration they
+    committed to the ring, so the window oldest-first is the older columns
+    of STATE's window followed by the newest pages of SPAN.A, and the
+    interpolant reads exactly the numbers it would have read had it been
+    called after that step.
 </pre>
 <h2>EXAMPLE</h2>
 <pre>    apogee = @(t, r, v) deal(dot(r, v), 0, -1);
     [te, ye, ie] = gjToolbox.coreEvents(apogee, state, C, grid);
+
+    % Every step of a span, the sequence carried from call to call:
+    [s1, out] = gjToolbox.coreStep(dyn, grid, s0, C, LastNode = 100);
+    [te, ye, ie, stop, ~, scan] = gjToolbox.coreEvents(apogee, s0, C, ...
+        grid, Span = struct('Nodes', s0.Node, 'R', s0.R, 'V', s0.V));
+    [te, ye, ie, stop, ~, scan] = gjToolbox.coreEvents(apogee, s0, C, ...
+        grid, Span = out, Scan = scan);
+</pre>
+<h2>LIMITATIONS</h2>
+<pre>    The STEP form interpolates its left bracket, so used after every step
+    it can see a crossing that lies within the interpolation error of a
+    node twice or not at all. Use the SCAN form over consecutive steps.
 </pre>
 <h2>REFERENCES</h2>
 <pre>    Brent, R. P. (1973). Algorithms for Minimization without Derivatives,
@@ -79,7 +151,8 @@
     Shampine, L. F., Gladwell, I. and Thompson, S. (2003). Solving ODEs
     with MATLAB, section 4.4, for the event convention.
 
-  See also GJTOOLBOX.COREINTERPOLANT, GJTOOLBOX.CORESTEP.</pre>
+  See also GJTOOLBOX.COREINTERPOLANT, GJTOOLBOX.CORESTEP,
+  GJTOOLBOX.PROPAGATE.</pre>
 <p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
 </div>
 </body>

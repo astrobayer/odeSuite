@@ -6989,8 +6989,10 @@ The run began with the default `gjToolboxSetup()`, then the kernel was built.
   elsewhere than zero have changed.** An arc over `[3600 7200]` reports `T`
   from 3600 to 7200, and its model sees `t` on that axis. A caller who had
   compensated for the old re-basing by adding `tspan(1)` now adds it twice.
-  Inside this repository and in `orbitintegration` every arc started at zero,
-  and none of those numbers moved.
+  Every arc that starts at zero is unchanged, and so is every arc
+  `orbitintegration` runs. What moved in this repository is the continuations:
+  their `T` and their first row, as D-160 says, and nothing in their end
+  states.
 - **`modelEncke`'s `Epoch` is a time on that axis.** An Encke arc starting
   elsewhere than zero passes its own `tspan(1)`, where it used to pass 0.
 - **A restart's first row is its join node.** Code that indexed a

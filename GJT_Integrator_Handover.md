@@ -7218,7 +7218,7 @@ after the default `gjToolboxSetup()`, with the kernel built.
 
 ---
 
-## 5a.3o THE TIMES `stm` AND `sensitivity` ACCEPT, D-166 and D-167
+## 5a.3o THE TIMES `stm` AND `sensitivity` ACCEPT, D-166 to D-168
 ## *(2026-09-15)*
 
 *This fixes the owed finding of 5a.3m that `stm` and `sensitivity` take the
@@ -7299,6 +7299,34 @@ WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
 **Predicted before the gate:** `804 + 2 =` **806** default and `820 + 2 =`
 **822** `Full`; 35 of 35 classes; **226 files**; `TestRepository` **39** and
 the mirror suite **159**, both unchanged.
+
+**D-168 COMMIT `319ddd5` IS GREEN ON THE LOCAL TIER, BOTH TAG SETS, AND ON CI,
+AT EVERY PREDICTED COUNT.**
+
+*Local tier A.* MATLAB R2026a Update 4, `matlab -batch`, after the default
+`gjToolboxSetup()`, with the kernel built.
+- Default: `result : 806 / 806 passed, 0 failed, 0 incomplete`, `wall : 60.76
+  s`, `gate : GREEN`.
+- `Full`: `result : 822 / 822 passed, 0 failed, 0 incomplete`, `wall : 44.94 s`,
+  `gate : GREEN`.
+- Both: 226 files verified, 35 of 35 classes loaded, `native kernel : BUILT`,
+  warning inventory `none`.
+
+*CI, run 35005633014, same commit, first attempt.*
+- Static job: `manifest: OK`, `TestRepository` `Ran 39 tests`, and the mirror
+  suite `Ran 159 tests`.
+- MATLAB gate: `invoked : CI`, default tags, `result : 806 / 806 passed, 0
+  failed, 0 incomplete`, `wall : 99.83 s`, `gate : GREEN`. Also `manifest OK,
+  226 file(s) verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`,
+  `tSolution 14/14`.
+- The `Full` tier was not dispatched, for D-149's reason.
+
+**WHAT THE NEXT SESSION COULD BE WRONG FOR NOT READING.** `stm` and
+`sensitivity` now REFUSE a time that is not a stored node. A caller that asked
+for Phi at an observation epoch between nodes used to get the nearest node's
+matrix without a word, and now gets `gjToolbox:solution:offNode`, which names the
+nodes either side. Phi between nodes needs a stored column acceleration history,
+and that is owed as a feature.
 
 ---
 

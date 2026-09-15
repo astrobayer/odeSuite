@@ -7426,7 +7426,7 @@ with `gjToolbox:budget:exceeded` and the batch's warning.
 
 ---
 
-## 5a.3q A STEP SCHEDULE, D-172 and D-173
+## 5a.3q A STEP SCHEDULE, D-172 to D-174
 ## *(2026-09-15)*
 
 *This fixes the owed finding of 5a.3m that an `[S x 2]` `Options.Step` schedule
@@ -7544,6 +7544,40 @@ CRLF on Windows; they were checked to be CR-only and restored.
 **Predicted before the gate:** `807 + 3 =` **810** default and `823 + 3 =`
 **826** `Full`; 35 of 35 classes; **226 files**; `TestRepository` **39** and the
 mirror suite **159**, both unchanged.
+
+**D-174 COMMIT `d09520b` IS GREEN ON THE LOCAL TIER, BOTH TAG SETS, AND ON CI,
+AT EVERY PREDICTED COUNT.**
+
+*Local tier A.* MATLAB R2026a Update 4, `matlab -batch`, after the default
+`gjToolboxSetup()`, with the kernel built.
+- Default: `result : 810 / 810 passed, 0 failed, 0 incomplete`, `wall : 54.09
+  s`, `gate : GREEN`.
+- `Full`: `result : 826 / 826 passed, 0 failed, 0 incomplete`, `wall : 43.89 s`,
+  `gate : GREEN`.
+- Both: 226 files verified, 35 of 35 classes loaded, `native kernel : BUILT`,
+  warning inventory `none`, `tPlan 21/21`, `tGjOptions 10/10`.
+
+*CI, run 35008434485, same commit, first attempt.*
+- Static job: `manifest: OK`, `TestRepository` `Ran 39 tests`, and the mirror
+  suite `Ran 159 tests`.
+- MATLAB gate: `invoked : CI`, `result : 810 / 810 passed, 0 failed, 0
+  incomplete`, `wall : 99.77 s`, `gate : GREEN`. Also `manifest OK, 226 file(s)
+  verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`,
+  `tPlan 21/21`, `tGjOptions 10/10`.
+- The `Full` tier was not dispatched, for D-149's reason.
+
+**WHAT THE NEXT SESSION COULD BE WRONG FOR NOT READING.**
+- **A step schedule is not a multi-step run.** It chooses the one step a span
+  runs at, and a schedule that changes the step inside the span is refused with
+  `gjToolbox:plan:stepSchedule`. A caller who wants two step sizes runs two arcs.
+  Those arcs cannot be joined: `append` refuses two steps, and `restart`
+  continues at the stored step.
+- **A span that starts inside a later row now runs at that row's step**, where it
+  used to run at the first row's.
+- **`make_doc_html.py` and `TestRepository` rewrite tracked files with CRLF on
+  Windows** - all 64 pages for the first. `git diff` hides it, because the
+  index normalises line endings, and `git status` does not. Compare with
+  `tr -d '\r'` against `HEAD` and check the files out again.
 
 ---
 

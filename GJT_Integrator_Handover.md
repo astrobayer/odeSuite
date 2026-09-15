@@ -6238,6 +6238,25 @@ also runs 156, with the Kepler round trip failing as it does on untouched
 `main` (D-144). The MATLAB gate is unchanged: **226 files, `787 / 787`
 default, `803 / 803` `Full`, 35 of 35 classes**.
 
+**D-151 COMMIT `a89327d` IS GREEN ON THE LOCAL TIER, BOTH TAG SETS, AND ON CI,
+AND EVERY COUNT D-150 PREDICTED WAS THE COUNT.**
+
+Local tier A: MATLAB R2026a Update 4 on the local desktop, `matlab -batch`, the
+kernel built first. Default: `result : 787 / 787 passed, 0 failed, 0
+incomplete`, `wall : 50.55 s`, `gate : GREEN`. `Full`: `tags : ... perf`,
+`result : 803 / 803 passed, 0 failed, 0 incomplete`, `wall : 42.14 s`, `gate :
+GREEN`. Both: 226 files verified, 35 of 35 classes loaded, `native kernel :
+BUILT`, warning inventory `none`.
+
+CI, run 34943345278, same commit. Static job: `TestRepository` `Ran 38 tests`,
+OK; the mirror suite on Linux `Ran 156 tests`, OK. All four new tests report
+`... ok` in both, none of them skipped, so CI's git was the instrument. MATLAB
+gate: `invoked : CI`, default tags, `result : 787 / 787 passed, 0 failed, 0
+incomplete`, `wall : 97.62 s`, `gate : GREEN`; `manifest OK, 226 file(s)
+verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`. The `Full`
+tier was not dispatched on CI, for D-149's reason: nothing here can move a
+timing.
+
 ---
 
 ## 5a.3k EVENT LOCATION OVER THE WHOLE ARC, D-152 to D-156

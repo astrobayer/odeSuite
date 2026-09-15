@@ -275,6 +275,65 @@ classdef tGjPropagate < matlab.unittest.TestCase
     % =====================================================================
     methods (Test, TestTags = {'contract'})
 
+        function tAnUndeclaredDiscontinuityIsFlaggedAndADeclaredOneIsNot(tc)
+            % [CONTRACT] L9.4 item 10, the monitor's half (D-193). A step of
+            %   1e-6 m/s^2 at 1800 s is flagged once, at the node it starts
+            %   at, with the warning - and not at all when the source
+            %   declares it. The monitor used to flag nothing, ever.
+            mu = tGjPropagate.Mu;
+            v0 = [0; sqrt(mu / 6.878e6); 0];
+            accel = @(t, R, V) -mu .* R ./ vecnorm(R) .^ 3 + ...
+                (t >= 1800) * [1e-6; 0; 0];
+            opts = gjToolbox.Options(Order = 8, Step = 60);
+            build = @(src) gjToolbox.Dynamics(src, ValidateGradient = false, ...
+                FiniteDifferenceFallback = false);
+            undeclared = build(gjToolbox.FunctionHandleSource(accel, ...
+                StateSize = 3));
+            sol = tc.verifyWarning(@() gjToolbox.propagate(undeclared, ...
+                [0 3600], tGjPropagate.R0, v0, opts), ...
+                'gjToolbox:propagate:discontinuity');
+            tc.verifyEqual(sol.Diagnostics.DiscontinuitiesFlagged, 1);
+            tc.verifyEqual(sol.Diagnostics.DiscontinuityTimes, 1800);
+            declared = build(gjToolbox.FunctionHandleSource(accel, ...
+                StateSize = 3, Breakpoints = 1800));
+            sol = tc.verifyWarningFree(@() gjToolbox.propagate(declared, ...
+                [0 3600], tGjPropagate.R0, v0, opts));
+            tc.verifyEqual(sol.Diagnostics.DiscontinuitiesFlagged, 0);
+            tc.verifyEmpty(sol.Diagnostics.DiscontinuityTimes);
+        end
+
+        function tAnEccentricArcIsNotFlagged(tc)
+            % [CONTRACT] Why the monitor needs two ratios (D-194). On a smooth
+            %   two-body arc of e = 0.5 at order 14 and h = 240 s the highest
+            %   difference swings far over an orbit: its ratio to the median
+            %   of the 8 before reaches 255, and its step-to-step ratio 13.6
+            %   elsewhere - but never both at once, which only a step does.
+            mu = tGjPropagate.Mu;
+            rp = 6.878e6;
+            e = 0.5;
+            period = 2 * pi * sqrt((rp / (1 - e)) ^ 3 / mu);
+            span = [0 round(1.5 * period / 240) * 240];
+            sol = tc.verifyWarningFree(@() gjToolbox.propagate( ...
+                gjToolbox.referenceTwoBody(mu), span, [rp; 0; 0], ...
+                [0; sqrt(mu / rp * (1 + e)); 0], ...
+                gjToolbox.Options(Order = 14, Step = 240, ...
+                OutputSelection = "final")));
+            tc.verifyEqual(sol.Diagnostics.DiscontinuitiesFlagged, 0);
+        end
+
+        function tASmoothJ2DayIsNotFlagged(tc)
+            % [CONTRACT] L4's other half: no flag on a smooth J2 arc over one
+            %   day (D-193), where the highest difference's ratio to its
+            %   trailing median peaks at 2.25 against a threshold of 10.
+            mu = tGjPropagate.Mu;
+            sol = tc.verifyWarningFree(@() gjToolbox.propagate( ...
+                gjToolbox.referenceJ2(), [0 86400], tGjPropagate.R0, ...
+                [0; sqrt(mu / 6.878e6); 0], ...
+                gjToolbox.Options(Order = 8, Step = 60, ...
+                OutputSelection = "final")));
+            tc.verifyEqual(sol.Diagnostics.DiscontinuitiesFlagged, 0);
+        end
+
         function tForceEvaluationTotalsAreExact(tc)
             % [CONTRACT] startup + 2N under PECE, exactly.
             opts = gjToolbox.Options(Order = 8, Step = 60, ...

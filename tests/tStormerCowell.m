@@ -307,6 +307,23 @@ classdef tStormerCowell < matlab.unittest.TestCase
     % =====================================================================
     methods (Test, TestTags = {'contract'})
 
+        function tAnUndeclaredDiscontinuityIsFlagged(tc)
+            % [CONTRACT] The ordinate form watches every node too (D-193), and
+            %   reports in its diagnostics: it refuses breakpoints, so every
+            %   discontinuity it meets is undeclared.
+            mu = tStormerCowell.Mu;
+            accel = @(t, R, V) -mu .* R ./ vecnorm(R) .^ 3 + ...
+                (t >= 1800) * [1e-6; 0; 0];
+            dyn = gjToolbox.Dynamics(gjToolbox.FunctionHandleSource(accel, ...
+                StateSize = 3), ValidateGradient = false, ...
+                FiniteDifferenceFallback = false);
+            sol = gjToolbox.altStormerCowell(dyn, [0 3600], ...
+                tStormerCowell.R0, tStormerCowell.velocity(), ...
+                gjToolbox.Options(Step = 60));
+            tc.verifyEqual(sol.Diagnostics.DiscontinuitiesFlagged, 1);
+            tc.verifyEqual(sol.Diagnostics.DiscontinuityTimes, 1800);
+        end
+
         function tOutputTimesAreAnsweredFromItsOwnHistory(tc)
             % [CONTRACT] The ordinate form honours OutputTimes too, with the
             %   interpolant eval uses on its own history (D-190), whatever

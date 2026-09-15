@@ -29,14 +29,38 @@ function flag = coreSmoothness(Awin, C, history, opt)
 %   restarts the table and never errors. A false positive on a rough model
 %   would otherwise silently double the cost of every arc.
 %
+%   A SEQUENCE, NOT ONE WINDOW, is what a run hands it (decision D-193). A
+%   discontinuity M nodes before the end of a span has left the last window,
+%   so a monitor that looked once per span saw nothing - and with no history
+%   it flagged nothing either, which is what gjToolbox.propagate did until
+%   D-193. Given K >= M samples, oldest first, it answers every window of M
+%   consecutive samples at once, against a trailing median.
+%
+%   A STEP IS SUDDEN, AND A SMOOTH ARC IS NOT: TWO RATIOS, BOTH REQUIRED
+%   (decision D-194). A window is suspect when its value is more than
+%   Threshold (10) times the median of the Window (8) values before it AND
+%   more than JumpRatio (5) times the value just before it. Either alone
+%   fails on an eccentric arc, where the highest difference swings a hundred
+%   fold over an orbit: measured on two-body arcs of e = 0 to 0.5 at orders 4
+%   to 14 and steps of 30 to 240 s, the median ratio alone reaches 255 at
+%   e = 0.5, order 14, h = 240 s, and the step-to-step ratio alone 13.6 - but
+%   never both at once. A step does both at its first window: 1e-6 m/s^2 on a
+%   circular LEO arc gives a step-to-step ratio of 316. Both denominators are
+%   floored at the roundoff of the difference, eps * 2^(M-1) * max|a| over the
+%   window, so noise compared with noise is never a discontinuity.
+%
 %   SYNTAX
 %     flag = gjToolbox.coreSmoothness(Awin, C)
 %     flag = gjToolbox.coreSmoothness(Awin, C, history)
 %     flag = gjToolbox.coreSmoothness(Awin, C, history, Threshold = 10)
+%     flag = gjToolbox.coreSmoothness(Aseq, C, history, Window = 8, ...
+%         JumpRatio = 5)
 %
 %   INPUTS
-%     Awin     double [n x m x M] or [n*m x M]  The acceleration window,
-%                                 oldest column first.
+%     Awin     double [n x m x K] or [n*m x K]  The accelerations, oldest
+%                                 column first. K = M is one window; K > M
+%                                 is the sequence of the K-M+1 windows of M
+%                                 consecutive columns.
 %     C        struct [1 x 1]     Coefficient tables.
 %     history  double [1 x K]     Previous values of the highest difference,
 %                                 for the running median. Optional; with
@@ -45,23 +69,37 @@ function flag = coreSmoothness(Awin, C, history, opt)
 %                                 cannot be anomalous.
 %     Threshold double [1 x 1]    Ratio above the running median that counts
 %                                 as a discontinuity. Default 10.
+%     Window   double [1 x 1]     How many previous values the median trails
+%                                 over. Default 8.
+%     JumpRatio double [1 x 1]    Ratio above the value just before that a
+%                                 suspect must also exceed. Default 5.
 %
 %   OUTPUTS
-%     flag  struct [1 x 1]  Fields:
-%       .Difference            double [1x1]  the current highest difference
-%       .Median                double [1x1]  the running median of HISTORY
-%       .Ratio                 double [1x1]  Difference / Median
-%       .SuspectDiscontinuity  logical [1x1] Ratio > Threshold
-%       .History               double [1xK+1] HISTORY with the new value
+%     flag  struct [1 x 1]  Fields, one entry per window, [1 x K-M+1]:
+%       .Difference            double   the highest difference of the window
+%       .Median                double   the median of the Window values
+%                                       before it, NaN for the very first
+%       .Ratio                 double   Difference / Median, the median
+%                                       floored at roundoff
+%       .Jump                  double   Difference / the value before it,
+%                                       floored likewise; NaN for the first
+%       .SuspectDiscontinuity  logical  Ratio > Threshold AND
+%                                       Jump > JumpRatio
+%       .History               double [1 x <=Window]  the last Window values,
+%                                       for the next call
 %
 %   ERRORS
-%     gjToolbox:smoothness:size  AWIN does not have M columns.
+%     gjToolbox:smoothness:size  AWIN has fewer than M columns.
 %
 %   ALGORITHM
 %     The M-th backward difference of M samples is the alternating binomial
 %     contraction sum_j (-1)^j nchoosek(M-1, j) a_(M-j), which is formed
 %     once from the window with no allocation and no force evaluation. Its
-%     norm over all state components is the reported scalar.
+%     norm over all state components is the reported scalar. For a sequence
+%     the contraction is M whole-row additions over shifted slices, one pass
+%     for every window at once, and the trailing median is one movmedian -
+%     the same arithmetic for one window as for many, so the two agree to
+%     the bit.
 %
 %   EXAMPLE
 %     flag = gjToolbox.coreSmoothness(Awin, C, flag.History);
@@ -85,33 +123,55 @@ arguments
     C (1, 1) struct
     history (1, :) double = zeros(1, 0)
     opt.Threshold (1, 1) double {mustBePositive} = 10
+    opt.Window (1, 1) double {mustBePositive, mustBeInteger} = 8
+    opt.JumpRatio (1, 1) double {mustBePositive} = 5
 end
 
 M = C.M;
 if ndims(Awin) == 3
-    Awin = reshape(Awin, [], M);
+    Awin = reshape(Awin, [], size(Awin, 3));
 end
-if size(Awin, 2) ~= M
+K = size(Awin, 2);
+if K < M
     error('gjToolbox:smoothness:size', ...
-        'The window has %d columns and the stencil is %d wide.', ...
-        size(Awin, 2), M);
+        'The window has %d columns and the stencil is %d wide.', K, M);
 end
 
 % The (M-1)-th backward difference: alternating binomials, newest first.
+% Window w holds columns w..w+M-1, so its j-th newest sample is column
+% w+M-1-j, and over every window at once that is the slice (M-j):(K-j).
 signs = ((-1) .^ (0:M - 1)) .* arrayfun(@(j) nchoosek(M - 1, j), 0:M - 1);
-diffVec = Awin(:, end:-1:1) * signs(:);
-value = norm(diffVec, Inf);
+D = zeros(size(Awin, 1), K - M + 1);
+for j = 0:M - 1
+    D = D + signs(j + 1) * Awin(:, (M - j):(K - j));
+end
+value = max(abs(D), [], 1);
+
+% THE MEDIAN OF THE WINDOW VALUES BEFORE EACH ONE, earlier calls' included.
+% movmedian over [Window-1 0] at position q is the median of the Window
+% values ending at q, so the median BEFORE position p is its value at p-1.
+series = [history, value];
+first = numel(history) + 1;
+trailing = movmedian(series, [opt.Window - 1, 0]);
+before = [NaN, trailing(1:end - 1)];
+med = before(first:end);
+previous = [NaN, series(1:end - 1)];
+previous = previous(first:end);
+
+% THE ROUNDOFF OF THE DIFFERENCE ITSELF: 2^(M-1) is the sum of the binomial
+% weights, so eps times that times the largest sample in the window bounds
+% the value an exactly smooth window can take from rounding alone.
+largest = movmax(max(abs(Awin), [], 1), [M - 1, 0]);
+noise = eps * sum(abs(signs)) * largest(M:end);
 
 flag = struct();
 flag.Difference = value;
-if isempty(history)
-    flag.Median = NaN;
-    flag.Ratio = NaN;
-    flag.SuspectDiscontinuity = false;
-else
-    flag.Median = median(history);
-    flag.Ratio = value / max(flag.Median, realmin);
-    flag.SuspectDiscontinuity = flag.Ratio > opt.Threshold;
-end
-flag.History = [history, value];
+flag.Median = med;
+flag.Ratio = value ./ max(med, noise);
+flag.Jump = value ./ max(previous, noise);
+flag.SuspectDiscontinuity = ~isnan(med) & ~isnan(previous) & ...
+    flag.Ratio > opt.Threshold & flag.Jump > opt.JumpRatio;
+flag.Ratio(isnan(med)) = NaN;
+flag.Jump(isnan(previous)) = NaN;
+flag.History = series(max(1, end - opt.Window + 1):end);
 end

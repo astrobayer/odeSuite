@@ -110,7 +110,14 @@
                                        model should have declared it as a
                                        breakpoint; a multistep method
                                        silently loses its order across one
-                                       that it did not know about.
+                                       that it did not know about. The
+                                       monitor examines every node the
+                                       arc reports, restarts its rows at
+                                       every declared restart, and the
+                                       message names the first flag's time;
+                                       all of them are in
+                                       Diagnostics.DiscontinuityTimes
+                                       (decisions D-193, D-194).
 </pre>
 <h2>ALGORITHM</h2>
 <pre>    The arc is walked segment by segment. The first segment starts with

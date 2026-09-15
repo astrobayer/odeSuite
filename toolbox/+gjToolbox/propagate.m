@@ -99,7 +99,14 @@ function sol = propagate(dyn, tspan, r0, v0, varargin)
 %                                        model should have declared it as a
 %                                        breakpoint; a multistep method
 %                                        silently loses its order across one
-%                                        that it did not know about.
+%                                        that it did not know about. The
+%                                        monitor examines every node the
+%                                        arc reports, restarts its rows at
+%                                        every declared restart, and the
+%                                        message names the first flag's time;
+%                                        all of them are in
+%                                        Diagnostics.DiscontinuityTimes
+%                                        (decisions D-193, D-194).
 %
 %   ALGORITHM
 %     The arc is walked segment by segment. The first segment starts with
@@ -387,13 +394,15 @@ if ~isempty(encke)
         first.T(:).');
 end
 [tail, output] = iAnswer(tail, first, output, plan, C);
+% THE SMOOTHNESS MONITOR SEES EVERY NODE the run reports, in order, and its
+% rows restart wherever the table does (decision D-193).
+monitor = iMonitor([], first, C, opts, false);
 history = iCollect(history, first, plan);
 
 worstTheta = 0;
 lteMax = 0;
 lteSum = 0;
 lteCount = 0;
-flagged = 0;
 
 % EACH BOUNDARY TAKES THE MODE OF THE BREAKPOINT AT ITS NODE. They used to be
 % paired by position, after the boundaries had been filtered and re-sorted by
@@ -459,6 +468,14 @@ for b = 1:numel(boundaries)
                 out.T(:).');
         end
         [tail, output] = iAnswer(tail, out, output, plan, C);
+        % THE NODE A RESTART IS DECLARED AT BELONGS TO THE NEW SIDE. A source
+        % that sees only t evaluates the boundary on the side it opens, so the
+        % old span's row there already carries the new acceleration; the
+        % monitor leaves it to the restart's rows (decision D-194).
+        endsAtRestart = ~terminal && state.Node == boundaries(b) && ...
+            b < numel(boundaries) && ...
+            iModeAt(boundaries(b), breakNodes, breakModes) == "restart";
+        monitor = iMonitor(monitor, out, C, opts, endsAtRestart);
         history = iCollect(history, out, plan);
         worstTheta = max(worstTheta, out.Theta);
         lteMax = max(lteMax, out.LteMax);
@@ -489,13 +506,6 @@ for b = 1:numel(boundaries)
         break
     end
 
-    if opts.SmoothnessMonitor
-        flag = gjToolbox.coreSmoothness(state.Aw, C);
-        if flag.SuspectDiscontinuity
-            flagged = flagged + 1;
-        end
-    end
-
     if b < numel(boundaries)
         mode = iModeAt(boundaries(b), breakNodes, breakModes);
         % A CARRIED SENSITIVITY'S WINDOW CLOSES OR OPENS HERE, before the
@@ -508,6 +518,9 @@ for b = 1:numel(boundaries)
         before = state.Node;
         [state, reseedReport] = gjToolbox.coreReseed(dyn, grid, ...
             state, C, mode, Floor = reseedFloor);
+        if mode == "restart"
+            monitor = iMonitorRestart(monitor);
+        end
         % A RESTART ADVANCES THE NODE, and its stencil nodes are converged
         % states rather than scaffolding (decisions D-56, D-57). Without
         % this the arc would be missing M-1 nodes after every breakpoint
@@ -526,16 +539,19 @@ for b = 1:numel(boundaries)
                     out2.V, out2.A, out2.T(:).');
             end
             [tail, output] = iAnswer(tail, out2, output, plan, C);
+            monitor = iMonitor(monitor, out2, C, opts, false);
             history = iCollect(history, out2, plan);
         end
     end
 end
 
+flagged = monitor.Flagged;
 if flagged > 0
-    msg = sprintf(['%d undeclared discontinuity flag(s). A force model ' ...
-        'that knows where its own discontinuities are should declare ' ...
-        'them as breakpoints; a multistep method silently loses its ' ...
-        'order across one it did not know about.'], flagged);
+    msg = sprintf(['%d undeclared discontinuity flag(s), the first at ' ...
+        '%.17g s. A force model that knows where its own discontinuities ' ...
+        'are should declare them as breakpoints; a multistep method ' ...
+        'silently loses its order across one it did not know about.'], ...
+        flagged, monitor.Times(1));
     warning('gjToolbox:propagate:discontinuity', '%s', msg);
     warnings(end + 1) = string(msg);
 end
@@ -562,6 +578,7 @@ diag = struct( ...
     'Rectifications', rectifications, ...
     'WallTime', 0, ...
     'DiscontinuitiesFlagged', flagged, ...
+    'DiscontinuityTimes', monitor.Times, ...
     'CondPhi', condPhi, ...
     'Warnings', warnings);
 end
@@ -634,6 +651,57 @@ mode = "carry";
 if any(breakModes(breakNodes == node) == "restart")
     mode = "restart";
 end
+end
+
+% =========================================================================
+function monitor = iMonitor(monitor, span, C, opts, dropLast)
+%IMONITOR Examine every node a collected span reports for an undeclared jump.
+%   The rows carried from the last span are at most M-1, so every window
+%   examined here ends at a node of THIS span and none is examined twice. A
+%   run of consecutive flagged windows is one discontinuity, timed at the
+%   node its first window ends at (decision D-193).
+if isempty(monitor)
+    monitor = struct('Rows', [], 'RowTimes', zeros(1, 0), 'History', ...
+        zeros(1, 0), 'InRun', false, 'Flagged', 0, 'Times', zeros(1, 0));
+end
+if ~opts.SmoothnessMonitor || isempty(span.Nodes)
+    return
+end
+n = size(span.A, 1);
+A = reshape(span.A(:, 1, :), n, []);
+T = reshape(span.T, 1, []);
+if dropLast
+    A = A(:, 1:end - 1);
+    T = T(1:end - 1);
+end
+rows = [reshape(monitor.Rows, n, []), A];
+times = [monitor.RowTimes, T];
+M = C.M;
+if ~isempty(T) && size(rows, 2) >= M
+    flag = gjToolbox.coreSmoothness(rows, C, monitor.History);
+    suspect = flag.SuspectDiscontinuity;
+    onset = suspect & ~[monitor.InRun, suspect(1:end - 1)];
+    ends = times(M:end);
+    monitor.Flagged = monitor.Flagged + nnz(onset);
+    monitor.Times = [monitor.Times, ends(onset)];
+    monitor.InRun = suspect(end);
+    monitor.History = flag.History;
+end
+keep = max(1, size(rows, 2) - M + 2):size(rows, 2);
+monitor.Rows = rows(:, keep);
+monitor.RowTimes = times(keep);
+end
+
+% =========================================================================
+function monitor = iMonitorRestart(monitor)
+%IMONITORRESTART A declared restart: new rows, the same history.
+%   A window never holds accelerations from both sides of a restart, so a
+%   declared discontinuity is never a suspect; the history of values runs
+%   on, because the smooth level of the highest difference does not change
+%   at a declared boundary (decision D-193).
+monitor.Rows = [];
+monitor.RowTimes = zeros(1, 0);
+monitor.InRun = false;
 end
 
 % =========================================================================

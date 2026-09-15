@@ -304,10 +304,21 @@ history.V = cat(3, history.V, out.V);
 history.A = cat(3, history.A, out.A);
 history.Nodes = [history.Nodes; out.Nodes(:)];
 
+% EVERY NODE, IN ORDER, AS gjToolbox.propagate WATCHES ITS OWN (decision
+% D-193). No restarts to reset at: this formulation refuses breakpoints, so
+% every discontinuity it meets is undeclared. It reports; it does not warn,
+% because it is an oracle and not a propagator.
 flagged = 0;
-if opts.SmoothnessMonitor
-    flag = gjToolbox.coreSmoothness(state.Aw, C);
-    flagged = double(flag.SuspectDiscontinuity);
+flagTimes = zeros(1, 0);
+if opts.SmoothnessMonitor && numel(history.Nodes) >= C.M
+    n = size(history.A, 1);
+    flag = gjToolbox.coreSmoothness(reshape(history.A(:, 1, :), n, []), C);
+    suspect = flag.SuspectDiscontinuity;
+    onset = suspect & ~[false, suspect(1:end - 1)];
+    times = reshape(history.T, 1, []);
+    ends = times(C.M:end);
+    flagged = nnz(onset);
+    flagTimes = ends(onset);
 end
 
 diag = struct( ...
@@ -321,6 +332,7 @@ diag = struct( ...
     'Rectifications', 0, ...
     'WallTime', 0, ...
     'DiscontinuitiesFlagged', flagged, ...
+    'DiscontinuityTimes', flagTimes, ...
     'Warnings', strings(0, 1));
 end
 

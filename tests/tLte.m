@@ -190,6 +190,38 @@ classdef tLte < matlab.unittest.TestCase
             tc.verifyGreaterThan(flag.Ratio, 10);
         end
 
+        function tTheSequenceFormFlagsTheWindowsThatHoldAStep(tc)
+            % [UNIT] D-193. One call over a whole run of samples, oldest
+            %   first, flags exactly the windows a step falls inside, and its
+            %   value for each window is the one-window call's, to the bit.
+            %   The samples are a rotating unit vector at 0.5 rad per step,
+            %   whose 8th difference is about 3e-3 and steady, so the step of
+            %   1 in sample 60 stands out by three orders of magnitude.
+            C = gjToolbox.coeffTables(8);
+            M = C.M;
+            u = 0:99;
+            A = [sin(0.5 * u); cos(0.5 * u); zeros(1, 100)];
+            A(1, 60:end) = A(1, 60:end) + 1;
+            flag = gjToolbox.coreSmoothness(A, C);
+            windows = 1:(100 - M + 1);
+            holds = windows <= 59 & windows + M - 1 >= 60;
+            % THE FIRST WINDOW THE STEP ENTERS IS FLAGGED, and nothing outside
+            % the windows that hold it is. Inside them the step-to-step ratio
+            % falls as the binomial weights level off, so not every one of
+            % them is flagged, and a run is counted once by its callers.
+            tc.verifyEqual(find(flag.SuspectDiscontinuity, 1), 52, ...
+                'the step was not flagged where it enters');
+            tc.verifyFalse(any(flag.SuspectDiscontinuity & ~holds), ...
+                'a window without the step was flagged');
+            for w = windows
+                one = gjToolbox.coreSmoothness(A(:, w:w + M - 1), C);
+                tc.verifyEqual(flag.Difference(w), one.Difference, ...
+                    'AbsTol', 0, sprintf('window %d', w));
+            end
+            tc.verifyNumElements(flag.History, 8, ...
+                'the history is not the trailing window');
+        end
+
         function tSmoothnessReportsWithoutHistory(tc)
             % [UNIT] One sample cannot be anomalous, and it says so.
             C = gjToolbox.coeffTables(8);

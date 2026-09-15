@@ -8032,7 +8032,7 @@ measured.
   without the history it compares against, and with no history it always
   answers "no discontinuity". So `gjToolbox:propagate:discontinuity` and
   `Diagnostics.DiscontinuitiesFlagged` are dead, though `SmoothnessMonitor`
-  defaults to true.
+  defaults to true. *(Fixed by D-193 and D-194, 5a.3v.)*
 - **L5, L6** - `OutputTimes` (D-184). *(Built by D-190 and D-191, 5a.3u.)*
 - **L5 and L9.5 item 7** - the plan prints `MemoryEstimate` as "peak memory"
   without the stepper's buffer for the span in hand (5a.3m, D-178). L9.5 asks
@@ -8541,7 +8541,7 @@ AT EVERY PREDICTED COUNT.**
 
 ---
 
-## 5a.3v THE SMOOTHNESS MONITOR, D-193
+## 5a.3v THE SMOOTHNESS MONITOR, D-193 and D-194
 ## *(2026-09-15)*
 
 *This fixes the item of D-185 that was only read: the smoothness monitor cannot
@@ -8622,6 +8622,129 @@ plus a step of 1e-6 m/s^2 in x at 1800 s:
   1800 s, with the warning. The declared one is not flagged, with no warning.
 - **`tGjPropagate`, L4's [UNIT]:** a smooth `referenceJ2` day is not flagged.
 - **`tStormerCowell`:** the undeclared step is flagged once.
+
+**D-194 WHAT WAS BUILT - A CRITERION D-193 DID NOT HAVE, FORCED BY ELEVEN FALSE
+FLAGS - WHAT THE TESTS WERE SHOWN TO CATCH, AND THE COUNT, WRITTEN AFTER THE CODE
+AND BEFORE THE GATE.**
+
+*D-193's criterion, built as written, was wrong, and the suite said so.* A
+trailing median of 64 against a threshold of 10 flagged the step and not the J2
+day, as measured. Scanned for the warning, eleven existing tests of `tEvents`,
+`tSolution` and `tGjPropagate` then raised it on smooth arcs: 65 flags in
+`tFiveDayEnergyDrift`, the rest 1 or 2 each. Every one was on an eccentric orbit
+(e 0.1 to 0.3), the first flag about one orbit in. D-193 had measured a circular
+J2 day only.
+
+*Measured, to replace it.* Two-body arcs over 1.5 orbits, at e = 0, 0.1, 0.3
+and 0.5, orders 4, 8, 12 and 14, and h = 30, 60, 120 and 240 s, against steps of
+1e-7, 1e-6 and 1e-5 m/s^2 at e = 0, 0.1 and 0.3:
+- **On an eccentric arc the highest difference swings about a hundred-fold over
+  an orbit** (5e-9 to 9e-7 at e = 0.1, order 8, h = 60 s).
+- **Neither ratio separates the populations on its own.** The ratio to a
+  trailing median of 8 reaches 255 at e = 0.5, order 14, h = 240 s, and of 4
+  still 20.8. The step-to-step ratio reaches 13.6 at e = 0.5, order 12,
+  h = 240 s.
+- **Where either exceeded its bound on a smooth arc, the other did not.** A
+  median ratio over 10 AND a step-to-step ratio over 5 flagged **no** smooth
+  arc of the sweep.
+- **The same pair flags every step of 1e-6 and 1e-5 m/s^2 at e <= 0.3, and 1e-7
+  on the circular arc.** It misses 1e-7 at e = 0.1 and 0.3, where the step is
+  under the eccentric arc's own highest difference.
+- **One order-12 arc at h = 60 s sits at roundoff at apogee**: 1.95e-13 against
+  a floor of 7.7e-12. Its step-to-step ratio of noise over noise was 28.8, so
+  both denominators are floored at the difference's roundoff,
+  eps * 2^(M-1) * max|a| over the window.
+
+*The rule as built*, replacing D-193's rules 1 and 2. Rules 3 to 6 stand.
+1. **A window is suspect when its highest difference exceeds `Threshold` (10)
+   times the median of the `Window` (8) values before it AND `JumpRatio` (5)
+   times the value just before it**, both denominators floored at roundoff. A
+   window with no value before it is never suspect.
+2. **The run-length is what the short window costs.** Inside a step's windows
+   the step-to-step ratio falls below 5 as the binomial weights level off. So a
+   step flags a run of its first few windows, not every window that holds it,
+   and D-193's rule 4 counts that run once.
+3. **The node a declared restart is at belongs to the new side.** A source that
+   sees only t evaluates the boundary on the side it opens, D-187's
+   convention. So the old span's row at a restart node already carries the new
+   acceleration, and the monitor leaves it to the restart's rows. Without this,
+   the declared step at 1800 s is flagged at 1800 s.
+
+*Built.*
+- **`coreSmoothness`**
+  - The sequence form, one pass of M whole-row additions for every window, used
+    for one window too, so the two agree to the bit.
+  - The trailing median over `Window`, the step-to-step ratio `.Jump`, the
+    roundoff floor, and the options `Window` and `JumpRatio`.
+  - `gjToolbox:smoothness:size` now means fewer than M columns.
+- **`propagate`**
+  - `iMonitor` examines each collected span: the startup's rows, each stepped
+    span, and each restart's stencil.
+  - It carries at most M-1 rows, so no window is examined twice, and drops the
+    row at a node about to restart.
+  - `iMonitorRestart` clears the rows after every restart.
+  - The warning names the first flag, and `Diagnostics.DiscontinuityTimes`
+    holds all of them.
+  - The old once-per-span call on `state.Aw` is gone.
+- **`altStormerCowell`** runs the sequence over its whole history into
+  `DiscontinuitiesFlagged` and `DiscontinuityTimes`. `altIrkGauss` carries an
+  empty `DiscontinuityTimes` beside its NaN count.
+- **`Solution`**: `report()` prints the first flag's time. `append` joins
+  `DiscontinuityTimes`, and joins `CondPhi` as the second arc's final and both
+  arcs' closings; D-188 had left that out.
+- **Help**: `coreSmoothness`, `propagate` (the warning) and `Solution`
+  (`Diagnostics`). The reference pages were regenerated.
+
+*Five tests.*
+- `tLte.tTheSequenceFormFlagsTheWindowsThatHoldAStep`: first flag where the step
+  enters, none outside its windows, per-window values equal to the one-window
+  call, and a history of 8.
+- `tGjPropagate.tAnUndeclaredDiscontinuityIsFlaggedAndADeclaredOneIsNot`: one
+  flag at 1800 s with the warning; none, and no warning, when declared.
+- `tGjPropagate.tAnEccentricArcIsNotFlagged`: e = 0.5, order 14, h = 240 s,
+  the sweep's worst median ratio, not flagged. It was added after the first
+  injections, when dropping the step-to-step condition failed nothing - no
+  test held an arc that needed it.
+- `tGjPropagate.tASmoothJ2DayIsNotFlagged`: L4's [UNIT].
+- `tStormerCowell.tAnUndeclaredDiscontinuityIsFlagged`: one flag at 1800 s.
+
+*A full default run of the finished tree before the gate*, `precheck D-194`, with
+four of the five tests: `result : 826 / 826 passed`, and the warning inventory
+`none`. That is the evidence that no other test's arc raises the warning.
+
+**Fault-injected, both ways**, on the 152 tests of `tLte`, `tGjPropagate`,
+`tStormerCowell`, `tEvents`, `tReseed`, `tVariational`, `tEncke`, `tIrkGauss`
+and `tSolution`:
+- *Against the unchanged code* (`1fe1e37`, the first four tests added): 3 of 4
+  fail, and none of the other 148.
+- `tASmoothJ2DayIsNotFlagged` passed there, and so would the eccentric test: a
+  monitor that cannot fire raises no false flag. Their evidence is the
+  injections below that make it fire too easily.
+- *On the finished code*, one mechanism at a time, each file restored and
+  compared byte for byte afterwards:
+  - `propagate` examining no span: 1 of 4, the step test;
+  - a restart not resetting the rows: 1 of 4, the declared step flagged;
+  - the restart node's old row examined: 1 of 4, likewise;
+  - every flagged window counted: 1 of 4, a count of more than one;
+  - the median trailing over 64: 1 of 4, `tLte`'s history of 8;
+  - `altStormerCowell` watching nothing: 1 of 4;
+  - after the eccentric test was added (5 named, 153 in all):
+    - the step-to-step condition dropped: 1 of 5, the eccentric arc;
+    - the thresholds lowered to 2 and 1.2: 1 of 5, the eccentric arc;
+    - the oldest sample left out of the difference: 3 of 5, and the older
+      `tLte.tSmoothnessFiresOnAnInjectedStep` with them.
+  - One injection is not reported as evidence: reversing the order of the
+    binomial sum. It is an equivalent mutant: the sum is palindromic up to
+    sign, and the norm removes the sign, so no test could fail on it.
+- *The finished code*: 0 of 153.
+
+*Static, on Tier A:* manifest, `doc_sync`, `sync_header` and the help-page check
+all clean. `TestRepository` ran 39 tests, OK, and its CRLF rewrites were checked and
+restored.
+
+**Predicted before the gate:** `822 + 5 =` **827** default and `838 + 5 =`
+**843** `Full`, all five in default tags. 35 of 35 classes; **227
+files**; `TestRepository` **39** and the mirror suite **159**, both unchanged.
 
 ---
 

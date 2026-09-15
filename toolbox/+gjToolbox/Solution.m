@@ -79,7 +79,8 @@ classdef Solution
 %                                       .LteMean, .Contraction,
 %                                       .StartupIterations, .StartupNodes,
 %                                       .Rectifications, .WallTime,
-%                                       .DiscontinuitiesFlagged, .CondPhi,
+%                                       .DiscontinuitiesFlagged,
+%                                       .DiscontinuityTimes, .CondPhi,
 %                                       .Warnings.
 %                                       .CondPhi is cond(Phi) where it is
 %                                       inverted: .Final at the arc's last
@@ -481,6 +482,12 @@ classdef Solution
                 lines(end + 1) = sprintf( ...
                     "  SMOOTHNESS   %d undeclared discontinuity flag(s)", ...
                     d.DiscontinuitiesFlagged);
+                if isfield(d, 'DiscontinuityTimes') && ...
+                        ~isempty(d.DiscontinuityTimes)
+                    lines(end + 1) = sprintf( ...
+                        "               the first at %.17g s", ...
+                        d.DiscontinuityTimes(1));
+                end
             end
             if ~isempty(obj.Events.T)
                 lines(end + 1) = sprintf("  events       %d located", ...
@@ -904,6 +911,17 @@ d.Rectifications = a.Rectifications + b.Rectifications;
 d.WallTime = a.WallTime + b.WallTime;
 d.DiscontinuitiesFlagged = a.DiscontinuitiesFlagged + ...
     b.DiscontinuitiesFlagged;
+% THE FIELDS LATER DECISIONS ADDED, joined where both arcs carry them: the
+% flag times in order (D-193), and cond(Phi) as the joined arc's - its last
+% Phi is the second arc's, its closings both arcs' (D-187).
+if isfield(a, 'DiscontinuityTimes') && isfield(b, 'DiscontinuityTimes')
+    d.DiscontinuityTimes = [a.DiscontinuityTimes, b.DiscontinuityTimes];
+end
+if isfield(a, 'CondPhi') && isfield(b, 'CondPhi')
+    d.CondPhi = struct('Final', b.CondPhi.Final, ...
+        'Closed', [a.CondPhi.Closed, b.CondPhi.Closed], ...
+        'Max', max([a.CondPhi.Max, b.CondPhi.Max]));
+end
 d.Warnings = [a.Warnings(:); b.Warnings(:)];
 end
 

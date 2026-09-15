@@ -7041,7 +7041,7 @@ Tier A unless marked *read*.
 
 ---
 
-## 5a.3n THE "interpolate" BREAKPOINT, D-163 and D-164
+## 5a.3n THE "interpolate" BREAKPOINT, D-163 to D-165
 ## *(2026-09-15)*
 
 *This change fixes two of the owed findings of 5a.3m, in one change on purpose:
@@ -7172,6 +7172,47 @@ WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
 **Predicted before the gate:** `801 + 3 =` **804** default and `817 + 3 =`
 **820** `Full`; 35 of 35 classes; **226 files**; `TestRepository` **39** and
 the mirror suite **159**, both unchanged.
+
+**D-165 COMMIT `4f88b3f` IS GREEN ON THE LOCAL TIER, BOTH TAG SETS, AND ON CI,
+AT EVERY PREDICTED COUNT - ON CI'S SECOND ATTEMPT, AND THE FIRST IS REPORTED.**
+
+*Local tier A.* MATLAB R2026a Update 4 on the local desktop, `matlab -batch`,
+after the default `gjToolboxSetup()`, with the kernel built.
+- Default: `result : 804 / 804 passed, 0 failed, 0 incomplete`, `wall : 58.79
+  s`, `gate : GREEN`.
+- `Full`: `result : 820 / 820 passed, 0 failed, 0 incomplete`, `wall : 46.70 s`,
+  `gate : GREEN`.
+- Both: 226 files verified, 35 of 35 classes loaded, `native kernel : BUILT`,
+  warning inventory `none`.
+
+*CI, run 34997322195, same commit.*
+- **Attempt 1 produced no verdict.** The static job was green: `manifest:
+  OK`, `TestRepository` `Ran 39 tests`, and the mirror suite on Linux `Ran 159
+  tests`. The MATLAB job then failed eleven minutes in, in the gate step, with
+  GitHub's annotation "The self-hosted runner lost communication with the
+  server". No result line was ever written. That is a failure of the runner,
+  not a test result.
+- **Attempt 2 re-ran that job** on the same runner and commit: `invoked : CI`,
+  default tags, `result : 804 / 804 passed, 0 failed, 0 incomplete`, `wall :
+  120.56 s`, `gate : GREEN`. Also `manifest OK, 226 file(s) verified`, `LOADED
+  (35 of 35)`, `WARNINGS : none`, `STATIC : OK`, and `tGjPropagate 24/24`,
+  `tReseed 7/7`, `tPlan 19/19`.
+- The `Full` tier was not dispatched on CI, for D-149's reason.
+
+**WHAT THE NEXT SESSION COULD BE WRONG FOR NOT READING.**
+- **A declared `"interpolate"` breakpoint now costs nothing and changes
+  nothing**, at the unchanged step every run has. A source whose continuous
+  boundary is really a kink - linear interpolation between tabulation epochs -
+  gives up accuracy there that `"restart"` recovers (a factor of 2.3 in D-163's
+  measurement). That is the source's choice to make, and now it is a real
+  choice rather than a crash.
+- **The interpolating reseed is still the right tool for a step-size change**,
+  and nothing reaches it until `Options.Step` schedules are honoured (owed, in
+  5a.3m). When they are, the driver must hand it a `NewGrid` whose node 0 is
+  the boundary, which `coreReseed` now enforces.
+- **A self-hosted runner can drop mid-gate**, and it looks like a red run. Read
+  the step: a gate step with no `result :` line and a "lost communication"
+  annotation is re-run, not debugged.
 
 ---
 

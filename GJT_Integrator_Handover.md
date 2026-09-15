@@ -8784,6 +8784,73 @@ AT EVERY PREDICTED COUNT.**
 
 ---
 
+## 5a.3w TWO OWED L1 AND L3.3 CHECKS, D-196
+## *(2026-09-15)*
+
+*Two items of D-185 that finish existing levels without new functionality. D-196
+was written before the code.*
+
+**D-196 THE STATE TRANSITION MATRIX IS CHECKED TO EIGHT DIGITS, AS L3.3 ASKS,
+AND `coeffVerify` GRADES THE ORDINATE ROWS, AS D-85 OWED.**
+
+*1. Phi against central differences.*
+- **L3.3 asks** that "columns of Phi match central finite differences of the
+  propagated trajectory to 8 digits (not 5 - the gradients are exact, so a
+  loose tolerance here would hide a real sign error)".
+- **`tGjPropagate.tStmMatchesFiniteDifferences`** says "to eight digits" in its
+  comment, and asserts `RelTol 1e-6` on the three `d r/d r0` columns only. Its
+  perturbation is 1e-2 m, which its comment sizes against "1e-11 integration
+  noise".
+- **Measured on Tier A**, eccentric two-body over 2400 s at order 8. Worst
+  relative agreement over all six columns and both halves of each, with the
+  velocity perturbation set to 1e-3 of the position one:
+
+  | perturbation (m) | h = 60 s, d/dr0 | h = 60 s, d/dv0 | h = 30 s, d/dr0 | h = 30 s, d/dv0 |
+  |---|---|---|---|---|
+  | 1 | **5.30e-10** | **3.67e-10** | 3.43e-9 | 8.81e-10 |
+  | 1e-1 | 9.04e-9 | 2.28e-8 | 4.89e-8 | 4.14e-9 |
+  | 1e-2 | 9.01e-8 | 1.66e-7 | 2.97e-8 | 1.00e-7 |
+  | 1e-3 | 1.51e-6 | 7.00e-7 | 9.78e-7 | 1.08e-6 |
+  | 1e-4 | 3.82e-5 | 3.40e-5 | 1.71e-5 | 2.23e-5 |
+
+- **The agreement IMPROVES as the perturbation grows.** Down to 1 m the error is
+  the difference's roundoff, not its curvature. The final positions are
+  7e6 m and carry the startup's convergence tolerance, and the test's comment
+  had that the wrong way round. At 1 m the curvature is still below it, and
+  L3.3's eight digits hold with a margin of 19.
+- **The rule.** Perturb by 1 m and 1e-3 m/s. Check all six columns, both
+  halves, and assert `RelTol 1e-8`, with the measurement in the comment.
+
+*2. The ordinate rows in `coeffVerify`.*
+- **D-85** shipped the four ordinate rows for `altStormerCowell` and recorded
+  that no `coeffVerify` property reads them. So `tCoeffVerify`'s corruption test
+  leaves them out on purpose, and "a ninth coeffVerify property covering them
+  is owed L1 work".
+- **The rule: a new property, "ordinate predictor and corrector, one step".**
+  - For every monomial of degree 0..order, in index units, one ordinate
+    predictor step and one corrector step - arranged as `altStormerCowell`
+    arranges them - must both be exact, in position and velocity.
+  - It uses the tolerance model the summed one-step property uses.
+  - Degree 0 exercises every entry at full weight, which the summed property
+    found necessary.
+- `tCoeffVerify`'s `rowTable` gains the four ordinate rows, and its comment
+  explaining their absence goes. The corruption test then shows a 1e-12
+  relative perturbation of any of their entries is noticed.
+
+*Not taken, and recorded as unchanged:* D-31's exactness check above order 10 on
+the Lagrange basis. Those orders are already covered: `coeff_reference.py`
+checks them in arbitrary precision, and the byte-for-byte gate binds the shipped
+file to it. D-31 calls the Lagrange route "an open improvement", and it stays
+one.
+
+*How it will be shown to work*, each run against the unchanged code first:
+- The tightened finite-difference test passes at 1 m and fails at the old
+  1e-2 m.
+- The four new `tCorruptionIsDetected` parameters fail against the verifier
+  without the new property.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

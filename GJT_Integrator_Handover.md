@@ -571,6 +571,7 @@ regrouping** — the components are reproduced verbatim under their level.
 | **L8** | Alternative integrators | 5 | L3, L4, L6 |
 | **L9** | Verification | 6 | L0-L8 |
 | **L10** | Delivery | 5 | L0-L9 |
+| **L11** | Deferred extensions *(added 2026-09-15, D-181)* | 5 | L0-L10 |
 
 ---
 
@@ -3288,6 +3289,51 @@ LEVEL L10 ACCEPTANCE GATE - do not proceed until this passes.
 Report the MEASURED numbers, not a claim that it passed.
 =========================================================================
 buildtool package green from a clean tree; the .mltbx installs, doc integration works, the smoke test passes; the J2 capstone runs in under 60 s with no external dependency.
+```
+
+---
+
+### L11 — Deferred extensions *(added 2026-09-15 by the owner's ruling, D-181)*
+
+**Prompt ID:** `GJT-L11` · **Depends on:** L0-L10 · **Components:** 5
+
+Functionality that was specified or promised and is NOT part of L8, L9 or L10. The
+owner ruled on 2026-09-15 that the toolbox is first CONSOLIDATED - the existing
+functionality and L8 to L10 finalised, made robust and sound - and that nothing
+new is built until that stage is done (D-181). The spec items are KEPT, not
+struck. Each component below names where it was specified or deferred, and the
+specification it points at is the one that binds. No component is started
+before the consolidation stage is recorded as done.
+
+```text
+=========================================================================
+LEVEL L11 - DEFERRED EXTENSIONS
+=========================================================================
+  L11.1  Solution.plot                         L6.2 [P-20]: "plot(sol) ground
+         track / components / drift, tiled". Never built; graphics are
+         unexercised in the gate (D-71).
+  L11.2  invariants: built-ins auto-selected   L7.1 [P-27]. Not implementable
+         when the dynamics is a known model    as written: a reference source
+                                               does not say what it is (D-70).
+                                               Needs the L3 sources to declare
+                                               themselves.
+  L11.3  stm and sensitivity between stored    Refused by name since D-166;
+         nodes                                 needs a stored acceleration
+                                               history of the variational
+                                               columns (D-167).
+  L11.4  The native binding's refused cases:   D-133 and D-134: a native Encke
+         Encke, variational equations,         run, native variational
+         OutputFcn, CorrectorIters "auto",     columns, a native OutputFcn, a
+         a finite Budget ceiling, a native     native "auto" corrector and a
+         startup                               native startup are refused by
+                                               name, not built.
+  L11.5  Events for altStormerCowell and       Both refuse Events by name
+         altIrkGauss                           (5a.3k, 5a.3m); the scan form
+                                               of coreEvents is what either
+                                               would use.
+
+LEVEL L11 ACCEPTANCE GATE: each component meets the specification its source
+names, with the tests that source asks for.
 ```
 
 ---
@@ -7877,6 +7923,214 @@ merged, and `make_manifest.py --check` passed at every step.
 
 ---
 
+## 5a.3s THE CONSOLIDATION STAGE AND LEVEL L11, D-181 to D-186
+## *(2026-09-15)*
+
+*Four rulings by the owner, given after reviewing the state of the levels, and the
+list they turn into. This section is a record: no code changes with it.*
+
+**D-181 RULING: THE TOOLBOX IS CONSOLIDATED BEFORE IT GROWS. L8 TO L10 ARE
+FINALISED; WHAT IS DEFERRED AND NOT PART OF THEM IS PLACED IN A NEW LEVEL, L11.**
+
+*Why a ruling was needed.*
+- The level path was left. The native binding (issue #31, D-110 to D-147) was
+  built outside the level plan, while L8 and L9 were half done and L10 not
+  started. Work-precision (L9.5) and Encke (L3.4) came ahead of L8. Levels
+  marked done were repaired afterwards: events (D-152), the time axis (D-159),
+  interpolate breakpoints (D-163) and the audit findings (D-166 to D-180).
+- Of the levels, **only L0 has its acceptance gate recorded with measured
+  numbers** (5a.1). The ☑ on L1 to L7 in section 6 mean built and green.
+- Several documented behaviours were hollow, and D-185 lists them.
+
+*The rule.*
+1. **Consolidation first.** The existing functionality is finalised and made
+   robust and sound. L8, L9 and L10 are completed as specified, except where a
+   decision supersedes the text. Every level's acceptance gate, L1 to L10, is
+   run and recorded with measured numbers.
+2. **No new functionality until the stage is recorded as done.** Every piece of
+   work is classed as finalising (a defect, a documented promise, a spec item of
+   L0 to L10, a test, a document) or new. Only the first is done now.
+3. **Deferred items that are not part of L8 to L10 form L11** (section 5,
+   section 6). The spec items are KEPT, not struck. L11 holds `Solution.plot`
+   (L6.2), invariant auto-selection (L7.1, D-70), stm and sensitivity between
+   stored nodes (D-167), the native binding's refused cases (D-133, D-134) and
+   events for the two alternatives.
+4. **Dropped, not deferred:** a run with more than one step size (D-175).
+
+**D-182 RULING: DISTRIBUTION IS GITHUB ONLY. NO `.mltbx` IS BUILT, NOW OR
+LATER.** Stated by the owner when #41 was made ready, and confirmed on
+2026-09-15: "mltbx will not be built. You can drop it. It is Github-only".
+
+*What it removes, in the L10.5 round and not in this record.*
+- The `buildtool package` task and its `.mltbx`, `ToolboxOptions` and install
+  and uninstall smoke test.
+- The stable UUID's purpose: `gjToolbox.versionInfo`'s `Uuid`, D-12, and
+  `.BuildDate` "when the .mltbx was packaged".
+- The `.mltbx` sentences in README and CLAUDE.md, and in section 7's
+  checklist.
+
+*What L10.5 keeps.* A clean clone, set up by `gjToolboxSetup()`, puts
+`toolbox/` and only `toolbox/` on the path. It indexes the generated reference
+pages for `doc` without `savepath`. It runs the `unit` tag green. The L10 gate's
+".mltbx installs, doc integration works, the smoke test passes" is read as
+exactly that. The section 5 text stays as written and this ruling supersedes it.
+
+**D-183 RULING: THE TIME-WINDOWED SENSITIVITIES ARE IMPLEMENTED AS L3.3
+SPECIFIES.**
+
+*What L3.3 asks* (P-11, section 5):
+- While bucket j is open, `dr/dp_j` is propagated from zero under the
+  inhomogeneous variational equation, forced by that parameter's `Gp`.
+- When the bucket closes at t_j, the 2n-vector and `Phi(t_j, t0)` are stored.
+- Any later value is reconstructed as `Phi(t,t0) Phi(t_j,t0)^-1
+  d[r;v]/dp_j(t_j)`.
+- `sensitivity(sol, t)` returns `[2n x p]` for all p declared parameters.
+- THE test: reconstruction of a closed bucket matches the same column carried
+  naively for the whole arc, to 1e-10.
+
+*What exists* (measured in 5a.3m, and read since):
+- `sensitivity` returns the carried columns, 6 x 3 for 12 declared parameters,
+  and nothing is stored at a bucket's close.
+- *Read, not measured:* the column forcing does not follow the schedule.
+  - `corePlanLayout` binds the carried columns to parameter ids `1..carried`.
+  - `propagate` gives each column the union of the windows of every parameter
+    the schedule reuses it for.
+  - `VariationalSource` forces column k with `Gp(:, k)` over that union.
+  - So a parameter beyond the first `carried` is never forced, and a reused
+    column is forced by its first parameter's partial in its later windows.
+  - `tSolution`'s fixture gives every bucket the same `Gp` columns, which is
+    why no test can see it.
+
+*The round that implements it* measures this first, builds the scheme to L3.3's
+text, and ships L3.3's tests: the reconstruction against naive carrying to
+1e-10, exactly zero before a bucket opens, and `cond(Phi)` growing about as t^2
+over a day.
+
+**D-184 RULING: `OutputTimes` AND `cond(Phi)` ARE IMPLEMENTED.**
+- **`OutputTimes`.** L6.1 says "evaluate the solution at these times", and L5
+  says the plan resolves them into "an interpolation request list". Today they
+  are range-checked and dropped (5a.3m). The round decides where the evaluated
+  states live on the Solution and records that before the code. It covers every
+  output policy, because a policy that discards the history is exactly when
+  output times matter.
+- **`cond(Phi)`.** L3.3 says to "report cond(Phi) in the diagnostics"; L6.2's
+  `report` and L10.3 step 8 list it; `Solution`'s help and theory section 5.1 say
+  it is recorded. Nothing computes it. The round computes it where L3.3 puts
+  it: at the Phi that is inverted, the boundary Phi of a closed bucket
+  included. It reports it in `Diagnostics` and `report()`.
+
+**D-185 THE CONSOLIDATION LIST.** Every item found open on 2026-09-15, by level,
+with its source. It is the work of the stage, and each item is a change of its
+own (one open PR at a time). *Read* marks an item found by reading and not yet
+measured.
+
+*Correctness and soundness*
+- **L3.3** - the sensitivities and their reconstruction (D-183), `cond(Phi)`
+  (D-184).
+- **L4 and L9.4 item 10** - *read:* the smoothness monitor cannot fire through
+  `propagate` or `altStormerCowell`. Both call `coreSmoothness(state.Aw, C)`
+  without the history it compares against, and with no history it always
+  answers "no discontinuity". So `gjToolbox:propagate:discontinuity` and
+  `Diagnostics.DiscontinuitiesFlagged` are dead, though `SmoothnessMonitor`
+  defaults to true.
+- **L5, L6** - `OutputTimes` (D-184).
+- **L5 and L9.5 item 7** - the plan prints `MemoryEstimate` as "peak memory"
+  without the stepper's buffer for the span in hand (5a.3m, D-178). L9.5 asks
+  for the measured peak against a stated bound.
+- **L4.7 and L10.3** - the restart overhead is 24 per cent at 15-minute
+  buckets against P-18's 15 (D-54). The cheaper starter D-54 names is L8.1.
+
+*The levels' own work*
+- **Acceptance gates.** L1 to L10, each run and recorded with measured numbers
+  against its gate text. The L6 gate's Koblick cross-validation has never been
+  run, and it is L9.6's `tExternal`.
+- **L1** - D-85's ninth `coeffVerify` property for the ordinate rows. D-31's
+  exactness check above order 10 on the Lagrange basis. Section 11.5's
+  "generator not yet written" is stale.
+- **L3.3** - Phi against central finite differences to 8 digits; today
+  `tGjPropagate` asserts RelTol 1e-6.
+- **L4** - D-109's `tStep` MEX-ceiling column; D-100's structural lint rule.
+- **L8.1** `altRkn1210`. Deferred by D-91 because its coefficients could not be
+  sourced from that environment. **The source is the blocker**, and the round
+  starts by obtaining the published RKN12(10)17M coefficients.
+- **L8.3** - the variational columns and the two-body symplecticity test to
+  1e-14 that needs them (D-96, item 1). Step control has no embedded estimate
+  to use (D-96, item 2), so the round decides an estimator or records the
+  requirement as unmeetable. D-98's two bands are also open.
+- **L8.4** `altMcpi`, including `Parallel = "nodes"`, which `Options` does not
+  accept today.
+- **L8 gate** - drop-in substitutability and crossovers measured.
+- **L9** - all six components: fixtures and the tolerance registry, coefficient
+  properties, contracts (identifiers both ways, shapes at m = 1 and 13,
+  substitutability, the mock's call contract, contraction), precision,
+  performance with `resources/perfBaseline.mat`, and regression and external
+  (a frozen LEO arc, STM and stm+params fixtures, Koblick GJ8). Plus coverage
+  of at least 90 per cent, the mirror's Kepler round trip under Windows Python
+  (D-144), and the `Full` tier on CI (not dispatched since D-149).
+- **L10.1** - help audit:
+  - `Grid`'s TimeZone "TAI" text and failing example;
+  - `mustBeDynamics`'s pre-L3 text and throwing example;
+  - 17 of 62 EXAMPLE blocks that do not run;
+  - `gjToolbox:dynamics:noGradient` undocumented;
+  - `Contents.m` missing;
+  - units on every INPUTS and OUTPUTS entry.
+- **L10.2** - the ten topic pages, DynamicsLifecycle first, under D-18's
+  format.
+- **L10.3** - `tJ2ReferenceArc` and its example.
+- **L10.4** - theory section 9's public-surface table; `CHANGELOG.md`, whose
+  `[Unreleased]` holds only L0; `doc/benchmarks.md`.
+- **L10.5** - as D-182 leaves it.
+
+*The record and the repository*
+- Section 6's stale rows: L8's "local verdict owed" and the D-142 row's "not
+  yet merged". No rows exist for #38 and #40 to #47.
+- Section 7's checklist, which is unticked.
+- D-36 to D-40, which are absent from this document.
+- The two `## 4.` headings.
+- Section 12's repository name.
+- README's status block and its "Verification status" paragraph, which says
+  MATLAB is unavailable. They break CLAUDE.md rule 6.
+
+*New, and therefore L11 or dropped* - see D-181, rules 3 and 4.
+
+**D-186 THE STACK LOST TWO PULL REQUESTS, AND NO PULL REQUEST IS STACKED AGAIN.
+EVERY ONE TARGETS `main`.**
+
+*What happened, 2026-09-15.*
+- #44 targeted `main`. #45, #46 and #47 each targeted the previous one's branch.
+- #44 was merged and its branch deleted. **GitHub closed #45 unmerged** rather
+  than retargeting it.
+- #46 was merged into its own base, `claude/batch-budget` (commit `9cd7758`), not
+  into `main`. Its branch was deleted, and **#47 was closed unmerged** as well.
+- So `main` held #43 and #44, while #45, #46 and #47 - green on both tiers and
+  recorded - existed only on branches.
+- Nothing was lost. The local `claude/output-selection` at `345e8be` holds all
+  three as verified.
+  - Merged into `main` at `25be796` in a detached worktree, it merged cleanly;
+    the result's tree equalled the branch and `make_manifest.py --check` passed.
+  - So did this branch.
+
+*The rule.*
+1. **A pull request targets `main`**, never another pull request's branch.
+2. **When work depends on an unmerged pull request, its branch contains that
+   pull request's commits and still targets `main`.** Merging the earlier one
+   first shrinks the later one's diff and cannot close it.
+3. **The three are restored as one pull request** from `claude/output-selection`
+   at `345e8be`, unchanged. Their records, D-169 to D-180, stand as written.
+   Each speaks of its old number, and the new pull request points back at them.
+
+**WHAT THE NEXT SESSION COULD BE WRONG FOR NOT READING.**
+- **Do not start anything in L11**, and do not add functionality that is not in
+  D-185, until the consolidation stage is recorded as done.
+- **No `.mltbx`.** `buildtool package` is removed in the L10.5 round. Until then
+  it exists and must not be used as a gate.
+- **Stack nothing.** Every pull request targets `main` (D-186).
+- **The sensitivities are not trustworthy** for a parameter whose column is
+  reused, and not for any parameter beyond the first `carried` (D-183, read).
+  Nothing downstream should rely on them before that round.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a
@@ -7960,6 +8214,8 @@ merged, and `make_manifest.py --check` passed at every step.
 
 ## 6. Progress tracker
 
+**CONSOLIDATION STAGE (D-181, 2026-09-15).** A ☑ below for L1 to L7 means built and green, on CI and since D-132 on the local tier. It does NOT mean the level's ACCEPTANCE GATE was run and recorded with measured numbers: only L0's was (5a.1). Recording L1 to L10's gates, finalising L8 to L10 and the list in D-185 is the consolidation stage. L11 waits for it.
+
 | Level | Name | Components | Status |
 |---|---|---|---|
 | **L0** | Foundation | 01, 02, 03, 04 | ☑ **DONE** · `run_gjToolbox` GREEN on R2026a/Linux, 2026-08-01: 101/101, 0 failed, 0 incomplete, 2.18 s, manifest and static checks clean, warning inventory empty · see §5a |
@@ -7973,6 +8229,7 @@ merged, and `make_manifest.py --check` passed at every step.
 | **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 MERGED 2026-09-12** (green both CI tiers, 710 / 710 and 725 / 725; the local MATLAB verdict stays owed) · **L8.3 round A GREEN on CI 2026-09-13, both tiers: 724 / 724 default and 739 / 739 `Full`**, the Gauss-Legendre tableau: `gjToolbox.irkData`, `irkTables`, `irkStageRange`, tIrkTables 14 tests, derivation in `tools/python/irk_reference.py` · decisions D-87 to D-94 · **L8.3 round B BUILT 2026-09-13, MATLAB verdict OWED**: `gjToolbox.altIrkGauss` + tIrkGauss (24 tests), mirror `tools/python/gj_irk_mirror.py` 9/9 and the whole mirror suite 135/135, `gjToolbox.Solution` taught its third formulation · decisions D-96 to D-98 · **GREEN on CI 2026-09-13, default tier: `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`** on commit `a7b3d2e`, run 34780888267 - tIrkGauss 23/23, LOADED 34 of 34, WARNINGS none, MANIFEST OK, STATIC OK. **The count was predicted at 747 in writing before the run and came back 747.** The **`Full` tier's first dispatch (run 34781126758, same commit) was RED on one test** - the perf row's band compared arc totals where the claim it transcribed is per step, D-99; the integrator's cost measured exactly the 31 per step D-97 recorded - fixed, and the FIX ITSELF did not compile (D-100: an unbracketed two-literal `sprintf` format, caught by the load guard rather than by a total) - then a per-interval divisor where the claim is per step (D-101); the ratio now derives both step counts from `ForceEvals.byPhase` rather than from the fixture's N · **BOTH TIERS GREEN ON CI 2026-09-13 on commit `f690c0a`, and both reconciled with the prediction**: default `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`, 92.90 s, empty failure digest (run 34782335100); `Full` **763 / 763**, summed over the per-class table's 34 classes with every row at 0 failed and 0 incomplete, `tIrkGauss 24/24` in 3.70 s and `WARNING INVENTORY: none` (run 34782335694) · **the local MATLAB verdict stays owed, and with it the two bands D-98 leaves at the requirement rather than at the mirror's measurement** · L8.1 `altRkn1210` (deferred, D-91) and L8.4 `altMcpi` remain |
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ◐ **L9.5 work-precision GREEN on CI 2026-09-11 (677 / 677), the rest waits on L8** · `gjToolbox.workPrecision` + tWorkPrecision 21 tests, `buildtool bench` is live · decisions D-80, D-81 · the other five components need the alternative integrators they compare against |
 | **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |
+| **L11** | Deferred extensions | L11.1 to L11.5 | ☐ **not to be started before the consolidation stage is done** (D-181) · Solution.plot, invariant auto-selection, stm/sensitivity between nodes, the native binding's refused cases, events for the two alternatives |
 | **#31.4** | The native binding | - | ☑ **GREEN on BOTH CI tiers AND BOTH LOCAL TIERS 2026-09-14 on `371b0ac`, D-145 and D-147**: CI default `787 / 787` (run 34895623820) and `Full` `803 / 803` (run 34895661530); local default `787 / 787` and `Full` `803 / 803`; all four `gate : GREEN` and all four predicted exactly (D-144); 35 of 35 classes, 226 files · decisions D-132 to D-147 (§5a.3i) · `Binding = "native"` steps every span of a run in C, per run and never per span (D-134); the C step reports the predictor-corrector gap and the contraction factor (D-135); the budget is charged with what the kernel spent (D-136); `Plan.Engine` (D-137); Encke, variational, `OutputFcn`, `"auto"` and a finite `Budget` ceiling refused by name · `gjToolbox.coreStepNative`, `tests/nativeJ2Source.m`, `tNative` 9 -> 22 · every new check fault-injected, and the unbuilt branches run for the first time anywhere (D-143) · **the first local verdict since `c339f50`, on `main` `ec3b112` before the round: `773 / 773` and `789 / 789` (D-132)** · the ulp band from 8 to 2 on an association experiment, holding at 1.00 on both machines (D-141, D-147) · **`doc/theory.pdf` built through `buildtool doc` with a real `pdflatex` for the first time, D-105 discharged (D-146)** · **findings, not fixed here: `propagate` locates events only in the last step of each segment (D-142); `.gitignore` trailing comments disable six patterns (D-147); the mirror's Kepler round trip fails under Windows Python (D-144)** · still owed: the `tStep` MEX-ceiling column (D-109, five observations), the D-100 lint rule |
 | **D-142** | Events over the whole arc | - | ☑ **GREEN on BOTH CI tiers AND BOTH LOCAL TIERS 2026-09-15 on `ddca67c`, D-156**: CI default `792 / 792` (run 34939669030) and `Full` `808 / 808` (run 34939727368); local default `792 / 792` and `Full` `808 / 808`; all four `gate : GREEN` and all four predicted exactly (D-155); 35 of 35 classes, 226 files · decisions D-152 to D-156 (§5a.3k), PR #39, **not yet merged** · `propagate` examines every interval of the reported arc - startup, stepped spans, restart stencils - once per node and identically for both engines (D-153); a terminal event ends the run at the node closing its step, the span stepped again and charged (D-154) · `coreEvents` scan form, `tEvents` 7 -> 12 · every new test fails on `main`, and eight planted defects each fire, one of them only after its test was strengthened (D-155) · events cost x1.03 on the MATLAB engine and x1.63 on the native one, one day at 60 s (D-155) |
 | **#31.3** | The comparison instrument | - | ☑ **GREEN on BOTH CI tiers 2026-09-14 on `04237c0`, D-129, and again on `2f5678e` after the band moved, D-131**: default `773 / 773`, `Full` `789 / 789`, all four predicted exactly; merged as #36 · the gate reports the kernel and does not demand it (D-122); one J2 test model in `csrc/gj_model.h` (D-123); `gj_stepper('model')` returns the entry struct (D-124) and `'accel'` evaluates one (D-125); `gjToolbox.nativeState`, the one place the ring conventions meet (D-126); what the comparison may claim (D-127) · the first run counted 773 and was NOT green, on a leaked warning identifier (D-128) · **the two kernels agree to 1.00 ulp over 200 steps, and the band went from 64 to 8 (D-130)** · the local MATLAB verdict stayed owed until D-132 · *this row was missing from the tracker until round 4 added it* |

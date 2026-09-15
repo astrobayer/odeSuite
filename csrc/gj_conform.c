@@ -13,15 +13,17 @@
  *              gj_check.c and prints the same three outputs; the mirror
  *              requires them to be identical. The contract adds an
  *              indirection and no arithmetic, and that is the claim.
- *   state      The whole committed state - node, R, V and both summed
- *              accumulators with their compensations - so that an arc which
- *              died mid-step can be compared against one that did not.
+ *   state      The whole committed state - node, R, V, both summed
+ *              accumulators with their compensations, and the gap and theta
+ *              the last step measured - so that an arc which died mid-step
+ *              can be compared against one that did not.
  *   arc        The same steps taken by gj_arc_run instead of by a loop
- *              written here, printing the state block, the evaluation count
- *              and the last history row. The driver must reach the identical
- *              state, bit for bit: it walks nodes and copies a history, and
- *              a driver that did arithmetic of its own would be a third
- *              place for the answer to come from.
+ *              written here, printing the state block, the evaluation count,
+ *              the last history row, the last gap filed in the history and
+ *              the worst theta the report kept. The driver must reach the
+ *              identical state, bit for bit: it walks nodes and copies a
+ *              history, and a driver that did arithmetic of its own would be
+ *              a third place for the answer to come from.
  *   arcfail    The same, against a model that refuses, so that what the
  *              driver REPORTS is checked and not only what it returns.
  *   domain     A model that CANNOT evaluate says so and is heard. The status
@@ -130,6 +132,10 @@ static void print_state(const gj_state *st, int nm)
     for (i = 0; i < nm; ++i) { printf("%.17g\n", st->sHalfComp[i]); }
     for (i = 0; i < nm; ++i) { printf("%.17g\n", st->S[i]); }
     for (i = 0; i < nm; ++i) { printf("%.17g\n", st->SComp[i]); }
+    /* What the last committed step MEASURED is committed with it (D-135),
+     * so atomicity is a claim about these two as well. */
+    printf("%.17g\n", st->gap);
+    printf("%.17g\n", st->theta);
 }
 
 static double take(void)
@@ -194,15 +200,16 @@ static int run_arc(gj_state *st, const gj_native_entry *entry, long steps,
 {
     gj_arc_spec spec;
     gj_arc_report report;
-    double *histR, *histV, *histA;
+    double *histR, *histV, *histA, *histGap;
     int i, status;
 
     histR = (double *)malloc((size_t)steps * (size_t)nm * sizeof(double));
     histV = (double *)malloc((size_t)steps * (size_t)nm * sizeof(double));
     histA = (double *)malloc((size_t)steps * (size_t)nm * sizeof(double));
-    if (histR == NULL || histV == NULL || histA == NULL) {
+    histGap = (double *)malloc((size_t)steps * sizeof(double));
+    if (histR == NULL || histV == NULL || histA == NULL || histGap == NULL) {
         fprintf(stderr, "gj_conform: out of memory for the history\n");
-        free(histR); free(histV); free(histA);
+        free(histR); free(histV); free(histA); free(histGap);
         return 2;
     }
 
@@ -213,6 +220,7 @@ static int run_arc(gj_state *st, const gj_native_entry *entry, long steps,
     spec.histR = histR;
     spec.histV = histV;
     spec.histA = histA;
+    spec.histGap = histGap;
 
     status = gj_arc_run(&spec, &report);
 
@@ -231,9 +239,13 @@ static int run_arc(gj_state *st, const gj_native_entry *entry, long steps,
          * invisible in every other number this harness prints. */
         for (i = 0; i < nm; ++i) { printf("%.17g\n", histR[last + (size_t)i]); }
         for (i = 0; i < nm; ++i) { printf("%.17g\n", histV[last + (size_t)i]); }
+        /* The last gap FILED against the last gap COMMITTED, for the same
+         * off-by-one reason, and the worst theta the report kept. */
+        printf("%.17g\n", histGap[report.steps_done - 1]);
+        printf("%.17g\n", report.theta);
     }
 
-    free(histR); free(histV); free(histA);
+    free(histR); free(histV); free(histA); free(histGap);
     return 0;
 }
 
@@ -273,6 +285,8 @@ int main(int argc, char **argv)
     nm = st.n * st.m;
     st.slot = 0;
     st.evals = 0;
+    st.gap = 0.0;
+    st.theta = 0.0;
 
     for (i = 0; i < st.M; ++i) { st.aPredict[i] = take(); }
     for (i = 0; i < st.M; ++i) { st.bPredictStep[i] = take(); }

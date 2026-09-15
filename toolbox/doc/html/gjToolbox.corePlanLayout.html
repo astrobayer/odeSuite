@@ -47,6 +47,14 @@
                                       its Breakpoints: wrong length, or
                                       a kind that is neither "restart"
                                       nor "interpolate".
+    gjToolbox:plan:native             DYN is bound natively and the run
+                                      asks for something the C arc cannot
+                                      honour: Variational other than
+                                      "none", an OutputFcn, CorrectorIters
+                                      "auto", or a Budget with a finite
+                                      MaxEvals. Raised before any force
+                                      evaluation, naming every one at
+                                      once (decision D-134).
     gjToolbox:plan:gradient           Variational without a gradient.
     gjToolbox:plan:outputTimes        An output time is outside the span.
     gjToolbox:plan:budget             The prediction exceeds
@@ -73,7 +81,15 @@
     THE BUDGET PREDICTION IS AN ARITHMETIC IDENTITY, not a fit: startup
     plus (1 + correctorIters) per step plus one startup per restart. It
     is checked against the measured count in tPlan, where P-46 asks for
-    five per cent.
+    five per cent. It is the same identity for both engines, because the
+    native step charges exactly what the MATLAB one does.
+
+    THE ENGINE IS DECIDED HERE, PER RUN AND NEVER PER SPAN: "native"
+    exactly when DYN's resolved binding is "native", "matlab" otherwise.
+    There is no fallback. A native run whose options need something only
+    the MATLAB kernel does is refused, not quietly stepped in MATLAB,
+    because a run whose engine depended on an option nobody connected to
+    it would be the thing a Plan exists to prevent (decision D-134).
 </pre>
 <h2>EXAMPLE</h2>
 <pre>    plan = gjToolbox.corePlanLayout(dyn, grid, opts);

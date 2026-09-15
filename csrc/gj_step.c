@@ -13,6 +13,7 @@
 
 #include "gj_step.h"
 
+#include <float.h>
 #include <math.h>
 
 /* One Neumaier accumulate. Neumaier rather than Kahan for the reason the
@@ -56,6 +57,8 @@ int gj_step(gj_state *st, gj_accel_fn accel, void *user, int iters)
     double sHalfNew[3 * 16] = {0}, sHalfCompNew[3 * 16] = {0};
     double SNew[3 * 16] = {0}, SCompNew[3 * 16] = {0};
     double savedOldest[3 * 16] = {0};
+    double Rpred[3 * 16] = {0}, Rlast[3 * 16] = {0};
+    double gap = 0.0, theta = 0.0, prev = 0.0;
     int i, it, charged = 0;
 
     /* The two summed recurrences, in the order the summed form defines:
@@ -90,6 +93,14 @@ int gj_step(gj_state *st, gj_accel_fn accel, void *user, int iters)
         Vp[i] = h * (sHalfVal[i] + contract(st, st->bPredictStep, i, 0));
     }
 
+    /* THE PREDICTOR IS KEPT, because both diagnostics are differences taken
+     * against it or against the iterate before (D-135). Copies and nothing
+     * else: no value the step goes on to use is touched. */
+    for (i = 0; i < nm; ++i) {
+        Rpred[i] = Rp[i];
+        Rlast[i] = Rp[i];
+    }
+
     const long node = st->node + 1;
     const double t = st->t0 + (double)node * h;
 
@@ -118,6 +129,35 @@ int gj_step(gj_state *st, gj_accel_fn accel, void *user, int iters)
             Rp[i] = h2 * (SVal[i] + contract(st, st->aCorrect, i, 1));
             Vp[i] = h * (s + contract(st, st->bCorrect, i, 1));
         }
+        /* THETA, UNDER DECISION D-58's RULE AND IN coreStep's ARITHMETIC.
+         * The ratio of successive corrector deltas is a contraction rate
+         * only while the iteration is still moving above roundoff; once the
+         * iterates agree to the last bit it is the ratio of one rounding to
+         * another, which read 8.6e304 before the rule existed. So a sample
+         * is taken from the second iterate on, and only while the previous
+         * delta exceeds 8 * eps * max|r|. Every operation here - fabs, the
+         * subtraction, the maxima, one multiply and one divide - is exactly
+         * rounded, so from the same iterates it is coreStep's number and not
+         * a close one. Under PECE there is no second iterate and this block
+         * does not run. */
+        if (iters > 1) {
+            double delta = 0.0, rmax = 0.0;
+            for (i = 0; i < nm; ++i) {
+                const double d = fabs(Rp[i] - Rlast[i]);
+                const double a = fabs(Rp[i]);
+                if (d > delta) { delta = d; }
+                if (a > rmax) { rmax = a; }
+                Rlast[i] = Rp[i];
+            }
+            if (it > 0) {
+                const double floorR =
+                    (8.0 * DBL_EPSILON) * (rmax > DBL_MIN ? rmax : DBL_MIN);
+                if (prev > floorR && delta / prev > theta) {
+                    theta = delta / prev;
+                }
+            }
+            prev = delta;
+        }
         /* THE FINAL EVALUATE IS NOT OPTIONAL. PECE is predict, evaluate,
          * correct, EVALUATE: what enters the table is the acceleration at the
          * CORRECTED state. Storing the predictor's costs an order and looks
@@ -132,9 +172,22 @@ int gj_step(gj_state *st, gj_accel_fn accel, void *user, int iters)
         }
     }
 
+    /* THE GAP: max |r_corr - r_pred| over the block, the difference the
+     * Milne device is applied to. The constant is deliberately not applied
+     * here - gjToolbox.coreLte is its one authority, and maxing first loses
+     * nothing, because rounding a product is monotone and symmetric about
+     * zero, so max |fl(c*d)| is fl(|c| * max|d|) exactly. */
+    for (i = 0; i < nm; ++i) {
+        const double d = fabs(Rp[i] - Rpred[i]);
+        if (d > gap) { gap = d; }
+    }
+
     /* COMMITTED HERE AND NOWHERE EARLIER: the accumulators, the window, the
-     * state vector, the ring slot and the node all move together, so the
-     * kernel state is either wholly before this step or wholly after it. */
+     * state vector, the ring slot, the node and what the step measured all
+     * move together, so the kernel state is either wholly before this step
+     * or wholly after it. */
+    st->gap = gap;
+    st->theta = theta;
     for (i = 0; i < nm; ++i) {
         st->sHalf[i] = sHalfNew[i];
         st->sHalfComp[i] = sHalfCompNew[i];

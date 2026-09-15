@@ -80,7 +80,8 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, stages, opt)
 %     READ      Step, Epoch, CorrectorTol, OutputSelection, OutputFcn,
 %               MaxForceEvals.
 %     REFUSED   Events, Variational, Startup = "seeded", an Encke
-%               reference, breakpoints. Each errors; none is ignored.
+%               reference, breakpoints, a dynamics bound natively. Each
+%               errors; none is ignored.
 %     NOT READ  Order, CorrectorIters, MaxCorrectorIters,
 %               SmoothnessMonitor, EstimateError, Parallel, Verbose. They
 %               have no counterpart here and the reasons are in ACCURACY
@@ -107,7 +108,8 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, stages, opt)
 %                                       feature this method does not
 %                                       implement: events, variational
 %                                       columns, an Encke reference, a
-%                                       breakpoint or a seeded startup.
+%                                       breakpoint, a seeded startup, or a
+%                                       dynamics bound natively.
 %     gjToolbox:altIrkGauss:iterationMatrix
 %                                       I - h (A kron J) is not finite, so
 %                                       the model's gradient is not either;
@@ -397,6 +399,14 @@ end
 if height(plan.Breakpoints) > 0
     iUnsupported(sprintf("%d breakpoint(s)", height(plan.Breakpoints)), ...
         "crossing one needs gjToolbox.coreReseed, which rebuilds sums");
+end
+% THE PLAN SAYS WHAT STEPS THE ARC, and this file steps it in MATLAB
+% whatever the plan says. A stored Solution whose plan read "native" over a
+% collocation loop would be a record of something that did not run
+% (decision D-137).
+if plan.Engine == "native"
+    iUnsupported("the native stepping engine", ...
+        "csrc/gj_arc.c steps the summed multistep form, not collocation");
 end
 end
 

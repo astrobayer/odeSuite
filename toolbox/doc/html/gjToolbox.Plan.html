@@ -56,6 +56,15 @@
                                   .TotalBytes.
     Order         double [1 x 1]  The integration order.
     StartupMode   string [1 x 1]  "centred" | "onesided" | "seeded".
+    Engine        string [1 x 1]  "matlab" | "native": what steps the
+                                  arc. "native" means every stepping span
+                                  runs in C, through
+                                  gjToolbox.coreStepNative; the startup,
+                                  the reseeds and event location stay in
+                                  MATLAB either way. It is DECIDED here
+                                  and READ by gjToolbox.propagate, so the
+                                  engine a run pays for can be read before
+                                  it is paid for (decision D-137).
 </pre>
 <h2>METHODS</h2>
 <pre>    Plan     Constructor. INPUT fields struct [1x1] carrying every

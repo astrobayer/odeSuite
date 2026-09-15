@@ -45,6 +45,7 @@ int gj_arc_run(gj_arc_spec *spec, gj_arc_report *report)
     report->status = GJ_NATIVE_OK;
     report->fail_node = 0;
     report->fail_t = 0.0;
+    report->theta = 0.0;
 
     if (spec == NULL || report == NULL) {
         return GJ_NATIVE_EFAIL;
@@ -86,6 +87,15 @@ int gj_arc_run(gj_arc_spec *spec, gj_arc_report *report)
         }
         report->evals += charged;
         ++report->steps_done;
+
+        /* What the step measured, read AFTER it committed, so a history row
+         * and the state it belongs to cannot be a step apart. */
+        if (spec->histGap != NULL) {
+            spec->histGap[report->steps_done - 1] = st->gap;
+        }
+        if (st->theta > report->theta) {
+            report->theta = st->theta;
+        }
 
         if (spec->histR != NULL || spec->histV != NULL ||
             spec->histA != NULL) {

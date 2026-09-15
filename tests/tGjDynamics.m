@@ -294,38 +294,93 @@ classdef tGjDynamics < matlab.unittest.TestCase
             end
         end
 
-        function tNativeBindingIsRefusedUntilTheKernelExists(tc)
-            % [CONTRACT] Issue #31 round 1 publishes the contract; round 2
-            %   builds the stepper that consumes it. In between, asking for
-            %   the native path must REFUSE rather than quietly route
-            %   through MATLAB and hand back the interpreter's speed under
-            %   the native path's name (rule R4).
-            src = mockDynamicsSource(NativeEntry = iNativeEntry());
-            f = @() gjToolbox.Dynamics(src, Binding = "native");
-            tc.verifyError(f, 'gjToolbox:dynamics:binding');
-            try
-                f();
-            catch err
-                tc.verifyTrue(contains(err.message, 'well formed'), ...
-                    'the refusal does not say the entry was checked');
-                tc.verifyTrue(contains(err.message, 'round 2'), ...
-                    'the refusal does not say what is missing');
+        function tANativeBindingEvaluatesOnlyBetweenPrepareAndRelease(tc)
+            % [CONTRACT] The entry exists from prepare() until release().
+            %   The contract builds it in prepare() (D-140), so a native
+            %   evaluation before then has no address to follow, and after
+            %   release() the address points at freed memory. Both are a
+            %   refusal with a name - never a call through the pointer. In
+            %   between, the evaluation IS the entry's, bit for bit.
+            %   AND ON A TREE WITHOUT THE KERNEL the binding refuses at
+            %   construction (D-139), so a run that asked for C never
+            %   quietly steps in MATLAB.
+            if ~gjToolbox.nativeStepper("available")
+                tc.verifyError(@() gjToolbox.Dynamics(nativeJ2Source(), ...
+                    Binding = "native"), 'gjToolbox:native:notBuilt');
+                return
             end
+            r = [6878e3; 0; 100e3];
+            v = [0; 7613; 0];
+            dyn = gjToolbox.Dynamics(nativeJ2Source(), Binding = "native", ...
+                FiniteDifferenceFallback = false);
+            tc.verifyEqual(dyn.Binding, "native");
+            tc.verifyFalse(dyn.Fused);
+            tc.verifyError(@() dyn.accel(0, r, v), ...
+                'gjToolbox:dynamics:notPrepared', ...
+                'a native evaluation before prepare() was attempted');
+            ready = dyn.prepare(struct());
+            A = ready.accel(0, r, v);
+            tc.verifyEqual(A, gjToolbox.nativeStepper("accel", ...
+                ready.Source.NativeEntry, 0, r, v), ['the bound evaluation ' ...
+                'is not the entry''s']);
+            gone = ready.release();
+            tc.verifyError(@() gone.accel(0, r, v), ...
+                'gjToolbox:dynamics:notPrepared', ...
+                'a native evaluation after release() was attempted');
         end
 
-        function tNativeIsAKnownWordNotAnUnknownOne(tc)
+        function tAPreparedSourceWithoutAnEntryIsRefusedByName(tc)
             % [CONTRACT] The identifier is the toolbox's, not MATLAB's.
-            %   Leaving "native" out of the mustBeMember list would refuse
-            %   it with MATLAB:validators:mustBeMember, which tells the
-            %   reader the word is unknown. It is known, documented and
-            %   waiting on a kernel, and the error says which.
+            %   "native" is a documented word, so it is never refused with
+            %   MATLAB:validators:mustBeMember. A source that, once
+            %   prepared, publishes no NativeEntry is refused at prepare()
+            %   with gjToolbox:dynamics:binding - the one place its absence
+            %   means something (D-140) - and on an unbuilt tree the word is
+            %   refused at construction with the kernel's own identifier.
             src = mockDynamicsSource();
-            try
-                gjToolbox.Dynamics(src, Binding = "native");
-                tc.verifyFail('the native binding was accepted');
-            catch err
-                tc.verifyEqual(err.identifier, ...
-                    'gjToolbox:dynamics:binding');
+            if ~gjToolbox.nativeStepper("available")
+                tc.verifyError(@() gjToolbox.Dynamics(src, ...
+                    Binding = "native"), 'gjToolbox:native:notBuilt');
+                return
+            end
+            dyn = gjToolbox.Dynamics(src, Binding = "native", ...
+                FiniteDifferenceFallback = false);
+            tc.verifyError(@() dyn.prepare(struct()), ...
+                'gjToolbox:dynamics:binding', ['a prepared source without ' ...
+                'an entry was accepted for the native binding']);
+        end
+
+        function tChargeCountsByTheRuleAccelUses(tc)
+            % [CONTRACT] One CountMode rule for both ways of spending.
+            %   The native kernel's evaluations reach the Budget through
+            %   charge() (D-136). If charge() and accel() applied two rules,
+            %   a native run and a MATLAB run of one model would report
+            %   different costs for the same work under some CountMode, and
+            %   nobody would find out until the modes were compared. So each
+            %   mode is asserted against accel() itself, and then at a
+            %   width and count where the three modes all disagree.
+            src = mockDynamicsSource();
+            R = [7e6 7e6; 0 1; 0 2];
+            for mode = ["columns", "single", "none"]
+                byAccel = gjToolbox.Dynamics(src, CountMode = mode, ...
+                    FiniteDifferenceFallback = false);
+                byAccel = byAccel.prepare(struct());
+                byCharge = gjToolbox.Dynamics(src, CountMode = mode, ...
+                    FiniteDifferenceFallback = false);
+                byAccel.accel(0, R, R);
+                byCharge.charge(gjToolbox.Phase.Predictor, 1, 2);
+                tc.verifyEqual(byCharge.Budget.byPhase, ...
+                    byAccel.Budget.byPhase, sprintf(['charge() and accel() ' ...
+                    'disagree under CountMode "%s"'], mode));
+            end
+            want = struct('columns', 10, 'single', 5, 'none', 0);
+            for mode = ["columns", "single", "none"]
+                dyn = gjToolbox.Dynamics(src, CountMode = mode, ...
+                    FiniteDifferenceFallback = false);
+                dyn.charge("corrector", 5, 2);
+                tc.verifyEqual(dyn.Budget.byPhase.corrector, want.(mode), ...
+                    sprintf('five calls of two columns under "%s"', mode));
+                tc.verifyEqual(dyn.Budget.total, want.(mode));
             end
         end
 
@@ -391,9 +446,11 @@ classdef tGjDynamics < matlab.unittest.TestCase
 
         function tAMalformedEntryOutranksTheMissingKernel(tc)
             % [CONTRACT] Asking for "native" with a broken entry reports
-            %   the ENTRY. The missing kernel is this round's known state;
-            %   the malformed entry is the caller's actionable defect, and
-            %   reporting the known one first would bury it.
+            %   the ENTRY, in both worlds. A missing kernel is a property of
+            %   the machine; the malformed entry is the caller's actionable
+            %   defect, and reporting the machine first would bury it. The
+            %   pointer is fake and nothing dereferences it: the check runs
+            %   before the kernel is asked for (D-138, D-139).
             broken = iNativeEntry();
             broken.EntryPtr = uint64(0);
             src = mockDynamicsSource(NativeEntry = broken);
@@ -723,10 +780,11 @@ end
 % =========================================================================
 function entry = iNativeEntry()
 %INATIVEENTRY A conforming NativeEntry, for injecting defects into.
-%   THE POINTER IS FAKE AND NOTHING DEREFERENCES IT. Round 1 publishes the
-%   contract and validates declarations of it; the stepper that would follow
-%   the address is round 2. A test that needed a real address would need a
-%   MEX to make one, which is exactly the dependency this round avoids.
+%   THE POINTER IS FAKE AND NOTHING MAY DEREFERENCE IT. It is for the checks
+%   that run BEFORE any evaluation - checkNativeEntry and the refusals at
+%   construction - which hold on a tree without the kernel. A test that
+%   evaluates needs a real address and gets one from tests/nativeJ2Source.m;
+%   handing this one to the gateway would read somebody else's memory.
 entry = struct( ...
     'AbiVersion', gjToolbox.DynamicsSource.NativeAbiVersion, ...
     'EntryPtr', uint64(140737488355328), ...

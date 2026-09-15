@@ -36,6 +36,14 @@ function plan = corePlanLayout(dyn, grid, opts)
 %                                       its Breakpoints: wrong length, or
 %                                       a kind that is neither "restart"
 %                                       nor "interpolate".
+%     gjToolbox:plan:native             DYN is bound natively and the run
+%                                       asks for something the C arc cannot
+%                                       honour: Variational other than
+%                                       "none", an OutputFcn, CorrectorIters
+%                                       "auto", or a Budget with a finite
+%                                       MaxEvals. Raised before any force
+%                                       evaluation, naming every one at
+%                                       once (decision D-134).
 %     gjToolbox:plan:gradient           Variational without a gradient.
 %     gjToolbox:plan:outputTimes        An output time is outside the span.
 %     gjToolbox:plan:budget             The prediction exceeds
@@ -62,7 +70,15 @@ function plan = corePlanLayout(dyn, grid, opts)
 %     THE BUDGET PREDICTION IS AN ARITHMETIC IDENTITY, not a fit: startup
 %     plus (1 + correctorIters) per step plus one startup per restart. It
 %     is checked against the measured count in tPlan, where P-46 asks for
-%     five per cent.
+%     five per cent. It is the same identity for both engines, because the
+%     native step charges exactly what the MATLAB one does.
+%
+%     THE ENGINE IS DECIDED HERE, PER RUN AND NEVER PER SPAN: "native"
+%     exactly when DYN's resolved binding is "native", "matlab" otherwise.
+%     There is no fallback. A native run whose options need something only
+%     the MATLAB kernel does is refused, not quietly stepped in MATLAB,
+%     because a run whose engine depended on an option nobody connected to
+%     it would be the thing a Plan exists to prevent (decision D-134).
 %
 %   EXAMPLE
 %     plan = gjToolbox.corePlanLayout(dyn, grid, opts);
@@ -100,6 +116,13 @@ end
 
 % ---- breakpoints, with their origins -------------------------------------
 breaks = iBreakpoints(dyn, grid, opts);
+
+% ---- the engine, and what it cannot honour -------------------------------
+% BEFORE the gradient check, deliberately: a native run asking for the state
+% transition matrix is refused for being native, which is the defect, and
+% not for lacking a gradient, which would send the caller to fix the wrong
+% thing.
+engine = iEngine(dyn, opts);
 
 % ---- columns and the activation schedule ---------------------------------
 if opts.Variational ~= "none" && ~dyn.HasGradient
@@ -140,7 +163,63 @@ plan = gjToolbox.Plan(struct( ...
     'BudgetEstimate', budget, ...
     'MemoryEstimate', memory, ...
     'Order', opts.Order, ...
-    'StartupMode', opts.Startup));
+    'StartupMode', opts.Startup, ...
+    'Engine', engine));
+end
+
+% =========================================================================
+function engine = iEngine(dyn, opts)
+%IENGINE "native" or "matlab", with every refusal the native arc owes.
+%   ALL OF THEM AT ONCE. A caller who removed an OutputFcn only to be told
+%   about the Budget ceiling on the next attempt would pay for the plan twice
+%   to learn what one message could have said.
+if dyn.Binding ~= "native"
+    engine = "matlab";
+    return
+end
+why = strings(0, 1);
+if opts.Variational ~= "none"
+    why(end + 1) = sprintf(['Variational = "%s": the transition columns ' ...
+        'are advanced with the gradient inside gjToolbox.modelVariational, ' ...
+        'in MATLAB, and csrc/gj_native.h has no gradient'], opts.Variational);
+end
+if ~isempty(opts.OutputFcn)
+    why(end + 1) = ['an OutputFcn: it is one MATLAB call per step, the ' ...
+        'round trip decision D-74 measured as costing more than the port ' ...
+        'saves'];
+end
+if (isstring(opts.CorrectorIters) || ischar(opts.CorrectorIters)) && ...
+        strcmpi(string(opts.CorrectorIters), "auto")
+    why(end + 1) = ['CorrectorIters = "auto": it decides inside the step ' ...
+        'whether to iterate again, and the C arc takes a fixed count - ' ...
+        'give 1 for PECE or 2 for PECEC'];
+end
+if isfinite(dyn.Budget.MaxEvals)
+    why(end + 1) = sprintf(['a Budget ceiling of %g: it is enforced per ' ...
+        'evaluation and a native span is charged when it returns, so it ' ...
+        'would be checked after it had been spent - Options.MaxForceEvals ' ...
+        'is checked by this plan before anything is spent'], ...
+        dyn.Budget.MaxEvals);
+end
+if ~isempty(why)
+    error('gjToolbox:plan:native', ...
+        ['%s is bound natively, and the native stepping engine cannot ' ...
+         'honour %s. The run has not started. Remove %s, or build the ' ...
+         'dynamics with Binding = "auto" to step this run in MATLAB.'], ...
+        class(dyn.Source), strjoin(why, "; nor "), ...
+        iTernary(numel(why) == 1, "it", "them"));
+end
+engine = "native";
+end
+
+% =========================================================================
+function out = iTernary(condition, a, b)
+%ITERNARY A readable inline choice, for message text only.
+if condition
+    out = a;
+else
+    out = b;
+end
 end
 
 % =========================================================================

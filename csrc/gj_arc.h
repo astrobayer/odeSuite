@@ -42,6 +42,12 @@ typedef struct {
     double *histR;
     double *histV;
     double *histA;
+
+    /* One double per step: the predictor-corrector gap that step committed
+     * (gj_state.gap), or NULL. It is a history and not a running maximum
+     * because the MATLAB kernel reports a MEAN as well as a maximum, and a
+     * mean formed here would be a second summation of it (D-135). */
+    double *histGap;
 } gj_arc_spec;
 
 /* What the arc did, including when it did not finish. THE COUNT AND THE
@@ -53,6 +59,8 @@ typedef struct {
     int status;       /* GJ_NATIVE_OK, or what the model said */
     long fail_node;   /* the node the failing step would have produced */
     double fail_t;    /* and its time, so the model can be asked about it */
+    double theta;     /* the worst contraction factor over the committed
+                         steps, 0 when none was sampled (always, under PECE) */
 } gj_arc_report;
 
 /* Run the arc. Returns the status, which is also in the report; the return

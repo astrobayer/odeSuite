@@ -48,9 +48,10 @@
   anything at all.
 
   WHAT IT REFUSES, rather than ignoring. Events, variational columns, an
-  Encke reference, breakpoints and a seeded startup are all features of
-  gjToolbox.propagate that this file does not implement. It errors on each
-  of them; it never accepts one and integrates something else.
+  Encke reference, breakpoints, a seeded startup and the native stepping
+  engine are all features of gjToolbox.propagate that this file does not
+  implement. It errors on each of them; it never accepts one and
+  integrates something else.
 </pre>
 <h2>SYNTAX</h2>
 <pre>    sol = gjToolbox.altStormerCowell(dyn, tspan, r0, v0)
@@ -87,8 +88,9 @@
                                             a feature this formulation
                                             does not implement: events,
                                             variational columns, an Encke
-                                            reference, a breakpoint, or a
-                                            seeded startup. The message
+                                            reference, a breakpoint, a
+                                            seeded startup, or a dynamics
+                                            bound natively. The message
                                             names which, and says to use
                                             gjToolbox.propagate.
     Every identifier gjToolbox.corePlan, gjToolbox.coeffTables and
@@ -135,9 +137,10 @@
 </pre>
 <h2>LIMITATIONS</h2>
 <pre>    No events, no variational columns, no Encke, no breakpoints, no
-    restart, and no local error estimate. Each is refused rather than
-    ignored. It is not a drop-in substitute for gjToolbox.propagate and is
-    deliberately excluded from the substitutability contract test.
+    restart, no native engine, and no local error estimate. Each is
+    refused rather than ignored. It is not a drop-in substitute for
+    gjToolbox.propagate and is deliberately excluded from the
+    substitutability contract test.
 </pre>
 <h2>EXAMPLE</h2>
 <pre>    mu = 3.986004418e14;

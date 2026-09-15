@@ -338,6 +338,20 @@ classdef tStormerCowell < matlab.unittest.TestCase
             tc.verifyError(@() gjToolbox.altStormerCowell(encke, [0 600], ...
                 r0, v0, gjToolbox.Options(Order = 8, Step = 60)), id, ...
                 'encke');
+            % THE NATIVE ENGINE, and in both worlds: where the kernel is
+            % built the plan says "native" and this formulation refuses it;
+            % where it is not, the binding refuses at construction and the
+            % plan is never made (D-137, D-139).
+            if gjToolbox.nativeStepper("available")
+                native = gjToolbox.Dynamics(nativeJ2Source(), ...
+                    Binding = "native", FiniteDifferenceFallback = false);
+                tc.verifyError(@() gjToolbox.altStormerCowell(native, ...
+                    [0 600], r0, v0, gjToolbox.Options(Order = 8, ...
+                    Step = 60)), id, 'the native engine');
+            else
+                tc.verifyError(@() gjToolbox.Dynamics(nativeJ2Source(), ...
+                    Binding = "native"), 'gjToolbox:native:notBuilt');
+            end
         end
 
         function tAStateSizeMismatchIsRefused(tc)

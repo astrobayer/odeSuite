@@ -19,6 +19,17 @@
  *                                      A REAL model is compiled by its own
  *                                      toolbox and hands its entry across
  *                                      through DynamicsSource.
+ *   e = gj_stepper('model', tEnd)      the same model, SERVED ONLY UP TO
+ *                                      t = tEnd: past it every evaluation
+ *                                      returns GJ_NATIVE_EDOMAIN, which is
+ *                                      what a real model does at the end of
+ *                                      its data. It is how a refusal INSIDE a
+ *                                      native span is exercised from MATLAB,
+ *                                      and it is stateless on purpose - the
+ *                                      contract says a model is called
+ *                                      repeatedly and out of order, so a
+ *                                      fixture that counted its calls would
+ *                                      be one no real model may be.
  *   A = gj_stepper('accel', e, t, R, V)   one evaluation of a native entry,
  *                                      from MATLAB. The comparison in tNative
  *                                      needs both kernels driven by the SAME
@@ -62,6 +73,32 @@
  * release(); this one has nothing to free. */
 static gj_native_entry g_model = {
     GJ_NATIVE_ABI_VERSION, 3, GJ_MAX_M, gj_model_j2, NULL
+};
+
+/* THE SERVED WINDOW, and why it is ONE static and not one per call. An entry
+ * must not move while it is in use, and a MATLAB caller holds its address in
+ * a uint64 the MEX cannot track; handing out a fresh allocation per call
+ * would need a release nobody would make. So the windowed fixture is one
+ * object, and asking for it again moves its end for every holder - which a
+ * test fixture may do and a real model must not. */
+typedef struct {
+    double served_until;
+} window_ctx;
+
+static window_ctx g_window = {0.0};
+
+static int windowed_j2(double t, const double *R, const double *V, double *A,
+                       int n, int m, void *user)
+{
+    const window_ctx *w = (const window_ctx *)user;
+    if (t > w->served_until) {
+        return GJ_NATIVE_EDOMAIN;
+    }
+    return gj_model_j2(t, R, V, A, n, m, NULL);
+}
+
+static gj_native_entry g_windowed = {
+    GJ_NATIVE_ABI_VERSION, 3, GJ_MAX_M, windowed_j2, &g_window
 };
 
 /* -------------------------------------------------------------- marshalling */
@@ -116,6 +153,8 @@ static void load_state(const mxArray *s, const mxArray *c, gj_state *st)
     st->node = (long)field_scalar(s, "node");
     st->slot = (int)field_scalar(s, "slot");
     st->evals = 0;
+    st->gap = 0.0;
+    st->theta = 0.0;
 
     if (st->n < 1 || st->m < 1 || st->M < 2 || st->M > GJ_MAX_M) {
         mexErrMsgIdAndTxt("gjToolbox:native:shape",
@@ -260,14 +299,14 @@ static void do_run(int nlhs, mxArray *plhs[], int nrhs,
     gj_arc_spec spec;
     gj_arc_report report;
     gj_state *st = &spec.state;
-    mxArray *histR, *histV, *histA, *out;
+    mxArray *histR, *histV, *histA, *histGap, *out;
     long steps;
     int iters, nm, status;
-    const char *fields[] = {"R", "V", "A", "State", "Report"};
+    const char *fields[] = {"R", "V", "A", "Gap", "State", "Report"};
     const char *stateFields[] = {"node", "slot", "R", "V", "sHalf",
                                  "sHalfComp", "S", "SComp", "Aw"};
     const char *reportFields[] = {"StepsDone", "Evals", "Status",
-                                  "FailNode", "FailTime"};
+                                  "FailNode", "FailTime", "Theta"};
     mxArray *stateOut, *reportOut;
 
     if (nrhs != 6) {
@@ -304,9 +343,11 @@ static void do_run(int nlhs, mxArray *plhs[], int nrhs,
     histR = mxCreateDoubleMatrix((mwSize)nm, (mwSize)steps, mxREAL);
     histV = mxCreateDoubleMatrix((mwSize)nm, (mwSize)steps, mxREAL);
     histA = mxCreateDoubleMatrix((mwSize)nm, (mwSize)steps, mxREAL);
+    histGap = mxCreateDoubleMatrix(1, (mwSize)steps, mxREAL);
     spec.histR = (double *)mxGetData(histR);
     spec.histV = (double *)mxGetData(histV);
     spec.histA = (double *)mxGetData(histA);
+    spec.histGap = (double *)mxGetData(histGap);
 
     status = gj_arc_run(&spec, &report);
     (void)status;   /* it is in the report, which is what the caller reads */
@@ -322,7 +363,7 @@ static void do_run(int nlhs, mxArray *plhs[], int nrhs,
     mxSetField(stateOut, 0, "SComp", vector_out(st->SComp, nm));
     mxSetField(stateOut, 0, "Aw", vector_out(st->Aw, st->M * nm));
 
-    reportOut = mxCreateStructMatrix(1, 1, 5, reportFields);
+    reportOut = mxCreateStructMatrix(1, 1, 6, reportFields);
     mxSetField(reportOut, 0, "StepsDone",
                mxCreateDoubleScalar((double)report.steps_done));
     mxSetField(reportOut, 0, "Evals",
@@ -333,11 +374,14 @@ static void do_run(int nlhs, mxArray *plhs[], int nrhs,
                mxCreateDoubleScalar((double)report.fail_node));
     mxSetField(reportOut, 0, "FailTime",
                mxCreateDoubleScalar(report.fail_t));
+    mxSetField(reportOut, 0, "Theta",
+               mxCreateDoubleScalar(report.theta));
 
-    out = mxCreateStructMatrix(1, 1, 5, fields);
+    out = mxCreateStructMatrix(1, 1, 6, fields);
     mxSetField(out, 0, "R", histR);
     mxSetField(out, 0, "V", histV);
     mxSetField(out, 0, "A", histA);
+    mxSetField(out, 0, "Gap", histGap);
     mxSetField(out, 0, "State", stateOut);
     mxSetField(out, 0, "Report", reportOut);
 
@@ -350,7 +394,8 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 
     if (nrhs < 1 || !mxIsChar(prhs[0])) {
         mexErrMsgIdAndTxt("gjToolbox:native:usage",
-            "The first argument must be a command: 'model' or 'run'.");
+            "The first argument must be a command: 'model', 'accel' or "
+            "'run'.");
     }
     if (mxGetString(prhs[0], command, sizeof(command)) != 0) {
         mexErrMsgIdAndTxt("gjToolbox:native:usage",
@@ -360,21 +405,40 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     if (strcmp(command, "model") == 0) {
         /* THE FIXTURE IS THE REAL SHAPE, not a lookalike: exactly the four
          * fields DynamicsSource.checkNativeEntry demands, with every value
-         * read back out of g_model rather than written twice. A MATLAB caller
-         * spelling MaxColumns = 16 for itself would be a second authority for
-         * GJ_MAX_M (rule R1). */
+         * read back out of the entry rather than written twice. A MATLAB
+         * caller spelling MaxColumns = 16 for itself would be a second
+         * authority for GJ_MAX_M (rule R1). */
         const char *entryFields[] = {"AbiVersion", "EntryPtr", "StateSize",
                                      "MaxColumns"};
-        mxArray *e = mxCreateStructMatrix(1, 1, 4, entryFields);
-        mxArray *p = mxCreateNumericMatrix(1, 1, mxUINT64_CLASS, mxREAL);
-        *(uint64_T *)mxGetData(p) = (uint64_T)(uintptr_t)&g_model;
+        const gj_native_entry *model = &g_model;
+        mxArray *e, *p;
+        if (nrhs > 2) {
+            mexErrMsgIdAndTxt("gjToolbox:native:usage",
+                "gj_stepper('model') takes at most one argument, the time "
+                "the model is served up to; got %d.", nrhs - 1);
+        }
+        if (nrhs == 2) {
+            if (!mxIsDouble(prhs[1]) || mxIsComplex(prhs[1]) ||
+                    mxGetNumberOfElements(prhs[1]) != 1 ||
+                    mxIsNaN(mxGetScalar(prhs[1]))) {
+                mexErrMsgIdAndTxt("gjToolbox:native:usage",
+                    "The served-until time must be a real double scalar and "
+                    "not NaN; a NaN would compare false against every t and "
+                    "refuse nothing, silently.");
+            }
+            g_window.served_until = mxGetScalar(prhs[1]);
+            model = &g_windowed;
+        }
+        e = mxCreateStructMatrix(1, 1, 4, entryFields);
+        p = mxCreateNumericMatrix(1, 1, mxUINT64_CLASS, mxREAL);
+        *(uint64_T *)mxGetData(p) = (uint64_T)(uintptr_t)model;
         mxSetField(e, 0, "AbiVersion",
-                   mxCreateDoubleScalar((double)g_model.abi_version));
+                   mxCreateDoubleScalar((double)model->abi_version));
         mxSetField(e, 0, "EntryPtr", p);
         mxSetField(e, 0, "StateSize",
-                   mxCreateDoubleScalar((double)g_model.n));
+                   mxCreateDoubleScalar((double)model->n));
         mxSetField(e, 0, "MaxColumns",
-                   mxCreateDoubleScalar((double)g_model.m_max));
+                   mxCreateDoubleScalar((double)model->m_max));
         plhs[0] = e;
         return;
     }

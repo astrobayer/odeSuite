@@ -35,13 +35,11 @@ classdef Grid
 %   back measured from the start of the arc, while the force-model contract
 %   and the next arc measured from the epoch.
 %
-%   ONE GRID IS ONE STEP SIZE. A run with several step sizes would be a
-%   SEQUENCE of grids, not one grid with a Step column, and the planner
-%   builds no such sequence: it refuses a schedule whose step changes inside
-%   the span (decision D-172). The Segments table here partitions the node
-%   range at the BREAKPOINTS - the places the difference table must restart
-%   - which is a different question from the step size and the only one a
-%   fixed-step kernel has to answer.
+%   ONE GRID IS ONE STEP SIZE, AND A RUN IS ONE STEP SIZE: gjToolbox.Options
+%   accepts Step only as a single number (decision D-175). The Segments
+%   table here partitions the node range at the BREAKPOINTS - the places the
+%   difference table must restart - which is a different question from the
+%   step size and the only one a fixed-step kernel has to answer.
 %
 %   SYNTAX
 %     g = gjToolbox.Grid(epoch, h, N)

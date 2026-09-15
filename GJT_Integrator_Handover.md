@@ -7426,7 +7426,7 @@ with `gjToolbox:budget:exceeded` and the batch's warning.
 
 ---
 
-## 5a.3q A STEP SCHEDULE, D-172 to D-175
+## 5a.3q A STEP SCHEDULE, D-172 to D-176
 ## *(2026-09-15)*
 
 *This fixes the owed finding of 5a.3m that an `[S x 2]` `Options.Step` schedule
@@ -7616,6 +7616,40 @@ removed. `tGjOptions.tABadlyShapedStepScheduleIsRefused` becomes
 `tAStepIsOneStepSize`: a row, a column, a schedule, an open schedule and an empty
 `Step` are each refused, and positive and negative scalars are accepted. It is
 run against the unchanged code first.
+
+**D-176 WHAT WAS BUILT FOR THE RULING, WHAT THE TEST WAS SHOWN TO CATCH, AND THE
+COUNT, WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
+
+*Built.*
+- `Options.validate` accepts `Step` only when it is numeric, scalar, real,
+  finite and nonzero, and raises `gjToolbox:options:step` otherwise, with a
+  message saying a run is one step size. `firstStep`, `segmentTable` and
+  `iSchedule` are removed.
+- `corePlanGrid` builds the grid with `opts.Step`. `iStepOverSpan` and the
+  `gjToolbox:plan:stepSchedule` entry are removed, and its ALGORITHM paragraph
+  says one grid is one step size.
+- `corePlan` is byte-identical to its state before D-173, and so is its
+  reference page.
+- The help of `Options` and `Grid` says it too. The four reference pages were
+  regenerated (`make_doc_html.py --check`: 64 pages, 0 findings).
+- `tPlan` is byte-identical to its state before D-173. `tGjOptions` loses
+  `tSegmentTableAndFirstStep`, and D-173's test becomes `tAStepIsOneStepSize`.
+
+**Fault-injected, both ways**, on `tGjOptions` and `tPlan` whole (28 tests):
+- *Against the unchanged code* (`c5abc38`): 1 of 28 fails, the new test. A row,
+  a schedule and an open schedule were accepted.
+- *On the finished code with `isscalar` replaced by "not empty"*: 1 of 28, the
+  same test. `Options.m` was restored and compared byte for byte afterwards.
+- *The finished code*: 0 of 28.
+
+*Static, on Tier A:* manifest, `doc_sync`, `sync_header` and the help-page check
+all clean.
+
+**Predicted before the gate:** `810 - 2 - 1 =` **807** default and
+`826 - 3 =` **823** `Full`. `tPlan`'s two schedule tests and
+`tSegmentTableAndFirstStep` go; the renamed test replaces D-173's one for one.
+35 of 35 classes; **226 files**; `TestRepository` **39** and the mirror suite
+**159**, both unchanged.
 
 ---
 

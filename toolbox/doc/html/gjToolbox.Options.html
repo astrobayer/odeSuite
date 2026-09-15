@@ -49,15 +49,12 @@
 <pre>                                     EXACT FOR; the global convergence
                                      order is Order+2. See
                                      gjToolbox.coreStep.
-    Step               double  (60)  h in seconds, or an [S x 2] array of
-                                     [h, segmentEndTime]. May be negative.
-                                     Row i governs the steps after row
-                                     i-1's end time, up to and including
-                                     its own, on the axis tspan is written
-                                     on; only the last row may end at Inf.
-                                     A RUN IS ONE STEP SIZE: a schedule
-                                     whose step changes inside the span is
-                                     refused at planning (decision D-172).
+    Step               double  (60)  h in seconds, ONE real, finite,
+                                     nonzero number; negative for a
+                                     backward arc. A RUN IS ONE STEP SIZE
+                                     (decision D-175): a row, a column or
+                                     an [h, segmentEndTime] schedule is
+                                     refused.
     Epoch              (NaT)         datetime (unzoned TAI), a scalar or
                                      two-part TAI MJD, or NaT for an arc
                                      with no absolute epoch.
@@ -108,10 +105,6 @@
 <h2>METHODS</h2>
 <pre>    Options           Constructor. INPUTS an optional gjToolbox.Options to
                       copy from, then name-value pairs. OUTPUT opt.
-    firstStep         The scalar h of the first segment. INPUTS none.
-                      OUTPUT h double [1x1].
-    segmentTable      The step schedule as an [S x 2] array. INPUTS none.
-                      OUTPUT t double [S x 2].
     epochDatetime     The epoch as an unzoned TAI datetime. INPUTS none.
                       OUTPUT dt datetime [1x1], NaT when there is none.
     correctorEstimate The expected corrector evaluations per step, for the
@@ -120,11 +113,9 @@
 </pre>
 <h2>ERRORS</h2>
 <pre>    gjToolbox:options:order      Order is outside 2..14 or not an integer.
-    gjToolbox:options:step       Step is zero, non-finite, or a badly
-                                 shaped segment table: steps of both
-                                 signs, or end times that are NaN, not
-                                 strictly ordered in the direction of the
-                                 step, or infinite before the last row.
+    gjToolbox:options:step       Step is not one real, finite, nonzero
+                                 number: zero, NaN, Inf, empty, complex,
+                                 or more than one element.
     gjToolbox:options:value      A string-valued option is not one of its
                                  documented values.
     gjToolbox:options:epoch      Epoch is neither a datetime, a TAI MJD,

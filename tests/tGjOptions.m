@@ -70,16 +70,6 @@ classdef tGjOptions < matlab.unittest.TestCase
                 'the template was mutated, so Options is not a value class');
         end
 
-        function tSegmentTableAndFirstStep(tc)
-            % [UNIT] A scalar step and a segment schedule.
-            scalarStep = gjToolbox.Options(Step = 30);
-            tc.verifyEqual(scalarStep.firstStep(), 30);
-            tc.verifyEqual(scalarStep.segmentTable(), [30 Inf]);
-            segmented = gjToolbox.Options(Step = [5 1800; 30 Inf]);
-            tc.verifyEqual(segmented.firstStep(), 5);
-            tc.verifySize(segmented.segmentTable(), [2 2]);
-        end
-
         function tEpochForms(tc)
             % [UNIT] datetime, scalar MJD, two-part MJD and none.
             none = gjToolbox.Options();
@@ -144,26 +134,24 @@ classdef tGjOptions < matlab.unittest.TestCase
                 'gjToolbox:options:handle');
         end
 
-        function tABadlyShapedStepScheduleIsRefused(tc)
-            % [CONTRACT] What a schedule means on its own (D-172): row i
-            %   governs the steps after row i-1's end time, up to and
-            %   including its own. Each of these used to be accepted, and
-            %   then ignored with the rest of the schedule.
+        function tAStepIsOneStepSize(tc)
+            % [CONTRACT] One step size, by the owner's ruling (D-175): a
+            %   multi-row or multi-column Step is an error. Each of these
+            %   used to be accepted as an [S x 2] schedule, and the run went
+            %   at its first step without a word.
             bad = {
-                [60 3600; -30 7200]      % steps of both signs
-                [60 7200; 30 3600]       % end times out of order
-                [60 3600; 30 3600]       % a repeated end time
-                [60 NaN]                 % no end time at all
-                [60 Inf; 30 7200]        % an open row before the last
-                [-60 -3600; -30 -1800]   % backward steps, forward end times
+                [60 30]                  % a row
+                [60; 30]                 % a column
+                [60 3600; 30 7200]       % a schedule
+                [60 Inf]                 % an open one-row schedule
+                zeros(1, 0)              % no step at all
                 };
             for c = 1:numel(bad)
                 tc.verifyError(@() gjToolbox.Options(Step = bad{c}), ...
                     'gjToolbox:options:step', mat2str(bad{c}));
             end
-            for good = {[5 1800; 30 Inf], [-60 -3600; -30 -7200], ...
-                    [-60 -3600; -30 Inf]}
-                tc.verifyWarningFree(@() gjToolbox.Options(Step = good{1}));
+            for good = [60, -60, 0.5]
+                tc.verifyEqual(gjToolbox.Options(Step = good).Step, good);
             end
         end
 

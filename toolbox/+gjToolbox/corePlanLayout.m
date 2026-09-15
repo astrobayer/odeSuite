@@ -68,7 +68,9 @@ function plan = corePlanLayout(dyn, grid, opts)
 %     segment boundary.
 %
 %     THE BUDGET PREDICTION IS AN ARITHMETIC IDENTITY, not a fit: startup
-%     plus (1 + correctorIters) per step plus one startup per restart. It
+%     plus (1 + correctorIters) per step plus one startup per restart, and
+%     nothing for an "interpolate" boundary, which the driver carries at an
+%     unchanged step (decision D-163). It
 %     is checked against the measured count in tPlan, where P-46 asks for
 %     five per cent. It is the same identity for both engines, because the
 %     native step charges exactly what the MATLAB one does.
@@ -433,9 +435,12 @@ steps = grid.N - floor(order / 2) * (opts.Startup == "centred");
 predictor = steps;
 corrector = steps * iters;
 
+% AN "interpolate" BOUNDARY COSTS NOTHING, because at an unchanged step - and a
+% plan has one step - gjToolbox.propagate carries the table across it: the
+% interpolant through the stored nodes is the stored window. It used to be
+% priced at M, the cost of a reseed that is never run (decision D-163).
 restarts = sum(breaks.ReseedMode == "restart");
-interpolates = sum(breaks.ReseedMode == "interpolate");
-restartCost = restarts * startup + interpolates * M;
+restartCost = restarts * startup;
 
 budget = struct( ...
     'Startup', startup, ...

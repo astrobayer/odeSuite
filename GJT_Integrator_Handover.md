@@ -7006,11 +7006,11 @@ Tier A unless marked *read*.
 - `BreakpointKinds = "interpolate"` is accepted by the planner and budgeted, but
   `propagate` calls `coreReseed` without the `NewGrid` that mode requires.
   Measured: `gjToolbox:reseed:grid` after 337 force evaluations. That branch
-  would also reset `state.Node` to 0.
+  would also reset `state.Node` to 0. *(Fixed by D-163 and D-164, 5a.3n.)*
 - `propagate` pairs reseed modes with boundaries by position, after filtering
   and re-sorting. Measured on the plan: on a backward arc the two modes are
   swapped, and a breakpoint inside the centred startup shifts every later
-  pairing by one.
+  pairing by one. *(Fixed by D-163 and D-164, 5a.3n.)*
 - `stm` and `sensitivity` take the nearest node without saying so, and accept
   times outside the arc. Measured: `stm(0, 1829)` is bit-identical to
   `stm(0, 1800)`, and `stm(0, 1e6)` on a `[0 3600]` arc returns `stm(0, 3600)`.
@@ -7041,7 +7041,7 @@ Tier A unless marked *read*.
 
 ---
 
-## 5a.3n THE "interpolate" BREAKPOINT, D-163
+## 5a.3n THE "interpolate" BREAKPOINT, D-163 and D-164
 ## *(2026-09-15)*
 
 *This change fixes two of the owed findings of 5a.3m, in one change on purpose:
@@ -7121,6 +7121,57 @@ source's word for "this boundary is continuous".
 - `tPlan`'s budget identity is updated: an `"interpolate"` boundary is priced
   at 0, and the saving is the whole startup.
 - Every new test is run against the unchanged code first.
+
+**D-164 WHAT WAS BUILT, WHAT THE TESTS WERE SHOWN TO CATCH, AND THE COUNT,
+WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
+
+*Built.*
+- `propagate` looks each boundary's mode up by node, through `iModeAt`, which
+  returns `"restart"` only where the breakpoint at that node says so and
+  `"carry"` otherwise. A same-step `"interpolate"` therefore never reaches
+  `coreReseed`.
+- `corePlanLayout` prices an `"interpolate"` boundary at 0.
+- `coreReseed("interpolate")` refuses a `NewGrid` whose node 0 is not the
+  boundary on the same axis. Its step-change fixture in `tReseed` now builds
+  that grid with `Origin` at the boundary, and still passes.
+- Help text: `coreReseed` and `corePlanLayout`, both reference pages
+  regenerated on Tier A (`make_doc_html.py --check`: 0 findings), and theory
+  section 6's paragraph on what a breakpoint means. The PDF rebuilt through
+  WSL: 12 pages, no undefined reference.
+- `DynamicsSource`'s own text already said an `"interpolate"` boundary "costs
+  nothing". The implementation now agrees with it, and the frozen interface is
+  unchanged.
+
+*Three new tests, one updated.*
+- `tGjPropagate.tAnInterpolateBreakpointCostsNothingAndChangesNothing`.
+- `tGjPropagate.tEachBoundaryIsReseededTheWayItsBreakpointSays`: a backward arc
+  with breakpoints at -120, -1800 and -5400 s, of kinds interpolate, restart,
+  interpolate. The restart is read from where its startup's Runge-Kutta
+  half-steps fell.
+- `tReseed.tInterpolateRefusesAGridNotStartingAtTheBoundary`.
+- `tPlan.tTheCheaperReseedIsCheaperByExactlyOneStartup`, updated: the
+  interpolate boundary is priced at 0, and the saving is the 86.
+
+**Fault-injected, both ways.**
+- *The tests against the unchanged code* (`39aa36d`): all four behaviour
+  tests fail, each for the defect.
+  - Both `propagate` tests threw `gjToolbox:reseed:grid` at the boundary.
+  - `tPlan` read 9 where it wants 0.
+  - `coreReseed` accepted a grid starting at 0 for a boundary at 2400 s.
+  - The step-change test with its corrected grid passed.
+- *The finished code with one mechanism put back.* Four single injections,
+  each file restored and compared byte for byte afterwards:
+  - positional pairing, in its silent form with `"interpolate"` still carried:
+    1 of 5 fail (the boundary test);
+  - the budget pricing `"interpolate"` at M again: 2 of 5;
+  - the `NewGrid` precondition removed: 1 of 5;
+  - the driver handing `"interpolate"` to `coreReseed` again: 2 of 5 (both
+    `propagate` tests crash).
+- No injection went unseen.
+
+**Predicted before the gate:** `801 + 3 =` **804** default and `817 + 3 =`
+**820** `Full`; 35 of 35 classes; **226 files**; `TestRepository` **39** and
+the mirror suite **159**, both unchanged.
 
 ---
 

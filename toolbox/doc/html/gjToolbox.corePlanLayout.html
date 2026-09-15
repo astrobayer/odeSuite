@@ -79,7 +79,9 @@
     segment boundary.
 
     THE BUDGET PREDICTION IS AN ARITHMETIC IDENTITY, not a fit: startup
-    plus (1 + correctorIters) per step plus one startup per restart. It
+    plus (1 + correctorIters) per step plus one startup per restart, and
+    nothing for an "interpolate" boundary, which the driver carries at an
+    unchanged step (decision D-163). It
     is checked against the measured count in tPlan, where P-46 asks for
     five per cent. It is the same identity for both engines, because the
     native step charges exactly what the MATLAB one does.

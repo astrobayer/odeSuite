@@ -102,6 +102,50 @@ classdef tSolution < matlab.unittest.TestCase
             tc.verifyEqual(diff(joined.T), 60 * ones(120, 1), 'AbsTol', 0);
         end
 
+        function tStmAnswersAtStoredNodesAndRefusesOtherTimes(tc)
+            % [CONTRACT] No time gets another time's matrix (D-166).
+            %   stm used to read the stored row NEAREST each time: 1829 s
+            %   answered with the matrix of 1800 s, and 1e6 s on a one-hour
+            %   arc with the matrix of its last node, silently. At a stored
+            %   node - or a node time one ulp off, which is roundoff and not
+            %   another time - the answer is what it always was, to the bit.
+            sol = tSolution.withStm();
+            cols = [sol.Columns.PhiR, sol.Columns.PhiV];
+            k = find(sol.T == 1800);
+            atNode = [sol.Y(:, cols, k); sol.Yv(:, cols, k)] / ...
+                [sol.Y(:, cols, 1); sol.Yv(:, cols, 1)];
+            tc.verifyEqual(sol.stm(0, 1800), atNode, 'AbsTol', 0);
+            tc.verifyEqual(sol.stm(0, 1800 + eps(1800)), atNode, ...
+                'AbsTol', 0);
+            tc.verifyError(@() sol.stm(0, 1829), ...
+                'gjToolbox:solution:offNode');
+            tc.verifyError(@() sol.stm(1829, 0), ...
+                'gjToolbox:solution:offNode');
+            tc.verifyError(@() sol.stm(0, 1e6), 'gjToolbox:solution:outside');
+            tc.verifyError(@() sol.stm(-60, 0), 'gjToolbox:solution:outside');
+        end
+
+        function tSensitivityAnswersAtStoredNodesAndRefusesOtherTimes(tc)
+            % [CONTRACT] The same rule, and the history refusal stm has.
+            %   sensitivity also used to read the nearest row, and on a run
+            %   that kept no column history it died in MATLAB's index error
+            %   instead of naming the output policy (D-166).
+            sol = tSolution.withParameters("all");
+            p = sol.Columns.Parameter;
+            k = find(sol.T == 1800);
+            S = sol.sensitivity(1800);
+            tc.verifyEqual(S, [reshape(sol.Y(:, p, k), 3, []); ...
+                reshape(sol.Yv(:, p, k), 3, [])], 'AbsTol', 0);
+            tc.verifyEqual(sol.sensitivity(1800 + eps(1800)), S, 'AbsTol', 0);
+            tc.verifyError(@() sol.sensitivity(1829), ...
+                'gjToolbox:solution:offNode');
+            tc.verifyError(@() sol.sensitivity(1e6), ...
+                'gjToolbox:solution:outside');
+            final = tSolution.withParameters("final");
+            tc.verifyError(@() final.sensitivity(3600), ...
+                'gjToolbox:solution:noHistory');
+        end
+
         function tImmutability(tc)
             % [CONTRACT] Construct once, in gjToolbox.propagate.
             sol = tSolution.arc("all");
@@ -286,6 +330,32 @@ classdef tSolution < matlab.unittest.TestCase
                 OutputSelection = selection);
             sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
                 [0 3600], tSolution.R0, tSolution.velocity(), opts);
+        end
+
+        function sol = withStm()
+            %WITHSTM A one-hour two-body arc carrying the transition matrix.
+            sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
+                [0 3600], tSolution.R0, tSolution.velocity(), ...
+                gjToolbox.Options(Order = 8, Step = 60, Variational = "stm"));
+        end
+
+        function sol = withParameters(selection)
+            %WITHPARAMETERS A one-hour arc with 15-minute parameter buckets.
+            %   Three parameters per bucket, four buckets, so twelve declared
+            %   and three carried; the gradient is the analytic two-body one,
+            %   and Gp is full width over every declared parameter.
+            mu = tSolution.Mu;
+            src = mockDynamicsSource( ...
+                Accel = @(t, R, V) -mu .* R ./ vecnorm(R) .^ 3, ...
+                ParametersPerBucket = 3, BucketSeconds = 900, ...
+                Gradient = @(t, r, v) deal(-mu / norm(r) ^ 3 * ...
+                    (eye(3) - 3 * (r * r.') / (r.' * r)), zeros(3)), ...
+                Gp = @(t, r, v) repmat(eye(3), 1, 4));
+            dyn = gjToolbox.Dynamics(src, FiniteDifferenceFallback = false);
+            sol = gjToolbox.propagate(dyn, [0 3600], tSolution.R0, ...
+                tSolution.velocity(), gjToolbox.Options(Order = 8, ...
+                Step = 60, Variational = "stm+params", ...
+                OutputSelection = selection));
         end
 
         function [long, first, second] = continuation()

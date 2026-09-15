@@ -109,9 +109,11 @@
                  [1 x K] times on the axis, s. OUTPUTS r, v, a double
                  [K x n]. CONSISTENT: v is exactly dr/dt.
     stm          The state transition matrix. INPUTS t1, t2 double [1x1]
-                 times on the axis, s. OUTPUT Phi double [2n x 2n].
-    sensitivity  Parameter sensitivities. INPUT t double [1x1]. OUTPUT S
-                 double [2n x p].
+                 times on the axis, s, each a STORED NODE (to the roundoff
+                 of a node time) inside the arc. OUTPUT Phi double
+                 [2n x 2n].
+    sensitivity  Parameter sensitivities. INPUT t double [1x1], a stored
+                 node inside the arc. OUTPUT S double [2n x p].
     invariants   Two-body invariants along the arc. INPUT mu double [1x1],
                  optional. OUTPUT inv struct [1x1].
     report       A formatted numerical health report. INPUTS none. OUTPUT
@@ -141,6 +143,10 @@
                                    contiguous node history and the rows
                                    skip nodes.
     gjToolbox:solution:outside     A query time is outside the arc.
+    gjToolbox:solution:offNode     stm() or sensitivity() was given a time
+                                   inside the arc that is not a stored
+                                   node. The message names the nodes
+                                   either side.
     gjToolbox:solution:discontinuous  append() was given an arc that does
                                    not continue this one: another axis
                                    or step, or a first row that is not

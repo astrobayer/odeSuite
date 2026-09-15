@@ -7014,6 +7014,8 @@ Tier A unless marked *read*.
 - `stm` and `sensitivity` take the nearest node without saying so, and accept
   times outside the arc. Measured: `stm(0, 1829)` is bit-identical to
   `stm(0, 1800)`, and `stm(0, 1e6)` on a `[0 3600]` arc returns `stm(0, 3600)`.
+  *(Fixed by D-166 and D-167, 5a.3o: refused by name. Phi between nodes is still
+  not available; it needs a stored column acceleration history.)*
 - `sensitivity` returns the carried columns, `[2n x carried]`, where its help
   promises `[2n x p]`. It does not reconstruct closed buckets through Phi as
   section 5.1 describes. Measured: 12 declared parameters, `sensitivity(1800)`
@@ -7216,7 +7218,7 @@ after the default `gjToolboxSetup()`, with the kernel built.
 
 ---
 
-## 5a.3o THE TIMES `stm` AND `sensitivity` ACCEPT, D-166
+## 5a.3o THE TIMES `stm` AND `sensitivity` ACCEPT, D-166 and D-167
 ## *(2026-09-15)*
 
 *This fixes the owed finding of 5a.3m that `stm` and `sensitivity` take the
@@ -7262,6 +7264,41 @@ the unchanged code first:
   and a node time one ulp off still answer, and the answer is bit-identical to
   the old one.
 - `sensitivity`: the same, plus the `noHistory` refusal on a `"final"` run.
+
+**D-167 WHAT WAS BUILT, WHAT THE TESTS WERE SHOWN TO CATCH, AND THE COUNT,
+WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
+
+*Built.*
+- `Solution`'s private `nearestNode` is replaced by `storedRow(t, what)`. It
+  refuses a time outside the arc (`outside`) and a time more than the node-time
+  tolerance from every stored row (`offNode`, naming the nodes either side),
+  and returns the row otherwise.
+- `stm` reads both of its times through it, and `sensitivity` its one.
+  `sensitivity` gains the `noHistory` guard `stm` already had.
+- The `Solution` help documents the stored-node requirement and the new
+  identifier. The reference page was regenerated on Tier A
+  (`make_doc_html.py --check`: 0 findings).
+
+*Two new tests*, in `tSolution`, with the fixtures `withStm` and
+`withParameters` (twelve declared parameters, three carried, Gp full width):
+- `tStmAnswersAtStoredNodesAndRefusesOtherTimes`.
+- `tSensitivityAnswersAtStoredNodesAndRefusesOtherTimes`.
+
+**Fault-injected, both ways.**
+- *Against the unchanged code* (`f3c878d`) both fail for the defect. `stm(0,
+  1829)`, `stm(1829, 0)`, `stm(0, 1e6)` and `stm(-60, 0)` threw nothing.
+  `sensitivity(1829)` and `sensitivity(1e6)` threw nothing. A `"final"` run's
+  `sensitivity` threw `MATLAB:badsubscript`. Their at-node assertions passed,
+  which is the rule's fourth clause holding before the change.
+- *The finished code with one mechanism removed*, `Solution.m` restored and
+  compared byte for byte after each:
+  - the off-node check: 2 of 2 fail;
+  - the outside-the-arc check: 2 of 2;
+  - `sensitivity`'s history guard: 1 of 2 (its own test).
+
+**Predicted before the gate:** `804 + 2 =` **806** default and `820 + 2 =`
+**822** `Full`; 35 of 35 classes; **226 files**; `TestRepository` **39** and
+the mirror suite **159**, both unchanged.
 
 ---
 

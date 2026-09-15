@@ -204,12 +204,13 @@ end
 C = gjToolbox.coeffTables(opts.Order);
 
 % ---- 4. execute ---------------------------------------------------------
-[state, history, evt, diag, dyn, closed] = iRun(dyn, plan, R0, V0, C, ...
-    opts, resume);
+[state, history, evt, diag, dyn, closed, output] = iRun(dyn, plan, R0, ...
+    V0, C, opts, resume);
 
 % ---- 5. assemble --------------------------------------------------------
 diag.WallTime = toc(wall);
-sol = iAssemble(plan, state, history, evt, diag, C, opts, dyn, n, closed);
+sol = iAssemble(plan, state, history, evt, diag, C, opts, dyn, n, closed, ...
+    output);
 end
 
 % =========================================================================
@@ -276,11 +277,21 @@ end
 end
 
 % =========================================================================
-function [state, history, evt, diag, dyn, closed] = iRun(dyn, plan, R0, ...
-    V0, C, opts, resume)
+function [state, history, evt, diag, dyn, closed, output] = iRun(dyn, ...
+    plan, R0, V0, C, opts, resume)
 %IRUN Walk the arc segment by segment. The only loop in this file.
 grid = plan.Grid;
 closed = iNoClosed(plan);
+% THE OUTPUT TIMES ARE ANSWERED AS THE RUN PASSES THEM, from the rows it holds
+% before the output selection discards any, with the computation eval uses
+% (decision D-190). TAIL carries the last M-1 rows from one span to the next,
+% which is all a later query's stencil can reach back into.
+asked = plan.OutputPolicy.InterpolationTimes(:);
+output = struct('T', asked, 'R', zeros(numel(asked), size(R0, 1)), ...
+    'V', [], 'A', [], 'Done', false(numel(asked), 1));
+output.V = output.R;
+output.A = output.R;
+tail = [];
 encke = gjToolbox.EnckeSource.locate(dyn);
 rectifications = 0;
 userStopped = false;
@@ -375,6 +386,7 @@ if ~isempty(encke)
     [first.R, first.V, first.A] = encke.toTotal(first.R, first.V, first.A, ...
         first.T(:).');
 end
+[tail, output] = iAnswer(tail, first, output, plan, C);
 history = iCollect(history, first, plan);
 
 worstTheta = 0;
@@ -446,6 +458,7 @@ for b = 1:numel(boundaries)
             [out.R, out.V, out.A] = encke.toTotal(out.R, out.V, out.A, ...
                 out.T(:).');
         end
+        [tail, output] = iAnswer(tail, out, output, plan, C);
         history = iCollect(history, out, plan);
         worstTheta = max(worstTheta, out.Theta);
         lteMax = max(lteMax, out.LteMax);
@@ -512,6 +525,7 @@ for b = 1:numel(boundaries)
                 [out2.R, out2.V, out2.A] = encke.toTotal(out2.R, ...
                     out2.V, out2.A, out2.T(:).');
             end
+            [tail, output] = iAnswer(tail, out2, output, plan, C);
             history = iCollect(history, out2, plan);
         end
     end
@@ -623,6 +637,53 @@ end
 end
 
 % =========================================================================
+function [tail, output] = iAnswer(tail, span, output, plan, C)
+%IANSWER Answer every output time whose stencil the rows now held contain.
+%   A QUERY IS ANSWERED ONCE, as soon as the M nodes ending at its base node
+%   have been collected - eval's rule, D-62 - and never re-answered from a
+%   later window. The base node is bounded by the ARC's first node and its
+%   planned last, exactly as eval bounds it by the stored ones, so a run that
+%   keeps its history answers here what eval answers afterwards, to the bit.
+%   A time past a terminal event never gets its rows, and is not output
+%   (decision D-190).
+if isempty(span.Nodes)
+    return
+end
+n = size(span.R, 1);
+rows = @(X) reshape(X(:, 1, :), n, []).';
+if isempty(tail)
+    tail = struct('First', span.Nodes(1), 'Nodes', zeros(0, 1), ...
+        'R', zeros(0, n), 'V', zeros(0, n), 'A', zeros(0, n));
+end
+nodes = [tail.Nodes; reshape(span.Nodes, [], 1)];
+R = [tail.R; rows(span.R)];
+V = [tail.V; rows(span.V)];
+A = [tail.A; rows(span.A)];
+grid = plan.Grid;
+M = C.M;
+pending = find(~output.Done);
+if ~isempty(pending)
+    k = grid.indexOf(output.T(pending).');
+    base = min(max(ceil(k), tail.First + M - 1), grid.N);
+    ready = base <= nodes(end) & base - M + 1 >= nodes(1);
+    if any(ready)
+        idx = pending(ready);
+        [r, v, a] = gjToolbox.Solution.interpolateRows(grid, C, nodes, R, ...
+            V, A, output.T(idx).', tail.First, grid.N);
+        output.R(idx, :) = r;
+        output.V(idx, :) = v;
+        output.A(idx, :) = a;
+        output.Done(idx) = true;
+    end
+end
+keep = max(1, numel(nodes) - M + 2):numel(nodes);
+tail.Nodes = nodes(keep);
+tail.R = R(keep, :);
+tail.V = V(keep, :);
+tail.A = A(keep, :);
+end
+
+% =========================================================================
 function history = iCollect(history, out, plan)
 %ICOLLECT Append one span's history, keeping only what the plan stores.
 %   THE OUTPUT POLICY IS APPLIED HERE, SPAN BY SPAN (decision D-178), by
@@ -696,7 +757,7 @@ end
 
 % =========================================================================
 function sol = iAssemble(plan, state, history, evt, diag, C, opts, ...
-    dyn, n, closed)
+    dyn, n, closed, output)
 %IASSEMBLE Build the Solution, storing the Plan inside it.
 map = plan.ColumnMap;
 
@@ -754,5 +815,8 @@ sol = gjToolbox.Solution(struct( ...
     'Dynamics', dyn.snapshot(), ...
     'Diagnostics', diag, ...
     'Closed', closed, ...
+    'Output', struct('T', output.T(output.Done), ...
+        'R', output.R(output.Done, :), 'V', output.V(output.Done, :), ...
+        'A', output.A(output.Done, :)), ...
     'Events', evt));
 end

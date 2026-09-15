@@ -336,6 +336,26 @@ classdef tIrkGauss < matlab.unittest.TestCase
     % =====================================================================
     methods (Test, TestTags = {'contract'})
 
+        function tOutputTimesComeFromTheCollocationPolynomial(tc)
+            % [CONTRACT] The collocation form answers OutputTimes with the
+            %   dense output its help promises (D-190), whatever the output
+            %   selection keeps and whether or not a second output is asked
+            %   for. Its help used to say OutputTimes was validated and then
+            %   unused.
+            tq = [1234.5, 300, 600];
+            model = gjToolbox.referenceTwoBody(tIrkGauss.Mu);
+            [~, dense] = gjToolbox.altIrkGauss(model, [0 3600], ...
+                tIrkGauss.R0, tIrkGauss.velocity(), 4, ...
+                gjToolbox.Options(Step = 60));
+            [r, v, a] = dense(tq);
+            sol = gjToolbox.altIrkGauss(model, [0 3600], tIrkGauss.R0, ...
+                tIrkGauss.velocity(), 4, gjToolbox.Options(Step = 60, ...
+                OutputTimes = tq, OutputSelection = "final"));
+            tc.verifyEqual(sol.Output.T, tq(:), 'AbsTol', 0);
+            tc.verifyEqual([sol.Output.R, sol.Output.V, sol.Output.A], ...
+                [r, v, a], 'AbsTol', 0);
+        end
+
         function tTheStageCountIsValidatedByTheOneAuthorityForIt(tc)
             % [CONTRACT] gjToolbox.irkStageRange owns the bound and
             % gjToolbox.irkTables raises for it, so this file asserts the

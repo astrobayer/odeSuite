@@ -586,6 +586,9 @@ if ~keepsColumns
 end
 historyBytes = 3 * stored * n * columns * bytesPerDouble;
 stateBytes = (order + 5) * n * map.Columns * bytesPerDouble;
+% THE OUTPUT TIMES' ANSWERS: three arrays of n per time (decision D-190).
+outputBytes = 3 * numel(policy.InterpolationTimes) * n * bytesPerDouble;
 memory = struct('HistoryBytes', historyBytes, 'StateBytes', stateBytes, ...
-    'TotalBytes', historyBytes + stateBytes);
+    'OutputBytes', outputBytes, ...
+    'TotalBytes', historyBytes + stateBytes + outputBytes);
 end

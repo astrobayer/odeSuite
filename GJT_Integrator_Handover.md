@@ -8033,7 +8033,7 @@ measured.
   answers "no discontinuity". So `gjToolbox:propagate:discontinuity` and
   `Diagnostics.DiscontinuitiesFlagged` are dead, though `SmoothnessMonitor`
   defaults to true.
-- **L5, L6** - `OutputTimes` (D-184).
+- **L5, L6** - `OutputTimes` (D-184). *(Built by D-190 and D-191, 5a.3u.)*
 - **L5 and L9.5 item 7** - the plan prints `MemoryEstimate` as "peak memory"
   without the stepper's buffer for the span in hand (5a.3m, D-178). L9.5 asks
   for the measured peak against a stated bound.
@@ -8379,7 +8379,7 @@ not the run.
 
 ---
 
-## 5a.3u OUTPUT TIMES, D-190
+## 5a.3u OUTPUT TIMES, D-190 and D-191
 ## *(2026-09-15)*
 
 *This implements the `OutputTimes` half of the owner's ruling D-184. The finding
@@ -8436,6 +8436,73 @@ to the next.
 - **`tStormerCowell` and `tIrkGauss`:** each alternative's `Output` equals its
   own dense output at the requested times.
 - **`tPlan`:** `OutputBytes`.
+
+**D-191 WHAT WAS BUILT, WHAT THE TESTS WERE SHOWN TO CATCH, AND THE COUNT,
+WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
+
+*Built.*
+- **`Solution.interpolateRows`**, hidden and static, is the body of `eval`'s
+  interpolation moved out.
+  - It takes the rows at hand and the arc's first and last nodes, which bound
+    the base node.
+  - `eval` calls it with a solution's own rows, after its contiguity check;
+    `propagate` calls it from a rolling window.
+- **The Solution gains `Output`**: `.T`, `.R`, `.V`, `.A`, empty unless asked
+  for.
+  - `append` concatenates it, and `report()` counts the times answered.
+  - `Solution.noOutput(n)` is the empty value.
+- **`propagate`**
+  - Before each span is collected - the startup's or join node's rows, each
+    stepped span, each restart's stencil - `iAnswer` answers every pending
+    time whose M-node stencil lies in the rows now held.
+  - It carries the last M-1 rows forward, and bounds the base node by the
+    arc's first node and the grid's last, as `eval` bounds it by the stored
+    ones.
+  - The answered times reach the Solution in the caller's order.
+- **The alternatives.**
+  - `altStormerCowell` answers from its whole history before its output
+    selection, with the same function and `coeffTables(order)`, which is what
+    `eval` rebuilds.
+  - `altIrkGauss` keeps its stage accelerations when output times are asked
+    for, and answers from its collocation polynomial.
+- **`MemoryEstimate.OutputBytes`**, included in `.TotalBytes`.
+- **Help:** `Options` (`OutputTimes`), `Plan` (`MemoryEstimate`), `Solution`
+  (`Output`, ALGORITHM), and `altIrkGauss` (READ, and when stages are kept). The
+  four reference pages were regenerated (`make_doc_html.py --check`: 64 pages,
+  0 findings).
+
+*Five tests, one of them rewritten:*
+- `tGjPropagate.tOutputTimesAreInterpolated`: all four selections against the
+  `"all"` run's `eval`, bit for bit, and `eval` against Kepler at 1e-10.
+- `tEvents.tAnOutputTimeAfterATerminalEventIsNotOutput`
+- `tStormerCowell.tOutputTimesAreAnsweredFromItsOwnHistory`
+- `tIrkGauss.tOutputTimesComeFromTheCollocationPolynomial`
+- `tPlan.tTheMemoryEstimateCountsTheOutputTimes`
+
+**Fault-injected, both ways**, on the 151 tests of `tGjPropagate`, `tEvents`,
+`tStormerCowell`, `tIrkGauss`, `tPlan`, `tSolution`, `tEncke` and `tBatch`:
+- *Against the unchanged code* (`5b759f9`, tests added): all 5 fail, and none of
+  the other 146.
+- *On the finished code*, one mechanism at a time, each file restored and
+  compared byte for byte afterwards:
+  - `propagate` answering no output time: 2 of 5;
+  - the base node not bounded below by the arc's first stencil: 1 of 5, the
+    time inside the startup's nodes;
+  - no rows carried between spans: 2 of 5;
+  - a time past the run's end output anyway: 1 of 5, `tEvents`'s test;
+  - `altStormerCowell` answering nothing: 1 of 5;
+  - `altIrkGauss` keeping no stages for output times: 1 of 5;
+  - the memory estimate leaving the output out of the total: 1 of 5.
+- *The finished code*: 0 of 151.
+
+*Static, on Tier A:* manifest, `doc_sync`, `sync_header` and the help-page check
+all clean; `TestRepository` ran 39 tests, OK, and its CRLF rewrites were
+checked and restored.
+
+**Predicted before the gate:** `818 + 4 =` **822** default and `834 + 4 =`
+**838** `Full` - four new tests, all in default tags, and the rewritten one
+already counted. 35 of 35 classes; **227 files**; `TestRepository` **39** and
+the mirror suite **159**, both unchanged.
 
 ---
 

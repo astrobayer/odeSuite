@@ -86,7 +86,11 @@
                                      at the node closing its step. See
                                      gjToolbox.propagate.
     OutputTimes        double  ([])   Evaluate the solution at these
-                                     offsets, s.
+                                     offsets, s, as the run passes them;
+                                     the answers are kept in sol.Output
+                                     whatever OutputSelection keeps, and
+                                     equal eval at those times (decision
+                                     D-190).
     OutputSelection    ("all")        "all" | "final" | "nodes" | an index
                                      vector. THE MEMORY POLICY: a 30-day
                                      5 s arc with m = 13 is 174 MB if you

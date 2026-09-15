@@ -74,11 +74,12 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, stages, opt)
 %            POLYNOMIAL of the step containing each tq, in K-by-n rows like
 %            gjToolbox.Solution.eval. Asking for it makes the run store the
 %            s stage accelerations of every step, n*s doubles per step; a
-%            call with one output stores none of it.
+%            call with one output stores none of it unless it asks for
+%            OutputTimes, which read the same polynomial (decision D-190).
 %
 %   OPTIONS
-%     READ      Step, Epoch, CorrectorTol, OutputSelection, OutputFcn,
-%               MaxForceEvals.
+%     READ      Step, Epoch, CorrectorTol, OutputSelection, OutputTimes,
+%               OutputFcn, MaxForceEvals.
 %     REFUSED   Events, Variational, Startup = "seeded", an Encke
 %               reference, breakpoints, a dynamics bound natively. Each
 %               errors; none is ignored.
@@ -91,9 +92,10 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, stages, opt)
 %               over ARCS and works on this integrator unchanged - and
 %               nothing in this toolbox prints from library code, so
 %               nothing reads Verbose, gjToolbox.propagate included.
-%               OutputTimes is VALIDATED by gjToolbox.corePlan against the
-%               span and then unused, exactly as in gjToolbox.propagate;
-%               the dense output here is the second return value.
+%               OutputTimes is READ: each time is answered from the
+%               collocation polynomial of its step and kept in
+%               sol.Output, whatever OutputSelection keeps (decision
+%               D-190); the whole dense output is the second return value.
 %
 %   ERRORS
 %     gjToolbox:altIrkGauss:state       r0 and v0 disagree in size.
@@ -294,7 +296,10 @@ iRefuseOptions(opts);
 closer = onCleanup(@() dyn.release());                            %#ok<NASGU>
 iRefusePlan(plan, dyn);
 
-[history, diagnostics] = iRun(dyn, plan, r0, v0, T, opts, nargout >= 2);
+% THE STAGE ACCELERATIONS ARE KEPT when anything will read the collocation
+% polynomial: the dense output, or the output times (decision D-190).
+[history, diagnostics] = iRun(dyn, plan, r0, v0, T, opts, ...
+    nargout >= 2 || ~isempty(plan.OutputPolicy.InterpolationTimes));
 diagnostics.WallTime = toc(wall);
 sol = iAssemble(plan, history, diagnostics, T, opts, dyn, n);
 if nargout >= 2
@@ -691,6 +696,15 @@ end
 function sol = iAssemble(plan, history, diagnostics, T, opts, dyn, n)
 %IASSEMBLE The same Solution gjToolbox.propagate builds, MARKED.
 map = plan.ColumnMap;
+% THE OUTPUT TIMES, FROM THE COLLOCATION POLYNOMIAL of each one's step, before
+% the output selection keeps anything (decision D-190).
+output = gjToolbox.Solution.noOutput(n);
+asked = plan.OutputPolicy.InterpolationTimes(:);
+if ~isempty(asked)
+    [r, v, a] = iDense(plan.Grid, T, history, asked.');
+    output = struct('T', asked, 'R', r, 'V', v, 'A', a);
+end
+
 % THE PLAN'S RULE, NOT A COPY OF IT (decision D-178). Row k is node k - 1,
 % whichever way the arc runs. The history itself stays whole, because the
 % dense output this function can return reads every step of it.
@@ -733,6 +747,7 @@ sol = gjToolbox.Solution(struct( ...
     'Plan', plan, ...
     'Dynamics', dyn.snapshot(), ...
     'Diagnostics', diagnostics, ...
+    'Output', output, ...
     'Events', struct('T', zeros(1, 0), 'R', [], 'V', [], ...
         'Index', zeros(1, 0))));
 end

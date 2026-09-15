@@ -6841,6 +6841,36 @@ predicted then.*
 - The Python grid mirror, the help text of `Grid`, `Solution`, `propagate` and
   `compare`, theory section 4.1, and the regenerated reference pages.
 
+**D-160 A RESUMED ARC REPORTS ITS JOIN NODE AS ITS FIRST ROW, AND `append`
+JOINS ONLY AT A REPEATED JOIN NODE. This replaces one bullet of D-159, and was
+written before the code.** D-159 said that a second arc beginning at the next
+node - what a resumed arc reports today - would be kept whole, and that the
+position check would still be applied at the join node. Those two statements
+cannot both hold. A resumed arc stores no state at the join node, so there is
+nothing to check against there, and the only ways to supply one are to store
+the seed a second time or to extrapolate, which would be the tolerance D-159
+ruled out.
+
+The join node is not scaffolding. It is the state the seeded startup was handed,
+and `coreStartup` returns it verbatim (`state.R = R0`), so reporting it costs
+nothing and adds no arithmetic. D-56's reason for reporting nothing on a resume
+was that the seeded stencil would duplicate the previous arc's nodes. That still
+holds for the stencil's other M-1 nodes. It does not hold for the one node the
+two arcs genuinely share.
+
+What becomes true:
+- **Every Solution's `T` begins at `tspan(1)` and ends at `tspan(2)`**, resumed
+  or not. A continuation over `[3600 7200]` reports 3600 to 7200, and `eval`
+  answers at 3600.
+- Its first row is the seed state. Its acceleration is the newest column of the
+  stored window, so the trajectory column is bit-identical to the first arc's
+  last row. `Diagnostics.StartupNodes` counts it: rows that did not come from a
+  step.
+- `append` has one case. The second arc's first node must be the first arc's
+  last node, on one axis with one step. That row is dropped, and the position
+  check compares the two states at that node, as it always has. A second arc
+  that starts anywhere else is refused, and the message says where it starts.
+
 **THE AUDIT'S OTHER FINDINGS, OWED, EACH FOR A CHANGE OF ITS OWN.** Measured on
 Tier A unless marked *read*.
 - `BreakpointKinds = "interpolate"` is accepted by the planner and budgeted, but

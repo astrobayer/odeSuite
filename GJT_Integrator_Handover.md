@@ -7028,6 +7028,10 @@ Tier A unless marked *read*.
 - `OutputSelection` as an index vector crashes in `corePlanLayout` with MATLAB's
   own "SWITCH expression must be a scalar". Neither `"nodes"` nor an index list
   is applied when the Solution is assembled.
+- *Read (D-175, 5a.3r):* `Plan.summary` prints `MemoryEstimate.TotalBytes` as
+  "peak memory", and it counts the stored history and the stencil only. A run
+  also holds the stepper's full buffer for the span it is stepping, which for an
+  arc with no breakpoints is the whole arc.
 - `OutputTimes` is range-checked and then never evaluated. Measured: the Solution
   is identical with and without it, and `eval`'s `noHistory` message recommends
   it.
@@ -7578,6 +7582,85 @@ AT EVERY PREDICTED COUNT.**
   Windows** - all 64 pages for the first. `git diff` hides it, because the
   index normalises line endings, and `git status` does not. Compare with
   `tr -d '\r'` against `HEAD` and check the files out again.
+
+---
+
+## 5a.3r WHAT AN OUTPUT SELECTION STORES, D-175
+## *(2026-09-15)*
+
+*This fixes the owed finding of 5a.3m that `OutputSelection` as an index vector
+crashes the planner, and that neither `"nodes"` nor an index list is applied. It
+was measured again before this decision was written, and D-175 was written
+before the code. `OutputTimes`, the neighbouring finding, is a change of its
+own.*
+
+**D-175 EACH OUTPUT SELECTION STORES WHAT ITS NAME SAYS, BY ONE RULE THAT EVERY
+INTEGRATOR APPLIES, AND `propagate` APPLIES IT AS THE HISTORY IS COLLECTED.**
+
+*Measured on Tier A*, two-body with an analytic gradient, order 8, h = 60 s,
+`[0 3600]`, `Variational = "stm"` (m = 7):
+
+| `OutputSelection` | plan `HistoryBytes` | `R` | `Y` | `eval(1800)` | `stm(0, 1800)` |
+|---|---|---|---|---|---|
+| `"all"` | 30 744 | 61 x 3 | 3 x 7 x 61 | answers | answers |
+| `"nodes"` | 30 744 | 61 x 3 | 3 x 7 x 61 | answers | answers |
+| `"final"` | 504 | 1 x 3 | empty | `noHistory` | `noHistory` |
+| `[0 30 60]` | - | - | - | - | - |
+
+The index vector never reaches a run: `corePlanLayout` dies with
+`MATLAB:badSwitchExpression`. `"nodes"` is stored and priced exactly as `"all"`.
+`altStormerCowell` stores 61 rows for `"nodes"` too. Every integrator handles
+`"final"` in its own copy of the same four lines and nothing else.
+
+*Read, not measured:* `propagate` appends every span's full history and applies
+`"final"` only when the Solution is built. So a run holds the whole arc's
+history until its last line, whatever the plan's `MemoryEstimate` - which it
+prints as "peak memory" - says.
+
+*The rule.*
+1. **`"all"`**: every node the run reports, with the trajectory (`R`, `V`,
+   `A`) and the column history (`Y`, `Yv`). Unchanged.
+2. **`"nodes"`**: every node the run reports, with the trajectory and NO column
+   history, so `Y` and `Yv` are empty. This is the middle of the memory policy:
+   at m = 13 it keeps one column in thirteen of the position and velocity
+   history. `eval` answers. `stm` and `sensitivity` refuse with the
+   `gjToolbox:solution:noHistory` they already raise for `"final"`.
+3. **An index vector** names grid nodes of the arc: integers from 0 to N,
+   strictly increasing. Those nodes, and only those, are stored with the
+   trajectory and the column history, and `Solution.Nodes` names them. `stm`
+   and `sensitivity` answer at them (D-166). `eval` answers only if they are
+   contiguous and at least a stencil wide, as it already checks. A node the
+   run does not reach, because a terminal event ended it, is not stored. The
+   events record says where the run ended.
+4. **`"final"`**: the last node the run reports. Unchanged.
+5. **Refusals.** `Options` refuses an index vector that is empty, non-integer,
+   negative or not strictly increasing, with `gjToolbox:options:value`, which
+   it already raises for a bad `OutputSelection`. The planner refuses an index
+   above N with a new `gjToolbox:plan:outputSelection`, before any force
+   evaluation.
+6. **One authority.** A new `Plan.stored(nodes)` answers which rows of a
+   history the plan's policy keeps, and whether their column history is kept.
+   `propagate`, `altStormerCowell` and `altIrkGauss` all call it; none carries
+   a copy.
+7. **`propagate` applies it span by span**, as `iCollect` appends. The history
+   it carries between spans is then the stored one, and the Solution is built
+   from it with no second selection. The stepper's buffer for the span it is
+   stepping is still full: a run's peak is the stored history plus its longest
+   span, not the stored history alone. Across 96 fifteen-minute buckets a day
+   that span is 180 nodes at h = 5 s; for an arc with no breakpoints it is the
+   whole arc. **That the plan prints its `MemoryEstimate` as a peak stays owed**
+   (5a.3m).
+8. **`MemoryEstimate.HistoryBytes` counts what is stored**: the stored nodes,
+   times one column for `"nodes"` and m columns otherwise.
+
+*How it will be shown to work.* New tests, each run against the unchanged code
+first:
+- `tSolution`: the four selections through `propagate`, and every stored row
+  bit-identical to the `"all"` run's row at its node. The same index vector
+  and `"nodes"` through `altStormerCowell` and `altIrkGauss`.
+- `tPlan`: the index beyond the arc refused at zero evaluations, and
+  `HistoryBytes` for each selection.
+- `tGjOptions`: each index-vector shape rule 5 refuses.
 
 ---
 

@@ -7216,6 +7216,55 @@ after the default `gjToolboxSetup()`, with the kernel built.
 
 ---
 
+## 5a.3o THE TIMES `stm` AND `sensitivity` ACCEPT, D-166
+## *(2026-09-15)*
+
+*This fixes the owed finding of 5a.3m that `stm` and `sensitivity` take the
+nearest node without saying so. D-166 was written before the code.*
+
+**D-166 `stm` AND `sensitivity` ANSWER AT THE NODES A SOLUTION STORES, AND
+REFUSE EVERY OTHER TIME, BY NAME.**
+
+*What is true today.* Both read the stored row nearest the time they are
+given. They check neither whether that row is at the time, nor whether the time
+lies inside the arc. Measured in the audit: `stm(0, 1829)` is bit-identical to
+`stm(0, 1800)`, and `stm(0, 1e6)` on a `[0 3600]` arc returns `stm(0, 3600)`.
+There is a second defect: on a run whose output policy kept no column history,
+`sensitivity` fails with MATLAB's index error, where `stm` names the policy.
+For a precise-orbit-determination partial evaluated at an observation epoch
+between nodes, the silence is the defect. The matrix belongs to a time up to
+h/2 away, and nothing says so. Rule R4 forbids exactly that.
+
+*Why refuse rather than interpolate.* Between nodes, Phi would come from the
+same interpolant `eval` uses, and that needs each column's ACCELERATION history.
+A Solution stores the acceleration of the trajectory column only (`A`), and the
+positions and velocities of every column (`Y`, `Yv`). Interpolating Phi
+therefore needs a new stored history and a memory decision of its own. That is
+a feature, not this fix. What this fix owes is that no time gets an answer that
+belongs to another time.
+
+*The rule.*
+1. A time outside the arc raises `gjToolbox:solution:outside`, the identifier
+   `eval` already uses, with the same tolerance: 4*eps*max(|t|, |h|) beyond
+   either end.
+2. A time inside the arc that is not a stored node raises a new
+   **`gjToolbox:solution:offNode`**, naming the two stored nodes either side.
+   "A stored node" is a row of `T` within the same tolerance - the roundoff of
+   a node time, not a snap. `1800 + eps(1800)` is 1800; 1829 is not.
+3. `sensitivity` on a run with no column history raises
+   `gjToolbox:solution:noHistory`, as `stm` does.
+4. Nothing else changes. At a stored node both return what they returned
+   before, bit for bit.
+
+*How it will be shown to work.* Two new `tSolution` tests, each run against
+the unchanged code first:
+- `stm`: an off-node time and an out-of-arc time are refused by name; node times
+  and a node time one ulp off still answer, and the answer is bit-identical to
+  the old one.
+- `sensitivity`: the same, plus the `noHistory` refusal on a `"final"` run.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

@@ -7022,13 +7022,13 @@ Tier A unless marked *read*.
   is 6 x 3.
 - `Options.Step` as an `[S x 2]` schedule is validated and then ignored: only
   `firstStep()` is read. Measured: `[60 3600; 30 7200]` gives 121 nodes, all
-  60 s apart, and no warning. *(Fixed by D-172 and D-173, 5a.3q: refused by name
-  when the step changes inside the span. A step change within one run is still
-  owed as a feature.)*
+  60 s apart, and no warning. *(Fixed by D-172 to D-176, 5a.3q. By the owner's
+  ruling, D-175, `Step` is one scalar step size and anything else is refused by
+  `Options`. A multi-step run is not owed.)*
 - `OutputSelection` as an index vector crashes in `corePlanLayout` with MATLAB's
   own "SWITCH expression must be a scalar". Neither `"nodes"` nor an index list
   is applied when the Solution is assembled.
-- *Read (D-175, 5a.3r):* `Plan.summary` prints `MemoryEstimate.TotalBytes` as
+- *Read (D-178, 5a.3r):* `Plan.summary` prints `MemoryEstimate.TotalBytes` as
   "peak memory", and it counts the stored history and the stencil only. A run
   also holds the stepper's full buffer for the span it is stepping, which for an
   arc with no breakpoints is the whole arc.
@@ -7430,7 +7430,7 @@ with `gjToolbox:budget:exceeded` and the batch's warning.
 
 ---
 
-## 5a.3q A STEP SCHEDULE, D-172 to D-174
+## 5a.3q A STEP SCHEDULE, D-172 to D-176
 ## *(2026-09-15)*
 
 *This fixes the owed finding of 5a.3m that an `[S x 2]` `Options.Step` schedule
@@ -7583,18 +7583,91 @@ AT EVERY PREDICTED COUNT.**
   index normalises line endings, and `git status` does not. Compare with
   `tr -d '\r'` against `HEAD` and check the files out again.
 
+**D-175 RULING BY THE PROJECT OWNER, 2026-09-15: ONE STEP SIZE. `Options.Step` IS
+A SCALAR, AND A MULTI-ROW OR MULTI-COLUMN `Step` IS AN ERROR.** It supersedes
+D-172's rules 1 to 5, and the first two notes of D-174.
+
+*What it replaces.* D-172 kept the `[S x 2]` schedule of section 5 (L6.1) and
+gave it a meaning: the rows that govern the span must carry one step, a span
+starting inside a later row runs at that row's step, and `corePlanGrid` refuses
+the rest with `gjToolbox:plan:stepSchedule`. The ruling removes the schedule
+instead. A schedule that can only ever name one step is a second way to write a
+scalar, with rules of its own and a planning refusal behind it, and a multi-step
+run is not being built.
+
+*The rule.*
+1. **`Options` accepts `Step` only as one real, finite, nonzero number**, the
+   step in seconds, negative for a backward arc. Anything else - a row, a column,
+   an `[S x 2]` schedule, empty - raises the `gjToolbox:options:step` it already
+   documents, before a plan exists.
+2. **The schedule's machinery goes.** `Options.firstStep` and
+   `Options.segmentTable` are removed, with D-172's `iSchedule`; `corePlanGrid`
+   reads `opts.Step`; `gjToolbox:plan:stepSchedule` is no longer raised or
+   documented.
+3. **Section 5's `[S x 2]` form (L6.1, and L5's "segment boundaries from
+   opts.Step") is superseded by this ruling.** It is not owed as a feature.
+4. **The help says so**: `Options` (the `Step` property, METHODS and ERRORS),
+   `corePlanGrid` (ALGORITHM and ERRORS), `corePlan` (ERRORS) and `Grid`
+   ("ONE GRID IS ONE STEP SIZE").
+
+*What changes for a caller, against D-172.* Every multi-row schedule is refused,
+including one whose rows all carry the same step. A span starting inside a
+later row no longer exists as a case. A scalar step is unchanged.
+
+*How it will be shown to work.* `tPlan`'s two schedule tests from D-173 and
+`tGjOptions.tSegmentTableAndFirstStep` test machinery that is gone, and are
+removed. `tGjOptions.tABadlyShapedStepScheduleIsRefused` becomes
+`tAStepIsOneStepSize`: a row, a column, a schedule, an open schedule and an empty
+`Step` are each refused, and positive and negative scalars are accepted. It is
+run against the unchanged code first.
+
+**D-176 WHAT WAS BUILT FOR THE RULING, WHAT THE TEST WAS SHOWN TO CATCH, AND THE
+COUNT, WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
+
+*Built.*
+- `Options.validate` accepts `Step` only when it is numeric, scalar, real,
+  finite and nonzero, and raises `gjToolbox:options:step` otherwise, with a
+  message saying a run is one step size. `firstStep`, `segmentTable` and
+  `iSchedule` are removed.
+- `corePlanGrid` builds the grid with `opts.Step`. `iStepOverSpan` and the
+  `gjToolbox:plan:stepSchedule` entry are removed, and its ALGORITHM paragraph
+  says one grid is one step size.
+- `corePlan` is byte-identical to its state before D-173, and so is its
+  reference page.
+- The help of `Options` and `Grid` says it too. The four reference pages were
+  regenerated (`make_doc_html.py --check`: 64 pages, 0 findings).
+- `tPlan` is byte-identical to its state before D-173. `tGjOptions` loses
+  `tSegmentTableAndFirstStep`, and D-173's test becomes `tAStepIsOneStepSize`.
+
+**Fault-injected, both ways**, on `tGjOptions` and `tPlan` whole (28 tests):
+- *Against the unchanged code* (`c5abc38`): 1 of 28 fails, the new test. A row,
+  a schedule and an open schedule were accepted.
+- *On the finished code with `isscalar` replaced by "not empty"*: 1 of 28, the
+  same test. `Options.m` was restored and compared byte for byte afterwards.
+- *The finished code*: 0 of 28.
+
+*Static, on Tier A:* manifest, `doc_sync`, `sync_header` and the help-page check
+all clean.
+
+**Predicted before the gate:** `810 - 2 - 1 =` **807** default and
+`826 - 3 =` **823** `Full`. `tPlan`'s two schedule tests and
+`tSegmentTableAndFirstStep` go; the renamed test replaces D-173's one for one.
+35 of 35 classes; **226 files**; `TestRepository` **39** and the mirror suite
+**159**, both unchanged.
+
 ---
 
-## 5a.3r WHAT AN OUTPUT SELECTION STORES, D-175
+## 5a.3r WHAT AN OUTPUT SELECTION STORES, D-178
 ## *(2026-09-15)*
 
 *This fixes the owed finding of 5a.3m that `OutputSelection` as an index vector
 crashes the planner, and that neither `"nodes"` nor an index list is applied. It
-was measured again before this decision was written, and D-175 was written
+was measured again before this decision was written, and D-178 was written
 before the code. `OutputTimes`, the neighbouring finding, is a change of its
-own.*
+own. D-178 was committed as D-175 (`37d1a26`) and renumbered when the owner's
+ruling in 5a.3q took that number first.*
 
-**D-175 EACH OUTPUT SELECTION STORES WHAT ITS NAME SAYS, BY ONE RULE THAT EVERY
+**D-178 EACH OUTPUT SELECTION STORES WHAT ITS NAME SAYS, BY ONE RULE THAT EVERY
 INTEGRATOR APPLIES, AND `propagate` APPLIES IT AS THE HISTORY IS COLLECTED.**
 
 *Measured on Tier A*, two-body with an analytic gradient, order 8, h = 60 s,

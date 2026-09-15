@@ -30,6 +30,8 @@ import re
 import sys
 from pathlib import Path
 
+from make_manifest import ignored_by_git
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOLBOX = REPO_ROOT / "toolbox"
 OUT = TOOLBOX / "doc" / "html"
@@ -198,8 +200,15 @@ def check() -> list[str]:
             findings.append(f"{name} is missing from toolbox/doc/html")
         elif target.read_text(encoding="utf-8") != text:
             findings.append(f"{name} differs from its source help block")
-    orphans = ({p.name for p in OUT.glob("*")} - set(pages)
-               - {"gjToolbox.css"})
+    # WHAT GIT IGNORES IS NOT AN ORPHAN (D-157). gjToolboxSetup() writes its
+    # search index and custom_toolbox.json into this folder every session, and
+    # this rule used to tell the user to delete them - and then fail the
+    # repository checks on every tree the setup call had touched.
+    entries = {p.name for p in OUT.glob("*")}
+    rel = OUT.relative_to(REPO_ROOT).as_posix()
+    ignored = ignored_by_git(REPO_ROOT, [f"{rel}/{n}" for n in sorted(entries)])
+    orphans = ({n for n in entries if f"{rel}/{n}" not in ignored}
+               - set(pages) - {"gjToolbox.css"})
     findings += [f"{name} has no source and should be deleted"
                  for name in sorted(orphans)]
     return findings
@@ -231,6 +240,16 @@ def self_test() -> int:
             return 1
     finally:
         victim.write_text(saved, encoding="utf-8")
+    # The orphan rule stays live now that it asks git (D-157): a page nobody
+    # generates, and nothing ignores, is still reported.
+    stray = OUT / "gjToolbox.selfTestOrphan.html"
+    try:
+        stray.write_text("<html></html>\n", encoding="utf-8")
+        if not any("gjToolbox.selfTestOrphan.html" in f for f in check()):
+            print("SELF-TEST FAILED: a page with no source was not detected")
+            return 1
+    finally:
+        stray.unlink()
     if check():
         print("SELF-TEST FAILED: the check did not fall silent again")
         return 1

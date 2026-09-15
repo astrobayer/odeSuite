@@ -397,6 +397,20 @@ def gitignore_trailing_comments(text: str) -> list[tuple[int, str]]:
             and re.search(r"\s#", line)]
 
 
+def gitignore_probe(line: str, leaf: str = "probe") -> str | None:
+    """The path a .gitignore pattern line was written for, or None.
+
+    Its first word, the leading "/" dropped, "*" and "?" read as "x", and LEAF
+    placed inside a folder pattern. None when the line cannot be turned into a
+    path - a negation, an escape, a bracket class.
+    """
+    word = line.split()[0]
+    if not _GITIGNORE_PROBEABLE.match(word):
+        return None
+    path = word.lstrip("/").replace("*", "x").replace("?", "x")
+    return path + leaf if path.endswith("/") else path
+
+
 def gitignore_dead_patterns(text: str,
                             git: str = "git") -> list[tuple[int, str, str]]:
     """Return (line_number, line, reason) for every line git does not honour.
@@ -421,15 +435,12 @@ def gitignore_dead_patterns(text: str,
         for n, line in enumerate(text.splitlines(), 1):
             if not line.strip() or line.startswith("#"):
                 continue
-            word = line.split()[0]
-            if not _GITIGNORE_PROBEABLE.match(word):
+            path = gitignore_probe(line)
+            if path is None:
                 findings.append((n, line, (
-                    f"{word!r} is not a pattern this check can turn into a "
-                    f"path; teach gitignore_dead_patterns before using it")))
+                    f"{line.split()[0]!r} is not a pattern this check can turn "
+                    f"into a path; teach gitignore_probe before using it")))
                 continue
-            path = word.lstrip("/").replace("*", "x").replace("?", "x")
-            if path.endswith("/"):
-                path += "probe"
             (Path(tmp) / ".gitignore").write_text(line + "\n",
                                                   encoding="utf-8")
             done = subprocess.run(

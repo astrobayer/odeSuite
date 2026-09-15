@@ -33,6 +33,12 @@ toolbox/+gjToolbox/buildstamp.txt
 # toolbox/doc/html is COMMITTED on purpose: it is what "doc gjThing" opens
 # for a user who installed from source and never ran the build.
 # docs_src/MANIFEST.txt is COMMITTED on purpose: it is the transfer check.
+#
+# Beside the pages, "gjToolboxSetup()" (builddocsearchdb) writes this file,
+# which holds the absolute path of the machine it ran on, and its search
+# index, which helpsearch-v*/ above covers. Neither is ever committed, and
+# make_manifest.py lists nothing that git ignores (D-157).
+toolbox/doc/html/custom_toolbox.json
 
 # --- Editors and OS -----------------------------------------------------
 .DS_Store

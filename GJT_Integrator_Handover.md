@@ -6257,6 +6257,13 @@ verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`. The `Full`
 tier was not dispatched on CI, for D-149's reason: nothing here can move a
 timing.
 
+*(Rebased before it merged, on top of #39: `a89327d` became `26c81e8`, and the
+head `e6816b7` became `40b9ceb`. Each commit's own change is identical. Only
+the manifest was regenerated; the handover merged without conflict. CI run
+34962148046 is green on `40b9ceb` at `792 / 792`, the count after #39, with
+`TestRepository` 38 and the mirror 156. The local tiers were not rerun.
+2026-09-15.)*
+
 ---
 
 ## 5a.3k EVENT LOCATION OVER THE WHOLE ARC, D-152 to D-156
@@ -6520,6 +6527,13 @@ the figure did not move. The decision-only commit `37bc4cb` had run green on CI
 at the old count, `787 / 787`, before any code, which is the baseline the five
 new tests are counted from.
 
+*(Rebased before it merged, after #38: `ddca67c` became `94733d6`, and the head
+`7b35975` became `a73f1c9`. Outside the handover and the manifest the change
+is byte-identical. The handover gained 5a.3j ahead of this section, and the
+manifest was regenerated at each record commit. CI run 34955157848 is green on
+`a73f1c9` at `792 / 792`. The local tiers and CI's `Full` tier were not rerun.
+2026-09-15.)*
+
 **`doc/theory.pdf` was built by `buildtool doc`** through the WSL route of D-146,
 from the edited `theory.tex`: `ok built doc/theory.pdf`, zero `undefined` in the
 log. The same task regenerated 65 reference pages, and exactly the three whose
@@ -6544,7 +6558,8 @@ committed.
   `toolbox/doc/html/helpsearch-v4_en/` (ignored), and `make_manifest.py` walks
   both into the manifest, which then lists 228 files and fails CI's check.
   Delete both before regenerating. The `.gitignore` of #38 does not cover the
-  first.
+  first. *(Fixed by D-157, 5a.3l: both are ignored and neither is listed, so
+  nothing needs deleting.)*
 * **A time event cannot test an interpolant.** Its located time is exact
   whatever the polynomial says; D-155's F3 passed the stencil test until the
   located STATE was checked. A future event test on a new formulation should
@@ -6553,6 +6568,154 @@ committed.
   (D-109), the D-100 lint rule; and events for `altStormerCowell` and
   `altIrkGauss`, which refuse `Events` by name - the scan form of `coreEvents`
   is what either would use, given a window per step.
+
+---
+
+## 5a.3l THE MANIFEST AND THE BUILD OUTPUTS, D-157 and D-158
+## *(2026-09-15)*
+
+*A change to the workflow, in a pull request of its own. D-157 records the
+measurement and the rule, and was written before the code. D-158 is the
+verdict.*
+
+**D-157 THE MANIFEST LISTS WHAT SHIPS, AND GIT'S IGNORE RULES DECIDE WHAT DOES
+NOT.**
+
+*Measured first, on Tier A, on `main` at `10a4d17`.* `gjToolboxSetup(RegisterDocs
+= false)` writes nothing into the tree. The default `gjToolboxSetup()` - the
+first command of S3 - writes two things:
+- `toolbox/doc/html/custom_toolbox.json`, which git does not ignore. It holds
+  the absolute path of the folder it was built in, user name included.
+- `toolbox/doc/html/helpsearch-v4_en/`, which git ignores through
+  `helpsearch-v*/`.
+
+`make_manifest.py` excluded a folder named exactly `helpsearch-v4`, so it
+listed both files. Afterwards `make_manifest.py --check` reported the manifest
+stale, and regenerating it would have listed 228 files where CI's tree has
+226. That is the trap 5a.3k recorded.
+
+**The defect is wider than that one command.** Stand-in files were planted at
+every ignored build output with a text suffix. The generator then listed eight
+files git ignores: `doc/benchmarks.md` (`buildtool bench`), `doc/coverage/`
+(`buildtool coverage`), `toolbox/+gjToolbox/buildstamp.txt` (`buildtool
+package`), the help search index, and `.idea/`, `.vscode/`, `codegen/` and
+`slprj/`. Only `tests/last_run.txt`, `release/` and `__pycache__` were kept
+out, by lists of names in the generator: a second copy of part of `.gitignore`,
+with nothing comparing the two.
+
+*The first measurement undercounted, and why is part of the rule.* The paths
+were piped to `git check-ignore --stdin` in Python's text mode, which on
+Windows ends every line with CR. git then tested `doc/benchmarks.md\r`, which
+no pattern names, and reported only the folder patterns. Measured again with
+NUL-separated bytes, the count was eight.
+
+*The rule.*
+1. **`.gitignore` gains `toolbox/doc/html/custom_toolbox.json`.** It is a build
+   output, and in a public repository a file holding a local path must never
+   be committed (CLAUDE.md rule 7).
+2. **`make_manifest.py` lists a text file only if git does not ignore it.** One
+   `git check-ignore --stdin -z` call over the candidates, paths as
+   NUL-separated bytes. git never reports a tracked file as ignored, so
+   anything committed ships whatever a pattern says. `.gitignore` becomes the
+   one authority for what is a build output (R1), and the name lists shrink to
+   what is structural: `.git`, the manifest itself and `.gitkeep`. `last_run.txt`,
+   `release`, `__pycache__` and `helpsearch-v4` go, as copies of `.gitignore`.
+3. **Outside the top of a git work tree the generator refuses**, for writing
+   and for `--check` alike, and says why. Without git it cannot tell a build
+   output from a source, and a fallback that listed everything would bring this
+   defect back. S2's other half is untouched: `run_gjToolbox` verifies the
+   listed entries and never walks the tree, so a zip still verifies in MATLAB.
+   Only *generating* the manifest needs a clone, and every route that
+   generates one today is a clone.
+
+*How it will be shown to work.*
+- `make_manifest.py --self-test` gains three cases in scratch repositories: a
+  file git ignores is not listed; a folder that is not a work tree is refused;
+  and a subfolder of a work tree is refused too.
+- `TestRepository` gains one test. It copies the real `.gitignore` into a
+  scratch repository and plants a file under every pattern (a text-suffixed
+  file inside each folder pattern), the two files `gjToolboxSetup()` writes
+  where it writes them, and one control source. The generator must list the
+  control and nothing else. With the git filter bypassed the same tree must list
+  every planted text file, which shows the test depends on git's answer and
+  not on the structural names.
+- On the real tree: with the files `gjToolboxSetup()` wrote still in place,
+  `--check` must be OK and 226 files listed.
+
+*Found while building, and inside this decision.* The same leak had a second
+consumer. `make_doc_html.check()` reports every entry of `toolbox/doc/html`
+that no help block renders as `has no source and should be deleted`. With the
+two setup files present it reported both. It told the user to delete what the
+next setup call writes again, and its self-test then stopped at `the tree is
+already out of step`. So on any tree `gjToolboxSetup()` had touched, two
+`TestRepository` tests failed: `test_reference_pages_are_what_the_help_renders`
+and `test_reference_page_generator_self_test`. It went unseen because the local
+gates of D-149 and D-151 called `gjToolboxSetup(RegisterDocs = false)`, which
+writes neither file, and 5a.3k's advice was to delete both before regenerating
+the manifest. The orphan rule now leaves out what git ignores,
+asked through the same `make_manifest.ignored_by_git`: one place asks git, and
+nothing keeps a second list. Its self-test gains a planted `.html` page that no
+help block renders and nothing ignores, which must still be reported, so the
+narrower rule is not a silent one.
+
+*Built, and written after the code and before the gate.* `.gitignore` gains the
+pattern. In `make_manifest.py`, `ignored_by_git` and `ManifestError` are new,
+`listed_files` asks git, the name lists are cut to `.git`, `MANIFEST.txt` and
+`.gitkeep`, and `main` exits 2 with `manifest: REFUSED`. `make_doc_html.check`
+leaves out ignored entries. `repo_checks.gitignore_probe` is the probe of
+D-150, factored out so that the new test plants under the same paths the
+`.gitignore` check probes.
+
+**Fault-injected.**
+- *`main`'s `make_manifest.py` with the new `.gitignore`:* the new test failed,
+  listing ten planted build outputs beside the control: both setup files,
+  `doc/benchmarks.md`, `buildstamp.txt`, `doc/coverage/`, the search index
+  folder pattern, `.idea/`, `.vscode/`, `codegen/` and `slprj/`. The three it
+  kept out, `tests/last_run.txt`, `release/` and `__pycache__`, are exactly the
+  old name list.
+- *The new generator with `main`'s `.gitignore`:* the test failed naming only
+  `toolbox/doc/html/custom_toolbox.json`, and the real tree listed 227 files.
+- *`main`'s `make_doc_html.py`, setup files present:* the two failures above.
+- *After the fix, setup files present:* `make_manifest.py --check` OK at 226
+  files, `make_doc_html.py --check` `0 finding(s)`, both self-tests OK, and
+  `TestRepository` `Ran 39 tests`, OK.
+- *Refusal:* a fresh temporary folder is refused with `is not the top of a git
+  work tree`.
+
+*A measuring slip, reported rather than tidied away.* The first attempt at
+the second injection ran `git show origin/main:.gitignore` in Git Bash. MSYS
+rewrote that argument as a path and `git show` failed, so the redirect left
+`.gitignore` empty. The failure it produced tested the wrong file. It was
+rerun with `MSYS_NO_PATHCONV=1`, and the result above is from that rerun.
+
+**Predicted before the gate:** `TestRepository` 38 -> **39**, the mirror suite
+on CI's Linux 156 -> **157**. The MATLAB gate is unchanged at **226 files,
+`792 / 792` default, `808 / 808` `Full`, 35 of 35 classes**. The local runs will
+be preceded by the DEFAULT `gjToolboxSetup()`, as S3 prescribes. That is the
+call which wrote the two files, so the local gate's manifest check covers
+exactly the case this decision fixes.
+
+**D-158 COMMIT `e731c33` IS GREEN ON THE LOCAL TIER, BOTH TAG SETS, AND ON CI,
+AND EVERY COUNT D-157 PREDICTED WAS THE COUNT.**
+
+Local tier A: MATLAB R2026a Update 4 on the local desktop, `matlab -batch`. The
+session began with the DEFAULT `gjToolboxSetup()`, and it printed
+`custom_toolbox.json present: 1` and `helpsearch-v4_en present : 1` before the
+kernel was built and the gate ran. Default: `result : 792 / 792 passed, 0
+failed, 0 incomplete`, `wall : 61.19 s`, `gate : GREEN`. `Full`: `tags : ...
+perf`, `result : 808 / 808 passed, 0 failed, 0 incomplete`, `wall : 48.57 s`,
+`gate : GREEN`. Both: **`226 file(s) verified` with both setup files in the
+tree**, 35 of 35 classes loaded, `native kernel : BUILT`, warning inventory
+`none`. Afterwards `git status --porcelain` printed nothing, `--ignored` listed
+both setup files, and `make_manifest.py --check` said `OK`.
+
+CI, run 34975272857, same commit. Static job: `manifest: OK`, the manifest
+self-test `OK`, `TestRepository` `Ran 39 tests`, OK, and the mirror suite on
+Linux `Ran 156` -> `Ran 157 tests`, OK. The new test reports `... ok` in both
+runs. MATLAB gate: `invoked : CI`, default tags, `result : 792 / 792 passed, 0
+failed, 0 incomplete`, `wall : 97.86 s`, `gate : GREEN`; `manifest OK, 226
+file(s) verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`. The
+`Full` tier was not dispatched on CI, for D-149's reason.
 
 ---
 
@@ -7013,6 +7176,10 @@ is worse than no check.
 
 **Regenerate the manifest after every edit**, before building the zip:
 `python3 tools/python/make_manifest.py`.
+
+It lists only what git does not ignore, so `.gitignore` is what keeps a build
+output out of it. For the same reason it runs only at the top of a clone, and
+refuses anywhere else. Verifying a zip in MATLAB needs neither (D-157).
 
 ### S3 — The round protocol
 

@@ -51,15 +51,29 @@ WHAT IS OUT OF SCOPE, STATED RATHER THAN HIDDEN
     * BINARY files are not listed.  A line count over PNG bytes would be
       meaningless and reading them as text in MATLAB is encoding dependent, so
       the extension allow-list below is the scope.
-    * ``tests/last_run.txt`` is excluded because the run that verifies the
-      manifest rewrites it, and ``docs_src/MANIFEST.txt`` is excluded because
-      it cannot contain its own hash.
+    * ``docs_src/MANIFEST.txt`` is excluded because it cannot contain its own
+      hash.
+    * NOTHING GIT IGNORES IS LISTED, and ``.gitignore`` is the only place that
+      says what that is (D-157).  The manifest describes what ships, and a
+      build output is not shipped: ``tests/last_run.txt``, which the verifying
+      run rewrites; the help search index and ``custom_toolbox.json`` that
+      ``gjToolboxSetup()`` writes; the files ``buildtool bench``, ``coverage``
+      and ``package`` write.  Until D-157 a list of names here kept out three
+      of them and the rest walked in, so the first gate session after any of
+      those commands found the manifest stale.  git never reports a TRACKED
+      file as ignored, so whatever is committed is listed.
+
+WHY IT REFUSES OUTSIDE A GIT WORK TREE
+    Without git nothing can tell a build output from a source, and a fallback
+    that listed every text file would be this defect again, quietly.  Only
+    GENERATING and ``--check`` need a clone; ``run_gjToolbox`` verifies the
+    listed entries without walking the tree, so a zip still verifies in MATLAB.
 
 USAGE
     python3 tools/python/make_manifest.py             # write the manifest
     python3 tools/python/make_manifest.py --check     # verify, do not write
     python3 tools/python/make_manifest.py --self-test # prove it detects a change
-    echo $?                                           # 0 = clean, 1 = mismatch
+    echo $?                   # 0 = clean, 1 = mismatch, 2 = refused (no git)
 
 Generated 2026-07-31 22:12 UTC by Claude Opus 5 (Anthropic).
 """
@@ -67,6 +81,7 @@ Generated 2026-07-31 22:12 UTC by Claude Opus 5 (Anthropic).
 from __future__ import annotations
 
 import hashlib
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -85,9 +100,14 @@ MANIFEST = REPO_ROOT / "docs_src" / "MANIFEST.txt"
 TEXT_SUFFIXES = {".m", ".md", ".py", ".txt", ".xml", ".html", ".css", ".json",
                  ".tex", ".mlx", ".yml", ".yaml", ".c", ".h"}
 
-# Files and folders that are never listed.
-EXCLUDE_NAMES = {"last_run.txt", "MANIFEST.txt", ".gitkeep"}
-EXCLUDE_DIRS = {"__pycache__", ".git", "helpsearch-v4", "release"}
+# Files and folders that are never listed, for reasons of STRUCTURE only. What
+# is a build output is .gitignore's to say, and ignored_by_git asks it (D-157).
+EXCLUDE_NAMES = {"MANIFEST.txt", ".gitkeep"}
+EXCLUDE_DIRS = {".git"}
+
+
+class ManifestError(RuntimeError):
+    """The manifest cannot be generated or checked for the tree at a root."""
 
 HEADER = """\
 # Gauss-Jackson Toolbox SHIP MANIFEST -- GENERATED, never hand-edited.
@@ -134,9 +154,50 @@ def digest(path: Path) -> tuple[str, int, int, int]:
     return sha12, s1, s2, lines
 
 
+def ignored_by_git(root: Path, rels: list[str]) -> set[str]:
+    """The members of RELS (POSIX, relative to ROOT) that git ignores.
+
+    ROOT must be the TOP of a git work tree, and anything else raises
+    ManifestError: a folder outside git has no ignore rules to ask, and a
+    subfolder of someone else's work tree has the wrong ones.
+
+    The paths go to git as NUL-separated BYTES. In text mode on Windows every
+    line reaches git with a CR on the end, no file pattern matches it, and only
+    the folder patterns seem to work - which is how the measurement behind
+    D-157 first undercounted.
+    """
+    try:
+        top = subprocess.run(["git", "-C", str(root), "rev-parse",
+                              "--show-toplevel"], capture_output=True)
+    except FileNotFoundError:
+        raise ManifestError(
+            "git is not on PATH, and git's ignore rules are what tell a build "
+            "output from a source") from None
+    here = top.stdout.decode("utf-8", "replace").strip()
+    if top.returncode != 0 or Path(here).resolve() != Path(root).resolve():
+        raise ManifestError(
+            f"{root} is not the top of a git work tree, so a build output "
+            f"cannot be told from a source; run this in a clone")
+    if not rels:
+        return set()
+    done = subprocess.run(
+        ["git", "-C", str(root), "check-ignore", "--stdin", "-z"],
+        input=b"".join(r.encode("utf-8") + b"\0" for r in rels),
+        capture_output=True)
+    # Exit 0: some path is ignored. Exit 1: none is. Anything else: git failed.
+    if done.returncode not in (0, 1):
+        raise ManifestError("git check-ignore failed: " + done.stderr.decode(
+            "utf-8", "replace").strip())
+    return {p.decode("utf-8") for p in done.stdout.split(b"\0") if p}
+
+
 def listed_files(root: Path) -> list[Path]:
-    """Every text file the manifest covers, sorted by relative path."""
-    out: list[Path] = []
+    """Every text file the manifest covers, sorted by relative path.
+
+    The walk finds the text files outside the structural exclusions; git then
+    removes every one its ignore rules call a build output (D-157).
+    """
+    found: dict[str, Path] = {}
     for p in root.rglob("*"):
         if not p.is_file():
             continue
@@ -146,8 +207,9 @@ def listed_files(root: Path) -> list[Path]:
             continue
         if any(part in EXCLUDE_DIRS for part in p.relative_to(root).parts):
             continue
-        out.append(p)
-    return sorted(out, key=lambda q: q.relative_to(root).as_posix())
+        found[p.relative_to(root).as_posix()] = p
+    ignored = ignored_by_git(root, list(found))
+    return [found[rel] for rel in sorted(found) if rel not in ignored]
 
 
 def render(root: Path) -> str:
@@ -182,10 +244,38 @@ def check(root: Path = REPO_ROOT) -> list[str]:
 def self_test() -> list[str]:
     """Prove the check detects a change, so a passing check means something."""
     problems: list[str] = []
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         root = Path(tmp)
         (root / "toolbox").mkdir()
         (root / "toolbox" / "a.m").write_text("one\ntwo\n", encoding="utf-8")
+
+        # REFUSED OUTSIDE A WORK TREE (D-157) - asked before git init makes
+        # the folder one, and again of a subfolder once it is.
+        try:
+            listed_files(root)
+            problems.append("a folder that is not a git work tree was accepted")
+        except ManifestError:
+            pass
+        try:
+            subprocess.run(["git", "init", "-q", str(root)], check=True,
+                           capture_output=True)
+        except (FileNotFoundError, subprocess.CalledProcessError):
+            return problems + ["git init failed, so nothing else could run"]
+        try:
+            listed_files(root / "toolbox")
+            problems.append("a subfolder of a git work tree was accepted")
+        except ManifestError:
+            pass
+
+        # WHAT GIT IGNORES IS NOT LISTED, AND WHAT IT DOES NOT IGNORE IS (D-157).
+        (root / ".gitignore").write_text("toolbox/out.txt\n", encoding="utf-8")
+        (root / "toolbox" / "out.txt").write_text("generated\n", encoding="utf-8")
+        names = [p.relative_to(root).as_posix() for p in listed_files(root)]
+        if "toolbox/out.txt" in names:
+            problems.append("a file git ignores was listed")
+        if "toolbox/a.m" not in names:
+            problems.append("a file git does not ignore was left out")
+
         write(root)
         if check(root):
             problems.append("a freshly written manifest did not verify")
@@ -212,13 +302,20 @@ def main(argv: list[str]) -> int:
             print(f"SELF-TEST: {p}")
         print("self-test:", "OK" if not problems else "FAILED")
         return 1 if problems else 0
+    try:
+        if "--check" in argv:
+            problems = check()
+        else:
+            n = write()
+    except ManifestError as err:
+        print(f"MANIFEST: {err}")
+        print("manifest: REFUSED")
+        return 2
     if "--check" in argv:
-        problems = check()
         for p in problems:
             print(f"MANIFEST: {p}")
         print("manifest:", "OK" if not problems else "STALE")
         return 1 if problems else 0
-    n = write()
     print(f"manifest written: {n} file(s) -> "
           f"{MANIFEST.relative_to(REPO_ROOT).as_posix()}")
     return 0

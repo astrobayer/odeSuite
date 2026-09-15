@@ -5926,6 +5926,8 @@ say so. Recorded here for a round of its own and deliberately not fixed in one
 whose subject is the stepping engine, because the fix changes what every
 `propagate` call with `Events` returns.
 
+*(Fixed by D-153 and D-154, §5a.3k, 2026-09-15.)*
+
 **D-143 EVERY NEW CHECK WAS FAULT-INJECTED, AND THE KERNEL'S UNBUILT BRANCHES
 WERE RUN FOR THE FIRST TIME ANYWHERE.** Tier A can do the one thing neither CI
 tier can: CI builds the kernel before the gate, so the "not built" branch of
@@ -6176,6 +6178,160 @@ status --porcelain` printed nothing, and `--ignored` listed exactly
 `tests/last_run.txt`, the freshly built `gj_stepper.mexw64` and
 `tools/python/__pycache__/`. Before D-148 the first of those was the untracked
 file every session saw.
+
+---
+
+## 5a.3k EVENT LOCATION OVER THE WHOLE ARC, D-152 to D-154
+## *(2026-09-15)*
+
+*D-152 records what was measured before anything moved, and freezes the scope.
+D-153 and D-154 were written BEFORE the code, as statements of what will be
+true, and the code is built to them. D-148 and D-149 are held by the open
+`.gitignore` pull request, which was still recording verdicts when this round
+began; D-150 and D-151 are left to it, so that neither pull request has to
+renumber the other's decisions. This section follows that one.*
+
+**D-152 THE DEFECT, REPRODUCED ON THIS TIER BEFORE ANYTHING MOVED, AND THE
+SCOPE, FROZEN.** Tier A: MATLAB R2026a on the local desktop, driving the
+worktree the branch is built from, the kernel built by `buildtool mex` from
+`d2faee5`'s `csrc/` (`PASS mex`, `native available: 1`).
+
+D-142's arc - two-body, `r0 = [6878e3; 0; 0]`, 5 per cent above circular speed,
+period 6676.557 s, `Events = @(t, r, v) deal(dot(r, v), 0, -1)`, span
+`[0 16200]`, order 8, h = 60 s - returned `sol.Events.T = zeros(1,0)` against
+apogees at 3338.278 s and 10014.835 s. **And the shipped example says so
+itself**: `gjExample05Events`, one period from perigee, printed `events
+located: 0`, and its terminal run printed `terminal run stopped after 486 nodes
+of 485` - it ran to the end. `tExamples` runs the example and asserts that it
+runs, which it did.
+
+The number the fix has to reproduce was measured through the OLD path, by
+ending one arc inside each apogee's step: located at 3338.278429106 s and
+10014.835287323 s, **2.8e-9 s and 1.3e-8 s** from the analytic half periods.
+That error is the integration's and not the locator's: the position against
+`gjToolbox.referenceKepler` at the two step ends is 3.6e-5 m and 8.9e-5 m, and
+8.9e-5 m over the apogee speed of 6507 m/s is 1.4e-8 s. The locator's own
+tolerance, 4 eps on sigma, is 5e-14 s at h = 60 s.
+
+IN: (1) `gjToolbox.propagate` examines every interval of the arc it reports -
+the startup's nodes, every stepped node, every restart's stencil - for both
+engines (D-153); (2) a terminal event ends the run at the node closing its step
+(D-154); (3) the scan form of `gjToolbox.coreEvents` both of those need; (4)
+tests that fail on the present code, and the three existing tests whose
+comments record the defect as the design (`tEvents`, `tEncke`, `tNative`); (5)
+the example, the theory text and the regenerated reference pages; (6) the
+verdicts.
+
+OUT, each for a reason. The single-step form of `coreEvents` is unchanged, its
+interpolated left bracket included: D-153 says why that bracket is a reason for
+the scan not to use it, and a direct caller who has only one state has no
+stored node to use instead. The plan's force-evaluation prediction grows no
+term for terminal events (D-154). D-109, the D-100 lint rule and D-148 are
+rounds of their own.
+
+**D-153 THE EVENT FUNCTION IS EVALUATED ONCE AT EVERY NODE THE SOLUTION
+REPORTS, AND A STEP IS REFINED EXACTLY WHEN ITS TWO VALUES CROSS.** *Every
+interval of the reported arc is examined once, from the node values taken in
+order; a step whose two values change sign in the direction asked for is
+refined by Brent's method on the interpolant of the window that closed that
+step; and the sequence runs unbroken across spans, reseeds and Encke
+rectifications.*
+
+**WHERE THE WINDOW COMES FROM, AND WHY BOTH ENGINES SERVE IT.** A node the
+stepper produced lies after the state its span STARTED from, and the window
+that closed it is that state's window with the span's first k accelerations
+pushed in - an index computation with no arithmetic in it. Both engines return
+the history in one layout, and the acceleration each reports for a step is the
+one committed to the ring: `coreStep` writes `A1` to `Aw(:, newSlot)` and to
+the history, and `gj_arc.c` copies its history row from `Aw[newest]`. The
+reconstructed window is therefore bitwise the one the kernel held, and
+`gjToolbox.coreInterpolant`, which reads any window oldest-first, returns what
+it would have returned if it had been called after that step. A node a startup
+or a restart produced lies inside that stencil's own window, and is served by
+that window with the interpolant's base moved to it - `coreInterpolant`'s
+`Base`, which exists for exactly this.
+
+**D-134's SENTENCE IS SUPERSEDED.** Events are served for the native engine
+because `propagate` locates them from the state a span STARTED in and the
+history the span returned - both identical in layout for the two engines - and
+not "from the state a span ended in". Locating from the state a span ended in
+is D-142.
+
+**WHY AFTER THE SPAN AND NOT INSIDE THE STEPPING LOOP.** The native arc has no
+per-step hook, and D-74 measured a MATLAB call per step as costing more than
+the port saves. A locator inside the loop would make `Events` a MATLAB-engine
+option, and the two engines' event lists could no longer be compared. After the
+span, one code path serves both.
+
+**WHY THE LEFT BRACKET IS THE STORED NODE AND NOT THE INTERPOLANT.** The
+single-step form evaluates its left bracket on the interpolant at sigma = -1,
+which reproduces the previous node to the interpolation error (8.7e-13 relative
+in the window's last interval, D-08) and not to the bit. Applied step after
+step, a crossing within that error of a node would be seen by both of its steps
+or by neither, according to how two roundings fell. With one value per node,
+every sign change between consecutive values is examined exactly once, by
+construction. The refinement agrees with the right bracket bitwise, because
+the interpolant at sigma = 0 returns its base node exactly (D-08); with the left
+it agrees to the interpolation error, which can move a root by that error and
+cannot lose one.
+
+**THE COST**: one event-function call per reported node, the refinement where a
+step crosses - about eight calls per event (L4.6) - and still no force
+evaluation, which `tLocatingEventsCostsNoForceEvaluations` measures. The old
+path paid two calls per segment and looked nowhere between them.
+
+**THE SCAN IS A FORM OF `coreEvents` (`Span`, `Scan`), NOT A FUNCTION OF ITS
+OWN**, because the refinement - Brent, the direction filter, the signature
+checks - has one authority, and a second file would carry a second copy of it
+(rule R1). It refuses by name, `gjToolbox:events:span`, a span that does not
+continue the sequence it was handed or that reaches outside its window: a gap
+there is an interval nobody examined, which is D-142 again.
+
+**D-154 A TERMINAL EVENT ENDS THE RUN AT THE NODE THAT CLOSES ITS STEP, AND THE
+STEPS FROM THE START OF ITS SPAN TO THAT NODE ARE TAKEN AGAIN.** *The run ends
+at the first node at or after the terminal event at which the kernel holds a
+complete state: the node that closes the event's step or - inside a startup or
+restart stencil, whose nodes converge together - that stencil's top node. The
+Solution is then the Solution of the same run whose span ends at that node, bit
+for bit, trajectory and sums alike; the one thing that differs is the
+force-evaluation count, by the steps taken twice.*
+
+Locating after a span means the stepper has already passed a terminal event
+when it is found, and the sums at the node that closes its step - which
+`restart()` continues from - exist only inside the stepper. So the driver steps
+again, from the state that span started in, with the plan's stepper, to that
+node. A stepper is deterministic in its inputs, so the second pass reproduces
+the first pass's steps to the bit, and its output replaces the first pass's in
+the history and in the diagnostics, which therefore describe the arc reported
+and not steps beyond it. The caller's `OutputFcn` is not handed to the second
+pass, since it has already seen those steps; the Encke trigger is, and it cannot
+fire before the step at which the first pass stopped.
+
+**THE PRICE, STATED RATHER THAN DISCOVERED**: at most one span of stepping
+again - with no breakpoints, one arc - charged to the `Budget`, visible in
+`Diagnostics.ForceEvals` phase by phase, and identical as an integer for the
+two engines. The plan's prediction does not include it. Whether an event is
+terminal is known only once the event function has answered, and a prediction
+that assumed every event terminal would refuse runs that need nothing of the
+kind; `MaxForceEvals` stays what it is, a check on the prediction before
+anything is spent. A `Budget` with a finite `MaxEvals` - MATLAB engine only,
+D-134 - enforces its ceiling on the second pass as on the first.
+
+REJECTED, each for a reason. (a) Rebuilding the sums at that node by replaying
+the compensated accumulators over the history: a third copy of the recurrence
+that `coreStep` and `gj_step.c` already carry, and its bitwise agreement with
+the C one would be a new cross-language claim to hold. (b) Stepping in bounded
+chunks whenever `Events` is set, to bound the second pass: a chunk length with
+no authority to set it, a gateway round trip per chunk on the engine that exists
+to avoid round trips - and it would still need the second pass. (c) Ending at
+the span's end: "stops at the event" would mean up to one arc late, which is
+what `gjExample05Events` printed. (d) Ending at the node but keeping the first
+pass's sums: `restart()` would continue from a node the trajectory does not end
+at.
+
+A LIMITATION, said in the help: a MATLAB-engine `OutputFcn` has been called for
+the steps between a terminal event and the end of its span, because they were
+taken.
 
 ---
 

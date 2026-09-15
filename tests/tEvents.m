@@ -52,6 +52,8 @@ classdef tEvents < matlab.unittest.TestCase
             here = fileparts(mfilename('fullpath'));
             tc.applyFixture(PathFixture(fullfile(fileparts(here), ...
                 'toolbox')));
+            % mockDynamicsSource and callCounter live beside this file.
+            tc.applyFixture(PathFixture(here));
         end
     end
 
@@ -117,6 +119,46 @@ classdef tEvents < matlab.unittest.TestCase
             tc.verifyFalse(stop);
             tc.verifyEqual(evals, 2);
         end
+
+        function tEveryApogeeOfTheArcIsLocated(tc)
+            % [UNIT] D-142's own arc: two apogees, both in the MIDDLE of it.
+            %   gjToolbox.propagate used to look inside the last step of
+            %   each segment and nowhere else, and on this arc it returned
+            %   no event at all (D-152). Both apogees lie many steps from
+            %   either end, and the arc has no breakpoint to hide behind.
+            %
+            %   THE TOLERANCE BOUNDS THE INTEGRATION, NOT THE LOCATOR.
+            %   Starting at perigee, apogee is at exactly (k + 1/2) periods.
+            %   The located times were measured 2.8e-9 s and 1.3e-8 s out,
+            %   through the old path with each apogee put in the last step
+            %   (D-152), and the same again through this one. That error is
+            %   the along-track position error over the apogee speed: 8.9e-5
+            %   m against gjToolbox.referenceKepler at 10 020 s, over 6507
+            %   m/s, is 1.4e-8 s. The locator's own share, 4 eps on sigma, is
+            %   5e-14 s. So 4e-8 s is three times the dominant term, at the
+            %   later apogee where it is largest.
+            mu = tEvents.Mu;
+            rp = tEvents.Rp;
+            r0 = [rp; 0; 0];
+            v0 = [0; 1.05 * sqrt(mu / rp); 0];
+            a = 1 / (2 / rp - 1.05 ^ 2 / rp);
+            period = 2 * pi * sqrt(a ^ 3 / mu);
+            apogee = @(t, r, v) deal(dot(r, v), 0, -1);
+            sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(mu), ...
+                [0 16200], r0, v0, ...
+                gjToolbox.Options(Order = 8, Step = 60, Events = apogee));
+            tc.assertNumElements(sol.Events.T, 2, ['not both apogees of ' ...
+                'the arc were located; D-142 returned none']);
+            tc.verifyEqual(sol.Events.T, [0.5 1.5] * period, 'AbsTol', ...
+                4e-8, 'a located apogee is not at the analytic time');
+            tc.verifyEqual(sol.Events.Index, [1 1]);
+            for e = 1:2
+                r = sol.Events.R(:, 1, e);
+                v = sol.Events.V(:, 1, e);
+                tc.verifyLessThan(abs(dot(r, v)) / (norm(r) * norm(v)), ...
+                    1e-12, 'the located state does not satisfy r.v = 0');
+            end
+        end
     end
 
     % =====================================================================
@@ -139,9 +181,13 @@ classdef tEvents < matlab.unittest.TestCase
             a = tEvents.Rp / (1 - tEvents.Ecc);
             period = 2 * pi * sqrt(a ^ 3 / mu);
             h = 20;
-            % The apogee must fall inside the LAST step: coreEvents refines
-            % within the final step of a segment and nowhere else.
-            span = [0, ceil(period / 2 / h) * h];
+            % THREE QUARTERS OF A PERIOD, so the arc's one crossing of r.v -
+            % the apogee - lies in the middle of it: every step is examined
+            % (D-153), and a locator that called the force model would pay
+            % on every one of them. Not a whole period: the perigee that
+            % closes it would put a crossing in the last step, where the old
+            % driver looked, and the test would pass on the defect.
+            span = [0, ceil(0.75 * period / h) * h];
             src = gjToolbox.FunctionHandleSource( ...
                 @(t, R, V) -mu .* R ./ vecnorm(R) .^ 3, ...
                 StateSize = 3, Vectorized = "on");
@@ -207,6 +253,171 @@ classdef tEvents < matlab.unittest.TestCase
             tc.verifyGreaterThanOrEqual(diff(te), 0, ...
                 'events are not reported earliest first');
         end
+
+        function tTheEventFunctionIsCalledOnceAtEveryNode(tc)
+            % [CONTRACT] One call per reported node, whatever produced it.
+            %   D-153's cost, and its coverage in one number. The arc has a
+            %   startup, stepped spans and a restart at a breakpoint, so its
+            %   nodes come from all three sources; an event function that
+            %   never crosses must then have been called exactly once for
+            %   every node the Solution reports. Fewer is an interval nobody
+            %   looked at - the old driver made two calls per segment - and
+            %   more is a node evaluated twice, which is how a crossing
+            %   within rounding of a node gets reported twice.
+            counter = callCounter(Inf);
+            % tick() counts and returns false; 0 * false keeps the value 1.
+            never = @(t, r, v) deal(1 + 0 * counter.tick(), 0, 0);
+            sol = gjToolbox.propagate(tEvents.restartDynamics(1800), ...
+                [0 3600], [tEvents.Rp; 0; 0], ...
+                [0; sqrt(tEvents.Mu / tEvents.Rp); 0], ...
+                gjToolbox.Options(Order = 8, Step = 60, Events = never));
+            tc.assertEqual(sol.Plan.Breakpoints.ReseedMode, "restart", ...
+                'the fixture no longer restarts at its breakpoint');
+            tc.verifyEmpty(sol.Events.T);
+            tc.verifyEqual(counter.Count, numel(sol.T), sprintf(['%d ' ...
+                'event-function calls for %d reported nodes'], ...
+                counter.Count, numel(sol.T)));
+        end
+
+        function tEventsInsideTheStartupAndARestartStencilAreLocated(tc)
+            % [CONTRACT] The nodes a stepper did not produce are searched.
+            %   A startup converges its nodes together and a restart does
+            %   the same after a breakpoint (D-56, D-57); no stepper call
+            %   ever closes a step on them, so a locator that only followed
+            %   the stepper would pass over them. Four TIME events, one per
+            %   place: 90 s inside the centred startup's stencil, whose top
+            %   is node Order/2 = 4 at 240 s; 1000 s in a stepped span; and
+            %   1830 s and 2250 s inside the restart's forward stencil, which
+            %   runs M - 1 = 8 nodes on from the breakpoint at 1800 s, to
+            %   2280 s.
+            %
+            %   A time event has an exact answer, so the tolerance bounds the
+            %   locator alone: Brent stops within 4 eps of sigma, 5e-14 s at
+            %   h = 60 s, and the reported offset grid.offset(j) + sigma * h
+            %   rounds within eps(2280) = 4.5e-13 s. 1e-12 s is twice their
+            %   sum.
+            %
+            %   AND THE LOCATED STATE IS CHECKED, because the TIME of a time
+            %   event is right whatever the interpolant says: with the
+            %   stencil's base left at its newest node, every time here still
+            %   came out exact and this test passed on the defect. The state
+            %   is compared with gjToolbox.referenceKepler, the mock's force
+            %   being two-body and its breakpoint a declaration only. The
+            %   largest difference measured was 1.04e-8 m and 4.5e-11 m/s,
+            %   the size of the arc's own error at the neighbouring nodes
+            %   (1.03e-8 m at 2220 s), so that error dominates; the bounds
+            %   are three times it. A base on the wrong node misses by
+            %   kilometres.
+            tk = [90; 1000; 1830; 2250];
+            at = @(t, r, v) deal(t - tk, zeros(4, 1), zeros(4, 1));
+            sol = gjToolbox.propagate(tEvents.restartDynamics(1800), ...
+                [0 3600], [tEvents.Rp; 0; 0], ...
+                [0; sqrt(tEvents.Mu / tEvents.Rp); 0], ...
+                gjToolbox.Options(Order = 8, Step = 60, Events = at));
+            tc.assertEqual(sol.Plan.Breakpoints.ReseedMode, "restart", ...
+                'the fixture no longer restarts at its breakpoint');
+            tc.assertNumElements(sol.Events.T, 4, ...
+                'an event inside a stencil was not located');
+            tc.verifyEqual(sol.Events.T, tk.', 'AbsTol', 1e-12);
+            tc.verifyEqual(sol.Events.Index, 1:4);
+            for e = 1:4
+                [rK, vK] = gjToolbox.referenceKepler([tEvents.Rp; 0; 0], ...
+                    [0; sqrt(tEvents.Mu / tEvents.Rp); 0], tk(e), tEvents.Mu);
+                tc.verifyLessThan(norm(sol.Events.R(:, 1, e) - rK(:)), ...
+                    3e-8, sprintf(['the state located at %g s is not on ' ...
+                    'the orbit'], tk(e)));
+                tc.verifyLessThan(norm(sol.Events.V(:, 1, e) - vK(:)), ...
+                    1.5e-10, sprintf(['the velocity located at %g s is ' ...
+                    'not on the orbit'], tk(e)));
+            end
+        end
+
+        function tATerminalEventEndsTheRunAtTheNodeClosingItsStep(tc)
+            % [CONTRACT] D-154, and every consequence it claims.
+            %   The stepper has passed a terminal event by the time it is
+            %   found, so the run steps again to the node that closes the
+            %   event's step. What must then hold: the run ends at that node
+            %   and not later; the trajectory is the non-terminal run's,
+            %   bit for bit, up to it; the SUMS - what restart() continues
+            %   from - are those of a run whose span ends there, bit for bit;
+            %   and the price is exactly that run's stepping, charged.
+            mu = tEvents.Mu;
+            rp = tEvents.Rp;
+            r0 = [rp; 0; 0];
+            v0 = [0; 1.05 * sqrt(mu / rp); 0];
+            dyn = gjToolbox.referenceTwoBody(mu);
+            watch = @(term) gjToolbox.Options(Order = 8, Step = 60, ...
+                Events = @(t, r, v) deal(dot(r, v), term, -1));
+            full = gjToolbox.propagate(dyn, [0 16200], r0, v0, watch(0));
+            stopped = gjToolbox.propagate(dyn, [0 16200], r0, v0, watch(1));
+            tc.assertNumElements(stopped.Events.T, 1, ...
+                'a terminal event did not stop the run at the first apogee');
+            te = stopped.Events.T;
+            tc.verifyEqual(te, full.Events.T(1), ['the terminal run ' ...
+                'located the apogee differently from the run it stops']);
+            K = numel(stopped.T);
+            tc.verifyLessThan(stopped.T(K - 1), te, ...
+                'the run ended a step or more after the event');
+            tc.verifyGreaterThanOrEqual(stopped.T(K), te, ...
+                'the run ended before the event');
+            tc.verifyEqual(stopped.R, full.R(1:K, :), ['the second pass ' ...
+                'did not reproduce the first to the bit']);
+            tc.verifyEqual(stopped.V, full.V(1:K, :));
+
+            upTo = gjToolbox.propagate(dyn, [0 stopped.T(K)], r0, v0, ...
+                gjToolbox.Options(Order = 8, Step = 60));
+            tc.verifyEqual(stopped.Sums, upTo.Sums, ['the stored sums are ' ...
+                'not those of a run ending at the same node']);
+            spentStopped = stopped.Diagnostics.ForceEvals;
+            spentUpTo = upTo.Diagnostics.ForceEvals;
+            tc.verifyEqual(spentStopped.total, ...
+                full.Diagnostics.ForceEvals.total + spentUpTo.total - ...
+                spentUpTo.byPhase.startup, ['the second pass is not charged ' ...
+                'as exactly the steps a run to that node takes']);
+
+            % AND INSIDE THE STARTUP'S STENCIL the first node with a complete
+            % state is the stencil's top, node Order/2 = 4 at 240 s.
+            early = gjToolbox.propagate(dyn, [0 16200], r0, v0, ...
+                gjToolbox.Options(Order = 8, Step = 60, ...
+                Events = @(t, r, v) deal(t - 90, 1, 0)));
+            tc.verifyEqual(early.Events.T, 90, 'AbsTol', 1e-12);
+            tc.verifyEqual(early.T(:).', 0:60:240, ['a terminal event ' ...
+                'inside the startup did not end the run at its top node']);
+        end
+
+        function tAMalformedSpanIsRefusedByName(tc)
+            % [CONTRACT] Every span that would leave an interval unseen.
+            %   Each of these would otherwise run and return fewer events
+            %   than the arc holds, which is D-142 again with a different
+            %   cause. A well-formed call is made first, so the refusals are
+            %   refusals of the defect and not of the fixture.
+            [dyn, g, C, s0] = tEvents.startedArc(60, 40);
+            [s1, out] = gjToolbox.coreStep(dyn, g, s0, C, ...
+                LastNode = s0.Node + 10);
+            fcn = @(t, r, v) deal(1, 0, 0);
+            [~, ~, ~, ~, ~, seed] = gjToolbox.coreEvents(fcn, s0, C, g, ...
+                Span = struct('Nodes', s0.Node, 'R', s0.R, 'V', s0.V));
+            [~, ~, ~, ~, evals, scan] = gjToolbox.coreEvents(fcn, s0, C, ...
+                g, Span = out, Scan = seed);
+            tc.verifyEqual(scan.Node, s1.Node);
+            tc.verifyEqual(evals, 10, 'one call per node, and no more');
+
+            f = @(state, span, sc) gjToolbox.coreEvents(fcn, state, C, g, ...
+                Span = span, Scan = sc);
+            late = seed;
+            late.Node = seed.Node - 1;
+            tc.verifyError(@() f(s0, out, late), 'gjToolbox:events:span', ...
+                'a span that skips a step after the sequence was accepted');
+            gap = out;
+            gap.Nodes(5:end) = gap.Nodes(5:end) + 1;
+            tc.verifyError(@() f(s0, gap, seed), 'gjToolbox:events:span', ...
+                'non-consecutive nodes were accepted');
+            tc.verifyError(@() f(s0, rmfield(out, 'A'), seed), ...
+                'gjToolbox:events:span', ['stepped nodes without their ' ...
+                'accelerations were accepted']);
+            tc.verifyError(@() f(s1, out, seed), 'gjToolbox:events:span', ...
+                'a span read against a window that does not hold it');
+        end
     end
 
     % =====================================================================
@@ -232,6 +443,36 @@ classdef tEvents < matlab.unittest.TestCase
                 LastNode = target, Collect = false);
             [te, ye, ie, stop, evals] = gjToolbox.coreEvents(fcn, state, ...
                 C, g);
+        end
+
+        function [dyn, g, C, state] = startedArc(h, N)
+            %STARTEDARC The eccentric two-body fixture, started and prepared.
+            %   INPUTS   h  double [1x1] s;  N  double [1x1] nodes in the grid
+            %   OUTPUTS  dyn, g, C, and the centred startup's state
+            mu = tEvents.Mu;
+            src = gjToolbox.FunctionHandleSource( ...
+                @(t, R, V) -mu .* R ./ vecnorm(R) .^ 3, ...
+                StateSize = 3, Vectorized = "on");
+            dyn = gjToolbox.Dynamics(src, ValidateGradient = false, ...
+                FiniteDifferenceFallback = false);
+            dyn = dyn.prepare(struct());
+            g = gjToolbox.Grid.fromSeconds(h, N);
+            C = gjToolbox.coeffTables(8);
+            state = gjToolbox.coreStartup(dyn, g, [tEvents.Rp; 0; 0], ...
+                [0; sqrt(mu / tEvents.Rp * (1 + tEvents.Ecc)); 0], C);
+        end
+
+        function dyn = restartDynamics(breakAt)
+            %RESTARTDYNAMICS Two-body, with a declared breakpoint at BREAKAT.
+            %   The breakpoint's kind is unstated, which the plan reads as a
+            %   genuine discontinuity and restarts at (tPlan pins that).
+            %   INPUTS   breakAt  double [1x1] s
+            %   OUTPUTS  dyn  gjToolbox.Dynamics [1x1], unprepared
+            mu = tEvents.Mu;
+            src = mockDynamicsSource( ...
+                Accel = @(t, R, V) -mu .* R ./ vecnorm(R) .^ 3, ...
+                Breakpoints = breakAt);
+            dyn = gjToolbox.Dynamics(src, FiniteDifferenceFallback = false);
         end
     end
 end

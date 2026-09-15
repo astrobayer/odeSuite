@@ -8784,7 +8784,7 @@ AT EVERY PREDICTED COUNT.**
 
 ---
 
-## 5a.3w TWO OWED L1 AND L3.3 CHECKS, D-196 and D-197
+## 5a.3w TWO OWED L1 AND L3.3 CHECKS, D-196 to D-198
 ## *(2026-09-15)*
 
 *Two items of D-185 that finish existing levels without new functionality. D-196
@@ -8894,6 +8894,34 @@ all clean; `TestRepository` ran 39 tests, OK.
 **847** `Full` - four parameters of one existing test. 35 of 35 classes;
 **227 files**; `TestRepository` **39** and the mirror suite **159**, both
 unchanged.
+
+**D-198 COMMIT `f883243` IS GREEN ON THE LOCAL TIER, BOTH TAG SETS, AND ON CI,
+AT EVERY PREDICTED COUNT.**
+
+*Local tier A.* MATLAB R2026a Update 4, `matlab -batch`, after the default
+`gjToolboxSetup()`, with the kernel built.
+- Default: `result : 831 / 831 passed, 0 failed, 0 incomplete`, `wall : 54.49
+  s`, `gate : GREEN`.
+- `Full`: `result : 847 / 847 passed, 0 failed, 0 incomplete`, `wall : 44.97 s`,
+  `gate : GREEN`.
+- Both: 227 files verified, 35 of 35 classes loaded, `native kernel : BUILT`,
+  warning inventory `none`, `tCoeffVerify 45/45`, `tGjPropagate 27/27`.
+
+*CI, run 35023255631, same commit, first attempt.*
+- Static job: `manifest: OK`, `TestRepository` `Ran 39 tests`, and the mirror
+  suite `Ran 159 tests`.
+- MATLAB gate: `invoked : CI`, `result : 831 / 831 passed, 0 failed, 0
+  incomplete`, `wall : 105.75 s`, `gate : GREEN`. Also `manifest OK, 227 file(s)
+  verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`,
+  `tCoeffVerify 45/45`, `tGjPropagate 27/27`.
+- The `Full` tier was not dispatched, for D-149's reason.
+
+**WHAT THE NEXT SESSION COULD BE WRONG FOR NOT READING.** A finite-difference
+check of an integrator's Jacobian is limited by roundoff in the difference, not
+by curvature, down to perturbations far larger than instinct suggests. Measure
+the agreement over a decade of perturbations before choosing one. Two mutants
+of this round cancelled inside a quotient, and no test can catch a mutant that
+changes nothing.
 
 ---
 

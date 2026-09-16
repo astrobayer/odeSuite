@@ -85,11 +85,12 @@
            POLYNOMIAL of the step containing each tq, in K-by-n rows like
            gjToolbox.Solution.eval. Asking for it makes the run store the
            s stage accelerations of every step, n*s doubles per step; a
-           call with one output stores none of it.
+           call with one output stores none of it unless it asks for
+           OutputTimes, which read the same polynomial (decision D-190).
 </pre>
 <h2>OPTIONS</h2>
-<pre>    READ      Step, Epoch, CorrectorTol, OutputSelection, OutputFcn,
-              MaxForceEvals.
+<pre>    READ      Step, Epoch, CorrectorTol, OutputSelection, OutputTimes,
+              OutputFcn, MaxForceEvals.
     REFUSED   Events, Variational, Startup = "seeded", an Encke
               reference, breakpoints, a dynamics bound natively. Each
               errors; none is ignored.
@@ -102,9 +103,10 @@
               over ARCS and works on this integrator unchanged - and
               nothing in this toolbox prints from library code, so
               nothing reads Verbose, gjToolbox.propagate included.
-              OutputTimes is VALIDATED by gjToolbox.corePlan against the
-              span and then unused, exactly as in gjToolbox.propagate;
-              the dense output here is the second return value.
+              OutputTimes is READ: each time is answered from the
+              collocation polynomial of its step and kept in
+              sol.Output, whatever OutputSelection keeps (decision
+              D-190); the whole dense output is the second return value.
 </pre>
 <h2>ERRORS</h2>
 <pre>    gjToolbox:altIrkGauss:state       r0 and v0 disagree in size.

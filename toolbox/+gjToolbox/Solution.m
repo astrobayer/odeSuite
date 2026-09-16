@@ -99,6 +99,14 @@ classdef Solution
 %                                       "nodes on the arc" from "steps
 %                                       taken".
 %     Events        struct [1 x 1]      .T, .R, .V, .Index.
+%     Output        struct [1 x 1]      The trajectory at Options.OutputTimes,
+%                                       evaluated as the run passed them and
+%                                       kept whatever OutputSelection keeps:
+%                                       .T [K x 1] the times reached, in the
+%                                       caller's order; .R, .V, .A [K x n].
+%                                       A time a terminal event kept the run
+%                                       from reaching is not in it (decision
+%                                       D-190).
 %     Closed        struct [1 x 1]      Every carried sensitivity window
 %                                       that closed during the arc, one entry
 %                                       per parameter: .Parameter [1xB], the
@@ -187,7 +195,10 @@ classdef Solution
 %   ALGORITHM
 %     eval() groups queries by their bracketing node and calls
 %     gjToolbox.coreInterpolant once per group, which is one matrix multiply
-%     per group rather than one per query.
+%     per group rather than one per query. The same computation answers
+%     Options.OutputTimes inside gjToolbox.propagate, from the rows the run
+%     holds at the time, so Output equals eval at those times to the bit
+%     wherever eval can be asked (decision D-190).
 %
 %     stm(t1, t2) composes Phi(t2,t0) Phi(t1,t0)^-1. THE INVERSE IS THE
 %     DELICATE STEP over a long arc, so .Diagnostics records cond(Phi) and
@@ -231,6 +242,7 @@ classdef Solution
         Diagnostics
         Events
         Closed
+        Output
     end
 
     methods
@@ -258,6 +270,11 @@ classdef Solution
                 obj.Closed = fields.Closed;
             else
                 obj.Closed = iNoClosed();
+            end
+            if isfield(fields, 'Output')
+                obj.Output = fields.Output;
+            else
+                obj.Output = gjToolbox.Solution.noOutput(size(fields.R, 2));
             end
             % THE NODE OF EVERY ROW, recorded by the integrator that knows it.
             % A solution built without the record - by an alternative
@@ -450,6 +467,11 @@ classdef Solution
                     "  rectified    %d time(s), analytically", ...
                     d.Rectifications);
             end
+            if ~isempty(obj.Output.T)
+                lines(end + 1) = sprintf("  output       %d time(s) of %d " + ...
+                    "requested", numel(obj.Output.T), ...
+                    numel(obj.Options.OutputTimes));
+            end
             if isfield(d, 'CondPhi') && isfinite(d.CondPhi.Final)
                 lines(end + 1) = sprintf( ...
                     "  cond(Phi)    final %.3g, worst %.3g", ...
@@ -568,6 +590,10 @@ classdef Solution
                 fields.Closed.(f) = [obj.Closed.(f), add];
             end
             fields.Closed.S = [obj.Closed.S, other.Closed.S];
+            fields.Output = obj.Output;
+            for f = ["T", "R", "V", "A"]
+                fields.Output.(f) = [obj.Output.(f); other.Output.(f)];
+            end
             fields.Closed.Phi = cat(3, obj.Closed.Phi, other.Closed.Phi);
             fields.Events = iJoinEvents(obj.Events, other.Events);
             fields.Diagnostics = iJoinDiagnostics(obj.Diagnostics, ...
@@ -682,6 +708,57 @@ classdef Solution
         end
     end
 
+    methods (Static, Hidden)
+        function [r, v, a] = interpolateRows(grid, C, nodes, R, V, A, tq, ...
+                first, last)
+            %INTERPOLATEROWS THE dense output, on whatever contiguous rows exist.
+            %   ONE COMPUTATION, TWO CALLERS: eval on a Solution's rows, and
+            %   gjToolbox.propagate answering Options.OutputTimes from the
+            %   rows the run holds at the moment - so the two agree to the bit
+            %   (decision D-190). FIRST and LAST are the arc's first and last
+            %   nodes, which bound the base node; NODES, R, V and A are the
+            %   rows at hand, and every query's stencil must lie inside them.
+            %   ONE MATRIX MULTIPLY PER GROUP, not per query: a thirty-day arc
+            %   queried at every second is 2.6 million points.
+            n = size(R, 2);
+            K = numel(tq);
+            r = zeros(K, n);
+            v = zeros(K, n);
+            a = zeros(K, n);
+            M = C.M;
+            k = grid.indexOf(tq);
+            % CEIL, NOT FLOOR: THE STENCIL ENDS AT THE BASE NODE. The
+            % interpolant is built on the M nodes UP TO and including the
+            % base, so a query must sit at or before it - sigma in
+            % [-(M-1), 0]. Bracketing from below put every query strictly
+            % between two nodes at sigma in (0, 1): one step of FORWARD
+            % EXTRAPOLATION off the end of the stencil, which coreInterpolant
+            % allows for event refinement and warns about. Decision D-62.
+            base = min(max(ceil(k), first + M - 1), last);
+            % A ROW: "for g = <column>" runs ONCE with the whole column bound
+            % to g, and a query at several times died in the colon operator.
+            groups = reshape(unique(base), 1, []);
+            for g = groups
+                pick = base == g;
+                row = g - nodes(1) + 1;
+                state = struct('Aw', reshape(A((row - M + 1):row, :).', n, M), ...
+                    'Slot', M, 'n', n, 'm', 1, 'M', M, 'h', grid.Step, ...
+                    'R', R(row, :).', 'V', V(row, :).');
+                sigma = k(pick) - g;
+                [Rq, Vq, Aq] = gjToolbox.coreInterpolant(state, C, sigma);
+                r(pick, :) = reshape(Rq(:, 1, :), n, []).';
+                v(pick, :) = reshape(Vq(:, 1, :), n, []).';
+                a(pick, :) = reshape(Aq(:, 1, :), n, []).';
+            end
+        end
+
+        function out = noOutput(n)
+            %NOOUTPUT The Output of a run that answered no output time.
+            out = struct('T', zeros(0, 1), 'R', zeros(0, n), ...
+                'V', zeros(0, n), 'A', zeros(0, n));
+        end
+    end
+
     methods (Access = private)
         function k = storedRow(obj, t, what)
             %STOREDROW The row stored AT time T, or a refusal that says why.
@@ -728,24 +805,13 @@ end
 
 % =========================================================================
 function [r, v, a] = iInterpolate(sol, tq)
-%IINTERPOLATE Dense output, grouped by bracketing node.
-%   ONE MATRIX MULTIPLY PER GROUP, not per query: a thirty-day arc queried
-%   at every second is 2.6 million points, and one call each would be the
-%   dominant cost of the whole run.
-n = size(sol.R, 2);
-K = numel(tq);
-r = zeros(K, n);
-v = zeros(K, n);
-a = zeros(K, n);
-C = gjToolbox.coeffTables(sol.Coefficients.Order);
-M = C.M;
-
+%IINTERPOLATE Dense output on this solution's own rows.
 % ROWS ARE READ THROUGH THE NODES THEY RECORD, and nothing assumes row 1 is
 % node 0 (D-159). Every history propagate stores today does begin at its own
 % grid's node 0 - a resumed arc included, since it reports its join node
 % (D-160), which is what removed the 456 677 m a continuation used to be out
 % by at its own nodes. A history that does not, tSolution builds one, is read
-% through its record here. The window below is M consecutive ROWS, so it is M
+% through its record here. The window is M consecutive ROWS, so it is M
 % consecutive NODES only when the rows are contiguous, and that is checked
 % rather than assumed.
 nodes = sol.Nodes;
@@ -754,35 +820,9 @@ if any(diff(nodes) ~= 1)
         ['eval needs a contiguous node history and this solution''s rows ' ...
          'skip nodes. Re-run with OutputSelection = "all".']);
 end
-first = nodes(1);
-k = sol.Grid.indexOf(tq);
-% CEIL, NOT FLOOR: THE STENCIL ENDS AT THE BASE NODE. The interpolant is
-% built on the M nodes UP TO and including the base, so a query must sit at
-% or before it - sigma in [-(M-1), 0]. Bracketing from below put every
-% query strictly between two nodes at sigma in (0, 1): one step of FORWARD
-% EXTRAPOLATION off the end of the stencil, which coreInterpolant allows
-% for event refinement and warns about, and which is less accurate than the
-% interpolation that was asked for. The warning was the symptom; a dense
-% output that quietly extrapolated everywhere was the defect. Decision D-62.
-base = min(max(ceil(k), first + M - 1), nodes(end));
-% A ROW, and the transpose that used to be here was a silent bug rather
-% than a style question: "for g = <column>" runs ONCE with the whole
-% column bound to g, so a query at several times reached the colon
-% operator with a vector and died in MATLAB:colon:operandsNotRealScalar.
-% A single query passed, because a 1x1 is a row and a column at once.
-groups = reshape(unique(base), 1, []);
-for g = groups
-    pick = base == g;
-    row = g - first + 1;
-    state = struct('Aw', reshape(sol.A((row - M + 1):row, :).', n, M), ...
-        'Slot', M, 'n', n, 'm', 1, 'M', M, 'h', sol.Grid.Step, ...
-        'R', sol.R(row, :).', 'V', sol.V(row, :).');
-    sigma = k(pick) - g;
-    [Rq, Vq, Aq] = gjToolbox.coreInterpolant(state, C, sigma);
-    r(pick, :) = reshape(Rq(:, 1, :), n, []).';
-    v(pick, :) = reshape(Vq(:, 1, :), n, []).';
-    a(pick, :) = reshape(Aq(:, 1, :), n, []).';
-end
+C = gjToolbox.coeffTables(sol.Coefficients.Order);
+[r, v, a] = gjToolbox.Solution.interpolateRows(sol.Grid, C, nodes, sol.R, ...
+    sol.V, sol.A, tq, nodes(1), nodes(end));
 end
 
 % =========================================================================

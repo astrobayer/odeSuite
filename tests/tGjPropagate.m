@@ -120,17 +120,31 @@ classdef tGjPropagate < matlab.unittest.TestCase
         end
 
         function tOutputTimesAreInterpolated(tc)
-            % [UNIT] Dense output, consistent with the nodes.
-            opts = gjToolbox.Options(Order = 8, Step = 60);
-            sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
-                [0 3600], tGjPropagate.R0, tGjPropagate.velocity(), opts);
-            tq = [600, 1234.5, 3000];
-            [r, v] = sol.eval(tq);
+            % [UNIT] Output times are evaluated as the run passes them and
+            %   kept whatever the output selection keeps (D-190). They used
+            %   to be range-checked and read by nothing, and this test used
+            %   to test eval instead. The answer is eval's to the bit where
+            %   there is a history to ask eval, and eval agrees with Kepler.
+            %   The times are in the caller's order, one inside the
+            %   startup's nodes, one between nodes and one the last node.
+            tq = [3000, 120, 1234.5, 600, 3600];
+            model = gjToolbox.referenceTwoBody();
+            run = @(selection) gjToolbox.propagate(model, [0 3600], ...
+                tGjPropagate.R0, tGjPropagate.velocity(), ...
+                gjToolbox.Options(Order = 8, Step = 60, OutputTimes = tq, ...
+                OutputSelection = selection));
+            full = run("all");
+            [r, v, a] = full.eval(tq);
             truth = gjToolbox.referenceKepler(tGjPropagate.R0, ...
-                tGjPropagate.velocity(), tq, tGjPropagate.Mu);
-            tc.verifySize(r, [3 3]);
-            tc.verifyEqual(r.', truth, 'RelTol', 1e-10);
-            tc.verifySize(v, [3 3]);
+                tGjPropagate.velocity(), [600, 1234.5, 3000], tGjPropagate.Mu);
+            tc.verifyEqual(r([4 3 1], :).', truth, 'RelTol', 1e-10);
+            for selection = {"all", "final", "nodes", [0 60]}
+                sol = run(selection{1});
+                what = mat2str(selection{1});
+                tc.verifyEqual(sol.Output.T, tq(:), 'AbsTol', 0, what);
+                tc.verifyEqual([sol.Output.R, sol.Output.V, sol.Output.A], ...
+                    [r, v, a], 'AbsTol', 0, what);
+            end
         end
     end
 

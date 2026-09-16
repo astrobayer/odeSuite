@@ -60,7 +60,8 @@
     BudgetEstimate struct [1 x 1] Predicted evaluations by phase, plus
                                   .Total.
     MemoryEstimate struct [1 x 1] Fields .HistoryBytes, .StateBytes,
-                                  .TotalBytes.
+                                  .OutputBytes (the answers to
+                                  OutputTimes), .TotalBytes.
     Order         double [1 x 1]  The integration order.
     StartupMode   string [1 x 1]  "centred" | "onesided" | "seeded".
     Engine        string [1 x 1]  "matlab" | "native": what steps the

@@ -164,6 +164,27 @@ classdef tEvents < matlab.unittest.TestCase
     % =====================================================================
     methods (Test, TestTags = {'contract'})
 
+        function tAnOutputTimeAfterATerminalEventIsNotOutput(tc)
+            % [CONTRACT] The run does not reach it, so nothing is made up
+            %   for it (D-190). The times it does reach are output exactly
+            %   as the uninterrupted run outputs them.
+            mu = tEvents.Mu;
+            r0 = [tEvents.Rp; 0; 0];
+            v0 = [0; 1.05 * sqrt(mu / tEvents.Rp); 0];
+            dyn = gjToolbox.referenceTwoBody(mu);
+            stopped = gjToolbox.propagate(dyn, [0 16200], r0, v0, ...
+                gjToolbox.Options(Order = 8, Step = 60, ...
+                OutputTimes = [500 3000 900], ...
+                Events = @(t, r, v) deal(t - 1000, 1, 0)));
+            full = gjToolbox.propagate(dyn, [0 16200], r0, v0, ...
+                gjToolbox.Options(Order = 8, Step = 60, ...
+                OutputTimes = [500 900]));
+            tc.verifyEqual(stopped.Output.T, [500; 900], ...
+                'a time after the terminal event was output');
+            tc.verifyEqual(stopped.Output.R, full.Output.R, 'AbsTol', 0);
+            tc.verifyEqual(stopped.Output.V, full.Output.V, 'AbsTol', 0);
+        end
+
         function tLocatingEventsCostsNoForceEvaluations(tc)
             % [CONTRACT] The reverse contract of gjToolbox.DynamicsSource
             %   now promises a force model that event location never calls

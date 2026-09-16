@@ -110,6 +110,14 @@
                                       "nodes on the arc" from "steps
                                       taken".
     Events        struct [1 x 1]      .T, .R, .V, .Index.
+    Output        struct [1 x 1]      The trajectory at Options.OutputTimes,
+                                      evaluated as the run passed them and
+                                      kept whatever OutputSelection keeps:
+                                      .T [K x 1] the times reached, in the
+                                      caller's order; .R, .V, .A [K x n].
+                                      A time a terminal event kept the run
+                                      from reaching is not in it (decision
+                                      D-190).
     Closed        struct [1 x 1]      Every carried sensitivity window
                                       that closed during the arc, one entry
                                       per parameter: .Parameter [1xB], the
@@ -198,7 +206,10 @@
 <h2>ALGORITHM</h2>
 <pre>    eval() groups queries by their bracketing node and calls
     gjToolbox.coreInterpolant once per group, which is one matrix multiply
-    per group rather than one per query.
+    per group rather than one per query. The same computation answers
+    Options.OutputTimes inside gjToolbox.propagate, from the rows the run
+    holds at the time, so Output equals eval at those times to the bit
+    wherever eval can be asked (decision D-190).
 
     stm(t1, t2) composes Phi(t2,t0) Phi(t1,t0)^-1. THE INVERSE IS THE
     DELICATE STEP over a long arc, so .Diagnostics records cond(Phi) and

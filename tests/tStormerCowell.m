@@ -307,6 +307,25 @@ classdef tStormerCowell < matlab.unittest.TestCase
     % =====================================================================
     methods (Test, TestTags = {'contract'})
 
+        function tOutputTimesAreAnsweredFromItsOwnHistory(tc)
+            % [CONTRACT] The ordinate form honours OutputTimes too, with the
+            %   interpolant eval uses on its own history (D-190), whatever
+            %   the output selection keeps.
+            tq = [1234.5, 300, 600];
+            model = gjToolbox.referenceTwoBody(tStormerCowell.Mu);
+            full = gjToolbox.altStormerCowell(model, [0 3600], ...
+                tStormerCowell.R0, tStormerCowell.velocity(), ...
+                gjToolbox.Options(Step = 60));
+            [r, v, a] = full.eval(tq);
+            sol = gjToolbox.altStormerCowell(model, [0 3600], ...
+                tStormerCowell.R0, tStormerCowell.velocity(), ...
+                gjToolbox.Options(Step = 60, OutputTimes = tq, ...
+                OutputSelection = "final"));
+            tc.verifyEqual(sol.Output.T, tq(:), 'AbsTol', 0);
+            tc.verifyEqual([sol.Output.R, sol.Output.V, sol.Output.A], ...
+                [r, v, a], 'AbsTol', 0);
+        end
+
         function tItRefusesEveryFeatureItDoesNotImplement(tc)
             % [CONTRACT] R4, five times over. Each of these is accepted by
             % gjToolbox.Options or by a source and honoured by

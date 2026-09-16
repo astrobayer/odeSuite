@@ -369,6 +369,21 @@ classdef tPlan < matlab.unittest.TestCase
     % =====================================================================
     methods (Test, TestTags = {'unit'})
 
+        function tTheMemoryEstimateCountsTheOutputTimes(tc)
+            % [UNIT] Three arrays of n doubles per output time, counted in
+            %   the total (D-190).
+            [dyn, ~] = tPlan.mockDynamics();
+            none = gjToolbox.corePlan(dyn, [0 3600], ...
+                gjToolbox.Options(Order = 8, Step = 60));
+            some = gjToolbox.corePlan(dyn, [0 3600], ...
+                gjToolbox.Options(Order = 8, Step = 60, ...
+                OutputTimes = [10 20 30 40 50]));
+            tc.verifyEqual(none.MemoryEstimate.OutputBytes, 0);
+            tc.verifyEqual(some.MemoryEstimate.OutputBytes, 3 * 5 * 3 * 8);
+            tc.verifyEqual(some.MemoryEstimate.TotalBytes - ...
+                none.MemoryEstimate.TotalBytes, 3 * 5 * 3 * 8);
+        end
+
         function tTheMemoryEstimateCountsWhatThePolicyStores(tc)
             % [UNIT] Three arrays per stored node, n = 3, 8 bytes each, and
             %   m columns - one for "nodes" and "final", which keep no column

@@ -8033,7 +8033,7 @@ measured.
   answers "no discontinuity". So `gjToolbox:propagate:discontinuity` and
   `Diagnostics.DiscontinuitiesFlagged` are dead, though `SmoothnessMonitor`
   defaults to true.
-- **L5, L6** - `OutputTimes` (D-184).
+- **L5, L6** - `OutputTimes` (D-184). *(Built by D-190 and D-191, 5a.3u.)*
 - **L5 and L9.5 item 7** - the plan prints `MemoryEstimate` as "peak memory"
   without the stepper's buffer for the span in hand (5a.3m, D-178). L9.5 asks
   for the measured peak against a stated bound.
@@ -8376,6 +8376,168 @@ not the run.
   under origin `"parameter"`.
 - **`restart()` of such a run is refused.** Propagate the next arc afresh.
 - **Only `perf` is outside the default tier.** Count `precision` in both.
+
+---
+
+## 5a.3u OUTPUT TIMES, D-190 to D-192
+## *(2026-09-15)*
+
+*This implements the `OutputTimes` half of the owner's ruling D-184. The finding
+was measured in 5a.3m, and D-190 was written before the code.*
+
+**D-190 OUTPUT TIMES ARE EVALUATED AS THE RUN PASSES THEM AND KEPT ON THE
+SOLUTION, WHATEVER THE OUTPUT SELECTION KEEPS.**
+
+*What exists.*
+- `OutputTimes` is range-checked by the planner, recorded as
+  `Plan.OutputPolicy.InterpolationTimes`, and read by nothing. The Solution is
+  identical with and without `OutputTimes = [100 200]` (5a.3m).
+- `eval`'s `noHistory` message recommends asking for `OutputTimes` at plan
+  time, advice that could not work.
+- `altIrkGauss`'s help says `OutputTimes` is "validated ... and then unused".
+- `tGjPropagate.tOutputTimesAreInterpolated` tests `eval`, not `OutputTimes`.
+
+*Why during the run.* A caller who keeps `"final"` for a 30-day arc keeps no
+history, so an output time cannot be answered afterwards. That caller is
+exactly the one who needs output times. The interpolant `eval` uses needs only
+the M nodes ending at the base node of the query (D-62). So the run can answer a
+time as soon as those rows exist, and carry just the last M-1 rows from one span
+to the next.
+
+*The rule.*
+1. **The Solution gains `Output`**: `.T` [K x 1], the output times in the order
+   the caller gave them, and `.R`, `.V`, `.A` [K x n], the trajectory there.
+2. **`propagate` answers each time when its stencil's rows have been collected.**
+   The stencil is the M nodes ending at the base node, by `eval`'s rule. The
+   rows come from a rolling window carried between spans, before the output
+   selection discards them.
+3. **One computation.** The body of `eval`'s interpolation moves into one hidden
+   static function, and `eval` and `propagate` both call it. So for a run that
+   keeps its history, `Output` equals `eval(OutputTimes)` bit for bit, and for
+   one that does not, the same numbers are produced without it.
+4. **A time the run does not reach, because a terminal event ended it, is not
+   output.** `Output.T` lists the times that were answered, and the events
+   record says where the run ended.
+5. **The alternatives honour it too.**
+   - `altStormerCowell` answers from its history with the same function.
+   - `altIrkGauss` answers from its collocation polynomial, the dense output
+     its help promises. It keeps the stage accelerations only when output
+     times or the dense output are asked for.
+   - `propagateBatch` inherits it from `propagate`.
+6. **`MemoryEstimate` gains `.OutputBytes`**, three arrays of n doubles per
+   output time, and `.TotalBytes` includes it.
+
+*How it will be shown to work*, each test run against the unchanged code first:
+- **`tGjPropagate`.** `tOutputTimesAreInterpolated` becomes a test of
+  `OutputTimes`. For `"all"`, `"final"`, `"nodes"` and an index vector, with
+  times at a node, between nodes, inside the startup's nodes and in the caller's
+  order, `Output` is bit-identical to the `"all"` run's `eval` at those times.
+- **`tEvents`:** with a terminal event, only the times before it are output.
+- **`tStormerCowell` and `tIrkGauss`:** each alternative's `Output` equals its
+  own dense output at the requested times.
+- **`tPlan`:** `OutputBytes`.
+
+**D-191 WHAT WAS BUILT, WHAT THE TESTS WERE SHOWN TO CATCH, AND THE COUNT,
+WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
+
+*Built.*
+- **`Solution.interpolateRows`**, hidden and static, is the body of `eval`'s
+  interpolation moved out.
+  - It takes the rows at hand and the arc's first and last nodes, which bound
+    the base node.
+  - `eval` calls it with a solution's own rows, after its contiguity check;
+    `propagate` calls it from a rolling window.
+- **The Solution gains `Output`**: `.T`, `.R`, `.V`, `.A`, empty unless asked
+  for.
+  - `append` concatenates it, and `report()` counts the times answered.
+  - `Solution.noOutput(n)` is the empty value.
+- **`propagate`**
+  - Before each span is collected - the startup's or join node's rows, each
+    stepped span, each restart's stencil - `iAnswer` answers every pending
+    time whose M-node stencil lies in the rows now held.
+  - It carries the last M-1 rows forward, and bounds the base node by the
+    arc's first node and the grid's last, as `eval` bounds it by the stored
+    ones.
+  - The answered times reach the Solution in the caller's order.
+- **The alternatives.**
+  - `altStormerCowell` answers from its whole history before its output
+    selection, with the same function and `coeffTables(order)`, which is what
+    `eval` rebuilds.
+  - `altIrkGauss` keeps its stage accelerations when output times are asked
+    for, and answers from its collocation polynomial.
+- **`MemoryEstimate.OutputBytes`**, included in `.TotalBytes`.
+- **Help:** `Options` (`OutputTimes`), `Plan` (`MemoryEstimate`), `Solution`
+  (`Output`, ALGORITHM), and `altIrkGauss` (READ, and when stages are kept). The
+  four reference pages were regenerated (`make_doc_html.py --check`: 64 pages,
+  0 findings).
+
+*Five tests, one of them rewritten:*
+- `tGjPropagate.tOutputTimesAreInterpolated`: all four selections against the
+  `"all"` run's `eval`, bit for bit, and `eval` against Kepler at 1e-10.
+- `tEvents.tAnOutputTimeAfterATerminalEventIsNotOutput`
+- `tStormerCowell.tOutputTimesAreAnsweredFromItsOwnHistory`
+- `tIrkGauss.tOutputTimesComeFromTheCollocationPolynomial`
+- `tPlan.tTheMemoryEstimateCountsTheOutputTimes`
+
+**Fault-injected, both ways**, on the 151 tests of `tGjPropagate`, `tEvents`,
+`tStormerCowell`, `tIrkGauss`, `tPlan`, `tSolution`, `tEncke` and `tBatch`:
+- *Against the unchanged code* (`5b759f9`, tests added): all 5 fail, and none of
+  the other 146.
+- *On the finished code*, one mechanism at a time, each file restored and
+  compared byte for byte afterwards:
+  - `propagate` answering no output time: 2 of 5;
+  - the base node not bounded below by the arc's first stencil: 1 of 5, the
+    time inside the startup's nodes;
+  - no rows carried between spans: 2 of 5;
+  - a time past the run's end output anyway: 1 of 5, `tEvents`'s test;
+  - `altStormerCowell` answering nothing: 1 of 5;
+  - `altIrkGauss` keeping no stages for output times: 1 of 5;
+  - the memory estimate leaving the output out of the total: 1 of 5.
+- *The finished code*: 0 of 151.
+
+*Static, on Tier A:* manifest, `doc_sync`, `sync_header` and the help-page check
+all clean; `TestRepository` ran 39 tests, OK, and its CRLF rewrites were
+checked and restored.
+
+**Predicted before the gate:** `818 + 4 =` **822** default and `834 + 4 =`
+**838** `Full` - four new tests, all in default tags, and the rewritten one
+already counted. 35 of 35 classes; **227 files**; `TestRepository` **39** and
+the mirror suite **159**, both unchanged.
+
+**D-192 COMMIT `1d63d3f` IS GREEN ON THE LOCAL TIER, BOTH TAG SETS, AND ON CI,
+AT EVERY PREDICTED COUNT.**
+
+*Local tier A.* MATLAB R2026a Update 4, `matlab -batch`, after the default
+`gjToolboxSetup()`, with the kernel built.
+- Default: `result : 822 / 822 passed, 0 failed, 0 incomplete`, `wall : 54.54
+  s`, `gate : GREEN`.
+- `Full`: `result : 838 / 838 passed, 0 failed, 0 incomplete`, `wall : 45.35 s`,
+  `gate : GREEN`.
+- Both: 227 files verified, 35 of 35 classes loaded, `native kernel : BUILT`,
+  warning inventory `none`, `tGjPropagate 24/24`, `tEvents 13/13`, `tPlan 23/23`.
+  `tStormerCowell` and `tIrkGauss` are 20/20 and 24/24 by default, and one
+  more each in `Full`, their `perf` rows.
+- The logs were written under the D-188 file names in the scratch directory,
+  because the gate script's names were copied and not all were changed. Each
+  carries its own `invoked : local D-191` line, which is what identifies it.
+  D-189 had already quoted the D-188 runs it overwrote.
+
+*CI, run 35019495031, same commit, first attempt.*
+- Static job: `manifest: OK`, `TestRepository` `Ran 39 tests`, and the mirror
+  suite `Ran 159 tests`.
+- MATLAB gate: `invoked : CI`, `result : 822 / 822 passed, 0 failed, 0
+  incomplete`, `wall : 103.71 s`, `gate : GREEN`. Also `manifest OK, 227 file(s)
+  verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`.
+- The `Full` tier was not dispatched, for D-149's reason.
+
+**WHAT THE NEXT SESSION COULD BE WRONG FOR NOT READING.**
+- **`sol.Output` answers `OutputTimes`, and `eval` still works as before.** For
+  a run that keeps its history the two agree to the bit; for one that does
+  not, `Output` is the only place those times exist.
+- **A time a terminal event cut off is absent from `Output.T`**, not NaN.
+  Compare `Output.T` with `Options.OutputTimes` to see which.
+- **`Solution.interpolateRows` is the one dense-output computation.** A change
+  to `eval`'s interpolation is a change to `OutputTimes` too.
 
 ---
 

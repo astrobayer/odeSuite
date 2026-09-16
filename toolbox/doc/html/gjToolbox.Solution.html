@@ -61,8 +61,9 @@
                                       would be a reshape at every use.
     Columns       struct [1 x 1]      The ColumnMap, so Phi can be sliced
                                       back out.
-    Sums          struct [1 x 1]      .Formulation, "summed",
-                                      "ordinate" or "collocation", says
+    Sums          struct [1 x 1]      .Formulation, one of "summed",
+                                      "ordinate", "collocation", "rkn" or
+                                      "picard", says
                                       WHICH KERNEL produced the rest of
                                       this struct -
                                       gjToolbox.altStormerCowell and
@@ -110,7 +111,12 @@
                                       cannot be explained. A fixed-step run
                                       does not carry the field: its step
                                       count is Options.Step and the arc
-                                      (decision D-200).
+                                      (decision D-200). A PICARD RUN ADDS
+                                      .Picard - .WorstIterations,
+                                      .TotalIterations, .Degree and
+                                      .Parallel - for the same reason: its
+                                      cost is the iteration count
+                                      (decision D-204).
                                       .StartupNodes is how many leading
                                       rows of T came from the startup
                                       stencil - or, for a restart, the one

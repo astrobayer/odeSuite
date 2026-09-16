@@ -50,8 +50,9 @@ classdef Solution
 %                                       would be a reshape at every use.
 %     Columns       struct [1 x 1]      The ColumnMap, so Phi can be sliced
 %                                       back out.
-%     Sums          struct [1 x 1]      .Formulation, "summed",
-%                                       "ordinate" or "collocation", says
+%     Sums          struct [1 x 1]      .Formulation, one of "summed",
+%                                       "ordinate", "collocation", "rkn" or
+%                                       "picard", says
 %                                       WHICH KERNEL produced the rest of
 %                                       this struct -
 %                                       gjToolbox.altStormerCowell and
@@ -99,7 +100,12 @@ classdef Solution
 %                                       cannot be explained. A fixed-step run
 %                                       does not carry the field: its step
 %                                       count is Options.Step and the arc
-%                                       (decision D-200).
+%                                       (decision D-200). A PICARD RUN ADDS
+%                                       .Picard - .WorstIterations,
+%                                       .TotalIterations, .Degree and
+%                                       .Parallel - for the same reason: its
+%                                       cost is the iteration count
+%                                       (decision D-204).
 %                                       .StartupNodes is how many leading
 %                                       rows of T came from the startup
 %                                       stencil - or, for a restart, the one
@@ -471,6 +477,16 @@ classdef Solution
                 "   WEAK - the step is large for this order", ""));
             lines(end + 1) = sprintf("  startup      %d iterations", ...
                 d.StartupIterations);
+            if isfield(d, 'Picard')
+                % A PICARD RUN'S COST IS ITS ITERATION COUNT, and the
+                % startup line above says 0 because there is no startup
+                % (decision D-204).
+                lines(end + 1) = sprintf("  picard       %d iterations " + ...
+                    "worst, %d total, degree %d%s", ...
+                    d.Picard.WorstIterations, d.Picard.TotalIterations, ...
+                    d.Picard.Degree, iTernary(d.Picard.Parallel, ...
+                    ", nodes in parallel", ""));
+            end
             if isfield(d, 'Steps')
                 % AN ADAPTIVE RUN'S COST IS ITS STEP COUNT, not the grid's
                 % (decision D-200). Reading "1440 nodes" off the header and
@@ -942,6 +958,15 @@ end
 % the extremes of the two. A joined arc whose step count came from one half
 % alone would understate the cost of exactly the runs this field exists to
 % explain.
+if isfield(a, 'Picard') && isfield(b, 'Picard')
+    d.Picard = struct( ...
+        'WorstIterations', max(a.Picard.WorstIterations, ...
+            b.Picard.WorstIterations), ...
+        'TotalIterations', a.Picard.TotalIterations + ...
+            b.Picard.TotalIterations, ...
+        'Degree', b.Picard.Degree, ...
+        'Parallel', a.Picard.Parallel || b.Picard.Parallel);
+end
 if isfield(a, 'Steps') && isfield(b, 'Steps')
     d.Steps = struct('Taken', a.Steps.Taken + b.Steps.Taken, ...
         'Rejected', a.Steps.Rejected + b.Steps.Rejected, ...
@@ -971,6 +996,9 @@ switch form
     case "rkn"
         line = "Runge-Kutta-Nystrom 12(10) solution, ADAPTIVE STEP - a " + ...
             "one-step cross-check, reported on the plan's grid";
+    case "picard"
+        line = "Chebyshev-Picard solution, PARALLELISABLE OVER NODES - " + ...
+            "expensive in serial, and the dense output is the expansion";
     otherwise
         line = "Solution of unrecognised formulation """ + form + """";
 end

@@ -8069,7 +8069,11 @@ measured.
   Gauss-Legendre has no embedded pair; the two bands move to what Tier A
   measures.)*
 - **L8.4** `altMcpi`, including `Parallel = "nodes"`, which `Options` does not
-  accept today.
+  accept today. *(Designed by D-204, 5a.3ab: the Picard operator is built at
+  run time rather than shipped, because the reason R2 ships constants - a
+  condition number of 2.2e12 - does not transfer to a product of closed
+  forms measured at 1e4; the segment is one grid step; the 5-15x cost claim
+  is confirmed by measurement at 11.7x.)*
 - **L8 gate** - drop-in substitutability and crossovers measured.
 - **L9** - all six components: fixtures and the tolerance registry, coefficient
   properties, contracts (identifiers both ways, shapes at m = 1 and 13,
@@ -9491,6 +9495,263 @@ PREDICTION.** default `result : 854 / 854 passed, 0 failed, 0 incomplete`,
 (`TestKeplerOracle.test_round_trip`, green on CI's Linux runner) and nothing
 else. The reference page for the changed help was regenerated and the gate
 re-run after it, because the pages are in the manifest.
+
+
+---
+
+## 5a.3ab L8.4, MODIFIED CHEBYSHEV-PICARD ITERATION, D-204
+## *(2026-09-16)*
+
+*L8.4 is the last component of L8 and the last undelivered function of the
+toolbox. D-204 is written before the code, and every number in it was
+measured in a prototype first.*
+
+**D-204 THE PICARD OPERATOR IS BUILT AT RUN TIME AND NOT SHIPPED, THE SEGMENT
+IS ONE GRID STEP, AND THE COST IS REPORTED AS MEASURED RATHER THAN SOLD.**
+
+*The method.* On a segment mapped to `tau` in [-1, 1] with `w = T/2`, sample
+at the `N+1` Chebyshev-Gauss-Lobatto nodes and iterate the Picard operator:
+
+    V(k+1) = v0 + w * P * a(t, R(k), V(k))
+    R(k+1) = r0 + w * P * V(k+1)
+
+where `P` maps the nodal values of a function to the nodal values of its
+integral from `-1`. Every force evaluation inside one iteration depends only
+on the PREVIOUS iterate, which is the whole reason this component exists: it
+is the only way to parallelise a single arc.
+
+**1. THE OPERATORS ARE BUILT AT RUN TIME, AND THAT IS A DEPARTURE FROM R2
+WITH A MEASURED REASON.** Rule R2 ships `coeffData` as constants because
+v1.8 solved the monomial system on every call at condition numbers reaching
+**2.2e12**. That reason does not transfer. `P = Tx * S * Ca` is a product of
+three closed forms - a cosine table, a bidiagonal integration recurrence, and
+the discrete Chebyshev transform whose inverse the CGL points give in closed
+form - so nothing is solved, nothing is inverted, and there is no
+conditioning to lose. Measured in the prototype:
+
+| N | worst residual, every monomial to degree N-1 | cond(P) |
+|---|---|---|
+| 8 | 4.441e-16 | 7.220e+01 |
+| 16 | 3.331e-16 | 2.680e+02 |
+| 32 | 3.886e-16 | 1.042e+03 |
+| 64 | 4.441e-16 | 4.122e+03 |
+| 96 | 6.661e-16 | 9.242e+03 |
+
+**Eight orders better conditioned than the thing R2 was written about**, and
+exact to roundoff. So `gjToolbox.mcpiTables(N)` builds them, no data file
+ships, and `tools/python/mcpi_reference.py` is the mirror that verifies the
+construction rather than a generator that emits a table.
+
+**2. THE ORACLE IS EXACTNESS ON POLYNOMIALS, and it has already earned its
+place.** `P` applied to the nodal values of `tau^m` must equal the nodal
+values of `(tau^(m+1) - (-1)^(m+1))/(m+1)` for every `m` up to `N-1`. The
+FIRST prototype of the transform applied the end-point weights twice to one
+index and never to the other - a defect no eye would catch in a cosine
+table - and the check reported a residual of **1.9 instead of 3e-16** on the
+first run. The same oracle is what the shipped tests assert.
+
+**3. ONE SEGMENT PER GRID STEP, so `opts.Step` IS the segment length.** The
+integrator reports at grid nodes like every other, which is what keeps the
+`Solution` substitutable for reading; a caller who wants long Picard segments
+asks for a coarse `Step`, exactly as `gjToolbox.altRkn1210` documents for its
+reporting step. A declared breakpoint is a grid node and therefore a segment
+boundary, so it is ACCEPTED and costs nothing, as in D-200 rule 11.
+
+**4. `N` IS AN ARGUMENT, NOT AN OPTION**, in the fifth position with the
+options sixth - `gjToolbox.altMcpi(dyn, tspan, r0, v0, N, opts)` - for the
+reason D-98 item 1 gives for `altIrkGauss`'s stage count: `opts.Order` indexes
+a stencil of integer nodes and cannot also index a Chebyshev node count. The
+swapped call is refused by name.
+
+**5. THE DENSE OUTPUT IS THE CHEBYSHEV EXPANSION**, returned as a second
+output and read by `OutputTimes` (D-190), exactly as `altIrkGauss` returns its
+collocation polynomial. It is the one place this method is genuinely better
+than everything else here, and it costs nothing extra because the expansion
+is what the iteration already converged.
+
+**6. `Parallel = "nodes"` IS ADDED TO `Options`**, which accepts only "off"
+and "batch" today. It parallelises the force evaluations WITHIN one
+iteration, never across iterations or segments, and it is refused with a
+named identifier when no pool is available rather than silently running
+serially - `gjToolbox.propagateBatch` already sets that precedent with
+`gjToolbox:propagateBatch:noPool`.
+
+**7. THE COST IS REPORTED AS MEASURED. IT IS NOT COMPETITIVE IN SERIAL AND
+THE HELP WILL SAY SO IN THE FIRST PARAGRAPH.** Measured in the prototype on a
+circular LEO orbit, against the exact solution:
+
+| segment | N | iterations | force evaluations | position error |
+|---|---|---|---|---|
+| 1/8 period | 24 | 9 | 225 | 1.317e-09 m |
+| 1/4 period | 32 | 12 | 396 | 1.865e-09 m |
+| 1/2 period | 64 | 16 | 1040 | 4.077e-09 m |
+| one period | 96 | 23 | 2231 | 4.775e-09 m |
+
+Gauss-Jackson over the same full period at `h = 60` s costs **190**
+evaluations. **2231 against 190 is 11.7x**, which lands inside the component
+text's own "5-15x MORE force evaluations" and is the number the help and the
+Alternatives page will carry. Its value is wall-clock with many workers and
+an expensive model, and nothing here will claim otherwise.
+
+**8. Refused by name:** `Events`, every `Variational` mode, an Encke
+reference, `Startup = "seeded"`, and a natively bound dynamics. Picard
+non-convergence is an error with its own identifier, never an unconverged
+iterate returned as a trajectory (rule R4).
+
+*How it will be shown to work.* `tests/tMcpi.m`, with L8.4's three test
+classes and the operator tests the mirror shares:
+- [PROPERTY] the operator is exact on every monomial to degree `N-1`, swept
+  over the supported `N`, and agreement with `gjToolbox.propagate` to 1e-9
+  relative on a one-day Kepler arc;
+- [CONTRACT] the drop-in substitutability L9.3 will assert, `N` as an
+  argument and the swapped call refused, every refusal, and the dense output
+  answering `OutputTimes`;
+- [PERF] force evaluations against GJ8 with the crossover reported and NOT
+  oversold, and the parallel path exercised where a pool exists.
+
+
+**D-205 L8.4 AS BUILT, THE TWO CLAIMS THE INJECTIONS CORRECTED, AND THE
+COUNT, WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
+
+*Built.* `gjToolbox.mcpiTables` (the operators, built not shipped),
+`gjToolbox.altMcpi` (the integrator, with the dense output as its second
+return), `tools/python/gj_mcpi_mirror.py` (the mirror), `tests/tMcpi.m`
+(10 tests) and `TestMcpiOperators` in the mirror suite (5). `Options` accepts
+`Parallel = "nodes"`; `Solution` learns its FIFTH formulation, "picard", with
+a report line and a `.Picard` diagnostics field joined on append.
+
+*Measured on Tier A, and these are what the tests assert against.*
+
+| | measured | asserted |
+|---|---|---|
+| operator exactness, N = 8..128 | 2.5e-16 to 1.6e-15 | 1e-13 |
+| cond(P), N = 8 to 128 | 7.2e1 to 1.6e4 | the R2 departure |
+| one day against the summed kernel | 1.924e-12 relative | 1e-9 |
+| one day, cost against GJ8 | 25409 / 2958 = **8.59x** | 4 to 20 |
+| one day, accuracy against Kepler | 5.7e-06 m, GJ8's 1.9e-05 m | better than GJ8 |
+| dense output against the exact orbit | 4.4e-08 m, 4.8e-11 m/s, 6.5e-13 m/s^2 | 1e-6, 1e-9, 1e-11 |
+| Picard iterations, 1350 s segment | 12 | < 15 |
+
+**The component's own cost claim is confirmed rather than repeated:** "5-15x
+MORE force evaluations than Gauss-Jackson in serial" measures 8.59x, and the
+help says so in its FIRST paragraph rather than in a footnote. It buys 3.3x
+the accuracy for 8.6x the cost, which is not a bargain and is not presented
+as one.
+
+**Fault-injected, one mechanism at a time**, each file restored and compared
+byte for byte afterwards (all five restorations verified identical):
+
+| injection | caught by |
+|---|---|
+| `weights` - **the defect that actually happened in the prototype**, the end-point weights twice on one index and never on the other | **7 of 9**, the operator test reporting the same 1.9 residual the prototype did |
+| `constant` - the constant of integration never fixed, so P is an antiderivative and not an integral from -1 | 5 of 9, the operator test at exactly 1.0 |
+| `stale` - the position integrating the OLD velocity | see below |
+| `coldstart` - the first-order warm start removed | **nothing at all** - see below |
+
+**THE `stale` INJECTION WAS CAUGHT ONLY BY THE [PERF] TEST, AND perf IS THE
+ONE TAG THE DEFAULT TIER DOES NOT RUN.** Both orderings are valid Picard
+iterations converging to the SAME fixed point, so no accuracy test can
+separate them; what differs is the RATE, measured at 12 iterations and 1589
+evaluations against 20 and 2645. On a pull request the ordering was therefore
+unguarded. `tTheIterationCountIsWhatTheOrderingBuys` was written from that
+measurement, sits in `property`, and asserts 15 - above the healthy 12 and
+below the broken 20. **A claim guarded only by a Full-only test is a claim
+the default gate cannot see.**
+
+**AND THE `coldstart` INJECTION CORRECTS THE HELP RATHER THAN THE CODE.**
+Removing the first-order warm start changes nothing at all on a circular arc
+- 12 iterations and 1589 evaluations either way - and saves 2.6 per cent on
+an e = 0.7 orbit, 2484 evaluations against 2550, with the worst iteration
+count unchanged at 14. The help had implied it mattered. It now states what
+was measured, including that **no test guards it**, because a 2.6 per cent
+difference is below any band worth asserting and pretending otherwise would
+be a tolerance chosen to make a sentence true. The lines stay, because the
+acceleration is already in hand and a real saving is a real saving.
+
+*Static, on Tier A:* `buildtool check` 3 of 3 including the
+documented-equals-raised scan over six new identifiers; `buildtool doc`
+generated 69 reference pages, two of them new.
+
+**Predicted before the gate:** `854 + 9 =` **863** default and `872 + 10 =`
+**882** `Full` - tMcpi's 10 tests, of which the one `perf` test is outside
+the default tier. **37 of 37** classes, one more than before; **239 files**,
+six more - the integrator, the operators, the mirror, the test class and two
+reference pages; `TestRepository` **39** unchanged and the mirror suite
+`163 + 5 =` **168**.
+
+**GREEN ON BOTH LOCAL TIER-A TIERS 2026-09-16, BOTH RECONCILED WITH THE
+PREDICTION.** default `result : 863 / 863 passed, 0 failed, 0 incomplete`,
+`gate : GREEN`, 100.43 s; `Full` **882 / 882**, `gate : GREEN`, 66.71 s,
+`tMcpi 10/10`; both `CLASSES THAT LOADED (37 of 37)`,
+`WARNING INVENTORY: none` and `239 file(s) verified against
+docs_src/MANIFEST.txt`. The Python mirror ran **168** with only the known
+Windows-only failure D-144 records. **Every number predicted came back: 863,
+882, 37, 239 and 168.**
+
+**L8 IS NOW COMPLETE AS A SET OF FUNCTIONS.** L8.1 to L8.5 all exist and all
+are green; what L8 still owes is its GATE - drop-in substitutability asserted
+across the five, and the crossovers collected in one place. L8.1's crossover
+is in D-201 and L8.4's in this entry.
+
+
+**D-206 THE perf TAG IS A BLIND SPOT OF THE DEFAULT GATE, AND THE SWEEP FOUND
+A SECOND CLAIM SITTING IN IT.**
+
+*D-205 found the pattern; this is what looking for more of it turned up.*
+`run_gjToolbox` runs `unit property contract precision regression` by
+default and `perf` only under `Full`, which is right - `perf` is the one
+machine-dependent tag and a busy desktop must not turn a pull request red.
+**The consequence is that a claim asserted only by a `[PERF]` test is not
+checked on any pull request**, and two such claims existed.
+
+*The sweep.* All 19 `[PERF]` tests were listed and read. Most assert cost
+and nothing else, which is what the tag is for. **One asserted a mechanism:**
+`tRkn.tTheCostPerAcceptedStepIsSeventeen`, which is the only thing standing
+behind D-200 rule 5 - that stage 1 sits at `c = 0` and IS the acceleration
+at the node the step starts from, so it is cached and re-used rather than
+re-evaluated.
+
+*Measured, on the merged code.* With the cached stage not re-used - an 18th
+evaluation per step for a number already in hand - **0 of the 20 default-tier
+tests of `tRkn` fail, and 1 of the 22 with `perf` included.** The defect was
+therefore invisible to every CI run on a pull request since #54 merged.
+
+*The rule.* **A `[PERF]` test may assert what something COSTS. It may not be
+the only thing asserting what something DOES.** Where a cost is the
+observable of a mechanism, the mechanism gets its own default-tier test and
+the perf one keeps the ratio. `tRkn.tTheCachedFirstStageIsActuallyReused` is
+that test; it fails 1 of 21 on the injection and 0 on the healthy tree.
+`tMcpi.tTheIterationCountIsWhatTheOrderingBuys` is the same repair for the
+same reason, one round earlier.
+
+*The count.* Two tests added, both in the default tier - one for the stage
+count and one for the integrator list: `863 + 2 =` **865** default and
+`882 + 2 =` **884** `Full`. **Green on both local Tier-A tiers, both
+reconciled with the prediction:** default `result : 865 / 865 passed, 0
+failed, 0 incomplete`, `gate : GREEN`; `Full` **884 / 884**,
+`gate : GREEN`.
+
+**AND THE SAME SHAPE OF DEFECT WAS FOUND A THIRD TIME, in the list that
+says "every integrator".** `tSolution.tEveryIntegratorKeepsTheSameSelection`
+asserts that one rule, `Plan.stored`, is applied by all of them - and it is
+only as true as a list maintained by hand. That list fell behind when
+`altRkn1210` arrived (caught in D-201) and fell behind AGAIN when `altMcpi`
+arrived, both times silently, because a list naming four of five integrators
+passes every test there is.
+
+It is mechanical now: `tSolution.integrators` is the single list, and
+`tTheListAboveNamesEveryIntegratorThereIs` counts it against the shipped
+namespace - `gjToolbox.propagate` plus every `alt*.m`. A sixth integrator
+fails that test until it joins. Verified by removing `altMcpi` from the list
+again: 1 of 1 fails. `propagateBatch` is deliberately not counted, because it
+drives arcs THROUGH an integrator rather than being one.
+
+*The other seventeen were read and left alone*, because each asserts a
+genuine cost: a cache being worth having, an amortised counter, a batch
+overhead, a MEX ceiling, an interpreter overhead per step. The two
+integrator-cost tests that remain - `tIrkGauss`'s documented multiple and
+`tMcpi`'s serial factor - are ratios against another integrator, which is a
+statement about cost and not about mechanism.
 
 ---
 

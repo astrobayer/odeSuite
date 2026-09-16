@@ -110,9 +110,19 @@ classdef Options
 %                                      equations without materialising the
 %                                      trajectory.
 %     MaxForceEvals      double  (Inf)
-%     Parallel           string  ("off")  "off" | "batch". NEVER inside a
-%                                      single arc: the running sums are
-%                                      sequential by construction.
+%     Parallel           string  ("off")  "off" | "batch" | "nodes".
+%                                      "batch" parallelises over ARCS, in
+%                                      gjToolbox.propagateBatch. NEVER over
+%                                      the steps of a summed arc: the
+%                                      running sums are sequential by
+%                                      construction. "nodes" is
+%                                      gjToolbox.altMcpi's alone - Picard
+%                                      iteration is the one formulation
+%                                      here whose force evaluations within
+%                                      an iteration are independent, which
+%                                      is the whole reason that component
+%                                      exists (decision D-204). Every other
+%                                      integrator ignores it.
 %     Verbose            logical (false)
 %
 %   METHODS
@@ -330,7 +340,7 @@ classdef Options
                 'Startup');
             iMember(obj.Variational, ["none", "stm", "params", ...
                 "stm+params"], 'Variational');
-            iMember(obj.Parallel, ["off", "batch"], 'Parallel');
+            iMember(obj.Parallel, ["off", "batch", "nodes"], 'Parallel');
 
             if ~(isnumeric(obj.CorrectorIters) && ...
                     isscalar(obj.CorrectorIters) && ...

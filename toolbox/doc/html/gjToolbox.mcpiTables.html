@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.mcpiTables</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.mcpiTables</h1>
+<p class="lead">The Chebyshev-Picard operators for N+1 nodes, built not stored.</p>
+<pre>MCPITABLES The Chebyshev-Picard operators for N+1 nodes, built not stored.
+  The constant matrices gjToolbox.altMcpi iterates with: the
+  Chebyshev-Gauss-Lobatto nodes of [-1, 1], the transform from nodal values
+  to Chebyshev coefficients, and the operator P that takes the nodal values
+  of a function to the nodal values of its integral from -1.
+
+  WHY THIS IS BUILT AND NOT SHIPPED, unlike gjToolbox.coeffData and
+  gjToolbox.irkData. Design rule R2 ships those as constants because v1.8
+  solved the monomial system on every call at condition numbers reaching
+  2.2e12, and a run-time solve of an ill-conditioned system is what the
+  rule exists to stop. NOTHING IS SOLVED HERE. P is the product of three
+  closed forms - a cosine table, the bidiagonal Chebyshev integration
+  recurrence, and the discrete transform whose inverse the CGL points give
+  in closed form - so there is no system, no inverse and no conditioning to
+  lose. Measured: cond(P) is 7.2e1 at N = 8 and 9.2e3 at N = 96, eight
+  orders better than the thing R2 was written about, and P integrates every
+  monomial of degree below N to 3e-16 (decision D-204).
+</pre>
+<h2>SYNTAX</h2>
+<pre>    T = gjToolbox.mcpiTables(N)
+</pre>
+<h2>INPUTS</h2>
+<pre>    N  double  [1 x 1]  Chebyshev degree, an integer in [8, 128]. The
+                        segment carries N+1 nodes and the expansion is
+                        exact for polynomial motion of degree N.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    T  struct  [1 x 1]  Fields:
+      .N       double  [1 x 1]        the degree
+      .nodes   double  [(N+1) x 1]    the CGL nodes of [-1, 1], ASCENDING,
+                                      so nodes(1) = -1 and nodes(end) = 1
+      .P       double  [(N+1)x(N+1)]  nodal values -&gt; nodal values of the
+                                      integral from -1
+      .Ca      double  [(N+1)x(N+1)]  nodal values -&gt; Chebyshev
+                                      coefficients, for the dense output
+      .Source  string  [1 x 1]        "gjToolbox.mcpiTables, closed form"
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:mcpiTables:degree  N is not an integer in [8, 128]. Below 8
+                                 the expansion cannot resolve an orbit
+                                 segment; above 128 the node spacing at
+                                 the ends falls below what the time
+                                 argument resolves.
+</pre>
+<h2>ACCURACY</h2>
+<pre>    P IS EXACT ON POLYNOMIALS TO ROUNDOFF, which is the only accuracy
+    statement it can carry: it integrates the interpolant, so on a
+    polynomial of degree below N it is the exact integral. Measured worst
+    residual over every monomial of degree 0 .. N-1: 4.4e-16 at N = 8,
+    3.9e-16 at N = 32, 6.7e-16 at N = 96.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    The nodes are tau_j = -cos(j pi / N), ascending.
+
+    Ca is the discrete Chebyshev transform on those points,
+      Ca(i,j) = (2 / N) w_i w_j T_i(tau_j),   w = 1/2 at both ends, 1 else,
+    which is an inverse in closed form rather than a solve - that is the
+    property of the Lobatto points this method is built on.
+
+    S integrates a Chebyshev series from -1,
+      int T_0 = T_1,  int T_1 = (T_2 + T_0)/4,
+      int T_n = T_(n+1) / (2(n+1)) - T_(n-1) / (2(n-1)),   n &gt;= 2,
+    and its constant term is then set so the result vanishes at tau = -1,
+    which is what makes P an integral FROM -1 rather than an
+    antiderivative.
+
+    P = Tx S Ca, with Tx(j,i) = T_i(tau_j).
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    T = gjToolbox.mcpiTables(16);
+    f = T.nodes .^ 3;                       % integrate tau^3 from -1
+    max(abs(T.P * f - (T.nodes .^ 4 - 1) / 4))
+</pre>
+<h2>LIMITATIONS</h2>
+<pre>    The operators are for ONE segment mapped to [-1, 1]. The chain rule
+    factor T/2 belongs to the caller, because only the caller knows the
+    segment length.
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Bai, X. and Junkins, J. L. (2011). Modified Chebyshev-Picard iteration
+    methods for orbit propagation. J. Astronaut. Sci. 58(4), 583-613.
+    Clenshaw, C. W. and Curtis, A. R. (1960). A method for numerical
+    integration on an automatic computer. Numer. Math. 2, 197-205, for the
+    transform the Lobatto points admit.
+
+  See also GJTOOLBOX.ALTMCPI, GJTOOLBOX.IRKTABLES, GJTOOLBOX.COEFFTABLES.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

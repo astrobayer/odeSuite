@@ -163,6 +163,28 @@ classdef tRkn < matlab.unittest.TestCase
                 1e-10, 'velocity, relative to the orbit speed');
         end
 
+        function tTheCachedFirstStageIsActuallyReused(tc)
+            % [UNIT] THE STAGE COUNT, IN THE DEFAULT TIER. Stage 1 sits at
+            % c = 0, so it IS the acceleration at the node the step starts
+            % from, and re-evaluating it would spend an 18th call per step
+            % on a number already in hand.
+            %
+            % THIS TEST EXISTS BECAUSE THE SWEEP D-205 PROMPTED FOUND THE
+            % CLAIM UNGUARDED HERE. tTheCostPerAcceptedStepIsSeventeen
+            % asserts the same arithmetic, but it is tagged [PERF] and perf
+            % is the one tag the default tier does not run - so the mutation
+            % that stops re-using the cached stage failed 0 of the 20
+            % default-tier tests and only 1 of the 22 with perf included.
+            % A pull request could not have seen it (decision D-206).
+            sol = tRkn.circular([0 5400], 60, RelTol = 1e-11);
+            d = sol.Diagnostics;
+            tc.verifyEqual(d.Steps.Rejected, 0, 'a smooth arc rejects none');
+            tc.verifyEqual(d.ForceEvals.total, 17 * d.Steps.Taken + 2, ...
+                sprintf(['17 per accepted step, plus the initial node and ' ...
+                         'the velocity probe: %d steps, %d evaluations'], ...
+                        d.Steps.Taken, d.ForceEvals.total));
+        end
+
         function tEveryReportedRowIsAGridNode(tc)
             % [UNIT] THE PROPERTY THAT MAKES IT SUBSTITUTABLE. The step is
             % adaptive and the REPORTING grid is not: every internal step is

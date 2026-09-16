@@ -28,15 +28,25 @@ classdef tIrkGauss < matlab.unittest.TestCase
 %     agreement with the GJ kernel   2.6e-12 from s = 4, GJ-8's own error
 %     cost per step                  1 + (k+1)s = 11, 16, 31 at s = 2, 3, 6
 %
-%   AND TWO BANDS ARE DELIBERATELY LOOSER THAN THE MIRROR'S MEASUREMENT,
-%   which is stated rather than hidden. The mirror inverts the iteration
-%   matrix where this file factorises it with lu, so the rounding SEQUENCE
-%   differs and a band copied from the mirror to the last digit would be a
-%   claim about numpy. The symplectic defect is asserted at the 1e-14 the
-%   component prompt asked for, with 1.1e-16 recorded as what the mirror
-%   reached, and the one-step roundoff at 1e-14 likewise. Tightening them
-%   belongs to the first green MATLAB run, which is the first measurement of
-%   this arithmetic; widening them would be a finding (rule R6).
+%   THE TWO BANDS D-98 LEFT LOOSE ARE NOW TIGHTENED ON TIER-A NUMBERS,
+%   which is the discharge D-98 named. Round B was Tier B and could not
+%   measure this arithmetic, so it asserted the 1e-14 the component prompt
+%   asked for and recorded the mirror's 1.1e-16 beside it. Measured here, on
+%   the very grids these tests use:
+%     oscillator symplectic defect   0 to 2.220e-16 over s = 2,4,6,8 and
+%                                    h = 0.1, 0.5 -> asserted at 1e-15
+%     |det(Phi) - 1|, same grid      0 to 2.220e-16 -> asserted at 1e-15
+%     one step, s = 4, h = 0.05      relative 1.22e-16 -> asserted at 1e-15
+%   The MATLAB arithmetic reaches exactly what the mirror reached. Widening
+%   any of them would be a finding (rule R6).
+%
+%   AND THE VARIATIONAL COLUMNS ARRIVED WITH D-202, which corrects rather
+%   than implements what D-96 sketched. The numbers those tests assert, all
+%   measured on Tier A first:
+%     two-body Phi against the summed kernel   8.7e-12 relative
+%     normalised symplectic defect, s = 2..8   4.2e-23 to 1.7e-19
+%     |det(Phi) - 1|, two-body, s = 2..8       up to 1.19e-14
+%     force evaluations with and without Phi   IDENTICAL, every stage count
 %
 %   SYNTAX
 %     results = runtests('tIrkGauss')
@@ -102,18 +112,20 @@ classdef tIrkGauss < matlab.unittest.TestCase
             % solvable, and one step of the order-8 method at h = 0.05 has a
             % truncation error near 1e-20 - four decades below roundoff - so
             % what is left to measure IS roundoff. The mirror got exactly
-            % zero; the band here is 1e-14, about forty eps, which bounds a
-            % different rounding sequence and would still catch any
-            % coefficient error, since those show at 1e-9 and above.
+            % zero; the band was 1e-14 while this arithmetic was
+            % unmeasured. Measured on Tier A it is 1.22e-16 relative in
+            % velocity and EXACTLY zero in position, so the band is 1e-15,
+            % a margin of eight, and it would still catch any coefficient
+            % error, since those show at 1e-9 and above (decision D-202).
             h = 0.05;
             r0 = [1; 0.3; -0.2];
             v0 = [0; 0.5; 0.1];
             sol = tIrkGauss.oscillate([0 h], r0, v0, 4, h);
             [r, v] = gjToolbox.referenceTruthOscillator(tIrkGauss.Omega, ...
                 r0, v0, h);
-            tc.verifyEqual(sol.R(end, :).', r, 'RelTol', 1e-14, ...
+            tc.verifyEqual(sol.R(end, :).', r, 'RelTol', 1e-15, ...
                 'AbsTol', 1e-15, 'position after one step');
-            tc.verifyEqual(sol.V(end, :).', v, 'RelTol', 1e-14, ...
+            tc.verifyEqual(sol.V(end, :).', v, 'RelTol', 1e-15, ...
                 'AbsTol', 1e-15, 'velocity after one step');
         end
 
@@ -208,19 +220,26 @@ classdef tIrkGauss < matlab.unittest.TestCase
             % method on a LINEAR problem is its own Jacobian, so stepping 2n
             % unit initial conditions assembles it with no cancellation to
             % lose. The mirror measured max|Phi'*J*Phi - J| between 2.7e-18
-            % and 1.1e-16 over s = 2..8 and two step sizes; the band is the
-            % 1e-14 the requirement asks for, because the lu path here
-            % rounds differently from the mirror's inverse.
+            % and 1.1e-16 over s = 2..8 and two step sizes; measured on Tier
+            % A over the grid below it is 0 to 2.220e-16, so the band is
+            % 1e-15 rather than the 1e-14 that stood while this arithmetic
+            % was unmeasured (decision D-202).
+            %
+            % AND THIS TEST CANNOT SEE D-202's CORRECTION, which is why the
+            % two-body one exists. The oscillator's Jacobian is the constant
+            % -diag(omega.^2), so every stage Jacobian equals the node's and
+            % a Phi built from either is the same Phi. A design carrying
+            % nine per cent error on a real force model would pass here.
             n = 3;
             J = [zeros(n), eye(n); -eye(n), zeros(n)];
             for s = [2 4 6 8]
                 for h = [0.1 0.5]
                     Phi = tIrkGauss.oneStepMap(s, h, n);
                     defect = max(abs(Phi.' * J * Phi - J), [], 'all');
-                    tc.verifyLessThan(defect, 1e-14, sprintf( ...
+                    tc.verifyLessThan(defect, 1e-15, sprintf( ...
                         'symplectic defect %.3e at s = %d, h = %g', ...
                         defect, s, h));
-                    tc.verifyEqual(det(Phi), 1, 'AbsTol', 1e-14, ...
+                    tc.verifyEqual(det(Phi), 1, 'AbsTol', 1e-15, ...
                         sprintf('det(Phi), s = %d, h = %g', s, h));
                 end
             end
@@ -336,6 +355,41 @@ classdef tIrkGauss < matlab.unittest.TestCase
     % =====================================================================
     methods (Test, TestTags = {'contract'})
 
+        function tThePhiBlocksAreWhereTheLayoutSaysTheyAre(tc)
+            % [CONTRACT] THE LAYOUT, PINNED WITHOUT A SECOND INTEGRATOR.
+            %   Over one step Phi is I + h J + O(h^2) by definition, with
+            %   J = [0 I; Gr Gv], so each block is identifiable from the
+            %   model's own gradient and nothing else. Measured at h = 60 s:
+            %   |Phi_rr - I| = 4.4e-3, |Phi_rv - hI|/h = 1.5e-3,
+            %   |Phi_vv - I| = 4.4e-3, |Phi_vr| = 1.5e-4. Bands 0.02 and
+            %   1e-3, margins of about 4.5 and 7.
+            %
+            %   IT EXISTS BECAUSE SYMPLECTICITY CANNOT SEE THE LAYOUT.
+            %   Swapping Phi's position and velocity ROW blocks returns
+            %   P*Phi*P through stm(), since stm divides by Phi(t1) = P as
+            %   well - and P J P = -J, so the conjugation maps J to -J
+            %   twice and cancels. P*Phi*P is symplectic whenever Phi is,
+            %   and the defect test stays silent. Without this test the
+            %   claim would rest entirely on agreeing with
+            %   gjToolbox.propagate (decision D-203).
+            h = 60;
+            sol = tIrkGauss.keplerStm(h, 4);
+            Phi = sol.stm(0, h);
+            dyn = gjToolbox.Dynamics( ...
+                gjToolbox.referenceTwoBody(tIrkGauss.Mu));
+            dyn = dyn.prepare(struct());
+            [~, Gr] = dyn.accelAndGradient(0, tIrkGauss.R0, ...
+                tIrkGauss.velocity());
+            tc.verifyLessThan(max(abs(Phi(1:3, 1:3) - eye(3)), [], 'all'), ...
+                0.02, 'd r(t) / d r0 is the identity to first order');
+            tc.verifyLessThan(max(abs(Phi(1:3, 4:6) - h * eye(3)), ...
+                [], 'all') / h, 0.02, 'd r(t) / d v0 is h * I');
+            tc.verifyLessThan(max(abs(Phi(4:6, 4:6) - eye(3)), [], 'all'), ...
+                0.02, 'd v(t) / d v0 is the identity to first order');
+            tc.verifyLessThan(max(abs(Phi(4:6, 1:3) - h * Gr), [], 'all'), ...
+                1e-3, 'd v(t) / d r0 is h * Gr');
+        end
+
         function tOutputTimesComeFromTheCollocationPolynomial(tc)
             % [CONTRACT] The collocation form answers OutputTimes with the
             %   dense output its help promises (D-190), whatever the output
@@ -415,9 +469,16 @@ classdef tIrkGauss < matlab.unittest.TestCase
             tc.verifyError(@() gjToolbox.altIrkGauss(src, [0 600], r0, ...
                 v0, 4, gjToolbox.Options(Step = 60, ...
                     Events = @(t, r, v) r(1))), id, 'events');
-            tc.verifyError(@() gjToolbox.altIrkGauss(src, [0 600], r0, ...
-                v0, 4, gjToolbox.Options(Step = 60, ...
-                    Variational = "stm")), id, 'variational');
+            % "stm" IS SUPPORTED SINCE D-202; the parameter columns are
+            % not, and for D-199 rule 6's reason - the time-windowed scheme
+            % needs the window switching in gjToolbox.propagate's segment
+            % walk. A test that still refused "stm" would be asserting the
+            % absence of the feature this round added.
+            for mode = ["params", "stm+params"]
+                tc.verifyError(@() gjToolbox.altIrkGauss(src, [0 600], ...
+                    r0, v0, 4, gjToolbox.Options(Step = 60, ...
+                        Variational = mode)), id, mode);
+            end
             tc.verifyError(@() gjToolbox.altIrkGauss(src, [0 600], r0, ...
                 v0, 4, gjToolbox.Options(Step = 60, ...
                     Startup = "seeded")), id, 'seeded startup');
@@ -634,6 +695,62 @@ classdef tIrkGauss < matlab.unittest.TestCase
     % =====================================================================
     methods (Test, TestTags = {'precision'})
 
+        function tTheTwoBodyMapIsSymplectic(tc)
+            % [PRECISION] THE TEST D-96 DEFERRED, and the only one of the two
+            % symplecticity tests that can see D-202's correction: on
+            % two-body the stage Jacobians differ from the node's by up to
+            % 9.2 per cent over one 60 s step, so a Phi solved once against
+            % the node Jacobian - which is what D-96 sketched - would carry
+            % that error and fail here.
+            %
+            % THE DEFECT IS NORMALISED, AND THAT IS THE POINT OF RULE R6.
+            % |Phi' J Phi - J| is a difference of products of Phi's entries,
+            % so its scale is |Phi|^2 - and Phi's position-velocity block
+            % grows like the arc length. Measured over 600, 1200, 2400 and
+            % 5400 s the ABSOLUTE defect grows 5.7e-14, 5.7e-13, 3.6e-12,
+            % 1.1e-11 while the NORMALISED one is flat at 1.2e-19, 2.4e-19,
+            % 8.7e-20, 4.0e-20. An absolute band would therefore be a claim
+            % about how long the arc is, not about symplecticity. Measured
+            % over s = 2..8 at 2400 s: 4.2e-23 to 1.7e-19, asserted at 1e-18.
+            span = 2400;
+            J = [zeros(3), eye(3); -eye(3), zeros(3)];
+            for s = [2 4 6 8]
+                sol = tIrkGauss.keplerStm(span, s);
+                Phi = sol.stm(0, span);
+                tc.verifyEqual(size(Phi), [6 6], sprintf('shape, s = %d', s));
+                defect = max(abs(Phi.' * J * Phi - J), [], 'all') / ...
+                    max(abs(Phi), [], 'all') ^ 2;
+                tc.verifyLessThan(defect, 1e-18, sprintf( ...
+                    'normalised symplectic defect %.3e at s = %d', ...
+                    defect, s));
+                tc.verifyEqual(det(Phi), 1, 'AbsTol', 1e-13, ...
+                    sprintf('det(Phi), s = %d', s));
+            end
+        end
+
+        function tPhiMatchesTheSummedKernels(tc)
+            % [PRECISION] TWO KERNELS, ONE Phi, AND NOTHING SHARED BUT THE
+            % PHYSICS. gjToolbox.propagate reaches Phi through the summed
+            % recursion on the coefficient tables; this reaches it through
+            % the exact linearisation of the collocation stage equations.
+            % Measured 8.7e-12 relative over 2400 s at s = 4; asserted at
+            % 1e-9. cond(Phi) is the same number to six digits, which is a
+            % statement about the arc rather than about either method.
+            span = 2400;
+            opts = gjToolbox.Options(Step = 60, Variational = "stm");
+            mine = tIrkGauss.keplerStm(span, 4);
+            ref = gjToolbox.propagate( ...
+                gjToolbox.referenceTwoBody(tIrkGauss.Mu), [0 span], ...
+                tIrkGauss.R0, tIrkGauss.velocity(), opts);
+            P1 = mine.stm(0, span);
+            P2 = ref.stm(0, span);
+            tc.verifyLessThan(max(abs(P1 - P2) ./ max(abs(P2), 1e-6), ...
+                [], 'all'), 1e-9, 'Phi against the summed kernel');
+            tc.verifyEqual(mine.Diagnostics.CondPhi.Final, ...
+                ref.Diagnostics.CondPhi.Final, 'RelTol', 1e-6, ...
+                'cond(Phi) agrees too');
+        end
+
         function tItAgreesWithTheSummedKernelFromFourStages(tc)
             % [PRECISION] AND THE RESIDUAL PAST s = 4 IS THE SUMMED
             % KERNEL'S OWN ERROR, not a disagreement. D-97, one day at
@@ -746,6 +863,17 @@ classdef tIrkGauss < matlab.unittest.TestCase
         function v = velocity()
             %VELOCITY The circular velocity at R0.
             v = [0; sqrt(tIrkGauss.Mu / tIrkGauss.A); 0];
+        end
+
+        function sol = keplerStm(span, stages)
+            %KEPLERSTM One collocation arc CARRYING THE TRANSITION MATRIX.
+            %   h = 60 s, the step every other two-body test here uses, so
+            %   the Phi measurements sit on the same grid as the trajectory
+            %   ones and a difference between them is about the columns.
+            sol = gjToolbox.altIrkGauss( ...
+                gjToolbox.referenceTwoBody(tIrkGauss.Mu), [0 span], ...
+                tIrkGauss.R0, tIrkGauss.velocity(), stages, ...
+                gjToolbox.Options(Step = 60, Variational = "stm"));
         end
 
         function [sol, dense] = kepler(span, stages, h, opts)

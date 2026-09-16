@@ -10633,6 +10633,25 @@ become a false statement about what is tested.
 
 ---
 
+*The verdicts, both tiers, counts predicted in writing first.*
+
+| tier | predicted | measured |
+|---|---|---|
+| local Tier A, default | 911 | **911 / 911 green** |
+| local Tier A, `Full` | 931 | **931 / 931 green** |
+| CI, default, commit `bcd123d` | 911 | **911 / 911 green** |
+
+**AND THE DELIBERATE TRIPWIRE DID NOT FIRE.** The iteration-margin assertion
+sits one iteration from the Windows measurement and was pushed expecting that a
+hosted Linux runner might disagree. It did not: orders 4 to 14 take the same
+counts on both, so the startup's convergence test is platform-stable at these
+orders, which is now known rather than assumed.
+
+Manifest verified at 252 files, static checks clean, 41 of 41 classes loaded,
+no warning identifiers, tag audit clean.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

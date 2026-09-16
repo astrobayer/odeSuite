@@ -9725,8 +9725,9 @@ that test; it fails 1 of 21 on the injection and 0 on the healthy tree.
 same reason, one round earlier.
 
 *The count.* One test added, in the default tier: `863 + 1 =` **864**
-default and `882 + 1 =` **883** `Full`. Green on the local default tier at
-`result : 864 / 864 passed, 0 failed, 0 incomplete`, `gate : GREEN`.
+default and `882 + 1 =` **883** `Full`. **Green on both local Tier-A tiers,
+both reconciled:** default `result : 864 / 864 passed, 0 failed, 0
+incomplete`, `gate : GREEN`; `Full` **883 / 883**, `gate : GREEN`.
 
 *The other seventeen were read and left alone*, because each asserts a
 genuine cost: a cache being worth having, an amortised counter, a batch

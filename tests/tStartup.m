@@ -159,6 +159,80 @@ classdef tStartup < matlab.unittest.TestCase
             end
         end
 
+        function tAStepThatCannotResolveTheMotionIsRefused(tc)
+            % [CONTRACT] THE HOLE WAS BELOW THE REFUSAL BAND, NOT ABOVE IT.
+            % Sweeping the step on the LEO fixture at order 8: from 11.8
+            % down to 2.4 steps per period the startup refuses with
+            % noConvergence, which is right. At TWO steps per period and
+            % coarser it converged again - to a spurious fixed point - and
+            % gjToolbox.propagate returned a position 30 to 117 orbit radii
+            % from the truth with nothing warning at all.
+            %
+            % THE CORRECTOR CANNOT CATCH THIS AND IT IS NOT ITS FAULT. At
+            % h = 2880 s the reported contraction is 6.19e-05, a corrector
+            % contracting beautifully, because it really does converge -
+            % just not to the right answer. A convergence rate is not a
+            % correctness check (decision D-213).
+            s = fixtures.leoState();
+            dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody(s.Mu));
+            dyn = dyn.prepare(struct());
+            C = gjToolbox.coeffTables(8);
+            % h * omega = 3.19, i.e. 1.97 steps per period - past Nyquist.
+            h = 2880;
+            g = gjToolbox.Grid.fromSeconds(h, C.M - 1 + 6);
+            f = @() gjToolbox.coreStartup(dyn, g, s.R0, s.V0, C);
+            tc.verifyError(f, 'gjToolbox:startup:unresolved');
+            try
+                f();
+            catch err
+                % THE MESSAGE MUST CARRY THE NUMBERS. "No answer" without a
+                % number is not actionable, and the number a user needs here
+                % is how far past the bound they are.
+                tc.verifyTrue(contains(err.message, 'per cycle'), ...
+                    'the message says what the step failed to resolve');
+                tc.verifyTrue(contains(err.message, '2880'), ...
+                    'and names the step it was given');
+            end
+        end
+
+        function tTheResolvedStepsAreUntouched(tc)
+            % [CONTRACT] The other half, and the one that says the guard did
+            % not simply break the toolbox: every step the suite actually
+            % uses is far below the bound and must still run. Measured
+            % h * omega at these steps is 0.27 and 0.40 against a bound of
+            % pi, so this is not a near thing.
+            s = fixtures.leoState();
+            dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody(s.Mu));
+            dyn = dyn.prepare(struct());
+            C = gjToolbox.coeffTables(8);
+            for h = [240 360]
+                g = gjToolbox.Grid.fromSeconds(h, C.M - 1 + 6);
+                st = gjToolbox.coreStartup(dyn, g, s.R0, s.V0, C);
+                tc.verifyNotEmpty(st, sprintf('h = %d must still run', h));
+            end
+        end
+
+        function tAModelWithNoScaleToCompareIsNotRefused(tc)
+            % [CONTRACT] The guard estimates omega as sqrt(|a| / |r|), which
+            % is a CENTRAL-FORCE estimate. Where there is no scale to compare
+            % - zero acceleration, or a state at the origin - there is no
+            % frequency to bound, and the guard must stand down rather than
+            % invent one. A free particle is not an unresolved orbit.
+            % THE GRADIENT IS SUPPLIED so that this test does not raise
+            % gjToolbox:dynamics:noGradient. A new warning identifier is a
+            % gate failure, and silencing one inside a test would hide it
+            % rather than avoid it.
+            src = mockDynamicsSource( ...
+                Accel = @(t, R, V) zeros(size(R)), ...
+                Gradient = @(t, r, v) deal(zeros(3), zeros(3)));
+            dyn = gjToolbox.Dynamics(src);
+            dyn = dyn.prepare(struct());
+            C = gjToolbox.coeffTables(8);
+            g = gjToolbox.Grid.fromSeconds(1e6, C.M - 1 + 6);
+            st = gjToolbox.coreStartup(dyn, g, [1; 0; 0], [0; 1; 0], C);
+            tc.verifyNotEmpty(st, 'no acceleration means no bound to break');
+        end
+
         function tForceModelIsNeverCalledOutsideTheStencil(tc)
             % [CONTRACT] Centred stays inside [-half*h, +half*h]; onesided
             %   never goes before t0. A model that has no data before the

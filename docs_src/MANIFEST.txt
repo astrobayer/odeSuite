@@ -18,7 +18,7 @@
 5ab392562fcc  46173-0117992390     471  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-df9d17f93cf7  09644-1359329826   11229  GJT_Integrator_Handover.md
+321fe6e5d0bc  03250-0878815241   11335  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
 9e8caa98f7aa  64562-1829159756     402  buildfile.m
 ca17e5c4424a  10575-0797095978     123  csrc/gj_arc.c
@@ -90,7 +90,7 @@ d802cc2d23a8  07087-1278942201     351  tests/tIrkTables.m
 f55a6b38560a  20907-1504578390     696  tests/tRkn.m
 20832eb0bf20  11026-0480185886     617  tests/tRunner.m
 687def282a87  31157-0512994541     515  tests/tSolution.m
-32f539a59d45  35205-1880038861     329  tests/tStartup.m
+77b9908e3eba  00189-0462262696     403  tests/tStartup.m
 46554c90594b  24689-1503345990     538  tests/tStep.m
 dad2627443dc  12829-0189878900     638  tests/tStormerCowell.m
 b732bbdeb188  29152-1381450474     295  tests/tValidators.m
@@ -128,7 +128,7 @@ f9c0cd5f0244  03624-0706290693     101  toolbox/+gjToolbox/corePlanGrid.m
 5801333ef070  57908-1824777520     594  toolbox/+gjToolbox/corePlanLayout.m
 3479469bb271  11709-0901294184     281  toolbox/+gjToolbox/coreReseed.m
 c766de397343  41627-0975415680     177  toolbox/+gjToolbox/coreSmoothness.m
-e08f198f1e61  25512-1770202804     473  toolbox/+gjToolbox/coreStartup.m
+659fc5f58bdf  52320-1884470688     543  toolbox/+gjToolbox/coreStartup.m
 948a61f1d9e3  05204-0644024372     392  toolbox/+gjToolbox/coreStep.m
 f760b5bd19b7  45279-1625892256     259  toolbox/+gjToolbox/coreStepNative.m
 f4813b079eb7  50173-0782102510     188  toolbox/+gjToolbox/frames.m
@@ -194,7 +194,7 @@ ab90115eb114  12000-0476944055      74  toolbox/doc/html/gjToolbox.corePlanGrid.
 1e6f365fe6c0  54717-1670632104     125  toolbox/doc/html/gjToolbox.corePlanLayout.html
 89f7b3fe3caf  55211-0020332848     135  toolbox/doc/html/gjToolbox.coreReseed.html
 fbfc086115fe  33451-1998166426     130  toolbox/doc/html/gjToolbox.coreSmoothness.html
-fff75b6e5af6  55095-0642482128     155  toolbox/doc/html/gjToolbox.coreStartup.html
+97c50c759e30  31317-1052370672     164  toolbox/doc/html/gjToolbox.coreStartup.html
 3c483865f527  64921-0091585522     151  toolbox/doc/html/gjToolbox.coreStep.html
 e33086cea52d  42786-0406871958     146  toolbox/doc/html/gjToolbox.coreStepNative.html
 c28888c1ed22  11999-0037793945      18  toolbox/doc/html/gjToolbox.css

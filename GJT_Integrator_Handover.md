@@ -10397,6 +10397,112 @@ no warning identifiers, native kernel built.
 
 ---
 
+## 5a.3ag THE HOLE BELOW THE REFUSAL BAND, D-213
+## *(2026-09-16)*
+
+*Found while measuring L9.3's contraction contracts, items 8 to 10. The
+component text asks for a test that PECE and PECEC diverge when the
+contraction factor exceeds 1. Trying to reach that regime is what found this.*
+
+**D-213 A STEP THAT CANNOT RESOLVE THE MOTION IS REFUSED, BECAUSE THE
+CORRECTOR'S OWN CONVERGENCE STOPS BEING EVIDENCE OF CORRECTNESS BEYOND
+NYQUIST.**
+
+*The defect, measured on `fixtures.leoState` at order 8 against
+`referenceKepler`.* Sweeping the step from 240 s to one full period:
+
+| steps per period | h·ω | outcome |
+|---|---|---|
+| 23.7, 15.8 | 0.27, 0.40 | runs, relative error 1.5e-9 and 1.4e-7 |
+| 11.8 down to 2.4 | 0.53 to 2.6 | **REFUSED**, `gjToolbox:startup:noConvergence` |
+| 2.00 | π | runs, **relative error 30.1** |
+| 1.97 | 3.19 | runs, **relative error 30.9** |
+| 1.58 | 3.98 | runs, **relative error 48.5** |
+| 1.00 | 2π | runs, **relative error 117** |
+
+**The band that is wrong is BELOW the band that is refused**, and nothing
+warns: `lastwarn` is empty on every one of those runs. A position 30 to 117
+orbit radii from the truth is returned as an ordinary answer.
+
+*Why the existing guards do not catch it, and this is the part worth
+keeping.* `coreStep` reports a corrector contraction θ and warns above 0.5.
+At h = 2880 s - under two steps per orbit - **the reported θ is 6.19e-05**,
+which reads as a corrector contracting beautifully. It is not wrong about what
+it measures: the corrector really does converge, **to a spurious fixed point**.
+Beyond Nyquist the startup's iteration has a second, locally attracting
+solution, and "converged" and "correct" come apart. **A convergence rate is
+not a correctness check**, and every instrument the toolbox had in this area
+was measuring convergence.
+
+*The criterion, and it is not a tolerance.* `coreStartup`'s own help already
+names the parameter - "order 12 at h·ω = 1.1, at the edge of the stability
+region". The new guard sits far outside that, at **h·ω ≥ π: fewer than two
+steps per cycle of the dominant dynamical frequency.** That is Nyquist, which
+is a theorem rather than a tuned constant, so rule R6 is satisfied in the
+strongest available way - there is no band to widen and nothing to re-tune when
+a fixture changes. Everything the toolbox accepts today is below 0.40 and is
+untouched.
+
+*How ω is obtained, and what it assumes.* **ω = sqrt(|a| / |r|)** at the base
+node, taken from the stencil accelerations the startup has already computed,
+so the check costs **zero extra force evaluations** - which matters, because
+`tStep.tForceEvaluationsAreExact` and the `tStartup` budget tests assert exact
+counts and would have caught a probe. For a central force this is exact: at the
+LEO fixture it gives 1.1070e-3 against the true 2π/T = 1.1068e-3. **The
+assumption is named rather than buried**: it is a central-force estimate, it is
+skipped when |r| or |a| is zero because there is then no scale to compare, and
+being a Nyquist-level bound it can only misfire on a step already at least half
+an estimated period long.
+
+*Refuse, not warn, and that was the owner's ruling.* The band immediately above
+this one already errors with `noConvergence`. Warning here would mean the same
+physical mistake - a step too large to represent the motion - is an error at
+2.4 steps per period and a warning at 1.9, which is the kind of inconsistency
+that teaches a user the diagnostics are arbitrary. The new identifier is
+`gjToolbox:startup:unresolved` and its message carries h, ω, h·ω and the
+implied steps per cycle, because "no answer" without a number is not
+actionable.
+
+*What this does NOT do.* It does not make θ a correctness check, and it does
+not touch the 8·eps floor guard in `coreStep` - see the finding below, which is
+recorded and left open.
+
+*A SECOND FINDING, RECORDED AND LEFT OPEN: the θ floor guard admits ratios of
+roundings.* `coreStep` takes a contraction sample only while the previous
+correction is above `8 * eps * max|R|` (decision D-58). Measured on
+`fixtures.leoState` with a matched step count on both sides, halving h gives
+these ratios for orders 4 to 12:
+
+`5.9, 4.1, 6.7, 4.2, 1.65, 0.43, 4.6, 3.1, 3.0`
+
+**A contraction factor that grows when the step is halved is not a contraction
+factor**, and orders 8 and 9 do exactly that. Raising the floor to `1e6 * eps`
+as a probe makes orders 7 to 12 report θ = 0 at h = 120 s - every sample was
+below the raised floor - which identifies the non-physical values as samples
+between `8*eps` and `1e6*eps`, where `delta / prev` is one rounding over
+another. The file restored byte-identical afterwards.
+
+The consequence is bounded and one-directional: a spurious sample can only make
+θ look WORSE, so the risk is a false "not contracting" warning rather than a
+missed one, and the measured spurious values reached 0.024 against a threshold
+of 0.5. **It is therefore a soundness debt, not a correctness hole**, and it is
+left open rather than repaired inside a round that is already changing refusal
+behaviour.
+
+*And it settles L9.3 item 9, by measurement rather than by preference.* The
+component text asks that halving h quarter θ "within 20 %". **That cannot be
+met with the shipped instrument and the reason is structural, not a tolerance
+choice**: θ is a WORST CASE over the arc, and at orders 7 and above a realistic
+LEO step drives the corrector below the roundoff floor after a single
+correction, so there is no second rate to form a ratio from. The numbers above
+are the evidence. `tStep.tContractionIsFarInsideTheBound` already reached the
+same conclusion at order 8 and chose a factor-of-two band for exactly this
+reason, documenting it in place. **Item 9 is therefore asserted only where θ is
+above the floor on both sides**, and the band is justified by the measurement
+rather than copied from the component text.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

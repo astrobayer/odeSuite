@@ -92,6 +92,15 @@ function [state, report] = coreStartup(dyn, grid, R0, V0, C, opt)
 %                                      smaller step - because failing here
 %                                      means the step is too large for the
 %                                      order, not that the cap is too low.
+%     gjToolbox:startup:unresolved     The step cannot resolve the dominant
+%                                      motion: h*omega >= pi, fewer than two
+%                                      steps per cycle. Beyond that the
+%                                      iteration can converge to a SPURIOUS
+%                                      solution, so its own convergence
+%                                      stops being evidence of correctness
+%                                      and a measured contraction factor
+%                                      reads healthy while the answer is
+%                                      wrong by tens of orbit radii.
 %     gjToolbox:startup:seed           MODE is "seeded" and the supplied
 %                                      stencil is missing or the wrong size.
 %     gjToolbox:startup:size           R0 and V0 disagree, or the grid is
@@ -199,11 +208,72 @@ else
         offsets, base, opt);
 end
 
+% THE STEP MUST BE ABLE TO REPRESENT THE MOTION, and the corrector cannot
+% establish that. Placed here, after the stencil exists, so the check reads
+% accelerations that are already computed and costs no force evaluation
+% (decision D-213).
+iRefuseIfUnresolved(A, R0, offsets, h, C);
 [state, stencil] = iAssemble(A, R0, V0, C, offsets, n, m, h, grid, ...
     base, opt.Seed);
 report = struct('Iterations', iterations, 'Residual', residual, ...
     'ForceEvals', dyn.Budget.total - startEvals, 'Mode', opt.Mode, ...
     'Converged', true, 'Stencil', stencil);
+end
+
+% =========================================================================
+function iRefuseIfUnresolved(A, R0, offsets, h, C)
+%IREFUSEIFUNRESOLVED Refuse a step too coarse to represent the motion.
+%   THE GUARD THE CONVERGENCE TEST CANNOT BE. Sweeping the step on a LEO
+%   state at order 8, the band from 11.8 down to 2.4 steps per period refuses
+%   with noConvergence, and then - BELOW that band - the iteration converges
+%   again, to a spurious fixed point, and the run returns a position 30 to
+%   117 orbit radii from the truth with nothing warning. The corrector is not
+%   at fault: at under two steps per orbit it reports a contraction of
+%   6.19e-05, which is true and irrelevant. It converges; it converges to the
+%   wrong thing (decision D-213).
+%
+%   THE BOUND IS NYQUIST AND SO IT IS NOT A TOLERANCE. Fewer than two samples
+%   per cycle cannot represent a cycle, whatever any residual does, so there
+%   is no band here to widen and nothing to re-tune when a fixture changes.
+%   Everything the suite actually runs sits at h*omega <= 0.40 against a
+%   bound of pi.
+%
+%   OMEGA IS A CENTRAL-FORCE ESTIMATE AND THE ASSUMPTION IS NAMED RATHER THAN
+%   BURIED: omega = sqrt(|a| / |r|), which is exact for a central force - at
+%   the LEO fixture it gives 1.1070e-3 against the true 2*pi/T = 1.1068e-3 -
+%   and is a reasonable frequency scale otherwise. Where there is no scale to
+%   compare, a zero acceleration or a state at the origin, there is no
+%   frequency to bound and the guard stands down: a free particle is not an
+%   unresolved orbit.
+%
+%   INPUTS   A        double  [n x m x M]  stencil accelerations
+%            R0       double  [n x m]      the base state's position
+%            offsets  double  [1 x M]      node offsets; 0 is the base
+%            h        double  [1 x 1]      the step, s
+%            C        struct  [1 x 1]      the coefficient tables
+%   OUTPUTS  (none) Raises gjToolbox:startup:unresolved, or returns.
+k0 = find(offsets == 0, 1);
+if isempty(k0)
+    k0 = 1;
+end
+acc = vecnorm(A(:, :, k0), 2, 1);
+scale = vecnorm(R0, 2, 1);
+live = isfinite(acc) & isfinite(scale) & acc > 0 & scale > 0;
+if ~any(live)
+    return
+end
+omega = sqrt(acc(live) ./ scale(live));
+[worst, k] = max(abs(h) * omega);
+if worst >= pi
+    error('gjToolbox:startup:unresolved', ...
+        ['A step of %g s gives h*omega = %.4g at order %d, which is ' ...
+         '%.2f steps per cycle of the dominant motion. Below two per ' ...
+         'cycle the startup can still converge, to a SPURIOUS solution, ' ...
+         'so its convergence is no longer evidence that the answer is ' ...
+         'right - a measured contraction reads healthy while the result ' ...
+         'is wrong by tens of orbit radii. Use a step below %.4g s.'], ...
+        h, worst, C.order, 2 * pi / worst, pi / omega(k));
+end
 end
 
 % =========================================================================

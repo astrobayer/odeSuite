@@ -103,6 +103,15 @@
                                      smaller step - because failing here
                                      means the step is too large for the
                                      order, not that the cap is too low.
+    gjToolbox:startup:unresolved     The step cannot resolve the dominant
+                                     motion: h*omega &gt;= pi, fewer than two
+                                     steps per cycle. Beyond that the
+                                     iteration can converge to a SPURIOUS
+                                     solution, so its own convergence
+                                     stops being evidence of correctness
+                                     and a measured contraction factor
+                                     reads healthy while the answer is
+                                     wrong by tens of orbit radii.
     gjToolbox:startup:seed           MODE is "seeded" and the supplied
                                      stencil is missing or the wrong size.
     gjToolbox:startup:size           R0 and V0 disagree, or the grid is

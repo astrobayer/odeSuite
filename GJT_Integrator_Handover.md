@@ -10503,6 +10503,23 @@ rather than copied from the component text.
 
 ---
 
+*The verdicts, both tiers, counts predicted in writing first.*
+
+| tier | predicted | measured |
+|---|---|---|
+| local Tier A, default | 905 | **905 / 905 green** |
+| local Tier A, `Full` | 925 | **925 / 925 green** |
+| CI, default, commit `99896c4` | 905 | **905 / 905 green** |
+
+**No existing test changed behaviour**, which is the claim that matters for a
+change to refusal behaviour: the three new tests are the entire delta, and two
+of them exist to guard against OVER-refusing - the steps the suite actually
+uses must still run, and a model with no scale to compare must be left alone.
+The Python mirror was run locally before pushing this time, and CI was green
+first time as a result.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

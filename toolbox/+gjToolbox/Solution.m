@@ -92,6 +92,14 @@ classdef Solution
 %                                       is zero for every other formulation
 %                                       and costs no force evaluation when
 %                                       it is not.
+%                                       AN ADAPTIVE INTEGRATOR ADDS .Steps -
+%                                       .Taken, .Rejected, .Min and .Max of
+%                                       |h| - because a run whose step count
+%                                       cannot be read is a run whose cost
+%                                       cannot be explained. A fixed-step run
+%                                       does not carry the field: its step
+%                                       count is Options.Step and the arc
+%                                       (decision D-200).
 %                                       .StartupNodes is how many leading
 %                                       rows of T came from the startup
 %                                       stencil - or, for a restart, the one
@@ -463,6 +471,14 @@ classdef Solution
                 "   WEAK - the step is large for this order", ""));
             lines(end + 1) = sprintf("  startup      %d iterations", ...
                 d.StartupIterations);
+            if isfield(d, 'Steps')
+                % AN ADAPTIVE RUN'S COST IS ITS STEP COUNT, not the grid's
+                % (decision D-200). Reading "1440 nodes" off the header and
+                % assuming 1440 steps is exactly the mistake this line stops.
+                lines(end + 1) = sprintf("  steps        %d taken, %d " + ...
+                    "rejected, h in [%.4g, %.4g] s", d.Steps.Taken, ...
+                    d.Steps.Rejected, d.Steps.Min, d.Steps.Max);
+            end
             if d.Rectifications > 0
                 lines(end + 1) = sprintf( ...
                     "  rectified    %d time(s), analytically", ...
@@ -922,6 +938,16 @@ if isfield(a, 'CondPhi') && isfield(b, 'CondPhi')
         'Closed', [a.CondPhi.Closed, b.CondPhi.Closed], ...
         'Max', max([a.CondPhi.Max, b.CondPhi.Max]));
 end
+% AN ADAPTIVE RUN'S STEP RECORD (D-200): the counts add, the extremes are
+% the extremes of the two. A joined arc whose step count came from one half
+% alone would understate the cost of exactly the runs this field exists to
+% explain.
+if isfield(a, 'Steps') && isfield(b, 'Steps')
+    d.Steps = struct('Taken', a.Steps.Taken + b.Steps.Taken, ...
+        'Rejected', a.Steps.Rejected + b.Steps.Rejected, ...
+        'Min', min(a.Steps.Min, b.Steps.Min), ...
+        'Max', max(a.Steps.Max, b.Steps.Max));
+end
 d.Warnings = [a.Warnings(:); b.Warnings(:)];
 end
 
@@ -942,6 +968,9 @@ switch form
     case "collocation"
         line = "Gauss-Legendre collocation solution, SYMPLECTIC - a " + ...
             "cross-check, not the cheaper kernel";
+    case "rkn"
+        line = "Runge-Kutta-Nystrom 12(10) solution, ADAPTIVE STEP - a " + ...
+            "one-step cross-check, reported on the plan's grid";
     otherwise
         line = "Solution of unrecognised formulation """ + form + """";
 end

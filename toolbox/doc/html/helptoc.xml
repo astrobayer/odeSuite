@@ -16,6 +16,7 @@
         <tocitem target="gjToolbox.Solution.html">gjToolbox.Solution - The immutable result of a propagation, and everything about it.</tocitem>
         <tocitem target="gjToolbox.VariationalSource.html">gjToolbox.VariationalSource - The extended second-order system: trajectory plus partials.</tocitem>
         <tocitem target="gjToolbox.altIrkGauss.html">gjToolbox.altIrkGauss - s-stage Gauss-Legendre collocation. THE SYMPLECTIC CROSS-CHECK.</tocitem>
+        <tocitem target="gjToolbox.altRkn1210.html">gjToolbox.altRkn1210 - Adaptive Runge-Kutta-Nystrom 12(10). A ONE-STEP CROSS-CHECK.</tocitem>
         <tocitem target="gjToolbox.altStormerCowell.html">gjToolbox.altStormerCowell - The non-summed ordinate form. NOT FOR PRODUCTION USE.</tocitem>
         <tocitem target="gjToolbox.coeffData.html">gjToolbox.coeffData - Exact Gauss-Jackson coefficient tables. GENERATED - DO NOT EDIT.</tocitem>
         <tocitem target="gjToolbox.coeffGenerate.html">gjToolbox.coeffGenerate - Derive the Gauss-Jackson coefficient tables in EXACT arithmetic.</tocitem>
@@ -60,6 +61,7 @@
         <tocitem target="gjToolbox.referenceOscillator.html">gjToolbox.referenceOscillator - The harmonic oscillator, exactly solvable.</tocitem>
         <tocitem target="gjToolbox.referenceTruthOscillator.html">gjToolbox.referenceTruthOscillator - The exact solution of the harmonic oscillator.</tocitem>
         <tocitem target="gjToolbox.referenceTwoBody.html">gjToolbox.referenceTwoBody - Point-mass gravity, r'' = -mu*r/|r|^3.</tocitem>
+        <tocitem target="gjToolbox.rknData.html">gjToolbox.rknData - The Runge-Kutta-Nystrom 12(10) tableau. GENERATED - DO NOT EDIT.</tocitem>
         <tocitem target="gjToolbox.selectStep.html">gjToolbox.selectStep - Pre-flight step-size and order selection, from a short probe.</tocitem>
         <tocitem target="gjToolbox.valueSummary.html">gjToolbox.valueSummary - Render a value compactly for a validator error message.</tocitem>
         <tocitem target="gjToolbox.versionInfo.html">gjToolbox.versionInfo - Return version and provenance metadata for the Gauss-Jackson Toolbox.</tocitem>

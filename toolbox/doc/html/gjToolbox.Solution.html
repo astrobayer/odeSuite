@@ -103,6 +103,14 @@
                                       is zero for every other formulation
                                       and costs no force evaluation when
                                       it is not.
+                                      AN ADAPTIVE INTEGRATOR ADDS .Steps -
+                                      .Taken, .Rejected, .Min and .Max of
+                                      |h| - because a run whose step count
+                                      cannot be read is a run whose cost
+                                      cannot be explained. A fixed-step run
+                                      does not carry the field: its step
+                                      count is Options.Step and the arc
+                                      (decision D-200).
                                       .StartupNodes is how many leading
                                       rows of T came from the startup
                                       stencil - or, for a restart, the one

@@ -65,6 +65,20 @@ classdef Options
 %                                      default.
 %     MaxCorrectorIters  double  (4)
 %     CorrectorTol       double  (8*eps)  Relative.
+%     RelTol             double  (1e-10)  ADAPTIVE INTEGRATORS ONLY.
+%     AbsTol             double  (1e-9)   Per-step error tolerance, relative
+%                                      and absolute, for a method that
+%                                      chooses its own step from an embedded
+%                                      estimate - today gjToolbox.altRkn1210
+%                                      alone. THE FIXED-STEP KERNEL DOES NOT
+%                                      READ THEM and does not pretend to: it
+%                                      steps opts.Step and reports its error
+%                                      through the Milne device. Setting
+%                                      them on a fixed-step run changes
+%                                      nothing, which is why they are
+%                                      documented here as belonging to the
+%                                      integrator that reads them
+%                                      (decision D-199).
 %     Variational        string  ("none")  "none" | "stm" | "params" |
 %                                      "stm+params".
 %     EstimateError      logical (true)  Run the Milne device.
@@ -119,6 +133,8 @@ classdef Options
 %                                  documented values, or OutputSelection is
 %                                  neither one of its names nor a vector of
 %                                  strictly increasing non-negative integers.
+%     gjToolbox:options:tolerance  RelTol or AbsTol is not one positive,
+%                                  finite real number.
 %     gjToolbox:options:epoch      Epoch is neither a datetime, a TAI MJD,
 %                                  nor NaT.
 %     gjToolbox:options:handle     Events or OutputFcn is not a function
@@ -149,6 +165,8 @@ classdef Options
         CorrectorIters
         MaxCorrectorIters
         CorrectorTol
+        RelTol
+        AbsTol
         Variational
         EstimateError
         SmoothnessMonitor
@@ -259,6 +277,8 @@ classdef Options
                 'CorrectorIters', 1, ...
                 'MaxCorrectorIters', 4, ...
                 'CorrectorTol', 8 * eps, ...
+                'RelTol', 1e-10, ...
+                'AbsTol', 1e-9, ...
                 'Variational', "none", ...
                 'EstimateError', true, ...
                 'SmoothnessMonitor', true, ...
@@ -297,6 +317,14 @@ classdef Options
                      'several is not accepted.'], ...
                     gjToolbox.valueSummary(obj.Step));
             end
+
+            % THE ADAPTIVE TOLERANCES (decision D-199). Validated here even
+            % though only gjToolbox.altRkn1210 reads them: an option set is
+            % built once and handed to whichever integrator runs, so a
+            % nonsense tolerance must be refused where it is written, not
+            % where it happens to be read.
+            iTolerance(obj.RelTol, 'RelTol');
+            iTolerance(obj.AbsTol, 'AbsTol');
 
             iMember(obj.Startup, ["centred", "onesided", "seeded"], ...
                 'Startup');
@@ -385,6 +413,22 @@ function iMember(value, allowed, name)
 if ~(isstring(value) || ischar(value)) || ~ismember(string(value), allowed)
     error('gjToolbox:options:value', ...
         '%s must be one of %s; got %s.', name, strjoin(allowed, ", "), ...
+        gjToolbox.valueSummary(value));
+end
+end
+
+% =========================================================================
+function iTolerance(value, name)
+%ITOLERANCE A step-control tolerance: one positive, finite real number.
+%   ZERO IS REFUSED RATHER THAN TREATED AS "as tight as possible". A step
+%   controller dividing by a zero tolerance asks for an infinitely small
+%   step and meets gjToolbox.altRkn1210's step floor instead, which would
+%   report a refusal naming the arc when the fault is in the option set.
+if ~(isnumeric(value) && isscalar(value) && isreal(value) && ...
+        isfinite(value) && value > 0)
+    error('gjToolbox:options:tolerance', ...
+        ['%s must be one positive, finite real tolerance; got %s. It is ' ...
+         'read by adaptive integrators only.'], name, ...
         gjToolbox.valueSummary(value));
 end
 end

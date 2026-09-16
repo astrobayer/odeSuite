@@ -63,6 +63,7 @@ b606cb09da75  36006-1950159931     297  tests/tBudget.m
 3691270f18c2  21916-0397667721     562  tests/tCoeffGenerate.m
 4f000b7e2646  64032-1128450989     353  tests/tCoeffTables.m
 98204a7c8646  48885-0927197076     294  tests/tCoeffVerify.m
+6580f030252c  54990-0769341474     290  tests/tCoefficientProperties.m
 ca61f11d5c7a  08852-2023982739     171  tests/tCompensated.m
 495782732cee  35227-1461592858     408  tests/tEncke.m
 28ebb2900a45  50933-1223010905     499  tests/tEvents.m

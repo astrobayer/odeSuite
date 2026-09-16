@@ -55,21 +55,14 @@ classdef tCoeffVerify < matlab.unittest.TestCase
 
     properties (TestParameter)
         anyOrder = num2cell(2:14);
-        % THE ORDINATE ROWS ARE EXCLUDED DELIBERATELY, not by omission.
-        % This parameter drives tCorruptionIsDetected, which corrupts a row
-        % and asserts gjToolbox.coeffVerify notices. All eight of that
-        % function's properties are statements about the SUMMED recursion,
-        % so a corrupted bOrdPredict would sail through it and the test
-        % would fail for a true reason - the verifier does not read those
-        % rows. Their guard is elsewhere and is complete: the generator's
-        % iValidate checks their exactness on every monomial at every order
-        % and refuses to write when it fails, and the byte-for-byte gate in
-        % tCoeffGenerate compares the shipped file against a freshly
-        % validated generation. Adding a ninth property to coeffVerify is
-        % L1 work and is recorded in the handover rather than smuggled in
-        % here.
+        % THE ORDINATE ROWS ARE HERE SINCE D-196. D-85 shipped them for
+        % gjToolbox.altStormerCowell and no property of gjToolbox.coeffVerify
+        % read them, so they were excluded from this corruption test on
+        % purpose; the property "ordinate predictor and corrector, one step"
+        % now grades them, and a corrupted entry is noticed like any other.
         rowTable = {'bSummed', 'aSummed', 'bPredict', 'bPredictStep', ...
-            'aPredict', 'bCorrect', 'aCorrect'};
+            'aPredict', 'bCorrect', 'aCorrect', 'bOrdPredict', ...
+            'aOrdPredict', 'bOrdCorrect', 'aOrdCorrect'};
     end
 
     methods (TestClassSetup)
@@ -292,6 +285,10 @@ classdef tCoeffVerify < matlab.unittest.TestCase
             C.aPredictT = C.aPredict.';
             C.bCorrectT = C.bCorrect.';
             C.aCorrectT = C.aCorrect.';
+            C.bOrdPredictT = C.bOrdPredict.';
+            C.aOrdPredictT = C.aOrdPredict.';
+            C.bOrdCorrectT = C.bOrdCorrect.';
+            C.aOrdCorrectT = C.aOrdCorrect.';
         end
     end
 end

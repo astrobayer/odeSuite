@@ -61,7 +61,7 @@ function report = coeffVerify(order, opt)
 %                                    properties and their residuals.
 %
 %   ALGORITHM
-%     Six properties, each stated so that a wrong coefficient cannot cancel.
+%     Seven properties, each stated so that a wrong coefficient cannot cancel.
 %
 %     1 EXACTNESS. For every monomial a(u) = (u/scale)^d with d <= order, the
 %       summed recursions must reproduce the exact motion with zero residual:
@@ -123,6 +123,15 @@ function report = coeffVerify(order, opt)
 %       must reproduce r_corr - r_exact. On a degree-(order+1) acceleration
 %       the identity is EXACT, so the residual is roundoff and the check has
 %       teeth; a factor-of-two criterion here could not fail.
+%
+%     7 THE ORDINATE ROWS, ONE STEP (decision D-196). The non-summed
+%       Stormer-Cowell recursion gjToolbox.altStormerCowell steps with,
+%         r* = r_n + v_n + aOrdPredict . W_n,  v* = v_n + bOrdPredict . W_n
+%         r_(n+1) = r_n + v_n + aOrdCorrect . W_(n+1),
+%         v_(n+1) = v_n + bOrdCorrect . W_(n+1)
+%       in index units, must be exact on every monomial of degree 0..order,
+%       both steps and both halves. D-85 shipped these rows and no property
+%       read them; the generator's own check covers them only to order 10.
 %
 %     TOLERANCES. Nothing here is judged against a number chosen by eye.
 %     Every residual is compared against 8*M*eps times a BUDGET: the sum of
@@ -244,6 +253,7 @@ r = iShiftInvariance(r, C);
 r = iOneStep(r, C);
 r = iErrorConstants(r, C);
 r = iRowIdentities(r, C);
+r = iOrdinateStep(r, C);
 
 T = table(repmat(order, numel(r.name), 1), r.name(:), r.res(:), ...
     r.tol(:), r.pass(:), 'VariableNames', ...
@@ -468,6 +478,44 @@ for d = 0:C.order
         iRoundoff(C.M, st.magCorrR + abs(st.rExact)));
 end
 r = iAdd(r, "predictor and corrector, one step", worst.res, worst.tol);
+end
+
+% =========================================================================
+function r = iOrdinateStep(r, C)
+%IORDINATESTEP The ordinate predictor and corrector on a polynomial: exact.
+%   Arranged as gjToolbox.altStormerCowell arranges them, in index units at
+%   h = 1, from the EXACT position and velocity at the top node, so the only
+%   thing a defect can come from is the rows. Every degree from 0, for the
+%   reason iOneStep gives: degree 0 weights every entry by exactly 1
+%   (decision D-196).
+nodes = C.nodes;
+top = nodes(end);
+sc = max(abs(nodes));
+worst = iWorstInit();
+for d = 0:C.order
+    aFcn = @(u) (u ./ sc) .^ d;
+    vFcn = @(u) u .* (u ./ sc) .^ d ./ (d + 1);
+    rFcn = @(u) u .^ 2 .* (u ./ sc) .^ d ./ ((d + 1) * (d + 2));
+    A = aFcn(nodes(:));
+    A2 = [A(2:end); aFcn(top + 1)];
+    v0 = vFcn(top);
+    r0 = rFcn(top);
+    vExact = vFcn(top + 1);
+    rExact = rFcn(top + 1);
+    steps = { ...
+        v0 + C.bOrdPredict * A, abs(C.bOrdPredict) * abs(A) + abs(v0), vExact
+        r0 + v0 + C.aOrdPredict * A, ...
+            abs(C.aOrdPredict) * abs(A) + abs(r0) + abs(v0), rExact
+        v0 + C.bOrdCorrect * A2, abs(C.bOrdCorrect) * abs(A2) + abs(v0), vExact
+        r0 + v0 + C.aOrdCorrect * A2, ...
+            abs(C.aOrdCorrect) * abs(A2) + abs(r0) + abs(v0), rExact};
+    for k = 1:size(steps, 1)
+        worst = iWorse(worst, abs(steps{k, 1} - steps{k, 3}), ...
+            iRoundoff(C.M, steps{k, 2} + abs(steps{k, 3})));
+    end
+end
+r = iAdd(r, "ordinate predictor and corrector, one step", worst.res, ...
+    worst.tol);
 end
 
 % =========================================================================

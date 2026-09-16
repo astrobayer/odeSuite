@@ -8032,7 +8032,7 @@ measured.
   without the history it compares against, and with no history it always
   answers "no discontinuity". So `gjToolbox:propagate:discontinuity` and
   `Diagnostics.DiscontinuitiesFlagged` are dead, though `SmoothnessMonitor`
-  defaults to true.
+  defaults to true. *(Fixed by D-193 and D-194, 5a.3v.)*
 - **L5, L6** - `OutputTimes` (D-184). *(Built by D-190 and D-191, 5a.3u.)*
 - **L5 and L9.5 item 7** - the plan prints `MemoryEstimate` as "peak memory"
   without the stepper's buffer for the span in hand (5a.3m, D-178). L9.5 asks
@@ -8044,11 +8044,11 @@ measured.
 - **Acceptance gates.** L1 to L10, each run and recorded with measured numbers
   against its gate text. The L6 gate's Koblick cross-validation has never been
   run, and it is L9.6's `tExternal`.
-- **L1** - D-85's ninth `coeffVerify` property for the ordinate rows. D-31's
+- **L1** - D-85's ninth `coeffVerify` property for the ordinate rows. *(Done by D-196 and D-197, 5a.3w; D-31's improvement stays open.)* D-31's
   exactness check above order 10 on the Lagrange basis. Section 11.5's
   "generator not yet written" is stale.
 - **L3.3** - Phi against central finite differences to 8 digits; today
-  `tGjPropagate` asserts RelTol 1e-6.
+  `tGjPropagate` asserts RelTol 1e-6. *(Done by D-196 and D-197, 5a.3w.)*
 - **L4** - D-109's `tStep` MEX-ceiling column; D-100's structural lint rule.
 - **L8.1** `altRkn1210`. Deferred by D-91 because its coefficients could not be
   sourced from that environment. **The source is the blocker**, and the round
@@ -8538,6 +8538,390 @@ AT EVERY PREDICTED COUNT.**
   Compare `Output.T` with `Options.OutputTimes` to see which.
 - **`Solution.interpolateRows` is the one dense-output computation.** A change
   to `eval`'s interpolation is a change to `OutputTimes` too.
+
+---
+
+## 5a.3v THE SMOOTHNESS MONITOR, D-193 to D-195
+## *(2026-09-15)*
+
+*This fixes the item of D-185 that was only read: the smoothness monitor cannot
+fire. It was measured before this decision was written, and D-193 was written
+before the code.*
+
+**D-193 THE MONITOR WATCHES EVERY NODE OF THE ARC AGAINST A TRAILING MEDIAN,
+RESTARTS ITS ROWS AT EVERY DECLARED RESTART, AND COUNTS A RUN OF FLAGGED NODES AS
+ONE DISCONTINUITY.**
+
+*Measured on Tier A.* Two-body motion at order 8 with h = 60 s over one hour,
+plus a step of 1e-6 m/s^2 in x at 1800 s:
+- **Undeclared:** `Diagnostics.DiscontinuitiesFlagged` is 0, with no warning.
+- **Declared** as a breakpoint at 1800 s: 0.
+- **A smooth `referenceJ2` day:** 0.
+- **What a per-node check sees.** The 8th backward difference of the stored
+  accelerations, taken at each node over the M rows ending there, divided by
+  the median of the 64 values before it:
+  - on the undeclared step the ratio peaks at **1.18e4**, three nodes after
+    the step;
+  - on the smooth J2 day it never exceeds **2.25** (highest difference 1.07e-9
+    to 5.73e-9);
+  - the threshold of 10 lies between them, by a factor of more than four on
+    the smooth side and a thousand on the other.
+  - Taken across a declared restart, the stored rows show the same 1.18e4,
+    which is why a monitor must not difference across one.
+
+*Why it cannot fire today.*
+- `propagate` and `altStormerCowell` call `coreSmoothness(state.Aw, C)` once per
+  span, with no history. With no history `coreSmoothness` answers "a single
+  sample cannot be anomalous" and flags nothing.
+- `state.Aw` is also the ring buffer in its current rotation, not the
+  oldest-first window the function documents.
+- A span can be the whole arc, so one look at its last M accelerations would
+  miss a step M nodes before its end even with a history.
+
+*The rule.*
+1. **Every node is examined.** At each node, the M trajectory accelerations
+   ending there give the (M-1)-th backward difference, `coreSmoothness`'s own
+   formula. The difference is flagged when it exceeds `Threshold` (10) times the
+   median of the up to `Window` values before it.
+2. **`Window` is 64 values.**
+   - It is longer than 2M at every order (M <= 15), so the M values that one
+     step contaminates cannot move the median.
+   - It is short enough that the orbital variation inside it - a factor of
+     2.25 over the J2 day - stays under the threshold.
+   - It is an option of `coreSmoothness`, like `Threshold`, and a window that
+     reaches back before a flag keeps the flagged values in its history, as a
+     median can afford.
+3. **A declared restart restarts the rows, not the history.** A window never
+   holds accelerations from both sides of a restart, so a declared
+   discontinuity is never a suspect. An `"interpolate"` or `"carry"` boundary
+   claims continuity, and the rows run straight through it.
+4. **A run of consecutive flagged nodes is one discontinuity.**
+   - `Diagnostics.DiscontinuitiesFlagged` counts runs.
+   - A new `Diagnostics.DiscontinuityTimes` gives the time of each run's first
+     flagged node.
+   - `propagate`'s `gjToolbox:propagate:discontinuity` warning names the first
+     of those times.
+5. **`coreSmoothness` gains a SEQUENCE form.**
+   - An `Awin` with K >= M columns, oldest first, returns one value per window
+     in `.Difference`, with `.Ratio` and `.SuspectDiscontinuity` alongside.
+   - The median trails over `.History` and the sequence's own earlier values.
+   - `.History` returns the last `Window` values.
+   - An M-column call keeps its present meaning, and now uses the same trailing
+     window.
+   - Vectorised, it costs one matrix multiply and one moving median per span,
+     not a function call per node, which is L4's "negligible" in MATLAB.
+6. **`altStormerCowell`** runs the same sequence over its whole history - it
+   refuses breakpoints, so it has no restarts. It reports in `Diagnostics` and
+   `report()`, not with a warning: it is an oracle, not a propagator.
+   `altIrkGauss` has no difference table, and keeps reporting NaN.
+
+*How it will be shown to work*, each test run against the unchanged code first:
+- **`tLte`:** the sequence form flags exactly the windows that hold an injected
+  step, and its per-window values equal the M-column call on each window.
+- **`tGjPropagate`, contract:** the undeclared step is flagged once, near
+  1800 s, with the warning. The declared one is not flagged, with no warning.
+- **`tGjPropagate`, L4's [UNIT]:** a smooth `referenceJ2` day is not flagged.
+- **`tStormerCowell`:** the undeclared step is flagged once.
+
+**D-194 WHAT WAS BUILT - A CRITERION D-193 DID NOT HAVE, FORCED BY ELEVEN FALSE
+FLAGS - WHAT THE TESTS WERE SHOWN TO CATCH, AND THE COUNT, WRITTEN AFTER THE CODE
+AND BEFORE THE GATE.**
+
+*D-193's criterion, built as written, was wrong, and the suite said so.* A
+trailing median of 64 against a threshold of 10 flagged the step and not the J2
+day, as measured. Scanned for the warning, eleven existing tests of `tEvents`,
+`tSolution` and `tGjPropagate` then raised it on smooth arcs: 65 flags in
+`tFiveDayEnergyDrift`, the rest 1 or 2 each. Every one was on an eccentric orbit
+(e 0.1 to 0.3), the first flag about one orbit in. D-193 had measured a circular
+J2 day only.
+
+*Measured, to replace it.* Two-body arcs over 1.5 orbits, at e = 0, 0.1, 0.3
+and 0.5, orders 4, 8, 12 and 14, and h = 30, 60, 120 and 240 s, against steps of
+1e-7, 1e-6 and 1e-5 m/s^2 at e = 0, 0.1 and 0.3:
+- **On an eccentric arc the highest difference swings about a hundred-fold over
+  an orbit** (5e-9 to 9e-7 at e = 0.1, order 8, h = 60 s).
+- **Neither ratio separates the populations on its own.** The ratio to a
+  trailing median of 8 reaches 255 at e = 0.5, order 14, h = 240 s, and of 4
+  still 20.8. The step-to-step ratio reaches 13.6 at e = 0.5, order 12,
+  h = 240 s.
+- **Where either exceeded its bound on a smooth arc, the other did not.** A
+  median ratio over 10 AND a step-to-step ratio over 5 flagged **no** smooth
+  arc of the sweep.
+- **The same pair flags every step of 1e-6 and 1e-5 m/s^2 at e <= 0.3, and 1e-7
+  on the circular arc.** It misses 1e-7 at e = 0.1 and 0.3, where the step is
+  under the eccentric arc's own highest difference.
+- **One order-12 arc at h = 60 s sits at roundoff at apogee**: 1.95e-13 against
+  a floor of 7.7e-12. Its step-to-step ratio of noise over noise was 28.8, so
+  both denominators are floored at the difference's roundoff,
+  eps * 2^(M-1) * max|a| over the window.
+
+*The rule as built*, replacing D-193's rules 1 and 2. Rules 3 to 6 stand.
+1. **A window is suspect when its highest difference exceeds `Threshold` (10)
+   times the median of the `Window` (8) values before it AND `JumpRatio` (5)
+   times the value just before it**, both denominators floored at roundoff. A
+   window with no value before it is never suspect.
+2. **The run-length is what the short window costs.** Inside a step's windows
+   the step-to-step ratio falls below 5 as the binomial weights level off. So a
+   step flags a run of its first few windows, not every window that holds it,
+   and D-193's rule 4 counts that run once.
+3. **The node a declared restart is at belongs to the new side.** A source that
+   sees only t evaluates the boundary on the side it opens, D-187's
+   convention. So the old span's row at a restart node already carries the new
+   acceleration, and the monitor leaves it to the restart's rows. Without this,
+   the declared step at 1800 s is flagged at 1800 s.
+
+*Built.*
+- **`coreSmoothness`**
+  - The sequence form, one pass of M whole-row additions for every window, used
+    for one window too, so the two agree to the bit.
+  - The trailing median over `Window`, the step-to-step ratio `.Jump`, the
+    roundoff floor, and the options `Window` and `JumpRatio`.
+  - `gjToolbox:smoothness:size` now means fewer than M columns.
+- **`propagate`**
+  - `iMonitor` examines each collected span: the startup's rows, each stepped
+    span, and each restart's stencil.
+  - It carries at most M-1 rows, so no window is examined twice, and drops the
+    row at a node about to restart.
+  - `iMonitorRestart` clears the rows after every restart.
+  - The warning names the first flag, and `Diagnostics.DiscontinuityTimes`
+    holds all of them.
+  - The old once-per-span call on `state.Aw` is gone.
+- **`altStormerCowell`** runs the sequence over its whole history into
+  `DiscontinuitiesFlagged` and `DiscontinuityTimes`. `altIrkGauss` carries an
+  empty `DiscontinuityTimes` beside its NaN count.
+- **`Solution`**: `report()` prints the first flag's time. `append` joins
+  `DiscontinuityTimes`, and joins `CondPhi` as the second arc's final and both
+  arcs' closings; D-188 had left that out.
+- **Help**: `coreSmoothness`, `propagate` (the warning) and `Solution`
+  (`Diagnostics`). The reference pages were regenerated.
+
+*Five tests.*
+- `tLte.tTheSequenceFormFlagsTheWindowsThatHoldAStep`: first flag where the step
+  enters, none outside its windows, per-window values equal to the one-window
+  call, and a history of 8.
+- `tGjPropagate.tAnUndeclaredDiscontinuityIsFlaggedAndADeclaredOneIsNot`: one
+  flag at 1800 s with the warning; none, and no warning, when declared.
+- `tGjPropagate.tAnEccentricArcIsNotFlagged`: e = 0.5, order 14, h = 240 s,
+  the sweep's worst median ratio, not flagged. It was added after the first
+  injections, when dropping the step-to-step condition failed nothing - no
+  test held an arc that needed it.
+- `tGjPropagate.tASmoothJ2DayIsNotFlagged`: L4's [UNIT].
+- `tStormerCowell.tAnUndeclaredDiscontinuityIsFlagged`: one flag at 1800 s.
+
+*A full default run of the finished tree before the gate*, `precheck D-194`, with
+four of the five tests: `result : 826 / 826 passed`, and the warning inventory
+`none`. That is the evidence that no other test's arc raises the warning.
+
+**Fault-injected, both ways**, on the 152 tests of `tLte`, `tGjPropagate`,
+`tStormerCowell`, `tEvents`, `tReseed`, `tVariational`, `tEncke`, `tIrkGauss`
+and `tSolution`:
+- *Against the unchanged code* (`1fe1e37`, the first four tests added): 3 of 4
+  fail, and none of the other 148.
+- `tASmoothJ2DayIsNotFlagged` passed there, and so would the eccentric test: a
+  monitor that cannot fire raises no false flag. Their evidence is the
+  injections below that make it fire too easily.
+- *On the finished code*, one mechanism at a time, each file restored and
+  compared byte for byte afterwards:
+  - `propagate` examining no span: 1 of 4, the step test;
+  - a restart not resetting the rows: 1 of 4, the declared step flagged;
+  - the restart node's old row examined: 1 of 4, likewise;
+  - every flagged window counted: 1 of 4, a count of more than one;
+  - the median trailing over 64: 1 of 4, `tLte`'s history of 8;
+  - `altStormerCowell` watching nothing: 1 of 4;
+  - after the eccentric test was added (5 named, 153 in all):
+    - the step-to-step condition dropped: 1 of 5, the eccentric arc;
+    - the thresholds lowered to 2 and 1.2: 1 of 5, the eccentric arc;
+    - the oldest sample left out of the difference: 3 of 5, and the older
+      `tLte.tSmoothnessFiresOnAnInjectedStep` with them.
+  - One injection is not reported as evidence: reversing the order of the
+    binomial sum. It is an equivalent mutant: the sum is palindromic up to
+    sign, and the norm removes the sign, so no test could fail on it.
+- *The finished code*: 0 of 153.
+
+*Static, on Tier A:* manifest, `doc_sync`, `sync_header` and the help-page check
+all clean. `TestRepository` ran 39 tests, OK, and its CRLF rewrites were checked and
+restored.
+
+**Predicted before the gate:** `822 + 5 =` **827** default and `838 + 5 =`
+**843** `Full`, all five in default tags. 35 of 35 classes; **227
+files**; `TestRepository` **39** and the mirror suite **159**, both unchanged.
+
+**D-195 COMMIT `977e422` IS GREEN ON THE LOCAL TIER, BOTH TAG SETS, AND ON CI,
+AT EVERY PREDICTED COUNT.**
+
+*Local tier A.* MATLAB R2026a Update 4, `matlab -batch`, after the default
+`gjToolboxSetup()`, with the kernel built.
+- Default: `result : 827 / 827 passed, 0 failed, 0 incomplete`, `wall : 53.81
+  s`, `gate : GREEN`.
+- `Full`: `result : 843 / 843 passed, 0 failed, 0 incomplete`, `wall : 44.73 s`,
+  `gate : GREEN`.
+- Both: 227 files verified, 35 of 35 classes loaded, `native kernel : BUILT`,
+  warning inventory `none`, `tGjPropagate 27/27`, `tLte 9/9`.
+  `tStormerCowell` is 21/21 by default and 22/22 in `Full`.
+
+*CI, run 35022123668, same commit, first attempt.*
+- Static job: `manifest: OK`, `TestRepository` `Ran 39 tests`, and the mirror
+  suite `Ran 159 tests`.
+- MATLAB gate: `invoked : CI`, `result : 827 / 827 passed, 0 failed, 0
+  incomplete`, `wall : 104.21 s`, `gate : GREEN`. Also `manifest OK, 227 file(s)
+  verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`.
+- The `Full` tier was not dispatched, for D-149's reason.
+
+**WHAT THE NEXT SESSION COULD BE WRONG FOR NOT READING.**
+- **`gjToolbox:propagate:discontinuity` can now be raised.** A caller whose
+  model has an undeclared step of about 1e-6 m/s^2 or more sees it, with the
+  first time; `Diagnostics.DiscontinuityTimes` has all of them. The cure is a
+  declared breakpoint, not a raised threshold.
+- **The monitor's reach is measured, not general.**
+  - It misses a step below an eccentric arc's own highest difference: 1e-7
+    m/s^2 at e >= 0.1, order 8, h = 60 s.
+  - It has not been run beyond e = 0.5, order 14 and h = 240 s. An arc
+    rougher than that can raise a false flag.
+  - A caller who sees one on a model with no discontinuity should raise
+    `Threshold` or `JumpRatio` on `coreSmoothness`, not switch it off.
+- **A new warning in any test is RED.** A test arc that raises the monitor
+  expects the warning, or carries a declared breakpoint.
+
+---
+
+## 5a.3w TWO OWED L1 AND L3.3 CHECKS, D-196 to D-198
+## *(2026-09-15)*
+
+*Two items of D-185 that finish existing levels without new functionality. D-196
+was written before the code.*
+
+**D-196 THE STATE TRANSITION MATRIX IS CHECKED TO EIGHT DIGITS, AS L3.3 ASKS,
+AND `coeffVerify` GRADES THE ORDINATE ROWS, AS D-85 OWED.**
+
+*1. Phi against central differences.*
+- **L3.3 asks** that "columns of Phi match central finite differences of the
+  propagated trajectory to 8 digits (not 5 - the gradients are exact, so a
+  loose tolerance here would hide a real sign error)".
+- **`tGjPropagate.tStmMatchesFiniteDifferences`** says "to eight digits" in its
+  comment, and asserts `RelTol 1e-6` on the three `d r/d r0` columns only. Its
+  perturbation is 1e-2 m, which its comment sizes against "1e-11 integration
+  noise".
+- **Measured on Tier A**, eccentric two-body over 2400 s at order 8. Worst
+  relative agreement over all six columns and both halves of each, with the
+  velocity perturbation set to 1e-3 of the position one:
+
+  | perturbation (m) | h = 60 s, d/dr0 | h = 60 s, d/dv0 | h = 30 s, d/dr0 | h = 30 s, d/dv0 |
+  |---|---|---|---|---|
+  | 1 | **5.30e-10** | **3.67e-10** | 3.43e-9 | 8.81e-10 |
+  | 1e-1 | 9.04e-9 | 2.28e-8 | 4.89e-8 | 4.14e-9 |
+  | 1e-2 | 9.01e-8 | 1.66e-7 | 2.97e-8 | 1.00e-7 |
+  | 1e-3 | 1.51e-6 | 7.00e-7 | 9.78e-7 | 1.08e-6 |
+  | 1e-4 | 3.82e-5 | 3.40e-5 | 1.71e-5 | 2.23e-5 |
+
+- **The agreement IMPROVES as the perturbation grows.** Down to 1 m the error is
+  the difference's roundoff, not its curvature. The final positions are
+  7e6 m and carry the startup's convergence tolerance, and the test's comment
+  had that the wrong way round. At 1 m the curvature is still below it, and
+  L3.3's eight digits hold with a margin of 19.
+- **The rule.** Perturb by 1 m and 1e-3 m/s. Check all six columns, both
+  halves, and assert `RelTol 1e-8`, with the measurement in the comment.
+
+*2. The ordinate rows in `coeffVerify`.*
+- **D-85** shipped the four ordinate rows for `altStormerCowell` and recorded
+  that no `coeffVerify` property reads them. So `tCoeffVerify`'s corruption test
+  leaves them out on purpose, and "a ninth coeffVerify property covering them
+  is owed L1 work".
+- **The rule: a new property, "ordinate predictor and corrector, one step".**
+  - For every monomial of degree 0..order, in index units, one ordinate
+    predictor step and one corrector step - arranged as `altStormerCowell`
+    arranges them - must both be exact, in position and velocity.
+  - It uses the tolerance model the summed one-step property uses.
+  - Degree 0 exercises every entry at full weight, which the summed property
+    found necessary.
+- `tCoeffVerify`'s `rowTable` gains the four ordinate rows, and its comment
+  explaining their absence goes. The corruption test then shows a 1e-12
+  relative perturbation of any of their entries is noticed.
+
+*Not taken, and recorded as unchanged:* D-31's exactness check above order 10 on
+the Lagrange basis. Those orders are already covered: `coeff_reference.py`
+checks them in arbitrary precision, and the byte-for-byte gate binds the shipped
+file to it. D-31 calls the Lagrange route "an open improvement", and it stays
+one.
+
+*How it will be shown to work*, each run against the unchanged code first:
+- The tightened finite-difference test passes at 1 m and fails at the old
+  1e-2 m.
+- The four new `tCorruptionIsDetected` parameters fail against the verifier
+  without the new property.
+
+**D-197 WHAT WAS BUILT, WHAT THE TESTS WERE SHOWN TO CATCH, AND THE COUNT,
+WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
+
+*Built.*
+- **`tGjPropagate.tStmMatchesFiniteDifferences`** perturbs by 1 m and
+  1e-3 m/s, checks all six columns and both halves, and asserts `RelTol 1e-8`.
+  Its comment carries D-196's measurement.
+- **`coeffVerify` gains `iOrdinateStep`**, property 7 in its help, which now
+  counts seven.
+  - In index units, from the exact position and velocity at the top node, one
+    ordinate predictor step and one corrector step must be exact on every
+    monomial of degree 0..order.
+  - Its tolerance is the roundoff budget the other properties use.
+  - The shipped tables pass it at every order, 2 to 14, with
+    `tResidualsAreWellInsideTolerance`'s margin of ten.
+- **`tCoeffVerify`**: the four ordinate rows join `rowTable`, `reTranspose`
+  keeps their transposed copies in step, and the comment explaining their
+  absence goes. The reference page was regenerated.
+
+**Fault-injected, both ways**, on the 204 tests of `tGjPropagate`,
+`tCoeffVerify`, `tStormerCowell` and `tCoeffTables`:
+- *Against the unchanged code* (`bf115b6`, tests changed):
+  - the four new `tCorruptionIsDetected` parameters fail, and none of the
+    other 199;
+  - the tightened finite-difference test passes, as a change to a test alone
+    must.
+- *On the finished code*, one mechanism at a time, each file restored and
+  compared byte for byte afterwards:
+  - the finite-difference test's old 1e-2 m perturbation: it fails at 1e-8.
+    That is the evidence D-196 asked for.
+  - `coeffVerify` without `iOrdinateStep`: the 4 new parameters fail.
+  - Phi's position and velocity ROWS swapped in `Solution.phiAt`: the
+    finite-difference test fails, and no other test does.
+- **One injection is not evidence, and is recorded so it is not repeated:**
+  swapping Phi's position and velocity COLUMN blocks. `stm` is P2 / P1, so a
+  permutation of both matrices' columns cancels, and it is an equivalent mutant.
+- *The finished code*: 0 of 204.
+
+*Static, on Tier A:* manifest, `doc_sync`, `sync_header` and the help-page check
+all clean; `TestRepository` ran 39 tests, OK.
+
+**Predicted before the gate:** `827 + 4 =` **831** default and `843 + 4 =`
+**847** `Full` - four parameters of one existing test. 35 of 35 classes;
+**227 files**; `TestRepository` **39** and the mirror suite **159**, both
+unchanged.
+
+**D-198 COMMIT `f883243` IS GREEN ON THE LOCAL TIER, BOTH TAG SETS, AND ON CI,
+AT EVERY PREDICTED COUNT.**
+
+*Local tier A.* MATLAB R2026a Update 4, `matlab -batch`, after the default
+`gjToolboxSetup()`, with the kernel built.
+- Default: `result : 831 / 831 passed, 0 failed, 0 incomplete`, `wall : 54.49
+  s`, `gate : GREEN`.
+- `Full`: `result : 847 / 847 passed, 0 failed, 0 incomplete`, `wall : 44.97 s`,
+  `gate : GREEN`.
+- Both: 227 files verified, 35 of 35 classes loaded, `native kernel : BUILT`,
+  warning inventory `none`, `tCoeffVerify 45/45`, `tGjPropagate 27/27`.
+
+*CI, run 35023255631, same commit, first attempt.*
+- Static job: `manifest: OK`, `TestRepository` `Ran 39 tests`, and the mirror
+  suite `Ran 159 tests`.
+- MATLAB gate: `invoked : CI`, `result : 831 / 831 passed, 0 failed, 0
+  incomplete`, `wall : 105.75 s`, `gate : GREEN`. Also `manifest OK, 227 file(s)
+  verified`, `LOADED (35 of 35)`, `WARNINGS : none`, `STATIC : OK`,
+  `tCoeffVerify 45/45`, `tGjPropagate 27/27`.
+- The `Full` tier was not dispatched, for D-149's reason.
+
+**WHAT THE NEXT SESSION COULD BE WRONG FOR NOT READING.** A finite-difference
+check of an integrator's Jacobian is limited by roundoff in the difference, not
+by curvature, down to perturbations far larger than instinct suggests. Measure
+the agreement over a decade of perturbations before choosing one. Two mutants
+of this round cancelled inside a quotient, and no test can catch a mutant that
+changes nothing.
 
 ---
 

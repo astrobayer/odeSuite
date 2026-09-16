@@ -9242,13 +9242,19 @@ before them.
 `tCoeffGenerate` compares the committed `coeffData.m` byte for byte - and
 `rkn_reference.py`'s first emitter wrote the data file with Python's default
 translation, which is CRLF on Windows. It is fixed here with an explicit
-`newline="\n"` and the reason is in the code. **`coeff_reference.py` and
-`irk_reference.py` have the same latent defect**: `--check` cannot see it,
-because `read_text` translates the endings back on the way in, so a
-regeneration run on a Windows machine would rewrite the shipped table with
-CRLF and only the MATLAB byte-for-byte test would notice, at the point of
-shipping. Recorded here and raised separately rather than fixed in this
-round, which is about L8.1.
+`newline="\n"` and the reason is in the code. **Every other writer in
+`tools/python` has the same latent defect** - `coeff_reference.py:728`,
+`irk_reference.py:489`, `make_manifest.py:230` and `make_doc_html.py:224`.
+`--check` cannot see it, because `read_text` translates the endings back on
+the way in, so a regeneration run on a Windows machine rewrites the shipped
+file with CRLF and only the MATLAB byte-for-byte test would notice, at the
+point of shipping. `.gitignore` normalisation hides it again in the
+committed blob, which is why it has survived: the working tree is wrong and
+the repository is right. **This is the same shape as the CRLF finding of
+D-132's round and it has now appeared three times**, so the fix belongs in
+one place across all five writers rather than in whichever file a round
+happens to touch. Recorded here and raised separately rather than fixed in
+this round, which is about L8.1.
 
 ---
 

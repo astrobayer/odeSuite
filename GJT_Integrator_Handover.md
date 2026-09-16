@@ -10219,8 +10219,30 @@ because a category cannot be counted per function while a whole category can
 vanish from the run.
 
 *Found and NOT fixed here, because a workflow change carries nothing else.*
-The record's closing revision line is duplicated, `GJT_Integrator_Handover.md`
-lines 10971 and 10972 identical. It belongs with the §6 / §7 record cleanup.
+This file's closing revision line appears TWICE, the line beginning
+`*Revision P, 2026-08-24` - the first of the pair is an orphan and the second
+is the real footer. It belongs with the §6 / §7 record cleanup. **Quoted
+rather than given as a line number**, because the number moved while this very
+section was being written and a stale locator is worse than none.
+
+*The verdicts, both tiers, and the counts were predicted in writing first.*
+
+| tier | predicted | measured | tag audit |
+|---|---|---|---|
+| local Tier A, default | 884 | **884 / 884 green** | OK, 20 excluded (`perf`) |
+| local Tier A, `Full` | 904 | **904 / 904 green** | OK, 0 excluded |
+| CI, default, commit `c2985ee` | 884 | **884 / 884 green** | OK, 20 excluded |
+
+The prediction reconciled three ways before the run - tag sums
+(260 + 237 + 305 + 67 + 15), per-class (`tRunner` 37 to 42, nothing else
+moved), and pass-plus-skip - and all three agreed with what ran. **The
+per-tag figures the audit now prints are what makes that reconciliation a
+lookup rather than a derivation**, which is the whole point of printing them:
+the first occurrence of this defect was found by a missed prediction, and
+nothing made the next one easy to find.
+
+Manifest verified at 249 files, static checks clean, 39 of 39 classes loaded,
+no warning identifiers, native kernel built.
 
 ---
 

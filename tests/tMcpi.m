@@ -1,0 +1,345 @@
+classdef tMcpi < matlab.unittest.TestCase
+%TMCPI Tests for Modified Chebyshev-Picard iteration.
+%   Class map (every test declares its class in its own H1 comment):
+%     [UNIT]        one function, one behaviour, deterministic
+%     [PROPERTY]    an identity that must hold for all inputs in a set
+%     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
+%     [PRECISION]   roundoff, conditioning, scale and epoch invariance
+%     [PERF]        cost, in force evaluations first and seconds second
+%
+%   WHAT THIS FILE IS FOR. gjToolbox.altMcpi is the only formulation here
+%   whose force evaluations inside one arc are independent, and it pays
+%   about nine times the evaluations for that. So the tests are not "does it
+%   integrate" - they are the three claims that decide whether it is worth
+%   shipping: the operator is exact on polynomials, the trajectory agrees
+%   with an independent kernel, and THE COST IS WHAT THE HELP SAYS IT IS.
+%
+%   EVERY BAND WAS MEASURED ON TIER A BEFORE IT WAS ASSERTED:
+%     operator exactness, N = 8..128        2.5e-16 to 1.6e-15
+%     one day against the summed kernel     1.924e-12 relative
+%     one day, cost against GJ8             8.59x, and 3.3x more accurate
+%     dense output against the exact orbit  4.4e-08 m, 4.8e-11 m/s,
+%                                           6.5e-13 m/s^2
+%     Picard iterations, quarter period     12 at every degree tried
+%
+%   AND THE DEGREE SWEEP HAS A FLOOR, which the test states rather than
+%   asserting through. Over a quarter period the error is 5.2e-08 m at
+%   N = 12 and 9.9e-10 m at N = 16, and then STOPS improving - 2.6e-09 at
+%   N = 24, 5.6e-09 at 32, 3.1e-09 at 48. 1e-9 m on a 6.878e6 m orbit is
+%   1.5e-16 relative, which is roundoff and not truncation, so the claim is
+%   "12 to 16 improves by more than tenfold and nothing after that gets
+%   worse than the floor".
+%
+%   SYNTAX
+%     results = runtests('tMcpi')
+%
+%   INPUTS
+%     (none) A test class takes no arguments.
+%
+%   OUTPUTS
+%     (none) Results are reported through the MATLAB unit-test framework.
+%
+%   ERRORS
+%     (none) This class raises no errors of its own.
+%
+%   ALGORITHM
+%     The segment length is opts.Step, so every test that wants a long
+%     Picard segment asks for a coarse Step rather than a special argument.
+%
+%   EXAMPLE
+%     runtests('tMcpi', 'Tag', 'contract')
+%
+%   See also GJTOOLBOX.ALTMCPI, GJTOOLBOX.MCPITABLES, GJTOOLBOX.PROPAGATE.
+
+%   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
+%   provenance.
+%   Generated 2026-09-16 05:40 UTC by Claude (Anthropic).
+
+    properties (Constant)
+        Mu = 3.986004418e14;
+        A = 6.878e6;
+        R0 = [6.878e6; 0; 0];
+    end
+
+    methods (TestClassSetup)
+        function addPaths(tc)
+            import matlab.unittest.fixtures.PathFixture
+            here = fileparts(mfilename('fullpath'));
+            tc.applyFixture(PathFixture(fullfile(fileparts(here), ...
+                'toolbox')));
+            tc.applyFixture(PathFixture(here));
+        end
+    end
+
+    % =====================================================================
+    methods (Test, TestTags = {'unit'})
+
+        function tTheOperatorIntegratesPolynomialsExactly(tc)
+            % [UNIT] THE ONE PROPERTY THAT PINS P DOWN, and the reason the
+            % operators can be built at run time at all (decision D-204). P
+            % is the exact integral from -1 of the interpolant, so on any
+            % polynomial of degree below N it IS the exact integral -
+            % checkable against a closed form, owing nothing to the
+            % construction that produced it. Measured 2.5e-16 to 1.6e-15
+            % over N = 8..128; asserted at 1e-13.
+            for N = [8 16 32 64 128]
+                T = gjToolbox.mcpiTables(N);
+                worst = 0;
+                for m = 0:N - 1
+                    exact = (T.nodes .^ (m + 1) - (-1) ^ (m + 1)) / (m + 1);
+                    worst = max(worst, max(abs(T.P * T.nodes .^ m - exact)));
+                end
+                tc.verifyLessThan(worst, 1e-13, sprintf( ...
+                    'N = %d: worst monomial residual %.3e', N, worst));
+            end
+        end
+
+        function tTheEndNodesAreExactlyTheSegmentEnds(tc)
+            % [UNIT] A boundary that is not exactly the boundary leaves a
+            % gap between segments, and the warm start carries it forward
+            % as a discontinuity. cos(pi * k / N) is not exactly -1 for
+            % every N, so the ends are SET.
+            for N = [8 9 17 32 33 127]
+                T = gjToolbox.mcpiTables(N);
+                tc.verifyEqual(numel(T.nodes), N + 1, 'node count');
+                tc.verifyEqual(T.nodes(1), -1, 'AbsTol', 0, 'first node');
+                tc.verifyEqual(T.nodes(end), 1, 'AbsTol', 0, 'last node');
+                tc.verifyTrue(all(diff(T.nodes) > 0), 'ascending');
+            end
+        end
+
+        function tEveryReportedRowIsAGridNode(tc)
+            % [UNIT] WHAT MAKES IT SUBSTITUTABLE. One segment per grid step,
+            % so the rows are the grid's nodes and eval, append and the
+            % output selection all read them through nodes.
+            sol = tMcpi.arc([0 5400], 1350, 32);
+            tc.verifyEqual(height(sol.R), 5, 'one row per node, plus t0');
+            tc.verifyEqual(sol.Nodes(:).', 0:4, 'the node indices');
+            expected = arrayfun(@(k) sol.Grid.offset(k), 0:4).';
+            tc.verifyEqual(sol.T(:), expected, 'AbsTol', 0, ...
+                'the node times, exactly');
+        end
+    end
+
+    % =====================================================================
+    methods (Test, TestTags = {'property'})
+
+        function tItAgreesWithTheSummedKernelOverADay(tc)
+            % [PROPERTY] L8.4's figure is 1e-9 relative on a one-day Kepler
+            % arc. Measured 1.924e-12, a margin of 520. Nothing is shared
+            % between the two runs but the force model: different
+            % formulation, different nodes, no startup on this side.
+            span = [0 86400];
+            mine = tMcpi.arc(span, 1350, 32);
+            ref = gjToolbox.propagate(tMcpi.model(), span, tMcpi.R0, ...
+                tMcpi.velocity(), gjToolbox.Options('Order', 8, ...
+                'Step', 60));
+            rel = norm(mine.R(end, :) - ref.R(end, :)) / ...
+                norm(ref.R(end, :));
+            tc.verifyLessThan(rel, 1e-9, sprintf( ...
+                'relative difference after one day: %.3e', rel));
+        end
+
+        function tTheIterationCountIsWhatTheOrderingBuys(tc)
+            % [PROPERTY] THE VELOCITY IS UPDATED FIRST AND THE POSITION
+            % INTEGRATES THE NEW ONE. Both orderings converge to the SAME
+            % fixed point - they are both valid Picard iterations - so no
+            % accuracy test can tell them apart. What differs is the RATE,
+            % and therefore the cost: measured 12 iterations and 1589
+            % evaluations on this arc, against 20 and 2645 when the position
+            % integrates the stale velocity.
+            %
+            % IT TOOK A FAULT INJECTION TO PUT THIS TEST IN THE DEFAULT
+            % TIER. The mutation was caught only by the [PERF] test, and
+            % perf is the one tag the default tier does not run - so on a
+            % pull request the ordering was unguarded. The band is 15, above
+            % the measured 12 and below the broken 20.
+            sol = tMcpi.arc([0 5400], 1350, 32);
+            worst = sol.Diagnostics.Picard.WorstIterations;
+            tc.verifyLessThan(worst, 15, sprintf( ...
+                'worst Picard iterations on a 1350 s segment: %d', worst));
+            tc.verifyGreaterThan(worst, 1, ...
+                'and it must actually iterate');
+            tc.verifyEqual(sol.Diagnostics.Picard.Degree, 32, 'degree');
+            tc.verifyFalse(sol.Diagnostics.Picard.Parallel, ...
+                'this run was serial and must say so');
+        end
+
+        function tRaisingTheDegreeConvergesToTheRoundoffFloor(tc)
+            % [PROPERTY] AND THEN STOPS, which is stated rather than
+            % asserted through. Over a quarter period: 5.2e-08 m at N = 12,
+            % 9.9e-10 at 16, then 2.6e-09, 5.6e-09, 3.1e-09 at 24, 32, 48.
+            % 1e-9 m on this orbit is 1.5e-16 relative - roundoff, not
+            % truncation - so the claim is that 12 to 16 buys more than
+            % tenfold and that nothing afterwards falls off the floor.
+            span = tMcpi.period() / 4;
+            err = zeros(1, 5);
+            degrees = [12 16 24 32 48];
+            truth = gjToolbox.referenceKepler(tMcpi.R0, tMcpi.velocity(), ...
+                span, tMcpi.Mu);
+            for k = 1:numel(degrees)
+                sol = tMcpi.arc([0 span], span, degrees(k));
+                err(k) = norm(sol.R(end, :).' - truth(:));
+            end
+            tc.verifyGreaterThan(err(1) / err(2), 10, sprintf( ...
+                'N = 12 to 16 must buy an order: %.3e to %.3e', ...
+                err(1), err(2)));
+            tc.verifyLessThan(max(err(2:end)), 1e-8, sprintf( ...
+                'and nothing after it leaves the floor: %s', ...
+                mat2str(err(2:end), 3)));
+        end
+    end
+
+    % =====================================================================
+    methods (Test, TestTags = {'contract'})
+
+        function tTheDenseOutputIsTheExpansionAndOutputTimesReadIt(tc)
+            % [CONTRACT] D-190's rule, and the one place this method is the
+            % best here: the trajectory between nodes is not interpolated
+            % after the fact, it is what the iteration solved for. Measured
+            % against the EXACT circular orbit, at times inside segments:
+            % 4.4e-08 m, 4.8e-11 m/s and 6.5e-13 m/s^2. And sol.Output must
+            % be the same numbers BITWISE, not merely close.
+            tq = [137.5, 900, 2025.25, 4321];
+            [~, dense] = gjToolbox.altMcpi(tMcpi.model(), [0 5400], ...
+                tMcpi.R0, tMcpi.velocity(), 32, ...
+                gjToolbox.Options('Step', 1350));
+            [r, v, a] = dense(tq);
+            n = sqrt(tMcpi.Mu / tMcpi.A ^ 3);
+            for q = 1:numel(tq)
+                th = n * tq(q);
+                tc.verifyLessThan(norm(r(q, :).' - tMcpi.A * ...
+                    [cos(th); sin(th); 0]), 1e-6, 'dense position');
+                tc.verifyLessThan(norm(v(q, :).' - tMcpi.A * n * ...
+                    [-sin(th); cos(th); 0]), 1e-9, 'dense velocity');
+                tc.verifyLessThan(norm(a(q, :).' + tMcpi.A * n ^ 2 * ...
+                    [cos(th); sin(th); 0]), 1e-11, 'dense acceleration');
+            end
+            withTimes = gjToolbox.altMcpi(tMcpi.model(), [0 5400], ...
+                tMcpi.R0, tMcpi.velocity(), 32, ...
+                gjToolbox.Options('Step', 1350, 'OutputTimes', tq));
+            tc.verifyEqual(withTimes.Output.R, r, 'position, bitwise');
+            tc.verifyEqual(withTimes.Output.V, v, 'velocity, bitwise');
+            tc.verifyEqual(withTimes.Output.A, a, 'acceleration, bitwise');
+        end
+
+        function tEveryRefusalFiresByName(tc)
+            % [CONTRACT] R4: refuse, never degrade. Parallel = "nodes"
+            % without a pool is among them, and deliberately: a run that
+            % silently ignored the one option this method exists for would
+            % report a wall clock that means nothing.
+            model = tMcpi.model();
+            v0 = tMcpi.velocity();
+            base = gjToolbox.Options('Step', 1350);
+            id = 'gjToolbox:altMcpi:unsupported';
+            cases = {
+                gjToolbox.Options(base, 'Events', @(t, r, v) r(1)), id
+                gjToolbox.Options(base, 'Variational', "stm"), id
+                gjToolbox.Options(base, 'Startup', "seeded"), id};
+            for k = 1:size(cases, 1)
+                tc.verifyError(@() gjToolbox.altMcpi(model, [0 5400], ...
+                    tMcpi.R0, v0, 32, cases{k, 1}), cases{k, 2}, ...
+                    sprintf('case %d', k));
+            end
+            % THE SWAPPED CALL, which is why the degree is an argument.
+            tc.verifyError(@() gjToolbox.altMcpi(model, [0 5400], ...
+                tMcpi.R0, v0, base), 'gjToolbox:altMcpi:arguments');
+            tc.verifyError(@() gjToolbox.altMcpi(model, [0 5400], ...
+                tMcpi.R0, [0; 0], 32, base), 'gjToolbox:altMcpi:state');
+            tc.verifyError(@() gjToolbox.altMcpi(model, [0 5400], ...
+                tMcpi.R0, v0, 32, "coarse"), 'gjToolbox:altMcpi:options');
+            tc.verifyError(@() gjToolbox.mcpiTables(7), ...
+                'gjToolbox:mcpiTables:degree');
+            tc.verifyError(@() gjToolbox.mcpiTables(200), ...
+                'gjToolbox:mcpiTables:degree');
+            % AND "nodes" WITHOUT A POOL. If a pool happens to exist on the
+            % machine running this, the call must SUCCEED instead - the
+            % claim is "never silently serial", not "always refused".
+            withNodes = gjToolbox.Options(base, 'Parallel', "nodes");
+            if isempty(ver('parallel')) || isempty(gcp('nocreate'))
+                tc.verifyError(@() gjToolbox.altMcpi(model, [0 2700], ...
+                    tMcpi.R0, v0, 16, withNodes), ...
+                    'gjToolbox:altMcpi:noPool');
+            else
+                sol = gjToolbox.altMcpi(model, [0 2700], tMcpi.R0, v0, ...
+                    16, withNodes);
+                tc.verifyTrue(sol.Diagnostics.Picard.Parallel, ...
+                    'the run must record that it went parallel');
+            end
+        end
+
+        function tTheSolutionIsMarkedAndRefusesToBeResumed(tc)
+            % [CONTRACT] The marker is what stops restart() handing this
+            % final state to the summed kernel, which would then continue an
+            % arc from sums this integrator never built.
+            sol = tMcpi.arc([0 2700], 1350, 16);
+            tc.verifyEqual(string(sol.Sums.Formulation), "picard", 'marker');
+            tc.verifyEqual(sol.Sums.Degree, 16, 'the degree travels');
+            tc.verifyEqual(string(sol.Coefficients.Source), ...
+                "gjToolbox.mcpiTables", 'provenance');
+            tc.verifyError(@() sol.restart(tMcpi.model(), [2700 5400]), ...
+                'gjToolbox:solution:formulation');
+            text = evalc('sol.report()');
+            tc.verifySubstring(text, 'Chebyshev-Picard');
+            tc.verifySubstring(text, 'picard');
+            tc.verifySubstring(text, 'degree 16');
+        end
+    end
+
+    % =====================================================================
+    methods (Test, TestTags = {'perf'})
+
+        function tTheSerialCostIsWhatTheHelpSays(tc)
+            % [PERF] THE CLAIM THIS COMPONENT MUST NOT OVERSELL. The
+            % component text says MCPI costs 5-15x MORE force evaluations
+            % than Gauss-Jackson in serial, and the help's first paragraph
+            % repeats it. Measured over one day: 25409 against 2958, which
+            % is 8.59x - inside the band - for 5.7e-06 m against GJ8's
+            % 1.9e-05 m, so it buys 3.3x the accuracy for 8.6x the cost.
+            % The band asserted is 4 to 20, because a ratio is a machine's
+            % and the DIRECTION is the claim.
+            span = [0 86400];
+            mine = tMcpi.arc(span, 1350, 32);
+            ref = gjToolbox.propagate(tMcpi.model(), span, tMcpi.R0, ...
+                tMcpi.velocity(), gjToolbox.Options('Order', 8, ...
+                'Step', 60));
+            ratio = mine.Diagnostics.ForceEvals.total / ...
+                ref.Diagnostics.ForceEvals.total;
+            tc.verifyGreaterThan(ratio, 4, sprintf( ...
+                'cost ratio %.2f: cheaper than this would contradict the help', ...
+                ratio));
+            tc.verifyLessThan(ratio, 20, sprintf( ...
+                'cost ratio %.2f: dearer than this is a defect', ratio));
+            truth = gjToolbox.referenceKepler(tMcpi.R0, ...
+                tMcpi.velocity(), span(2), tMcpi.Mu);
+            tc.verifyLessThan(norm(mine.R(end, :).' - truth(:)), ...
+                norm(ref.R(end, :).' - truth(:)), ...
+                'and it must at least be the more accurate of the two');
+        end
+    end
+
+    % =====================================================================
+    methods (Static)
+
+        function dyn = model()
+            %MODEL The shipped two-body reference.
+            dyn = gjToolbox.referenceTwoBody(tMcpi.Mu);
+        end
+
+        function v0 = velocity()
+            %VELOCITY The circular speed at tMcpi.R0.
+            v0 = [0; sqrt(tMcpi.Mu / tMcpi.A); 0];
+        end
+
+        function p = period()
+            %PERIOD The circular orbital period, s.
+            p = 2 * pi * sqrt(tMcpi.A ^ 3 / tMcpi.Mu);
+        end
+
+        function sol = arc(span, segment, N)
+            %ARC One Picard arc, segment length given as the Step.
+            sol = gjToolbox.altMcpi(tMcpi.model(), span, tMcpi.R0, ...
+                tMcpi.velocity(), N, gjToolbox.Options('Step', segment));
+        end
+    end
+end

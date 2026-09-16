@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.altMcpi</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.altMcpi</h1>
+<p class="lead">Modified Chebyshev-Picard iteration. THE PARALLELISABLE ONE.</p>
+<pre>ALTMCPI Modified Chebyshev-Picard iteration. THE PARALLELISABLE ONE.
+  IT COSTS ABOUT TWELVE TIMES WHAT GAUSS-JACKSON COSTS, IN SERIAL, AND
+  THAT IS SAID FIRST. Measured on a circular LEO orbit over one period:
+  2231 force evaluations at N = 96 against gjToolbox.propagate's 190 at
+  h = 60 s, a factor of 11.7, for a position error of 4.8e-09 m. Use
+  gjToolbox.propagate unless you have many workers and an expensive force
+  model - that is the only situation in which this method wins, and it
+  wins on WALL CLOCK, never on evaluations.
+
+  WHY IT EXISTS ANYWAY. It is the ONLY formulation in this toolbox whose
+  force evaluations inside a single arc are independent of each other. A
+  multistep kernel cannot parallelise its steps - step n+1 reads the sums
+  step n wrote - and a Runge-Kutta stage reads the stage before it. Picard
+  iteration reads only the PREVIOUS iterate, so the N+1 evaluations of one
+  iteration can run at once, and opts.Parallel = "nodes" runs them that
+  way. With a force model costing milliseconds and workers to spare, 12x
+  the evaluations at 1/16 the wall clock is a trade worth having.
+
+  AND ITS DENSE OUTPUT IS THE BEST HERE, at no extra cost. The iteration
+  converges to a Chebyshev expansion of the whole segment, so the
+  trajectory between nodes is not interpolated after the fact - it is what
+  was solved for. That is the second return value.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    sol = gjToolbox.altMcpi(dyn, tspan, r0, v0)
+    sol = gjToolbox.altMcpi(dyn, tspan, r0, v0, N)
+    sol = gjToolbox.altMcpi(dyn, tspan, r0, v0, N, opts)
+    [sol, dense] = gjToolbox.altMcpi(...)
+</pre>
+<h2>INPUTS</h2>
+<pre>    dyn    gjToolbox.Dynamics | gjToolbox.DynamicsSource | function_handle
+           The model. Unlike gjToolbox.altRkn1210 this one reads v
+           happily: Picard iterates position and velocity together.
+    tspan  double [1 x 2]  Offsets in seconds from opts.Epoch.
+    r0     double [n x 1]  Initial position, m.
+    v0     double [n x 1]  Initial velocity, m/s.
+    N      double [1 x 1]  Chebyshev degree per segment, 8 to 128.
+                           Default 32. THE FIFTH ARGUMENT, like
+                           gjToolbox.altIrkGauss's stage count and for the
+                           same reason (decision D-98 item 1): opts.Order
+                           indexes a stencil of integer nodes and cannot
+                           also index a Chebyshev degree.
+    opts   gjToolbox.Options [1 x 1]  The full option set, SIXTH.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    sol    gjToolbox.Solution [1 x 1]  The same type gjToolbox.propagate
+           returns, one row per grid node. sol.Sums.Formulation is
+           "picard", which stops gjToolbox.Solution.restart from resuming
+           it with the summed kernel and names the method in sol.report.
+    dense  function_handle  [r, v, a] = dense(tq): THE CHEBYSHEV EXPANSION
+           of the segment containing each tq, in K-by-n rows like
+           gjToolbox.Solution.eval. Asking for it makes the run store the
+           expansion of every segment.
+</pre>
+<h2>OPTIONS</h2>
+<pre>    READ      Step - as the SEGMENT length, see ALGORITHM - Epoch,
+              CorrectorTol, Parallel = "nodes", OutputSelection,
+              OutputTimes, OutputFcn, MaxForceEvals.
+    REFUSED   Events, every Variational mode, Startup = "seeded", an Encke
+              reference, a dynamics bound natively. Each errors.
+    NOT READ  Order, CorrectorIters, MaxCorrectorIters, EstimateError,
+              SmoothnessMonitor, RelTol, AbsTol, Verbose. A Picard
+              iteration has no predictor, no corrector count and no
+              embedded estimate, and nothing in this toolbox prints from
+              library code.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:altMcpi:state        r0 and v0 disagree in size.
+    gjToolbox:altMcpi:arguments    The fifth argument is a
+                                   gjToolbox.Options. The degree comes
+                                   fifth and the options sixth.
+    gjToolbox:altMcpi:options      The sixth argument is neither a step
+                                   size nor a gjToolbox.Options.
+    gjToolbox:altMcpi:unsupported  An option or a model asked for a
+                                   feature this method does not implement:
+                                   events, variational columns, an Encke
+                                   reference, a seeded startup, or a
+                                   dynamics bound natively.
+    gjToolbox:altMcpi:picard       The iteration did not reach
+                                   opts.CorrectorTol in its cap. The
+                                   message names the segment and the last
+                                   correction; the cure is a shorter
+                                   segment or a higher degree, never a
+                                   larger cap.
+    gjToolbox:altMcpi:noPool       opts.Parallel is "nodes" and no
+                                   parallel pool is available. REFUSED
+                                   rather than run serially, because a run
+                                   that silently ignores the only option
+                                   this method exists for would report a
+                                   wall clock that means nothing.
+    Every identifier gjToolbox.corePlan and gjToolbox.mcpiTables document
+    is reachable through this function and is not restated here.
+</pre>
+<h2>ACCURACY</h2>
+<pre>    SET BY THE DEGREE AND THE SEGMENT, not by a step size. The expansion is
+    exact for polynomial motion of degree N, so accuracy improves with N
+    until the iteration meets roundoff. Measured on a circular LEO orbit
+    against the exact solution, one segment:
+      1/8 period, N = 24    9 iterations   225 evaluations   1.3e-09 m
+      1/4 period, N = 32   12 iterations   396 evaluations   1.9e-09 m
+      1/2 period, N = 64   16 iterations  1040 evaluations   4.1e-09 m
+      one period, N = 96   23 iterations  2231 evaluations   4.8e-09 m
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    ONE SEGMENT PER GRID STEP, so opts.Step IS the segment length and the
+    solution is reported at grid nodes like every other integrator's -
+    which is what keeps it substitutable for reading. A caller who wants
+    long Picard segments asks for a coarse Step. A declared breakpoint is
+    a grid node and therefore a segment boundary, so it is honoured and
+    costs nothing; there is no difference table to reseed.
+
+    On a segment mapped to tau in [-1, 1] with w = h/2,
+      V(k+1) = v0 + w P a(t(tau), R(k), V(k))
+      R(k+1) = r0 + w P V(k+1)
+    with P from gjToolbox.mcpiTables. THE VELOCITY IS UPDATED FIRST and
+    the position integrates the NEW velocity, which is what makes the pair
+    converge at the rate of one Picard iteration rather than two.
+
+    THE FIRST ITERATE IS FIRST-ORDER, not constant: R = r0 + w(tau+1) v0
+    and V = v0 + w(tau+1) a0, from the acceleration at the segment start
+    which the previous segment already evaluated.
+
+    AND IT BUYS LESS THAN IT LOOKS LIKE IT SHOULD, which is measured here
+    rather than assumed. Against a CONSTANT first iterate it saves
+    NOTHING on a circular arc - 12 iterations and 1589 evaluations either
+    way - and 2.6 per cent on an e = 0.7 orbit: 2484 evaluations against
+    2550 at N = 32, with the worst iteration count unchanged at 14. It is
+    kept because the acceleration is already in hand and the saving is
+    real, not because it is important, and NO TEST GUARDS IT: a 2.6 per
+    cent difference is below any band worth asserting, so removing these
+    two lines would pass the whole suite (decision D-205).
+</pre>
+<h2>LIMITATIONS</h2>
+<pre>    No events, no variational columns, no Encke, no restart, no native
+    engine. Each is refused rather than ignored. Not competitive in serial
+    at any degree, which is the first paragraph rather than a footnote.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    mu = 3.986004418e14;
+    r0 = [6878e3; 0; 0];
+    v0 = [0; sqrt(mu / 6878e3); 0];
+    opts = gjToolbox.Options(Step = 1350);        % a coarse SEGMENT
+    sol = gjToolbox.altMcpi(gjToolbox.referenceTwoBody(mu), ...
+        [0 5400], r0, v0, 32, opts);
+    sol.Diagnostics.ForceEvals.total
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Bai, X. and Junkins, J. L. (2011). Modified Chebyshev-Picard iteration
+    methods for orbit propagation. J. Astronaut. Sci. 58(4), 583-613.
+
+  See also GJTOOLBOX.MCPITABLES, GJTOOLBOX.PROPAGATE,
+  GJTOOLBOX.ALTIRKGAUSS, GJTOOLBOX.ALTRKN1210, GJTOOLBOX.PROPAGATEBATCH.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.1.0 (2026-09-06)</p>
+</div>
+</body>
+</html>

@@ -16,6 +16,7 @@
         <tocitem target="gjToolbox.Solution.html">gjToolbox.Solution - The immutable result of a propagation, and everything about it.</tocitem>
         <tocitem target="gjToolbox.VariationalSource.html">gjToolbox.VariationalSource - The extended second-order system: trajectory plus partials.</tocitem>
         <tocitem target="gjToolbox.altIrkGauss.html">gjToolbox.altIrkGauss - s-stage Gauss-Legendre collocation. THE SYMPLECTIC CROSS-CHECK.</tocitem>
+        <tocitem target="gjToolbox.altMcpi.html">gjToolbox.altMcpi - Modified Chebyshev-Picard iteration. THE PARALLELISABLE ONE.</tocitem>
         <tocitem target="gjToolbox.altRkn1210.html">gjToolbox.altRkn1210 - Adaptive Runge-Kutta-Nystrom 12(10). A ONE-STEP CROSS-CHECK.</tocitem>
         <tocitem target="gjToolbox.altStormerCowell.html">gjToolbox.altStormerCowell - The non-summed ordinate form. NOT FOR PRODUCTION USE.</tocitem>
         <tocitem target="gjToolbox.coeffData.html">gjToolbox.coeffData - Exact Gauss-Jackson coefficient tables. GENERATED - DO NOT EDIT.</tocitem>
@@ -40,6 +41,7 @@
         <tocitem target="gjToolbox.irkData.html">gjToolbox.irkData - Exact Gauss-Legendre collocation tableaux. GENERATED - DO NOT EDIT.</tocitem>
         <tocitem target="gjToolbox.irkStageRange.html">gjToolbox.irkStageRange - The supported Gauss-Legendre stage counts, in ONE place.</tocitem>
         <tocitem target="gjToolbox.irkTables.html">gjToolbox.irkTables - Cached Gauss-Legendre tableau, ready for the stepper to multiply.</tocitem>
+        <tocitem target="gjToolbox.mcpiTables.html">gjToolbox.mcpiTables - The Chebyshev-Picard operators for N+1 nodes, built not stored.</tocitem>
         <tocitem target="gjToolbox.modelEncke.html">gjToolbox.modelEncke - Integrate the deviation from an osculating conic, not the orbit.</tocitem>
         <tocitem target="gjToolbox.modelVariational.html">gjToolbox.modelVariational - Extend a dynamics with its state transition matrix.</tocitem>
         <tocitem target="gjToolbox.mustBeDynamics.html">gjToolbox.mustBeDynamics - Validate that a value is a dynamics source for the integrator.</tocitem>

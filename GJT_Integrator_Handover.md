@@ -8925,6 +8925,102 @@ changes nothing.
 
 ---
 
+## 5a.3x L8.1, THE RUNGE-KUTTA-NYSTROM 12(10), D-199
+## *(2026-09-16)*
+
+*L8.1 was deferred by D-91 for a sourcing reason. The owner ruled on
+2026-09-16 that the coefficients may be fetched from a public source. D-199
+records what was fetched, what it was checked against, and the design; it was
+written before the code.*
+
+**D-199 THE TABLEAU IS THE PUBLISHED ONE AND IS VERIFIED HERE, AND THE
+INTEGRATOR STEPS ADAPTIVELY BETWEEN THE PLAN'S NODES AND REPORTS AT THEM.**
+
+*Where the numbers come from.*
+- The method is Dormand, El-Mikkawy and Prince, "High-Order Embedded
+  Runge-Kutta-Nystrom Formulae", IMA J. Numer. Anal. (1987) 7, 423-430, whose
+  coefficients the paper says are available from the authors and were published
+  as the Fortran `rknint.f`.
+- The digits were read from `rkn1210.m` of `github.com/rodyo/FEX-RKN1210`, a
+  BSD 2-clause MATLAB implementation that cites both the paper and that
+  Fortran. **Only the numbers were taken**, not a line of its code, and both
+  sources are cited in the data file. The numbers themselves are the published
+  method, not that implementation's expression of it.
+- **Nothing is trusted because of where it came from.** The tableau is checked
+  against conditions derived from the method's own definition, in 60-digit
+  decimal arithmetic, before any of it is used:
+
+  | check | worst residual |
+  |---|---|
+  | every row: sum_j A(i,j) = c_i^2 / 2 | 8.60e-29 |
+  | high-order b exact on u^m, m = 0..10 | 1.76e-31 |
+  | high-order b' exact on u^m, m = 0..11 | 3.10e-31 |
+  | embedded b exact on u^m, m = 0..8 | 1.23e-30 |
+  | embedded b' exact on u^m, m = 0..9 | 4.14e-31 |
+
+  And each pair stops being exact exactly where its order says: the high-order
+  b at degree 11 and b' at 12, the embedded b at 9 and b' at 10. **That is
+  order 12 with an embedded 10, measured rather than believed.** The simplifying
+  assumption sum_j A(i,j) c_j = c_i^3/6 does NOT hold for this method (worst
+  1.3e-6), which is a property of the method and is recorded so the next reader
+  does not treat it as a defect.
+
+*The rule.*
+1. **`gjToolbox.rknData` is a generated data file** in the shape of
+   `gjToolbox.coeffData`: the 17 abscissae, the 17 x 17 strictly lower
+   triangular A, and the four weight rows, at the published 30 significant
+   digits. Its help carries the provenance above.
+2. **`tools/python/rkn_reference.py` re-runs every check of the table above**,
+   and a repository test asserts the data file and the mirror agree digit for
+   digit. The mirror is the authority the MATLAB file is bound to, as
+   `coeff_reference.py` is for the coefficients.
+3. **The integrator steps adaptively and reports on the plan's grid.** Every
+   internal step is clipped so that it lands on the next node, so the Solution
+   it returns has one row per node of `opts.Step`, like every other
+   integrator's. That is what keeps it a drop-in substitute: `eval`, `stm`,
+   `OutputTimes`, `append` and the output selection all read rows through
+   nodes.
+   - So `opts.Step` is the REPORTING step here, not the integration step. A
+     caller who wants the adaptive advantage on an eccentric arc asks for a
+     coarse reporting step.
+   - A declared breakpoint is a node the step is also clipped at. It needs no
+     reseed: this method carries no difference table.
+4. **`Options` gains `RelTol` (1e-10) and `AbsTol` (1e-9)**, which L8.1's text
+   asks for and which no fixed-step integrator reads. Adaptive integrators read
+   them; everything else ignores them.
+5. **Standard PI step-size control** on the embedded pair, with the
+   documented exponents, a refusal when the step would fall below the arc's
+   own resolution (`gjToolbox:altRkn1210:stepFloor`), and every stage
+   evaluation charged to the budget.
+6. **n-by-m aware.** The stages act on the whole state matrix, so a caller's
+   extended system propagates as it does through the summed kernel.
+   `Variational = "stm"` is supported and wrapped as `gjToolbox.propagate`
+   wraps it; `"params"` and `"stm+params"` are refused, because the
+   time-windowed scheme needs the window switching D-187 built into the
+   driver's segment walk, which this integrator does not have.
+7. **Dense output is the Solution's own**, not an RKN interpolant: the run
+   reports at nodes, and `eval` and `OutputTimes` read those rows through the
+   Gauss-Jackson node interpolant, as they do for `altStormerCowell`. L8.1
+   offers "the published interpolant if available, otherwise Hermite on the
+   stage values"; neither is needed once every reported row is a node, and
+   spending stages on an interpolant nothing would call is not a saving.
+   Recorded as a deviation from the component text rather than a silent
+   choice.
+8. **Refused by name, each with a message:** `Events`, an Encke reference,
+   `Startup = "seeded"` or a resume, a natively bound dynamics, and
+   `Variational` beyond `"stm"`.
+
+*How it will be shown to work.* `tests/tRkn.m`, with L8.1's four test classes:
+- [PROPERTY] order of convergence 12 on a smooth problem, measured by
+  tightening the tolerance rather than the step;
+- [UNIT] agreement with `gjToolbox.propagate` to 1e-10 relative on a one-day
+  Kepler arc;
+- [CONTRACT] the drop-in substitutability L9.3 will assert, and every refusal;
+- [PERF] force evaluations per unit accuracy against GJ8 on a circular and an
+  e = 0.7 orbit, with the crossover reported.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

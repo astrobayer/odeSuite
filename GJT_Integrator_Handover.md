@@ -9724,10 +9724,27 @@ that test; it fails 1 of 21 on the injection and 0 on the healthy tree.
 `tMcpi.tTheIterationCountIsWhatTheOrderingBuys` is the same repair for the
 same reason, one round earlier.
 
-*The count.* One test added, in the default tier: `863 + 1 =` **864**
-default and `882 + 1 =` **883** `Full`. **Green on both local Tier-A tiers,
-both reconciled:** default `result : 864 / 864 passed, 0 failed, 0
-incomplete`, `gate : GREEN`; `Full` **883 / 883**, `gate : GREEN`.
+*The count.* Two tests added, both in the default tier - one for the stage
+count and one for the integrator list: `863 + 2 =` **865** default and
+`882 + 2 =` **884** `Full`. **Green on both local Tier-A tiers, both
+reconciled with the prediction:** default `result : 865 / 865 passed, 0
+failed, 0 incomplete`, `gate : GREEN`; `Full` **884 / 884**,
+`gate : GREEN`.
+
+**AND THE SAME SHAPE OF DEFECT WAS FOUND A THIRD TIME, in the list that
+says "every integrator".** `tSolution.tEveryIntegratorKeepsTheSameSelection`
+asserts that one rule, `Plan.stored`, is applied by all of them - and it is
+only as true as a list maintained by hand. That list fell behind when
+`altRkn1210` arrived (caught in D-201) and fell behind AGAIN when `altMcpi`
+arrived, both times silently, because a list naming four of five integrators
+passes every test there is.
+
+It is mechanical now: `tSolution.integrators` is the single list, and
+`tTheListAboveNamesEveryIntegratorThereIs` counts it against the shipped
+namespace - `gjToolbox.propagate` plus every `alt*.m`. A sixth integrator
+fails that test until it joins. Verified by removing `altMcpi` from the list
+again: 1 of 1 fails. `propagateBatch` is deliberately not counted, because it
+drives arcs THROUGH an integrator rather than being one.
 
 *The other seventeen were read and left alone*, because each asserts a
 genuine cost: a cache being worth having, an amortised counter, a batch

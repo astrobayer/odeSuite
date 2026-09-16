@@ -219,19 +219,11 @@ classdef tSolution < matlab.unittest.TestCase
             %   EVERY MEANS EVERY, AND THE LIST IS THE CLAIM. A fourth
             %   integrator arrived with L8.1 and this list said "every
             %   integrator" while naming three, which is how a shared rule
-            %   quietly stops being shared (decision D-201).
-            two = gjToolbox.referenceTwoBody();
-            v0 = tSolution.velocity();
-            runs = {
-                @(opts) gjToolbox.propagate(two, [0 600], tSolution.R0, ...
-                    v0, opts)
-                @(opts) gjToolbox.altStormerCowell(two, [0 600], ...
-                    tSolution.R0, v0, opts)
-                @(opts) gjToolbox.altIrkGauss(two, [0 600], tSolution.R0, ...
-                    v0, 4, opts)
-                @(opts) gjToolbox.altRkn1210(two, [0 600], tSolution.R0, ...
-                    v0, opts)
-                };
+            %   quietly stops being shared (decision D-201). A fifth
+            %   arrived with L8.4 and it happened AGAIN, which is why the
+            %   list is now checked against the namespace rather than
+            %   trusted: see tTheListAboveNamesEveryIntegratorThereIs.
+            runs = tSolution.integrators();
             for c = 1:numel(runs)
                 what = func2str(runs{c});
                 full = runs{c}(gjToolbox.Options(Step = 60));
@@ -246,6 +238,31 @@ classdef tSolution < matlab.unittest.TestCase
                 tc.verifyEqual(nodes.R, full.R, 'AbsTol', 0, what);
                 tc.verifyEmpty(nodes.Y, what);
             end
+        end
+
+        function tTheListAboveNamesEveryIntegratorThereIs(tc)
+            % [CONTRACT] THE LIST IS COUNTED AGAINST THE NAMESPACE, not
+            %   trusted. tEveryIntegratorKeepsTheSameSelection says "every
+            %   integrator" and is only as true as its list, and that list
+            %   fell behind TWICE - once when gjToolbox.altRkn1210 arrived
+            %   with L8.1 and again when gjToolbox.altMcpi arrived with
+            %   L8.4. Both times the rule silently stopped being shared and
+            %   every test still passed.
+            %
+            %   So the claim is mechanical now: the integrators are
+            %   gjToolbox.propagate and everything matching alt*.m, counted
+            %   from the shipped namespace. A sixth integrator fails this
+            %   test until it joins the list above. gjToolbox.propagateBatch
+            %   is deliberately not counted - it drives arcs through an
+            %   integrator rather than being one.
+            here = fileparts(mfilename('fullpath'));
+            folder = fullfile(fileparts(here), 'toolbox', '+gjToolbox');
+            alts = dir(fullfile(folder, 'alt*.m'));
+            expected = numel(alts) + 1;
+            tc.verifyEqual(numel(tSolution.integrators()), expected, ...
+                sprintf(['the shipped namespace holds %d alt*.m plus ' ...
+                         'propagate; the list names %d'], numel(alts), ...
+                        numel(tSolution.integrators())));
         end
 
         function tImmutability(tc)
@@ -421,6 +438,26 @@ classdef tSolution < matlab.unittest.TestCase
 
     % =====================================================================
     methods (Static)
+
+        function runs = integrators()
+            %INTEGRATORS Every integrator, as a one-argument run.
+            %   ONE LIST, read by the rule test and by the count test, so
+            %   that they cannot disagree about what "every" means.
+            two = gjToolbox.referenceTwoBody();
+            v0 = tSolution.velocity();
+            runs = {
+                @(opts) gjToolbox.propagate(two, [0 600], tSolution.R0, ...
+                    v0, opts)
+                @(opts) gjToolbox.altStormerCowell(two, [0 600], ...
+                    tSolution.R0, v0, opts)
+                @(opts) gjToolbox.altIrkGauss(two, [0 600], tSolution.R0, ...
+                    v0, 4, opts)
+                @(opts) gjToolbox.altRkn1210(two, [0 600], tSolution.R0, ...
+                    v0, opts)
+                @(opts) gjToolbox.altMcpi(two, [0 600], tSolution.R0, ...
+                    v0, 16, opts)
+                };
+        end
 
         function v0 = velocity()
             v0 = [0; sqrt(tSolution.Mu / 6.878e6 * 1.1); 0];

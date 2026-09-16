@@ -108,6 +108,19 @@ function study = workPrecision(opt)
 %                                  study: by being HANDED IN, never by having
 %                                  their names guessed from a string. Default
 %                                  empty.
+%                                  .Run MAY TAKE A SECOND ARGUMENT, and
+%                                  should: a runner declared as
+%                                  @(control, problem) is given the problem,
+%                                  so that it integrates problem.Span rather
+%                                  than a span it hard-codes. THE TRAP THIS
+%                                  CLOSES IS SILENT. A runner over the wrong
+%                                  span returns a perfectly well-shaped state
+%                                  at the wrong time, the study reports it
+%                                  against the truth at the right one, and
+%                                  the result is a plausible error in metres
+%                                  that means nothing - which is exactly what
+%                                  happened on the first use of Custom
+%                                  (decision D-207).
 %     OutputFile  string  [1 x 1]  Write a Markdown report here as well as
 %                                  returning the study. Default "", which
 %                                  writes nothing. The folder must exist.
@@ -618,7 +631,14 @@ function out = iRunCustom(job, problem)
 %   roughly the right magnitude, in metres, that is not the error. Nothing
 %   downstream could tell. This is the one place a handed-in method crosses
 %   into the study, so it is the one place to insist.
-out = job.Run(job.Control);
+% THE PROBLEM IS OFFERED TO ANY RUNNER THAT DECLARES IT, so a runner need
+% not hard-code the span it is being judged against. nargin is -1 for a
+% varargin runner, which is why the test is not "== 2".
+if nargin(job.Run) >= 2 || nargin(job.Run) < 0
+    out = job.Run(job.Control, problem);
+else
+    out = job.Run(job.Control);
+end
 need = ["R", "V", "ForceEvals"];
 if ~isstruct(out) || ~isscalar(out)
     error('gjToolbox:workPrecision:customFields', ...

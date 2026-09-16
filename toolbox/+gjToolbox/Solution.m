@@ -449,7 +449,7 @@ classdef Solution
             % the one line of this file that is not measured (R3).
             lines(end + 1) = iHeaderFor(iFormulationOf(obj.Sums));
             lines(end + 1) = sprintf("  order %d, step %.17g s, %d nodes", ...
-                obj.Coefficients.Order, obj.Grid.Step, numel(obj.T));
+                iMethodOrder(obj), obj.Grid.Step, numel(obj.T));
             % THE ENGINE IS READ FROM THE PLAN THAT RAN, like the header:
             % a report that inferred it from the dynamics' binding would be
             % a second authority for a decision the plan records (D-137).
@@ -1001,6 +1001,22 @@ switch form
             "expensive in serial, and the dense output is the expansion";
     otherwise
         line = "Solution of unrecognised formulation """ + form + """";
+end
+end
+
+% =========================================================================
+function k = iMethodOrder(obj)
+%IMETHODORDER The order of the METHOD that ran, for the report line.
+%   Coefficients describes the INTERPOLANT (decision D-207), so it is the
+%   right answer only for a formulation whose interpolant IS its own
+%   stencil. A formulation that carries its own order says so in Sums, and
+%   this reads it from there when it is offered - which keeps the report
+%   line naming the method rather than the interpolant it happens to be
+%   readable through.
+if isstruct(obj.Sums) && isfield(obj.Sums, 'Order')
+    k = obj.Sums.Order;
+else
+    k = obj.Coefficients.Order;
 end
 end
 

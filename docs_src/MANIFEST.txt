@@ -18,7 +18,7 @@
 5ab392562fcc  46173-0117992390     471  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-e022d726c663  21418-1729704085   10587  GJT_Integrator_Handover.md
+03c6199e66cd  31654-0686211966   10791  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
 9e8caa98f7aa  64562-1829159756     402  buildfile.m
 ca17e5c4424a  10575-0797095978     123  csrc/gj_arc.c
@@ -48,6 +48,7 @@ a282cd8e6245  20068-0157020831      63  tests/callCounter.m
 c99adb7cf970  51070-0823783498     214  tests/mockDynamicsSource.m
 0a14852c9bcd  43353-0949351476     119  tests/nativeJ2Source.m
 483264251746  27899-1230103896    1578  tests/run_gjToolbox.m
+6afc57124e7f  05632-0382456218     305  tests/tAlternatives.m
 a95013be0695  38202-1546777014     430  tests/tBatch.m
 b606cb09da75  36006-1950159931     297  tests/tBudget.m
 3691270f18c2  21916-0397667721     562  tests/tCoeffGenerate.m
@@ -69,7 +70,7 @@ ad3b1e286141  37440-1340169278     278  tests/tInterpolant.m
 0ae25c612eba  02761-1537007402     953  tests/tIrkGauss.m
 d802cc2d23a8  07087-1278942201     351  tests/tIrkTables.m
 7d9e79617e42  02531-0498427529     302  tests/tLte.m
-1db362a5c09a  45771-1994292766     345  tests/tMcpi.m
+8be6a66b0d19  17890-1619978164     366  tests/tMcpi.m
 6df228960ff9  36386-1164458533     956  tests/tNative.m
 563811c37cad  33030-1437453935     468  tests/tPlan.m
 10b496bbaf2a  01933-2146299681     336  tests/tRat.m
@@ -84,7 +85,7 @@ dad2627443dc  12829-0189878900     638  tests/tStormerCowell.m
 b732bbdeb188  29152-1381450474     295  tests/tValidators.m
 a1a937952c45  38411-1757776268     439  tests/tVariational.m
 5cfdb96d3e12  17845-0866903074     195  tests/tVersionInfo.m
-9a6e9f260efc  64467-0632313656     520  tests/tWorkPrecision.m
+e2af41b8fe67  23862-0757291723     558  tests/tWorkPrecision.m
 4e34c6f83dfc  20556-0466226613     267  toolbox/+gjToolbox/Budget.m
 7b3c6bdfbcba  12528-0480213931     185  toolbox/+gjToolbox/Comparison.m
 92102db0c12a  52196-1764060794     940  toolbox/+gjToolbox/Dynamics.m
@@ -96,10 +97,10 @@ e2c65ba17342  27442-1841292102     458  toolbox/+gjToolbox/Options.m
 a8e14382ddda  15016-0299728913      75  toolbox/+gjToolbox/Phase.m
 c50cc1ec22ce  24483-2111927411     286  toolbox/+gjToolbox/Plan.m
 f52ed15076bd  37806-1617059598     465  toolbox/+gjToolbox/Rat.m
-0218222eb1bb  20665-0868139841    1029  toolbox/+gjToolbox/Solution.m
+f3f29c3dd403  11166-1238237652    1045  toolbox/+gjToolbox/Solution.m
 5258677053f3  29875-0905346939     307  toolbox/+gjToolbox/VariationalSource.m
 e0b200f8956f  08511-1401715229     919  toolbox/+gjToolbox/altIrkGauss.m
-5a10f34dc30d  12445-0892712489     601  toolbox/+gjToolbox/altMcpi.m
+45bd3fe6354a  39660-0471616507     634  toolbox/+gjToolbox/altMcpi.m
 b3a22dc34e0a  50061-1417713465     699  toolbox/+gjToolbox/altRkn1210.m
 fad23a6a6fb6  49726-1882305775     503  toolbox/+gjToolbox/altStormerCowell.m
 ef4f579ff5d2  41572-1264607188    5008  toolbox/+gjToolbox/coeffData.m
@@ -150,7 +151,7 @@ c84d6797aab9  33047-0346999317      81  toolbox/+gjToolbox/referenceOscillator.m
 f4f774920a68  49173-1690652272     239  toolbox/+gjToolbox/selectStep.m
 45d5899d3b9f  59761-0251649314      72  toolbox/+gjToolbox/valueSummary.m
 9d5c0aaa6044  03017-0180840375     178  toolbox/+gjToolbox/versionInfo.m
-c58134c08122  29042-1210534800     838  toolbox/+gjToolbox/workPrecision.m
+0c7b74f6972c  45806-0196543098     858  toolbox/+gjToolbox/workPrecision.m
 f810653d682a  27547-0807910721      97  toolbox/doc/html/gjToolbox.Budget.html
 14f693379bb7  17090-0776619271      92  toolbox/doc/html/gjToolbox.Comparison.html
 1f477d366b4f  05788-1077535187     272  toolbox/doc/html/gjToolbox.Dynamics.html
@@ -165,7 +166,7 @@ d331c8af51af  08646-0259273952      64  toolbox/doc/html/gjToolbox.Phase.html
 8a64f3a86f58  34621-1068652893     251  toolbox/doc/html/gjToolbox.Solution.html
 fd8eea2ce8aa  61208-1779135276     129  toolbox/doc/html/gjToolbox.VariationalSource.html
 ccc0bdb045bc  56843-0112432429     324  toolbox/doc/html/gjToolbox.altIrkGauss.html
-b653122fb59c  48552-1065016850     168  toolbox/doc/html/gjToolbox.altMcpi.html
+2688dd277086  11131-1967178197     186  toolbox/doc/html/gjToolbox.altMcpi.html
 390f6a5d675f  48598-1653542026     222  toolbox/doc/html/gjToolbox.altRkn1210.html
 27a416459476  38933-0911467358     168  toolbox/doc/html/gjToolbox.altStormerCowell.html
 6988e330e580  31082-1233855296     106  toolbox/doc/html/gjToolbox.coeffData.html
@@ -217,7 +218,7 @@ ac8f5cf755dd  22031-0153426123      53  toolbox/doc/html/gjToolbox.referenceTrut
 4e4493a635d2  15404-1073067046     104  toolbox/doc/html/gjToolbox.selectStep.html
 5e2b73468a66  14423-0131513121      47  toolbox/doc/html/gjToolbox.valueSummary.html
 8e8e442127bc  10732-0772598812      89  toolbox/doc/html/gjToolbox.versionInfo.html
-81fc80d2a443  16408-0011722090     257  toolbox/doc/html/gjToolbox.workPrecision.html
+e783400a9b58  08147-0974452987     270  toolbox/doc/html/gjToolbox.workPrecision.html
 4040f134754e  35515-0083097358      72  toolbox/doc/html/helptoc.xml
 e3611d53afd4  19232-0557478322      84  toolbox/doc/html/index.html
 85f9fdddbbe6  41853-0009891137      11  toolbox/info.xml

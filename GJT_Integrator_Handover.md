@@ -10217,6 +10217,23 @@ is finite and of plausible magnitude, which nothing asserted; and **item 5's
 second half**, that the error constants predict a MEASURED order of
 convergence rather than only satisfying their own definition.
 
+*A FINDING FROM THIS ROUND: TWO INSTRUMENTS ARE BOTH CALLED THE MANIFEST
+CHECK, AND THEY INSPECT DIFFERENT THINGS.* `tCoefficientProperties.m` was
+committed without regenerating the manifest - a rule S2 miss - and the local
+gate reported `MANIFEST: OK, 250 file(s) verified` over it, three separate
+times. It was not wrong: `run_gjToolbox`'s check verifies that every file the
+manifest LISTS is present and unaltered, which is the transfer loss rule S2
+exists for, and an unlisted extra file is not a loss. **The stale LIST is a
+different defect**, and the instrument that catches it is
+`tools/python/make_manifest.py --check`, which reports `STALE` and which the
+static CI job runs - so CI would have gone red where the local gate went
+green. Both instruments are correct; neither is sufficient alone.
+
+**The lesson is the one the discipline already states: name which instrument
+establishes a claim, and read what it inspects.** "The manifest was verified"
+is not a single fact. Recorded rather than repaired here, because repairing it
+means changing the gate, and a change to the gate carries nothing else.
+
 *And `coeff_reference.py`'s substitution is retired.* Its note that the
 published table "is not reachable from this sandbox" is no longer true, and
 the file says the check was written so that adding the table would be a

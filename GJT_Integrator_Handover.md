@@ -10141,6 +10141,89 @@ with `TestRepository` **39** and the Python mirror **168** on the static job.
 
 ---
 
+## 5a.3af THE GATE COULD SUBTRACT TESTS SILENTLY, AND HAD DONE IT TWICE, D-212
+## *(2026-09-16)*
+
+*This is a change to the gate and it carries nothing else. It was found while
+building L9.2: a new class was written, ran 18 of 18 green by hand, and the
+gate ran 15 and printed GREEN.*
+
+**D-212 THE TAGS A TEST MAY CARRY ARE NOW A REGISTRY, AND A TAG NO TIER NAMES
+IS A RED GATE RATHER THAN A QUIET SUBTRACTION.**
+
+*What happened, measured.* `tCoefficientProperties` tags its three external
+oracle tests `reference` - the category `VALIDATION_GUIDE` names for agreement
+with an authority not built here. `iResolveTags` did not list `reference`, so
+`runtests` never selected those three. They were **not skipped**: an
+unselected point is not reported at all, it does not exist as far as the run
+is concerned. `run_gjToolbox("Suite", "tCoefficientProperties")` returned
+`15 / 15 passed`, `skipped` empty, `GATE: GREEN` - over the three tests that
+were the entire point of the round.
+
+*And this is the SECOND time, which is what makes it a mechanism problem
+rather than a mistake.* `iResolveTags`'s own help block records the first:
+`regression` and `precision` were excluded from the default tier out of
+habit, which silently dropped fifteen points at L1 - including the
+byte-for-byte regeneration test that WAS that level's acceptance gate - and
+three green runs reported a gate that had not executed. It was found by
+reconciling a missed prediction. **The repair then fixed the LIST and left
+the MECHANISM alone**, so the same defect was available to anyone who added a
+tag, and it was taken.
+
+*The root cause, in the language of rule R1.* Two places knew which tags
+exist - `iResolveTags`, and every `TestTags` block in the tree - and nothing
+compared them. That is one fact with two authorities, and the failure mode of
+that arrangement is silence, not a contradiction.
+
+**THE FIX IS A REGISTRY PLUS A COMPARISON, NOT A LONGER LIST.**
+
+1. `iKnownTags` is the single authority: one row per tag, with `FullOnly` and
+   a sentence saying what the tag is for. `FullOnly` is **a claim about
+   determinism, not about cost** - `perf` is the only one, because a budget is
+   a ratio against a baseline on the same machine and a hosted runner is a
+   different machine every run. A slow but deterministic tag belongs in the
+   default tier, slow.
+2. `iResolveTags` now BUILDS both tiers from the registry instead of holding
+   two literals. Adding a row reaches the gate; nobody has to remember a list.
+3. `iScanTags` reads the tags the tree actually carries and compares them
+   against the registry. **A tag outside it sets `.ok` false and the gate is
+   red**, naming the class, the tag and how many points would have been lost.
+4. A deliberate exclusion is **reported, not judged**: every run now prints
+   `tag audit: N point(s) not in this tier (perf)`, which is the number the
+   next reader needs to reconcile a predicted count without re-deriving where
+   the difference came from.
+
+*The tags are measured from the suite, not parsed out of the text.* Building
+the unfiltered `TestSuite` asks MATLAB the same question `runtests` will ask,
+so a tag inherited from a superclass or set on a method group counts exactly
+as it will count when it runs - rule R3. A regular expression over `TestTags`
+would agree with the file and not necessarily with the framework, and it is
+the framework that decides. Measured cost on the shipped tree: **39 classes,
+899 points, 1.3 s**, against a gate that runs for minutes.
+
+*Fault injection, both directions, and it found a defect in the instrument.*
+`tAnUnregisteredTagIsNotGreen` writes a real class carrying an invented tag
+into a temporary folder - a real class, because what must be tested is that
+the tag survives the framework. On its first run `iScanTags` **threw** instead
+of reporting: `split` on a scalar string returns a column and on a vector a
+matrix, so the single-offender case - the overwhelmingly likely one - indexed
+out of bounds. An instrument that fails in the situation it was built for is
+not an instrument. Replaced with `extractBefore` / `extractAfter`, which are
+shape-stable.
+
+*What it discharges, and what it does not.* §12 item 5 says "this project uses
+the handover's six tags and counts nothing". It is seven tags now, and the
+audit **counts them per tag on every run**. That is not the per-function
+category coverage §12 asks for, which stays open; it is the prerequisite,
+because a category cannot be counted per function while a whole category can
+vanish from the run.
+
+*Found and NOT fixed here, because a workflow change carries nothing else.*
+The record's closing revision line is duplicated, `GJT_Integrator_Handover.md`
+lines 10971 and 10972 identical. It belongs with the §6 / §7 record cleanup.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

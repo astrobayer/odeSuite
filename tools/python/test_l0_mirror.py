@@ -38,6 +38,7 @@ import gj_reference_mirror
 import coeff_reference
 import gj_irk_mirror
 import irk_reference
+import rkn_reference
 import numpy as np
 
 import repo_checks as rc
@@ -182,6 +183,91 @@ class TestIrkTableau(unittest.TestCase):
 # ===========================================================================
 # IRK - the collocation integrator itself (L8.3 round B)
 # ===========================================================================
+class TestRknTableau(unittest.TestCase):
+    """The RKN12(10) tableau gjToolbox.altRkn1210 steps, and what pins it.
+
+    DECISION D-199: these coefficients are neither rational nor derivable.
+    They are the numerical solution of a large order-condition system,
+    published by Dormand, El-Mikkawy and Prince (1987), so rkn_reference.py
+    can only HOLD them - and must therefore prove them. It does, against
+    conditions that follow from the method's own definition, in 60-digit
+    decimal arithmetic.
+
+    DECISION D-200: the strongest of those conditions is the one that says
+    where each pair STOPS being exact. Exactness up to a degree is
+    necessary for the order and is satisfied by many wrong tables; being
+    inexact at the next degree is what fixes the order at 12 with an
+    embedded 10, and an embedded pair that did not stop would estimate
+    nothing while looking like a working step control.
+    """
+
+    def test_the_tableau_passes_every_condition(self):
+        """[CONTRACT] verify() is clean, and main() refuses to write when it
+        is not - the emitter cannot produce a file the checks reject."""
+        self.assertEqual(rkn_reference.verify(), [])
+        self.assertEqual(rkn_reference.main(["--check"]), 0)
+
+    def test_the_shipped_data_file_is_what_the_reference_emits(self):
+        """[REGRESSION] rknData.m, byte for byte against this module.
+
+        The MATLAB file is GENERATED from these digits, so the only way a
+        number in it can be wrong is if the file and this module have
+        drifted. That is a comparison, and this is it - the same binding
+        coeff_reference.py has to coeffData.m.
+        """
+        target = rkn_reference.TARGET
+        self.assertTrue(target.exists(), f"{target} is missing")
+        self.assertEqual(target.read_text(encoding="utf-8"),
+                         rkn_reference.emit(),
+                         "rknData.m is not what rkn_reference.py emits; "
+                         "regenerate it with tools/python/rkn_reference.py")
+
+    def test_each_pair_stops_being_exact_where_its_order_says(self):
+        """[PROPERTY] D-200's strongest check, asserted in both directions.
+
+        Order 12 needs bhat exact on u^m up to m = 10 and INEXACT at 11;
+        the embedded order 10 needs b exact to 8 and inexact at 9. Measured
+        residuals: 1.8e-31 at the last exact degree, 1.8e-08 at the first
+        inexact one - fourteen orders apart, so the boundary is not a
+        matter of where the tolerance is put.
+        """
+        c, _A, b, bp, bhat, bphat = rkn_reference.tableau()
+        for name, w, wp, order in [("high", bhat, bphat, 12),
+                                   ("low", b, bp, 10)]:
+            last = abs(rkn_reference._second(w, c, order - 2))
+            first = abs(rkn_reference._second(w, c, order - 1))
+            self.assertLess(last, 1e-25, f"{name} b at degree {order - 2}")
+            self.assertGreater(first, 1e-12,
+                               f"{name} b must miss at degree {order - 1}")
+            lastp = abs(rkn_reference._first(wp, c, order - 1))
+            firstp = abs(rkn_reference._first(wp, c, order))
+            self.assertLess(lastp, 1e-25, f"{name} b' at degree {order - 1}")
+            self.assertGreater(firstp, 1e-12,
+                               f"{name} b' must miss at degree {order}")
+
+    def test_a_corrupted_tableau_is_caught(self):
+        """[CONTRACT] FAULT INJECTION, because a checker that cannot fail is
+        not evidence. One digit of one weight, and one entry of A, each
+        moved by a part in 1e12 - far below the published precision and far
+        above the residuals the conditions leave.
+        """
+        import copy
+        from decimal import Decimal
+        original = copy.deepcopy(rkn_reference.TABLE)
+        try:
+            for key, index in [("bhat", 6), ("A9", 3), ("c", 4)]:
+                rkn_reference.TABLE = copy.deepcopy(original)
+                value = Decimal(rkn_reference.TABLE[key][index])
+                rkn_reference.TABLE[key][index] = str(
+                    value + value * Decimal("1e-12"))
+                self.assertNotEqual(
+                    rkn_reference.verify(), [],
+                    f"a corrupted {key}[{index}] slipped through")
+        finally:
+            rkn_reference.TABLE = original
+        self.assertEqual(rkn_reference.verify(), [], "restored cleanly")
+
+
 class TestIrkGauss(unittest.TestCase):
     """The symplectic cross-check, measured before MATLAB transcribes it.
 

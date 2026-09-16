@@ -8050,9 +8050,17 @@ measured.
 - **L3.3** - Phi against central finite differences to 8 digits; today
   `tGjPropagate` asserts RelTol 1e-6. *(Done by D-196 and D-197, 5a.3w.)*
 - **L4** - D-109's `tStep` MEX-ceiling column; D-100's structural lint rule.
-- **L8.1** `altRkn1210`. Deferred by D-91 because its coefficients could not be
-  sourced from that environment. **The source is the blocker**, and the round
-  starts by obtaining the published RKN12(10)17M coefficients.
+- **L8.1** `altRkn1210`. *(Done by D-199, D-200 and D-201, 5a.3x to 5a.3z. The
+  owner cleared the sourcing block on 2026-09-16; the tableau is verified in
+  `tools/python/rkn_reference.py`, which also emits `gjToolbox.rknData`. The
+  component text's "for r'' = a(t,r,v)" could not be met and is corrected by
+  D-200: the published tableau is a SPECIAL Runge-Kutta-Nystrom and a
+  velocity-dependent model is refused. Its other two claimed roles are NOT
+  delivered and are not owed either - as the startup engine, because D-56's
+  startup converged and is what the summed kernel's claims rest on, and as
+  the truth generator, because `gjToolbox.referenceKepler` already is one and
+  is exact. What is delivered is the third: the eccentric-orbit crossover,
+  measured in both directions.)*
 - **L8.3** - the variational columns and the two-body symplecticity test to
   1e-14 that needs them (D-96, item 1). Step control has no embedded estimate
   to use (D-96, item 2), so the round decides an estimator or records the
@@ -8925,6 +8933,349 @@ changes nothing.
 
 ---
 
+## 5a.3x L8.1, THE RUNGE-KUTTA-NYSTROM 12(10), D-199
+## *(2026-09-16)*
+
+*L8.1 was deferred by D-91 for a sourcing reason. The owner ruled on
+2026-09-16 that the coefficients may be fetched from a public source. D-199
+records what was fetched, what it was checked against, and the design; it was
+written before the code.*
+
+**D-199 THE TABLEAU IS THE PUBLISHED ONE AND IS VERIFIED HERE, AND THE
+INTEGRATOR STEPS ADAPTIVELY BETWEEN THE PLAN'S NODES AND REPORTS AT THEM.**
+
+*Where the numbers come from.*
+- The method is Dormand, El-Mikkawy and Prince, "High-Order Embedded
+  Runge-Kutta-Nystrom Formulae", IMA J. Numer. Anal. (1987) 7, 423-430, whose
+  coefficients the paper says are available from the authors and were published
+  as the Fortran `rknint.f`.
+- The digits were read from `rkn1210.m` of `github.com/rodyo/FEX-RKN1210`, a
+  BSD 2-clause MATLAB implementation that cites both the paper and that
+  Fortran. **Only the numbers were taken**, not a line of its code, and both
+  sources are cited in the data file. The numbers themselves are the published
+  method, not that implementation's expression of it.
+- **Nothing is trusted because of where it came from.** The tableau is checked
+  against conditions derived from the method's own definition, in 60-digit
+  decimal arithmetic, before any of it is used:
+
+  | check | worst residual |
+  |---|---|
+  | every row: sum_j A(i,j) = c_i^2 / 2 | 8.60e-29 |
+  | high-order b exact on u^m, m = 0..10 | 1.76e-31 |
+  | high-order b' exact on u^m, m = 0..11 | 3.10e-31 |
+  | embedded b exact on u^m, m = 0..8 | 1.23e-30 |
+  | embedded b' exact on u^m, m = 0..9 | 4.14e-31 |
+
+  And each pair stops being exact exactly where its order says: the high-order
+  b at degree 11 and b' at 12, the embedded b at 9 and b' at 10. **That is
+  order 12 with an embedded 10, measured rather than believed.** The simplifying
+  assumption sum_j A(i,j) c_j = c_i^3/6 does NOT hold for this method (worst
+  1.3e-6), which is a property of the method and is recorded so the next reader
+  does not treat it as a defect.
+
+*The rule.*
+1. **`gjToolbox.rknData` is a generated data file** in the shape of
+   `gjToolbox.coeffData`: the 17 abscissae, the 17 x 17 strictly lower
+   triangular A, and the four weight rows, at the published 30 significant
+   digits. Its help carries the provenance above.
+2. **`tools/python/rkn_reference.py` re-runs every check of the table above**,
+   and a repository test asserts the data file and the mirror agree digit for
+   digit. The mirror is the authority the MATLAB file is bound to, as
+   `coeff_reference.py` is for the coefficients.
+3. **The integrator steps adaptively and reports on the plan's grid.** Every
+   internal step is clipped so that it lands on the next node, so the Solution
+   it returns has one row per node of `opts.Step`, like every other
+   integrator's. That is what keeps it a drop-in substitute: `eval`, `stm`,
+   `OutputTimes`, `append` and the output selection all read rows through
+   nodes.
+   - So `opts.Step` is the REPORTING step here, not the integration step. A
+     caller who wants the adaptive advantage on an eccentric arc asks for a
+     coarse reporting step.
+   - A declared breakpoint is a node the step is also clipped at. It needs no
+     reseed: this method carries no difference table.
+4. **`Options` gains `RelTol` (1e-10) and `AbsTol` (1e-9)**, which L8.1's text
+   asks for and which no fixed-step integrator reads. Adaptive integrators read
+   them; everything else ignores them.
+5. **Standard PI step-size control** on the embedded pair, with the
+   documented exponents, a refusal when the step would fall below the arc's
+   own resolution (`gjToolbox:altRkn1210:stepFloor`), and every stage
+   evaluation charged to the budget.
+6. **n-by-m aware.** The stages act on the whole state matrix, so a caller's
+   extended system propagates as it does through the summed kernel.
+   `Variational = "stm"` is supported and wrapped as `gjToolbox.propagate`
+   wraps it; `"params"` and `"stm+params"` are refused, because the
+   time-windowed scheme needs the window switching D-187 built into the
+   driver's segment walk, which this integrator does not have.
+7. **Dense output is the Solution's own**, not an RKN interpolant: the run
+   reports at nodes, and `eval` and `OutputTimes` read those rows through the
+   Gauss-Jackson node interpolant, as they do for `altStormerCowell`. L8.1
+   offers "the published interpolant if available, otherwise Hermite on the
+   stage values"; neither is needed once every reported row is a node, and
+   spending stages on an interpolant nothing would call is not a saving.
+   Recorded as a deviation from the component text rather than a silent
+   choice.
+8. **Refused by name, each with a message:** `Events`, an Encke reference,
+   `Startup = "seeded"` or a resume, a natively bound dynamics, and
+   `Variational` beyond `"stm"`.
+
+*How it will be shown to work.* `tests/tRkn.m`, with L8.1's four test classes:
+- [PROPERTY] order of convergence 12 on a smooth problem, measured by
+  tightening the tolerance rather than the step;
+- [UNIT] agreement with `gjToolbox.propagate` to 1e-10 relative on a one-day
+  Kepler arc;
+- [CONTRACT] the drop-in substitutability L9.3 will assert, and every refusal;
+- [PERF] force evaluations per unit accuracy against GJ8 on a circular and an
+  e = 0.7 orbit, with the crossover reported.
+
+
+## 5a.3y WHAT D-199 DID NOT SEE: THE TABLEAU IS A *SPECIAL* RKN, D-200
+## *(2026-09-16)*
+
+*D-199 was written from the tableau's verified numbers and from L8.1's
+component text, and it specified an integrator for `a(t, r, v)`. Reading the
+verified table back while building the stepper showed that it cannot be one.
+D-200 corrects D-199 before any of the code was written, and carries the
+design deltas the correction forces.*
+
+**D-200 RKN12(10) INTEGRATES `y'' = f(t, y)`. A VELOCITY-DEPENDENT MODEL IS
+REFUSED, MEASURED RATHER THAN ASSUMED, AND THE ORDER IS MEASURED BY THE STEP
+AND NOT BY THE TOLERANCE.**
+
+*The correction.* The table has ONE stage matrix `A` and four weight rows, and
+the row condition it satisfies is `sum_j A(i,j) = c_i^2 / 2`. That is the
+classical Nystrom form: a stage is
+
+    Y_i = y_n + c_i h y'_n + h^2 sum_j A(i,j) f_j,   f_i = f(t_n + c_i h, Y_i)
+
+and **there are no stage velocities in it**. A general RKN, which `a(t, r, v)`
+would need, carries a second matrix for `Y'_i`; this method does not have one,
+and no combination of the rows it does have is a substitute - the missing rows
+are free parameters of a different method, not something derivable from these.
+So the integrator cannot be handed a model whose acceleration reads `v`.
+
+1. **A velocity-dependent model is REFUSED**, with
+   `gjToolbox:altRkn1210:velocityDependent`, and the refusal is a MEASUREMENT
+   (rule R3):
+   - wherever the dynamics has partials, `dyn.accelAndGradient` at the initial
+     state gives `da/dv` and any nonzero entry refuses. **That is exact in
+     BOTH gradient modes**, which is the point worth recording: an analytic
+     `Gv` is exact by construction, and the central-difference fallback of a
+     model that ignores `v` differences two bitwise-identical accelerations
+     and returns exactly zero, so the 1e-8 the fallback is otherwise worth
+     does not weaken this particular question;
+   - where there are no partials at all - a caller who built the dynamics
+     with `FiniteDifferenceFallback = false` - the acceleration is evaluated
+     twice at the initial state, at `v0` and at a perturbed velocity, and
+     anything but BITWISE equality refuses. **That branch is reachable and is
+     not dead code**, which is why it is written rather than assumed away.
+   - **What neither branch can see is stated rather than glossed:** a model
+     whose dependence on `v` vanishes exactly at the initial state passes.
+     The test is a measurement at one state; repeating it at every node would
+     spend a force evaluation per node to catch a model that is pathological
+     by construction. The help says so.
+2. **`Variational = "stm"` SURVIVES the correction, and for a reason worth
+   writing down.** Column j of the extended system obeys
+   `Gr R(:,j) + Gv V(:,j)`; a model that passes the refusal above has
+   `Gv = 0`, so the extended system is velocity-independent too, exactly as
+   the trajectory is. The refusal therefore guards both. `"params"` and
+   `"stm+params"` stay refused for D-199's reason - the time-windowed scheme
+   needs the driver's segment walk.
+3. **The order is measured by HALVING THE STEP, not by tightening the
+   tolerance.** D-199 asked for the latter. It measures the wrong thing: with
+   a working controller the global error of a tolerance-driven run behaves
+   like `tol^(p/(p+1))`, so the slope it reports is about 0.92 whatever the
+   tableau is, and an order-8 tableau would report the same. Loose tolerances
+   make the run fixed-step - every step is clipped to the next node and
+   accepted - so halving `opts.Step` halves the REAL step, and the slope then
+   measures the tableau. The tolerance-driven slope is worth one test of its
+   own, as a statement about the controller.
+
+*The rest of the design, decided here because D-199 could not have.*
+4. **The budget cap is checked BEFORE a step is spent.** `corePlanLayout`
+   compares its predicted budget against `MaxForceEvals`, and that prediction
+   is the summed kernel's two evaluations per step; this method spends 17 per
+   accepted step and understates by a factor of eight. A stage count known in
+   advance is exactly what makes the pre-check possible, so the run refuses
+   with `gjToolbox:altRkn1210:budget` before starting a step it cannot afford,
+   rather than reporting an overrun after spending it.
+5. **17 evaluations per accepted step, 16 per rejected one.** Stage 1 sits at
+   `c = 0`, which is the acceleration at the node the step starts from, so it
+   is cached and reused: an accepted step pays 16 stages plus the acceleration
+   at the node it lands on, which becomes the next step's stage 1 and is also
+   the row this integrator reports. A rejected step pays 16 and re-uses the
+   cached first stage. The method is not FSAL - `c(16) = c(17) = 1` are stages
+   at the endpoint, not at the corrected state - and nothing here pretends it
+   is.
+6. **CLIPPING TO A NODE IS NOT THE CONTROLLER ASKING FOR A SMALL STEP.** The
+   controller's step is carried separately from the step actually taken. An
+   arc reporting every 60 s whose controller wants 400 s would otherwise
+   collapse to 60 s permanently after the first clip, and the adaptive
+   advantage - the whole reason for the component - would silently disappear
+   on exactly the arcs it exists for.
+7. **The step is chosen by the trajectory column alone.** The error norm is
+   the RMS of the embedded difference over position and velocity of column 1,
+   scaled by `AbsTol + RelTol * max(|y_n|, |y_(n+1)|)` componentwise, in the
+   state's own units for each half, which is the ODE-suite convention. The
+   variational columns ride on that step. Scaling `Phi`'s entries by a
+   position tolerance would be a units error, and a step chosen by the
+   trajectory is what `gjToolbox.propagate` does when the caller fixes it.
+8. **PI control, Hairer's form**, on the accepted step: with `p = 12`,
+   `beta = 0.4/(p+1)` and `alpha = 1/(p+1) - 0.75*beta`, a safety factor of
+   0.9, growth clipped to [0.2, 5] on an accepted step and to [0.1, 1] on a
+   rejected one, and `errPrev` updated on acceptance only.
+9. **`Diagnostics.LteMax` and `.LteMean` are the embedded estimate** - the
+   worst and the mean scaled per-step error of the accepted steps - and not
+   NaN. `altStormerCowell` reports NaN because the Milne device needs the
+   error constants of the formulation being stepped and it has none; this
+   method carries its own estimate by construction, which is what the step
+   control reads.
+10. **`Diagnostics` gains `.Steps`** - `.Taken`, `.Rejected`, `.Min`, `.Max`
+    of `|h|` - because an adaptive run whose step count cannot be read is a
+    run whose cost cannot be explained. `gjToolbox.Solution.append` joins it
+    where both arcs carry it, as it joins the fields D-187 and D-193 added.
+11. **Breakpoints are ACCEPTED**, unlike in `altStormerCowell`. A declared
+    breakpoint is a grid node, every step is clipped to a node, and there is
+    no difference table to reseed - so honouring one costs nothing and
+    refusing it would be a refusal with no reason behind it.
+
+**D-201 WHAT WAS BUILT, WHAT THE TESTS WERE SHOWN TO CATCH, AND THE COUNT,
+WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
+
+*Built.*
+- **`tools/python/rkn_reference.py`**, the authority: it holds the published
+  digits, re-runs every check of D-199's table in 60-digit decimals, and
+  EMITS the MATLAB data file, so no number is transcribed by hand. Measured
+  again on this tree, and identical to D-199's table: rows 8.60e-29,
+  high-order b 1.76e-31 and b' 3.10e-31, embedded b 1.23e-30 and b'
+  4.14e-31, first inexact at 1.81e-08 and 6.87e-07, and the simplifying
+  assumption missing by 1.33e-06.
+- **`toolbox/+gjToolbox/rknData.m`**, generated, 347 lines, bound to the
+  mirror byte for byte by `TestRknTableau`.
+- **`toolbox/+gjToolbox/altRkn1210.m`**, the integrator D-199 and D-200
+  specify, and **`tests/tRkn.m`**, 22 tests.
+- **`gjToolbox.Options` gains `RelTol` and `AbsTol`** with
+  `gjToolbox:options:tolerance`, **`gjToolbox.Solution`** gains the "rkn"
+  report header, the `.Steps` join and the adaptive step line in `report`.
+
+*Measured on Tier A, and these are the numbers the tests assert against.*
+
+| | measured | asserted |
+|---|---|---|
+| order of convergence, h = 1350..675 s | 11.77, 11.93, 12.03 | > 11 |
+| one-day Kepler arc against the kernel | 2.3e-12 relative | 1e-10 |
+| Phi against the kernel's, 2400 s | 8.7e-12 relative | 1e-9 |
+| det(Phi) - 1 | 1.4e-14 (the kernel: 8.5e-12) | 1e-10 |
+| symplectic defect of Phi | 1.8e-12 (the kernel: 3.5e-8) | 1e-9 |
+| step range, e = 0.7 orbit | 76.5 s to 2312.6 s, 30x | > 10x |
+| backward round trip, 5400 s | 5.2e-8 m | 1e-5 m |
+| OutputTimes against `eval` | bitwise equal | bitwise |
+
+**The crossover L8 asks for, measured on both sides.** On a circular LEO
+orbit the summed kernel wins: 258 evaluations for 9.1e-8 m against this
+method's 1532 for 7.0e-8 m, a factor of 5.9. On an e = 0.7 orbit this method
+wins: 779 evaluations for 1.1e-4 m against GJ8's 2537 for 3.1e-4 m, a factor
+of 3.3 at better accuracy. **That is the component's whole claim and it holds
+in both directions.**
+
+**Fault-injected, one mechanism at a time**, each file restored and compared
+byte for byte afterwards (all six restorations verified identical):
+
+| injection | caught by |
+|---|---|
+| advance on the EMBEDDED pair | order falls to 10.2 / 10.0 / 9.8; 2 tests |
+| the cached first stage not re-used | the cost test, 1622 against 1532 |
+| the velocity refusal removed | both branches of the refusal test, and the cost test, which sees the probe's one evaluation vanish |
+| the budget pre-check removed | both budget tests |
+| one coefficient wrong by 1.2e-9 relative | **9 of 22**, the tableau test first |
+| **the clip guard removed** | **nothing - see below** |
+
+**THE CLIP INJECTION PASSED ALL TWENTY-ONE TESTS THAT EXISTED WHEN IT WAS
+RUN, AND THAT IS THE FINDING OF THIS ROUND.** Letting `hCur` become the
+CLIPPED step times the controller's factor - D-200 rule 6, dropped - changes
+neither the accuracy nor the step RANGE, so every accuracy test and the
+adaptivity test stayed silent. What it changes is the COST: reporting more
+often makes the controller forget what the arc needed. Measured over one
+e = 0.7 period, healthy 742 evaluations reporting every period/4 and 779
+every period/16, a ratio of 1.05; broken, 744 and 935, a ratio of 1.26.
+`tTheCostIsSetByTheArcAndNotByHowOftenItReports` was written from that
+measurement, asserts 1.15, and fires on the mutation and on nothing else.
+**A rule that no test can see is not implemented, it is merely written down.**
+
+**And one injection was NOT evidence, which is recorded so it is not
+repeated:** the first attempt at the coefficient mutation changed the 24th
+decimal place. That is below what a double holds, both strings parse to the
+SAME double, and MATLAB could not have seen it - 0 of 22 failed while the
+Python byte-for-byte binding failed correctly. The two instruments inspect
+different things and the mutation has to be inside what each can see; the
+injection was re-run at 1.2e-9 relative, which is inside both.
+
+*Static, on Tier A:* `buildtool check` 3 of 3, the structural lint clean -
+**it caught the generated file shipping without a provenance footer**, which
+is exactly the kind of thing a generator gets wrong once - manifest 233
+files, and `buildtool doc` regenerated 67 reference pages. Three untouched
+files that the doc build rewrote with CR line endings were restored and
+verified CR-only against HEAD.
+
+**Predicted before the gate:** `831 + 20 =` **851** default and
+`847 + 22 =` **869** `Full` - tRkn's 22 tests, of which the 2 `perf` ones
+are outside the default tier. **36 of 36** classes; **233 files**;
+`TestRepository` **39** unchanged and the mirror suite **159 + 4 = 163**.
+
+**GREEN ON BOTH LOCAL TIER-A TIERS 2026-09-16, AND BOTH RECONCILED WITH THE
+PREDICTION.**
+- default: `result : 851 / 851 passed, 0 failed, 0 incomplete`,
+  `gate : GREEN`, 62.71 s;
+- `Full`: `result : 869 / 869 passed, 0 failed, 0 incomplete`,
+  `gate : GREEN`, 64.95 s, `tRkn 22/22` in 1.37 s;
+- both: `CLASSES THAT LOADED (36 of 36)`, `WARNING INVENTORY: none`,
+  `233 file(s) verified against docs_src/MANIFEST.txt`, static checks 3 of 3.
+
+**GREEN ON CI 2026-09-16 on commit `0c71b90`, run 35052980565**, both jobs:
+`invoked : CI`, `result : 851 / 851 passed, 0 failed, 0 incomplete`,
+`gate : GREEN`, 107.22 s, `manifest OK, 233 file(s) verified`; the static job
+ran `TestRepository` **39** and the Python mirror **163**, both exactly as
+predicted. **Every number of the prediction came back: 851, 869, 233, 39 and
+163.**
+
+**AND THE `Full` TIER GREEN ON CI TOO**, dispatched on the same commit
+(run 35055035526): `tags : unit property contract precision regression perf`,
+`result : 869 / 869 passed, 0 failed, 0 incomplete`, `gate : GREEN`,
+`tRkn 22/22` in 2.34 s. `Full` is a `workflow_dispatch` rather than part of
+the `pull_request` run, because `perf` is the only machine-dependent tag and
+a busy runner would otherwise turn a pull request red for something that is
+not the code.
+
+**BOTH TIERS, BOTH MACHINES, ALL FOUR NUMBERS PREDICTED IN ADVANCE AND ALL
+FOUR RETURNED: 851 and 869 local, 851 and 869 on CI.**
+
+**AND THE FIRST DEFAULT DISPATCH WAS NOT GREEN, for the reason rule S2
+exists:** `851 / 851` passed but the gate read `NOT GREEN`, because the
+manifest had been regenerated BEFORE the last edits to this file and to
+`tests/tRkn.m` and still carried their old line counts. The manifest is a
+transfer check and it did its job; it is regenerated after the edits, not
+before them.
+
+**One more finding, in a file this round did not otherwise touch.**
+`.gitattributes` makes line endings part of this repository's contract -
+`tCoeffGenerate` compares the committed `coeffData.m` byte for byte - and
+`rkn_reference.py`'s first emitter wrote the data file with Python's default
+translation, which is CRLF on Windows. It is fixed here with an explicit
+`newline="\n"` and the reason is in the code. **Every other writer in
+`tools/python` has the same latent defect** - `coeff_reference.py:728`,
+`irk_reference.py:489`, `make_manifest.py:230` and `make_doc_html.py:224`.
+`--check` cannot see it, because `read_text` translates the endings back on
+the way in, so a regeneration run on a Windows machine rewrites the shipped
+file with CRLF and only the MATLAB byte-for-byte test would notice, at the
+point of shipping. `.gitignore` normalisation hides it again in the
+committed blob, which is why it has survived: the working tree is wrong and
+the repository is right. **This is the same shape as the CRLF finding of
+D-132's round and it has now appeared three times**, so the fix belongs in
+one place across all five writers rather than in whichever file a round
+happens to touch. Recorded here and raised separately rather than fixed in
+this round, which is about L8.1.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a
@@ -9020,7 +9371,7 @@ changes nothing.
 | **L5** | Planning | 46 | ☑ **BUILT and GREEN on CI 2026-09-11** · tPlan 14/14, tGjOptions 9/9 |
 | **L6** | Driver and results | 19, 20, 21, 22 | ☑ **BUILT and GREEN on CI 2026-09-11** · tGjPropagate 20/20, tSolution 9/9, tGjSelectStep 5/5, tExamples 10/10 |
 | **L7** | Diagnostics | 27, 28, 29 | ☑ **BUILT and GREEN on CI 2026-09-11** · tInvariants 11/11, tFrames 9/9, tGjCompare 11/11 · decisions D-67 to D-75 · the C prototype in `csrc/` is measured and NOT shipped |
-| **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 MERGED 2026-09-12** (green both CI tiers, 710 / 710 and 725 / 725; the local MATLAB verdict stays owed) · **L8.3 round A GREEN on CI 2026-09-13, both tiers: 724 / 724 default and 739 / 739 `Full`**, the Gauss-Legendre tableau: `gjToolbox.irkData`, `irkTables`, `irkStageRange`, tIrkTables 14 tests, derivation in `tools/python/irk_reference.py` · decisions D-87 to D-94 · **L8.3 round B BUILT 2026-09-13, MATLAB verdict OWED**: `gjToolbox.altIrkGauss` + tIrkGauss (24 tests), mirror `tools/python/gj_irk_mirror.py` 9/9 and the whole mirror suite 135/135, `gjToolbox.Solution` taught its third formulation · decisions D-96 to D-98 · **GREEN on CI 2026-09-13, default tier: `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`** on commit `a7b3d2e`, run 34780888267 - tIrkGauss 23/23, LOADED 34 of 34, WARNINGS none, MANIFEST OK, STATIC OK. **The count was predicted at 747 in writing before the run and came back 747.** The **`Full` tier's first dispatch (run 34781126758, same commit) was RED on one test** - the perf row's band compared arc totals where the claim it transcribed is per step, D-99; the integrator's cost measured exactly the 31 per step D-97 recorded - fixed, and the FIX ITSELF did not compile (D-100: an unbracketed two-literal `sprintf` format, caught by the load guard rather than by a total) - then a per-interval divisor where the claim is per step (D-101); the ratio now derives both step counts from `ForceEvals.byPhase` rather than from the fixture's N · **BOTH TIERS GREEN ON CI 2026-09-13 on commit `f690c0a`, and both reconciled with the prediction**: default `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`, 92.90 s, empty failure digest (run 34782335100); `Full` **763 / 763**, summed over the per-class table's 34 classes with every row at 0 failed and 0 incomplete, `tIrkGauss 24/24` in 3.70 s and `WARNING INVENTORY: none` (run 34782335694) · **the local MATLAB verdict stays owed, and with it the two bands D-98 leaves at the requirement rather than at the mirror's measurement** · L8.1 `altRkn1210` (deferred, D-91) and L8.4 `altMcpi` remain |
+| **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 MERGED 2026-09-12** (green both CI tiers, 710 / 710 and 725 / 725; the local MATLAB verdict stays owed) · **L8.3 round A GREEN on CI 2026-09-13, both tiers: 724 / 724 default and 739 / 739 `Full`**, the Gauss-Legendre tableau: `gjToolbox.irkData`, `irkTables`, `irkStageRange`, tIrkTables 14 tests, derivation in `tools/python/irk_reference.py` · decisions D-87 to D-94 · **L8.3 round B BUILT 2026-09-13, MATLAB verdict OWED**: `gjToolbox.altIrkGauss` + tIrkGauss (24 tests), mirror `tools/python/gj_irk_mirror.py` 9/9 and the whole mirror suite 135/135, `gjToolbox.Solution` taught its third formulation · decisions D-96 to D-98 · **GREEN on CI 2026-09-13, default tier: `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`** on commit `a7b3d2e`, run 34780888267 - tIrkGauss 23/23, LOADED 34 of 34, WARNINGS none, MANIFEST OK, STATIC OK. **The count was predicted at 747 in writing before the run and came back 747.** The **`Full` tier's first dispatch (run 34781126758, same commit) was RED on one test** - the perf row's band compared arc totals where the claim it transcribed is per step, D-99; the integrator's cost measured exactly the 31 per step D-97 recorded - fixed, and the FIX ITSELF did not compile (D-100: an unbracketed two-literal `sprintf` format, caught by the load guard rather than by a total) - then a per-interval divisor where the claim is per step (D-101); the ratio now derives both step counts from `ForceEvals.byPhase` rather than from the fixture's N · **BOTH TIERS GREEN ON CI 2026-09-13 on commit `f690c0a`, and both reconciled with the prediction**: default `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`, 92.90 s, empty failure digest (run 34782335100); `Full` **763 / 763**, summed over the per-class table's 34 classes with every row at 0 failed and 0 incomplete, `tIrkGauss 24/24` in 3.70 s and `WARNING INVENTORY: none` (run 34782335694) · **the local MATLAB verdict stays owed, and with it the two bands D-98 leaves at the requirement rather than at the mirror's measurement** · **L8.1 BUILT 2026-09-16, decisions D-199 to D-201**: the owner cleared D-91's sourcing block, the RKN12(10)17M tableau was fetched from a cited BSD-2 source, verified against the order conditions in 60-digit decimals and shipped as the generated `gjToolbox.rknData` bound byte for byte to `tools/python/rkn_reference.py`; `gjToolbox.altRkn1210` steps adaptively and reports on the plan's grid, `Options` gained `RelTol` and `AbsTol`, `Solution` its fourth formulation; tRkn 22 tests. **D-200 corrects D-199 and the component text: the published tableau is a SPECIAL Runge-Kutta-Nystrom and a velocity-dependent model is refused, measured rather than assumed.** Order measured 11.77 / 11.93 / 12.03, one-day agreement with the summed kernel 2.3e-12 relative, and **the crossover measured in both directions** - GJ8 5.9x cheaper on a circular orbit, this method 3.3x cheaper at better accuracy on an e = 0.7 one · **GREEN on the local Tier-A default: `result : 851 / 851 passed, 0 failed, 0 incomplete`, `gate : GREEN`, 62.71 s, 36 of 36 classes, WARNINGS none, MANIFEST 233 files, STATIC OK. The count was predicted at 851 in writing before the run and came back 851.** · **GREEN ON CI 2026-09-16 on commit `0c71b90`, BOTH TIERS**: default `851 / 851`, `gate : GREEN`, 107.22 s (run 35052980565, with `TestRepository` 39 and the Python mirror 163); `Full` **869 / 869**, `gate : GREEN`, `tRkn 22/22` (run 35055035526) · L8.4 `altMcpi` remains |
 | **L9** | Verification | 30, 31, 32, 33, 34, 35 | ◐ **L9.5 work-precision GREEN on CI 2026-09-11 (677 / 677), the rest waits on L8** · `gjToolbox.workPrecision` + tWorkPrecision 21 tests, `buildtool bench` is live · decisions D-80, D-81 · the other five components need the alternative integrators they compare against |
 | **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |
 | **L11** | Deferred extensions | L11.1 to L11.5 | ☐ **not to be started before the consolidation stage is done** (D-181) · Solution.plot, invariant auto-selection, stm/sensitivity between nodes, the native binding's refused cases, events for the two alternatives |

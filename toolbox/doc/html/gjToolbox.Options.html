@@ -76,6 +76,20 @@
                                      default.
     MaxCorrectorIters  double  (4)
     CorrectorTol       double  (8*eps)  Relative.
+    RelTol             double  (1e-10)  ADAPTIVE INTEGRATORS ONLY.
+    AbsTol             double  (1e-9)   Per-step error tolerance, relative
+                                     and absolute, for a method that
+                                     chooses its own step from an embedded
+                                     estimate - today gjToolbox.altRkn1210
+                                     alone. THE FIXED-STEP KERNEL DOES NOT
+                                     READ THEM and does not pretend to: it
+                                     steps opts.Step and reports its error
+                                     through the Milne device. Setting
+                                     them on a fixed-step run changes
+                                     nothing, which is why they are
+                                     documented here as belonging to the
+                                     integrator that reads them
+                                     (decision D-199).
     Variational        string  ("none")  "none" | "stm" | "params" |
                                      "stm+params".
     EstimateError      logical (true)  Run the Milne device.
@@ -130,6 +144,8 @@
                                  documented values, or OutputSelection is
                                  neither one of its names nor a vector of
                                  strictly increasing non-negative integers.
+    gjToolbox:options:tolerance  RelTol or AbsTol is not one positive,
+                                 finite real number.
     gjToolbox:options:epoch      Epoch is neither a datetime, a TAI MJD,
                                  nor NaT.
     gjToolbox:options:handle     Events or OutputFcn is not a function

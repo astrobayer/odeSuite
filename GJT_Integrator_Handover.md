@@ -9947,6 +9947,11 @@ PREDICTION.** default `result : 870 / 870 passed, 0 failed, 0 incomplete`,
 against docs_src/MANIFEST.txt`; `Full` **890 / 890**, `gate : GREEN`,
 `tAlternatives 5/5`. Every number predicted came back: 870, 890, 38 and 240.
 
+**GREEN ON CI 2026-09-16 on commit `fcc7a6b`, run 35064769204**, default
+tier: `result : 870 / 870 passed, 0 failed, 0 incomplete`, `gate : GREEN`,
+with `TestRepository` **39** and the Python mirror **168** on the static job -
+every predicted number returned on the second machine too.
+
 **L8 IS NOW COMPLETE, GATE INCLUDED.** Its three clauses are asserted rather
 than recorded: substitutability over the four in `tAlternatives`, the
 symplecticity in `tIrkGauss` (D-203), and the crossovers in the table above,

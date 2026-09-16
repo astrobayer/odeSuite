@@ -10234,6 +10234,38 @@ establishes a claim, and read what it inspects.** "The manifest was verified"
 is not a single fact. Recorded rather than repaired here, because repairing it
 means changing the gate, and a change to the gate carries nothing else.
 
+*THREE MORE FINDINGS, AND THE FIRST IS A PROCESS MISS.* The local gate was
+green at 902 / 902 and CI was RED, on `tests/+fixtures/publishedGj8.m`: twelve
+generated rows of integers ran past the 88-column structural limit. The check
+that catches it is `test_structural_lint` in `tools/python/test_l0_mirror.py`,
+**which CLAUDE.md names as a command to run and which this round did not run
+before pushing.** The pre-check step of the loop exists precisely so CI is a
+confirmation rather than a discovery, and skipping it turned CI into the
+discovery. The rows are now wrapped; the wrap was applied by a script that
+re-read all 436 integers afterwards and refused to write unless they were
+unchanged and in the same order, because a re-indentation of a table of
+constants is exactly where a silent digit change would hide.
+
+*And running the mirror surfaced two defects that are NOT this round's.* Both
+were measured, and both are invisible to CI because CI is Linux:
+
+- `test_handover_records_this_revision` **errors on Windows** with a
+  `UnicodeDecodeError`: it calls `read_text()` with no encoding, so Python
+  takes the platform default - `cp1252` here - and fails on the first non-ASCII
+  byte of this file. Proven pre-existing rather than assumed: `origin/main`'s
+  copy and this branch's copy fail at the **same byte offset, 27351**, in a
+  region this round never touched. On the hosted runner the default is UTF-8
+  and it passes. **A check that cannot run on the local tier is a CI-only
+  check**, and nothing said so.
+- `TestKeplerOracle.test_round_trip` fails on Windows at the hyperbolic case,
+  `e = 1.5`, `dt = 432000 s`: error `3.11e-11` against a tolerance of `1e-11`.
+  This is the Windows Kepler round trip D-144 already owes, now with a
+  measured number attached to it.
+
+Neither is repaired here. The first is a change to the static gate and the
+second is D-144's, and in both cases a fix would be arriving inside a round
+that is about coefficient tables.
+
 *And `coeff_reference.py`'s substitution is retired.* Its note that the
 published table "is not reachable from this sandbox" is no longer true, and
 the file says the check was written so that adding the table would be a

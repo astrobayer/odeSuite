@@ -18,7 +18,7 @@
 5ab392562fcc  46173-0117992390     471  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-4127adcba498  33695-1280031668   11178  GJT_Integrator_Handover.md
+70c3c7a70059  10972-0329530583   11210  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
 9e8caa98f7aa  64562-1829159756     402  buildfile.m
 ca17e5c4424a  10575-0797095978     123  csrc/gj_arc.c
@@ -49,7 +49,7 @@ b670ff81ebac  32121-0306914624      57  examples/gjExample09CustomForceModel.m
 0e0eeb9a11b5  50372-0375630833      67  tests/+fixtures/mockDynamics.m
 8767fdbd7b95  17792-0302113598      73  tests/+fixtures/oscillator.m
 e215560be6b4  23800-0547094335      92  tests/+fixtures/polynomial.m
-0077a2ba68eb  02613-1843786535     135  tests/+fixtures/publishedGj8.m
+b9b9e50c0397  07461-1907816627     147  tests/+fixtures/publishedGj8.m
 334a41a96974  60793-1003528130     113  tests/+fixtures/tolerance.m
 f94c95a642fd  60516-1110294467     137  tests/bucketDynamicsSource.m
 a282cd8e6245  20068-0157020831      63  tests/callCounter.m

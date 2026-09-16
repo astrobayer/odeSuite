@@ -130,12 +130,26 @@ classdef tSolution < matlab.unittest.TestCase
             %   sensitivity also used to read the nearest row, and on a run
             %   that kept no column history it died in MATLAB's index error
             %   instead of naming the output policy (D-166).
+            %   IT ANSWERS FOR ALL p DECLARED PARAMETERS (D-187), where it
+            %   used to return the three carried columns. At 1800 s bucket 2
+            %   closes, so its three are read from their columns; bucket 1
+            %   closed at 900 s and is reconstructed through the Phi stored
+            %   there; buckets 3 and 4 have not opened, and are zero.
             sol = tSolution.withParameters("all");
-            p = sol.Columns.Parameter;
             k = find(sol.T == 1800);
             S = sol.sensitivity(1800);
-            tc.verifyEqual(S, [reshape(sol.Y(:, p, k), 3, []); ...
-                reshape(sol.Yv(:, p, k), 3, [])], 'AbsTol', 0);
+            tc.verifySize(S, [6 12]);
+            sched = sol.Plan.ActivationSchedule;
+            cols = sched.Column(4:6).';
+            tc.verifyEqual(S(:, 4:6), [sol.Y(:, cols, k); ...
+                sol.Yv(:, cols, k)], 'AbsTol', 0);
+            phiCols = [sol.Columns.PhiR, sol.Columns.PhiV];
+            Phi = [sol.Y(:, phiCols, k); sol.Yv(:, phiCols, k)];
+            first = sol.Closed.Parameter <= 3;
+            tc.verifyEqual(S(:, sol.Closed.Parameter(first)), ...
+                Phi * (sol.Closed.Phi(:, :, find(first, 1)) \ ...
+                sol.Closed.S(:, first)), 'AbsTol', 0);
+            tc.verifyEqual(S(:, 7:12), zeros(6, 6), 'AbsTol', 0);
             tc.verifyEqual(sol.sensitivity(1800 + eps(1800)), S, 'AbsTol', 0);
             tc.verifyError(@() sol.sensitivity(1829), ...
                 'gjToolbox:solution:offNode');
@@ -144,6 +158,17 @@ classdef tSolution < matlab.unittest.TestCase
             final = tSolution.withParameters("final");
             tc.verifyError(@() final.sensitivity(3600), ...
                 'gjToolbox:solution:noHistory');
+        end
+
+        function tARunWithSensitivitiesIsNotRestarted(tc)
+            % [CONTRACT] The continuation's plan lays out its own windows for
+            %   its own span, and the stored columns belong to the old ones
+            %   (D-187). Continuing would start the new windows from the old
+            %   parameters' values, which is a trajectory rather than an
+            %   error.
+            sol = tSolution.withParameters("all");
+            tc.verifyError(@() sol.restart(sol.Dynamics, [3600 7200]), ...
+                'gjToolbox:solution:restartParams');
         end
 
         function tEachOutputSelectionStoresWhatItNames(tc)

@@ -79,7 +79,13 @@ classdef Solution
 %                                       .LteMean, .Contraction,
 %                                       .StartupIterations, .StartupNodes,
 %                                       .Rectifications, .WallTime,
-%                                       .DiscontinuitiesFlagged, .Warnings.
+%                                       .DiscontinuitiesFlagged, .CondPhi,
+%                                       .Warnings.
+%                                       .CondPhi is cond(Phi) where it is
+%                                       inverted: .Final at the arc's last
+%                                       node, .Closed at each window closing
+%                                       (as Closed.Cond), and .Max; NaN for a
+%                                       run without the transition columns.
 %                                       .Rectifications is how many times an
 %                                       Encke run re-osculated its conic; it
 %                                       is zero for every other formulation
@@ -93,6 +99,16 @@ classdef Solution
 %                                       "nodes on the arc" from "steps
 %                                       taken".
 %     Events        struct [1 x 1]      .T, .R, .V, .Index.
+%     Closed        struct [1 x 1]      Every carried sensitivity window
+%                                       that closed during the arc, one entry
+%                                       per parameter: .Parameter [1xB], the
+%                                       declared index; .Node and .Time
+%                                       [1xB], where it closed; .S [2n x B],
+%                                       its d[r;v]/dp there; .Phi
+%                                       [2n x 2n x B], Phi(t_j, t0) there;
+%                                       .Cond [1xB], cond of that Phi. Empty
+%                                       for a run carrying no sensitivities
+%                                       (decision D-187).
 %
 %   METHODS
 %     Solution     Constructor. INPUT fields struct [1x1]. OUTPUT sol.
@@ -103,8 +119,13 @@ classdef Solution
 %                  times on the axis, s, each a STORED NODE (to the roundoff
 %                  of a node time) inside the arc. OUTPUT Phi double
 %                  [2n x 2n].
-%     sensitivity  Parameter sensitivities. INPUT t double [1x1], a stored
-%                  node inside the arc. OUTPUT S double [2n x p].
+%     sensitivity  Parameter sensitivities d[r;v]/dp. INPUT t double [1x1],
+%                  a stored node inside the arc. OUTPUT S double [2n x p],
+%                  one column per DECLARED parameter: zero at and before the
+%                  node its window opens; its carried column while the
+%                  window is open, the closing node included; and
+%                  Phi(t,t0) (Phi(t_j,t0) \ S(t_j)) after it closed at t_j
+%                  (L3.3, decision D-187).
 %     invariants   Two-body invariants along the arc. INPUT mu double [1x1],
 %                  optional. OUTPUT inv struct [1x1].
 %     report       A formatted numerical health report. INPUTS none. OUTPUT
@@ -119,7 +140,8 @@ classdef Solution
 %     restart      Continue from the stored sums. INPUTS dyn
 %                  gjToolbox.Dynamics [1x1], tspan double [1x2] on the same
 %                  axis, starting where this arc ends. OUTPUT sol, whose
-%                  first row is the join node.
+%                  first row is the join node. Refused for a run that
+%                  carried sensitivity columns.
 %     export       Write to .mat or .csv. INPUT filename string [1x1].
 %                  OUTPUT none.
 %
@@ -153,6 +175,10 @@ classdef Solution
 %                                    collocation run reaches and which the
 %                                    Gauss-Jackson stencil cannot be built
 %                                    for.
+%     gjToolbox:solution:restartParams  restart() of a run that carried
+%                                    sensitivity columns: the continuation
+%                                    would lay out its own windows over
+%                                    columns that belong to this run's.
 %     gjToolbox:encke:resume         restart() was given a dynamics whose
 %                                    Encke reference does not match the one
 %                                    that produced this solution - one has a
@@ -166,7 +192,12 @@ classdef Solution
 %     stm(t1, t2) composes Phi(t2,t0) Phi(t1,t0)^-1. THE INVERSE IS THE
 %     DELICATE STEP over a long arc, so .Diagnostics records cond(Phi) and
 %     report() prints it: a user must be able to SEE the conditioning
-%     degrading rather than infer it from a bad answer.
+%     degrading rather than infer it from a bad answer. Over a LEO day it
+%     grows as t^2, to 6.5e10 at 24 h at h = 60 s (decision D-187).
+%
+%     sensitivity(t) reconstructs a closed window by SOLVING against the
+%     Phi stored where it closed, never by inverting it, and solves every
+%     parameter that closed at one node in one call.
 %
 %   EXAMPLE
 %     sol = gjToolbox.propagate(dyn, [0 86400], r0, v0);
@@ -199,6 +230,7 @@ classdef Solution
         Dynamics
         Diagnostics
         Events
+        Closed
     end
 
     methods
@@ -219,6 +251,13 @@ classdef Solution
             end
             for f = required
                 obj.(f) = fields.(f);
+            end
+            % OPTIONAL, because only a run carrying sensitivities has any,
+            % and a Solution built by hand or by another integrator has none.
+            if isfield(fields, 'Closed')
+                obj.Closed = fields.Closed;
+            else
+                obj.Closed = iNoClosed();
             end
             % THE NODE OF EVERY ROW, recorded by the integrator that knows it.
             % A solution built without the record - by an alternative
@@ -311,7 +350,15 @@ classdef Solution
         end
 
         function S = sensitivity(obj, t)
-            %SENSITIVITY Parameter sensitivities at one time.
+            %SENSITIVITY d[r;v]/dp for every declared parameter, at one node.
+            %   L3.3's TIME-WINDOWED SCHEME, read back (decision D-187). A
+            %   parameter's column is zero until its window opens, is carried
+            %   while it is open, and is not carried after it closes: it
+            %   obeys the homogeneous equation from there, so it is Phi
+            %   applied to what was stored at the closing. This used to
+            %   return the carried columns themselves, three for twelve
+            %   declared parameters, and parameters beyond the first three
+            %   had never been forced at all.
             arguments
                 obj (1, 1) gjToolbox.Solution
                 t (1, 1) double
@@ -329,9 +376,26 @@ classdef Solution
                     iSelectionText(obj.Options));
             end
             k = obj.storedRow(t, 'sensitivity');
+            node = obj.Nodes(k);
             n = map.StateSize;
-            S = [reshape(obj.Y(:, map.Parameter, k), n, []); ...
-                reshape(obj.Yv(:, map.Parameter, k), n, [])];
+            [lo, hi, slot] = obj.Plan.windowNodes();
+            S = zeros(2 * n, numel(lo));
+            open = lo < node & node <= hi;
+            cols = map.Parameter(slot(open));
+            S(:, open) = [reshape(obj.Y(:, cols, k), n, []); ...
+                reshape(obj.Yv(:, cols, k), n, [])];
+            after = find(hi < node & ismember(1:numel(lo), obj.Closed.Parameter));
+            if isempty(after)
+                return
+            end
+            phiCols = [map.PhiR, map.PhiV];
+            Phi = [obj.Y(:, phiCols, k); obj.Yv(:, phiCols, k)];
+            done = ismember(obj.Closed.Parameter, after);
+            for c = unique(obj.Closed.Node(done))
+                at = find(done & obj.Closed.Node == c);
+                S(:, obj.Closed.Parameter(at)) = Phi * ...
+                    (obj.Closed.Phi(:, :, at(1)) \ obj.Closed.S(:, at));
+            end
         end
 
         function inv = invariants(obj, mu)
@@ -385,6 +449,11 @@ classdef Solution
                 lines(end + 1) = sprintf( ...
                     "  rectified    %d time(s), analytically", ...
                     d.Rectifications);
+            end
+            if isfield(d, 'CondPhi') && isfinite(d.CondPhi.Final)
+                lines(end + 1) = sprintf( ...
+                    "  cond(Phi)    final %.3g, worst %.3g", ...
+                    d.CondPhi.Final, d.CondPhi.Max);
             end
             if d.DiscontinuitiesFlagged > 0
                 lines(end + 1) = sprintf( ...
@@ -489,6 +558,17 @@ classdef Solution
                 fields.Yv = cat(3, obj.Yv, other.Yv(:, :, 2:end));
             end
             fields.Sums = other.Sums;
+            fields.Closed = obj.Closed;
+            shift = obj.Nodes(end) - other.Nodes(1);
+            for f = ["Parameter", "Node", "Time", "Cond"]
+                add = other.Closed.(f);
+                if f == "Node"
+                    add = add + shift;
+                end
+                fields.Closed.(f) = [obj.Closed.(f), add];
+            end
+            fields.Closed.S = [obj.Closed.S, other.Closed.S];
+            fields.Closed.Phi = cat(3, obj.Closed.Phi, other.Closed.Phi);
             fields.Events = iJoinEvents(obj.Events, other.Events);
             fields.Diagnostics = iJoinDiagnostics(obj.Diagnostics, ...
                 other.Diagnostics);
@@ -513,6 +593,19 @@ classdef Solution
             % continuation of the one that was run. Refusing is the only
             % honest answer; re-running the ordinate form from the final
             % state is what the caller wants. Decision D-87.
+            % THE WINDOWS ARE THIS RUN'S. A continuation plans its own over
+            % its own span, and its carried columns would start from values
+            % that belong to parameters it does not know (decision D-187).
+            if ~isempty(obj.Columns.Parameter)
+                error('gjToolbox:solution:restartParams', ...
+                    ['This run carried %d sensitivity column(s) for %d ' ...
+                     'declared parameter(s). restart() would lay out the ' ...
+                     'continuation''s windows over columns holding this ' ...
+                     'run''s parameters. Propagate the next arc afresh from ' ...
+                     'sol.R(end, :) and sol.V(end, :).'], ...
+                    numel(obj.Columns.Parameter), ...
+                    height(obj.Plan.ActivationSchedule));
+            end
             form = iFormulationOf(obj.Sums);
             if form ~= "summed"
                 error('gjToolbox:solution:formulation', ...
@@ -700,6 +793,13 @@ if isnat(epoch)
 else
     text = string(epoch, 'yyyy-MM-dd HH:mm:ss.SSS');
 end
+end
+
+% =========================================================================
+function closed = iNoClosed()
+%INOCLOSED The record of a run that closed no sensitivity window.
+closed = struct('Parameter', zeros(1, 0), 'Node', zeros(1, 0), ...
+    'Time', zeros(1, 0), 'S', [], 'Phi', [], 'Cond', zeros(1, 0));
 end
 
 % =========================================================================

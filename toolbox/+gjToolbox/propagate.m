@@ -172,6 +172,11 @@ if opts.Variational ~= "none"
         ActiveParameters = map.ParameterId, ...
         Windows = iWindows(plan, map));
     dyn = dyn.prepare(struct('Span', tspan, 'StencilSpan', tspan));
+    % WHICH PARAMETER EACH CARRIED COLUMN SERVES, for the first segment. It
+    % is re-set at every boundary a window edge falls on (decision D-187).
+    if ~isempty(map.Parameter)
+        dyn = dyn.withSource(dyn.Source.withActive(iActiveAt(plan, 0)));
+    end
 end
 [R0, V0] = gjToolbox.VariationalSource.initialState(map, r0, v0);
 
@@ -199,12 +204,12 @@ end
 C = gjToolbox.coeffTables(opts.Order);
 
 % ---- 4. execute ---------------------------------------------------------
-[state, history, evt, diag, dyn] = iRun(dyn, plan, R0, V0, C, ...
+[state, history, evt, diag, dyn, closed] = iRun(dyn, plan, R0, V0, C, ...
     opts, resume);
 
 % ---- 5. assemble --------------------------------------------------------
 diag.WallTime = toc(wall);
-sol = iAssemble(plan, state, history, evt, diag, C, opts, dyn, n);
+sol = iAssemble(plan, state, history, evt, diag, C, opts, dyn, n, closed);
 end
 
 % =========================================================================
@@ -271,10 +276,11 @@ end
 end
 
 % =========================================================================
-function [state, history, evt, diag, dyn] = iRun(dyn, plan, R0, V0, ...
-    C, opts, resume)
+function [state, history, evt, diag, dyn, closed] = iRun(dyn, plan, R0, ...
+    V0, C, opts, resume)
 %IRUN Walk the arc segment by segment. The only loop in this file.
 grid = plan.Grid;
+closed = iNoClosed(plan);
 encke = gjToolbox.EnckeSource.locate(dyn);
 rectifications = 0;
 userStopped = false;
@@ -479,6 +485,13 @@ for b = 1:numel(boundaries)
 
     if b < numel(boundaries)
         mode = iModeAt(boundaries(b), breakNodes, breakModes);
+        % A CARRIED SENSITIVITY'S WINDOW CLOSES OR OPENS HERE, before the
+        % reseed builds its stencil: a closing window is stored, an opening
+        % one starts from zero, and every edge is a restart (D-187).
+        if ~isempty(plan.ColumnMap.Parameter)
+            [state, closed, dyn] = iSwitchWindows(state, closed, dyn, ...
+                plan, boundaries(b));
+        end
         before = state.Node;
         [state, reseedReport] = gjToolbox.coreReseed(dyn, grid, ...
             state, C, mode, Floor = reseedFloor);
@@ -513,6 +526,17 @@ if flagged > 0
     warnings(end + 1) = string(msg);
 end
 
+% cond(Phi) AT EVERY Phi THE SOLUTION WILL INVERT: the arc's last, and each
+% one stored where a window closed. NaN, not a number, for a run without the
+% transition columns (L3.3, decision D-187).
+condPhi = struct('Final', NaN, 'Closed', closed.Cond, 'Max', NaN);
+map = plan.ColumnMap;
+if ~isempty(map.PhiR)
+    phiCols = [map.PhiR, map.PhiV];
+    condPhi.Final = cond([state.R(:, phiCols); state.V(:, phiCols)]);
+    condPhi.Max = max([condPhi.Final, closed.Cond]);
+end
+
 diag = struct( ...
     'ForceEvals', struct('total', dyn.Budget.total - startEvals, ...
         'byPhase', dyn.Budget.byPhase), ...
@@ -524,7 +548,61 @@ diag = struct( ...
     'Rectifications', rectifications, ...
     'WallTime', 0, ...
     'DiscontinuitiesFlagged', flagged, ...
+    'CondPhi', condPhi, ...
     'Warnings', warnings);
+end
+
+% =========================================================================
+function active = iActiveAt(plan, node)
+%IACTIVEAT The parameter each carried column serves from NODE on, 0 for none.
+%   A window covers the segment starting at NODE when it covers the step
+%   from NODE to NODE + 1, because every window edge is a boundary.
+[lo, hi, slot] = plan.windowNodes();
+active = zeros(1, numel(plan.ColumnMap.Parameter));
+covers = find(lo <= node & hi >= node + 1);
+for j = covers
+    if active(slot(j)) == 0
+        active(slot(j)) = j;
+    end
+end
+end
+
+% =========================================================================
+function [state, closed, dyn] = iSwitchWindows(state, closed, dyn, plan, node)
+%ISWITCHWINDOWS Store the windows closing at NODE and clear the ones opening.
+map = plan.ColumnMap;
+[~, hi] = plan.windowNodes();
+current = dyn.Source.Active;
+next = iActiveAt(plan, node);
+phiCols = [map.PhiR, map.PhiV];
+Phi = [state.R(:, phiCols); state.V(:, phiCols)];
+t = plan.Grid.offset(node);
+for k = 1:numel(map.Parameter)
+    col = map.Parameter(k);
+    j = current(k);
+    if j > 0 && hi(j) == node
+        closed.Parameter(end + 1) = j;
+        closed.Node(end + 1) = node;
+        closed.Time(end + 1) = t;
+        closed.S(:, end + 1) = [state.R(:, col); state.V(:, col)];
+        closed.Phi(:, :, end + 1) = Phi;
+        closed.Cond(end + 1) = cond(Phi);
+    end
+    if next(k) > 0 && next(k) ~= j
+        state.R(:, col) = 0;
+        state.V(:, col) = 0;
+    end
+end
+dyn = dyn.withSource(dyn.Source.withActive(next));
+end
+
+% =========================================================================
+function closed = iNoClosed(plan)
+%INOCLOSED The empty record of closed windows, shaped for this run.
+twoN = 2 * plan.ColumnMap.StateSize;
+closed = struct('Parameter', zeros(1, 0), 'Node', zeros(1, 0), ...
+    'Time', zeros(1, 0), 'S', zeros(twoN, 0), 'Phi', zeros(twoN, twoN, 0), ...
+    'Cond', zeros(1, 0));
 end
 
 % =========================================================================
@@ -539,8 +617,7 @@ function mode = iModeAt(node, breakNodes, breakModes)
 %   accelerations the table already holds. Measured, it lands within 1e-8 m
 %   of carrying and spends M evaluations to do it (decision D-163).
 mode = "carry";
-at = find(breakNodes == node, 1);
-if ~isempty(at) && breakModes(at) == "restart"
+if any(breakModes(breakNodes == node) == "restart")
     mode = "restart";
 end
 end
@@ -619,7 +696,7 @@ end
 
 % =========================================================================
 function sol = iAssemble(plan, state, history, evt, diag, C, opts, ...
-    dyn, n)
+    dyn, n, closed)
 %IASSEMBLE Build the Solution, storing the Plan inside it.
 map = plan.ColumnMap;
 
@@ -676,5 +753,6 @@ sol = gjToolbox.Solution(struct( ...
     'Plan', plan, ...
     'Dynamics', dyn.snapshot(), ...
     'Diagnostics', diag, ...
+    'Closed', closed, ...
     'Events', evt));
 end

@@ -50,7 +50,10 @@ function vdyn = modelVariational(dyn, mode, opt)
 %                           the windowed subset.
 %     Windows  double [q x 2]  ActiveFrom and ActiveTo per carried column,
 %                           s. Default [-Inf +Inf] for each, meaning always
-%                           forced.
+%                           forced. Read only for an extended system used on
+%                           its own: gjToolbox.propagate assigns each carried
+%                           column its parameter per segment instead, through
+%                           VariationalSource.withActive (decision D-187).
 %
 %   OUTPUTS
 %     vdyn  gjToolbox.Dynamics [1 x 1]  The extended system. Its

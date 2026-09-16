@@ -21,6 +21,12 @@ classdef tVariational < matlab.unittest.TestCase
 %   here would have to integrate, which would make this class a second,
 %   untested copy of the driver.
 %
+%   THE ONE EXCEPTION IS THE TIME-WINDOWED SCHEME, because L3.3 names this
+%   file for it and because it cannot be judged without integrating: a
+%   closed bucket's reconstruction through Phi is compared against the same
+%   bucket carried in a run of its own (decision D-187). Those tests call
+%   gjToolbox.propagate and read the Solution; they copy none of the driver.
+%
 %   SYNTAX
 %     results = runtests('tVariational')
 %
@@ -287,6 +293,25 @@ classdef tVariational < matlab.unittest.TestCase
                 'gjToolbox:variational:parameters');
         end
 
+        function tAGpNarrowerThanItsParameterIsRefused(tc)
+            % [CONTRACT] Gp is full width over every declared parameter, as
+            %   the interface says (D-187). A source declaring twelve and
+            %   answering with three columns used to leave nine parameters
+            %   unforced without a word - the sensitivities came back as
+            %   zeros that looked like an answer.
+            % ZERO ACCELERATION, so the startup converges at any step and
+            % the run reaches bucket 2, where parameter 4 needs a column.
+            src = mockDynamicsSource(ParametersPerBucket = 3, ...
+                BucketSeconds = 900, Accel = @(t, R, V) zeros(size(R)), ...
+                Gradient = @(t, r, v) deal(zeros(3), zeros(3)), ...
+                Gp = @(t, r, v) eye(3));
+            dyn = gjToolbox.Dynamics(src, ValidateGradient = false);
+            tc.verifyError(@() gjToolbox.propagate(dyn, [0 3600], ...
+                tVariational.R0, tVariational.V0, gjToolbox.Options( ...
+                Order = 8, Step = 60, Variational = "stm+params")), ...
+                'gjToolbox:variational:gpWidth');
+        end
+
         function tColumnCountMismatchIsRefused(tc)
             % [CONTRACT] The map is the one authority on the layout.
             vdyn = tVariational.build("stm");
@@ -297,7 +322,113 @@ classdef tVariational < matlab.unittest.TestCase
     end
 
     % =====================================================================
+    methods (Test, TestTags = {'property'})
+
+        function tAClosedBucketIsReconstructedAsIfItWereCarried(tc)
+            % [PROPERTY] THE test of L3.3's time-windowed scheme (D-187).
+            %   Twelve parameters in four 900 s buckets share three carried
+            %   columns, so every column serves four parameters and a closed
+            %   bucket is answered through Phi(t,t0) Phi(t_j,t0)^-1 S(t_j).
+            %   The reference is each bucket in a run of its own: three
+            %   parameters, three columns, no reuse, the column simply
+            %   carried to the end of the arc. Before D-187 the windowed run
+            %   forced its columns with parameters 1 to 3 over the whole arc
+            %   and parameters 4 to 12 were never computed.
+            windowed = tVariational.bucketRun(0);
+            times = 60 * [7 15 22 30 37 45 52 60];
+            for b = 1:4
+                ref = tVariational.bucketRun(b);
+                own = 3 * (b - 1) + (1:3);
+                slots = ref.Plan.ActivationSchedule.Column.';
+                for t = times
+                    k = find(ref.T == t);
+                    carried = [ref.Y(:, slots, k); ref.Yv(:, slots, k)];
+                    S = windowed.sensitivity(t);
+                    % 1e-10 RELATIVE, L3.3's figure for this comparison: both
+                    % runs integrate the same linear column equation with the
+                    % same Gr on the same grid, so they differ by roundoff
+                    % in the boundary solve and nothing else.
+                    tc.verifyEqual(S(:, own), carried, 'RelTol', 1e-10, ...
+                        'AbsTol', 1e-10 * max(norm(carried), 1), sprintf( ...
+                        'bucket %d at %d s', b, t));
+                end
+            end
+        end
+
+        function tASensitivityIsExactlyZeroBeforeItsWindowOpens(tc)
+            % [PROPERTY] dr/dp_j is IDENTICALLY zero before bucket j opens,
+            %   and at the node where it opens (L3.3, D-187): not small, not
+            %   roundoff - zero. And nonzero one step later, or zero would
+            %   be the answer to every question.
+            sol = tVariational.bucketRun(0);
+            for b = 2:4
+                own = 3 * (b - 1) + (1:3);
+                opens = 900 * (b - 1);
+                for t = sol.T(sol.T <= opens).'
+                    S = sol.sensitivity(t);
+                    tc.verifyEqual(S(:, own), zeros(6, 3), 'AbsTol', 0, ...
+                        sprintf('bucket %d at %g s', b, t));
+                end
+                S = sol.sensitivity(opens + 60);
+                tc.verifyGreaterThan(min(vecnorm(S(:, own))), 0, ...
+                    sprintf('bucket %d was not forced after it opened', b));
+            end
+        end
+    end
+
+    % =====================================================================
+    methods (Test, TestTags = {'precision'})
+
+        function tCondPhiIsReportedAndGrowsAsTSquared(tc)
+            % [PRECISION] L3.3: cond(Phi) is reported and grows about as t^2
+            %   along-track over a day (D-187). Measured on Tier A near 2, 4,
+            %   8 and 15 LEO orbits: 1.16e9, 4.64e9, 1.86e10 and 6.53e10, a
+            %   fitted exponent of 1.998. Whole orbits, because cond
+            %   oscillates within one and a fit across that would measure
+            %   the oscillation.
+            mu = tVariational.Mu;
+            r0 = [6.878e6; 0; 0];
+            v0 = [0; sqrt(mu / 6.878e6); 0];
+            period = 2 * pi * sqrt(6.878e6 ^ 3 / mu);
+            ends = round([2 4 8 15] * period / 60) * 60;
+            reported = zeros(size(ends));
+            for k = 1:numel(ends)
+                sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(mu), ...
+                    [0 ends(k)], r0, v0, gjToolbox.Options(Order = 8, ...
+                    Step = 60, Variational = "stm"));
+                cols = [sol.Columns.PhiR, sol.Columns.PhiV];
+                last = [sol.Y(:, cols, end); sol.Yv(:, cols, end)];
+                reported(k) = sol.Diagnostics.CondPhi.Final;
+                tc.verifyEqual(reported(k), cond(last), 'AbsTol', 0, ...
+                    'CondPhi.Final is not the condition of the last Phi');
+            end
+            slope = polyfit(log(ends), log(reported), 1);
+            % 0.1 is fifty times the measured distance from 2; what it
+            % admits is a change in order or step, and what it refuses is a
+            % cond that grows linearly or cubically, which is a different
+            % Phi rather than a different run.
+            tc.verifyEqual(slope(1), 2, 'AbsTol', 0.1, sprintf( ...
+                'cond(Phi) grows as t^%.3f', slope(1)));
+        end
+    end
+
+    % =====================================================================
     methods (Static)
+        function sol = bucketRun(only)
+            %BUCKETRUN One hour, four 900 s buckets; ONLY = 0 declares all.
+            %   One-sided startup, so no evaluation reaches before t0 and
+            %   the first bucket edge, at node 15, is past the startup's
+            %   last node, 8.
+            src = bucketDynamicsSource(Buckets = 4, Seconds = 900, ...
+                Only = only, Mu = tVariational.Mu);
+            dyn = gjToolbox.Dynamics(src, ValidateGradient = false);
+            mu = tVariational.Mu;
+            sol = gjToolbox.propagate(dyn, [0 3600], [6.878e6; 0; 0], ...
+                [0; sqrt(mu / 6.878e6); 0], gjToolbox.Options(Order = 8, ...
+                Step = 60, Startup = "onesided", ...
+                Variational = "stm+params"));
+        end
+
         function vdyn = build(mode)
             %BUILD A two-body variational dynamics, the common fixture.
             dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody( ...

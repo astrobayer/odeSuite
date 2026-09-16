@@ -394,7 +394,20 @@ columns. Do not carry them. Exploit the block-triangular structure in time:
 Net: about $1 + 2n + 3 = 10$ carried columns instead of 295. The delicate
 step is the inverse over a long arc, so the diagnostics report
 $\operatorname{cond}\Phi$ and a user can watch it degrade rather than infer
-it from a bad answer.
+it from a bad answer. For a LEO two-body arc at $h = 60$\,s it grows as
+$t^2$: $1.2\times10^9$ after two orbits and $6.5\times10^{10}$ after
+fifteen. The reconstruction solves against the stored boundary $\Phi$
+rather than inverting it.
+
+Two details make the scheme exact rather than approximate. Every window
+edge is a restart, because a column's forcing switches there and a reused
+column changes parameter there, and a difference table carried across
+either is a polynomial fitted through a step. And which parameter a column
+serves is decided per segment between two boundaries, not per time: a
+bucket edge is a node both segments evaluate at, and $t$ alone cannot say
+which side an evaluation belongs to. Against a run carrying one bucket's
+columns to the end of the arc, a reconstructed closed bucket agrees to
+$1.3\times10^{-14}$ relative, and an open one bit for bit.
 
 \section{The force-model interface}
 \label{sec:interface}

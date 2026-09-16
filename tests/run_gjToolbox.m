@@ -103,6 +103,11 @@ function summary = run_gjToolbox(varargin)
 %                                     happened, but something that observes
 %                                     it is broken
 %       .tags        string  [1 x t]  the tag selection actually used
+%       .tagAudit    struct  [1 x 1]  the tree's tags against that selection;
+%                                     .ok false means a tag exists that no
+%                                     tier names, which is NOT green, and
+%                                     .excluded counts the points this tier
+%                                     deliberately left out. See ISCANTAGS
 %       .label       char    [1 x k]  what invoked this run
 %       .green       logical [1 x 1]  the gate; see the GATE section below
 %       .logFile     char    [1 x L]  the file written, '' when disabled
@@ -154,11 +159,18 @@ function summary = run_gjToolbox(varargin)
 %        printing must cost the report, never the record.
 %
 %   GATE
-%     Green means ALL of: the manifest verified; the static checks clean; no
-%     instrumentation step threw; at least one class discovered; every
-%     discovered class loaded; zero failed; zero incomplete unless
-%     AllowIncomplete; and no warning identifier outside the baseline. The
-%     pass count alone is not the gate.
+%     Green means ALL of: the manifest verified; the static checks clean; the
+%     TAG AUDIT clean; no instrumentation step threw; at least one class
+%     discovered; every discovered class loaded; zero failed; zero incomplete
+%     unless AllowIncomplete; and no warning identifier outside the baseline.
+%     The pass count alone is not the gate.
+%
+%     THE TAG AUDIT IS THERE BECAUSE THE PASS COUNT CANNOT SEE ITS OWN
+%     OMISSIONS. A test whose tag no tier names is not failed and not skipped
+%     - it is never selected, and every count in this summary is a count of
+%     what ran. That silently subtracted fifteen points at L1 and three more
+%     at L9.2 before anything compared the tree's tags against the selection
+%     (decision D-212).
 %
 %   NESTING
 %     A test class may want to assert the runner's own contract, which would
@@ -259,6 +271,8 @@ iPrintStatic(static);
 
 tags = iResolveTags(opt);
 label = iResolveLabel(opt.Label);
+tagAudit = iScanTags(files, tags);
+iPrintTagAudit(tagAudit);
 [summary, capture] = iRunSuites(files, opt.Name, tags);
 
 summary.skipped    = skipped;
@@ -269,10 +283,11 @@ summary.manifest   = manifest;
 summary.static     = static;
 summary.env        = env;
 summary.tags       = tags;
+summary.tagAudit   = tagAudit;
 summary.label      = label;
 summary.setupErrors = setupErrors;
 summary.green      = summary.green && manifest.ok && static.ok && ...
-    isempty(setupErrors) && ...
+    tagAudit.ok && isempty(setupErrors) && ...
     isempty(summary.unexpected) && ...
     (opt.AllowIncomplete || summary.incomplete == 0);
 summary.logFile    = char(logFile);
@@ -376,6 +391,10 @@ switch char(what)
         out = struct('value', {value}, 'problems', {problems});
     case 'resolveTags'
         out = iResolveTags(varargin{:});
+    case 'knownTags'
+        out = iKnownTags();
+    case 'scanTags'
+        out = iScanTags(varargin{:});
     case 'resolveLabel'
         out = iResolveLabel(varargin{:});
     case 'printSummary'
@@ -386,6 +405,7 @@ switch char(what)
              'discoverSuites, nestedCallSummary, runDepth, ' ...
              'verifyManifest, fileDigest, unexpectedWarnings, ' ...
              'baselineWarnings, isProjectWarning, attempt, resolveTags, ' ...
+             'knownTags, scanTags, ' ...
              'resolveLabel, ' ...
              'printSummary.'], char(what));
 end
@@ -475,16 +495,173 @@ function tags = iResolveTags(opt)
 %   VALIDATION_GUIDE Part 7 says predictions are for: 97 predicted, 82
 %   executed, and the difference was not a counting error.
 %
+%   AND IT HAPPENED A SECOND TIME, WHICH IS WHY THE LIST IS NO LONGER WRITTEN
+%   HERE. The repair above fixed the LIST and left the MECHANISM alone: two
+%   places still knew which tags exist - this function, and every TestTags
+%   block in the tree - with nothing comparing them. Adding a "reference" tag
+%   to a new class in 2026-09 dropped its three most important tests out of
+%   both tiers exactly as before, and the gate printed GREEN over them,
+%   because a tag the selection does not name is not skipped, it is simply
+%   never selected. The registry in IKNOWNTAGS is now the single authority and
+%   ISCANTAGS compares the tree against it, so a tag that would be dropped is
+%   a RED GATE rather than a quiet subtraction (decision D-212).
+%
 %   An explicit Tag still wins over both, because a caller who names tags has
 %   already made the decision.
 %   INPUTS   opt   struct [1x1]  parsed options; fields .Tag and .Full
 %   OUTPUTS  tags  string [1xt]  tag names, never empty
 if ~isempty(opt.Tag)
     tags = opt.Tag;
-elseif opt.Full
-    tags = ["unit", "property", "contract", "precision", "regression", "perf"];
+    return
+end
+reg = iKnownTags();
+if opt.Full
+    tags = reg.Tag(:).';
 else
-    tags = ["unit", "property", "contract", "precision", "regression"];
+    tags = reg.Tag(~reg.FullOnly).';
+end
+end
+
+% =========================================================================
+function reg = iKnownTags()
+%IKNOWNTAGS THE registry of test tags, and the only place that knows them.
+%   A tag is in this table or it is a defect. Nothing else in the toolbox may
+%   hold a list of tags: IRESOLVETAGS builds both tiers from here, and
+%   ISCANTAGS checks the tree against here, so the two can no longer drift
+%   apart (decision D-212).
+%
+%   FULLONLY IS A CLAIM ABOUT DETERMINISM, not about cost. A tag is Full-only
+%   when its verdict depends on the machine, because the default tier is what
+%   a hosted runner is allowed to judge. "perf" is the only one: a budget is a
+%   ratio against a baseline recorded ON THE SAME MACHINE, and a hosted runner
+%   is a different machine every run. A slow-but-deterministic tag does NOT
+%   belong here - it belongs in the default tier, slow.
+%
+%   INPUTS   (none)
+%   OUTPUTS  reg  table [n x 3]  .Tag string, .FullOnly logical, .Why string
+tag = ["unit"; "property"; "contract"; "precision"; "regression"; ...
+       "reference"; "perf"];
+fullOnly = [false; false; false; false; false; false; true];
+why = [ ...
+    "one function, one behaviour, in isolation"
+    "an identity that must hold across a set of inputs"
+    "the documented interface: shapes, identifiers, errors, determinism"
+    "a known answer, to a tolerance whose source is named"
+    "an answer this toolbox produced before and must keep producing"
+    "agreement with an authority NOT built here"
+    "a ratio against a baseline on the same machine"];
+reg = table(tag, fullOnly, why, 'VariableNames', {'Tag', 'FullOnly', 'Why'});
+end
+
+% =========================================================================
+function audit = iScanTags(files, tags)
+%ISCANTAGS What tags the tree actually carries, against what this run selects.
+%   THE INSTRUMENT THAT MAKES A SILENT SUBTRACTION IMPOSSIBLE. Twice now a
+%   test point has been written, been green when run by hand, and never once
+%   been executed by the gate, because the tag it carried was not in the
+%   selection. Neither time did anything say so: an unselected point is not
+%   reported as skipped, it does not exist as far as the run is concerned.
+%
+%   THE TAGS ARE MEASURED FROM THE SUITE, NOT PARSED OUT OF THE TEXT. Building
+%   the unfiltered suite asks MATLAB the same question RUNTESTS will ask, so a
+%   tag inherited from a superclass or set on a method group counts exactly as
+%   it will count when it runs. A regular expression over TestTags would agree
+%   with the file and not necessarily with the framework, and it is the
+%   framework that decides. Measured cost on the shipped tree: 39 classes, 899
+%   points, 1.3 s - against a gate that runs for minutes.
+%
+%   AN EXCLUDED POINT IS NOT A DEFECT; AN UNREGISTERED ONE IS. Running the
+%   default tier legitimately leaves "perf" behind, so .excluded is REPORTED
+%   rather than judged, and it is the count the next reader needs in order to
+%   reconcile a prediction. A tag absent from IKNOWNTAGS is different: nothing
+%   decided to leave it out, so .ok is false and the gate is red.
+%
+%   INPUTS   files  cellstr [1xF]  absolute paths of the discovered classes
+%            tags   string  [1xt]  the tag selection this run will use
+%   OUTPUTS  audit  struct  [1x1]  .ok logical, .unknown table, .counts table,
+%                                  .excluded double, .failed cellstr
+audit = struct('ok', true, 'unknown', table(), 'counts', table(), ...
+    'excluded', 0, 'failed', {cell(1, 0)});
+known = iKnownTags().Tag;
+seenTag = string.empty(1, 0);
+seenCls = string.empty(1, 0);
+for k = 1:numel(files)
+    [~, nm] = fileparts(files{k});
+    try
+        s = matlab.unittest.TestSuite.fromFile(files{k});
+    catch err
+        % A CLASS THAT WILL NOT LOAD IS ALREADY THE RUNNER'S FINDING, and it
+        % is reported there with its message. Recording the name and moving on
+        % keeps this instrument from turning one load failure into two
+        % findings that read like different problems.
+        audit.failed{end + 1} = sprintf('%s: %s', nm, err.message);
+        continue
+    end
+    for j = 1:numel(s)
+        t = string(s(j).Tags);
+        seenTag = [seenTag, t(:).'];                              %#ok<AGROW>
+        seenCls = [seenCls, repmat(string(nm), 1, numel(t))];     %#ok<AGROW>
+    end
+end
+if isempty(seenTag)
+    return
+end
+u = unique(seenTag);
+points = arrayfun(@(x) nnz(seenTag == x), u);
+selected = ismember(u, tags);
+audit.counts = table(u(:), points(:), selected(:), ...
+    'VariableNames', {'Tag', 'Points', 'Selected'});
+audit.excluded = sum(points(~selected));
+
+bad = ~ismember(seenTag, known);
+if any(bad)
+    % EXTRACTBEFORE AND EXTRACTAFTER, NOT SPLIT, because split on a SCALAR
+    % string returns the parts as a column and on a vector as a matrix, so the
+    % shape depends on how many offenders there are - and the single-offender
+    % case is the overwhelmingly likely one, which is exactly the case that
+    % would then throw instead of reporting. An instrument must not fail in
+    % the situation it was built for. Neither a class name nor a tag can
+    % contain "|", so the join is unambiguous.
+    [pair, ~, idx] = unique(seenCls(bad) + "|" + seenTag(bad));
+    pair = pair(:);
+    audit.unknown = table(extractBefore(pair, "|"), extractAfter(pair, "|"), ...
+        accumarray(idx(:), 1), ...
+        'VariableNames', {'Class', 'Tag', 'Points'});
+    audit.ok = false;
+end
+end
+
+% =========================================================================
+function iPrintTagAudit(audit)
+%IPRINTTAGAUDIT Say what this tier leaves out, every run, before it runs.
+%   PRINTED WHETHER OR NOT ANYTHING IS WRONG. The point is not the error
+%   case - it is that "879 of 899, the 20 perf points are not in this tier"
+%   appears in front of whoever reads the verdict, so a prediction can be
+%   reconciled without re-deriving where the difference came from.
+%   INPUTS   audit  struct [1x1]  from ISCANTAGS
+%   OUTPUTS  (none) Prints to the command window.
+if isempty(audit.counts)
+    return
+end
+if audit.excluded > 0
+    left = audit.counts.Tag(~audit.counts.Selected);
+    fprintf(['run_gjToolbox -- tag audit: %d point(s) not in this tier ' ...
+        '(%s)\n'], audit.excluded, strjoin(left(:).', ', '));
+else
+    fprintf('run_gjToolbox -- tag audit: every discovered point is in tier\n');
+end
+for k = 1:numel(audit.failed)
+    fprintf('run_gjToolbox -- tag audit could not read %s\n', audit.failed{k});
+end
+if ~audit.ok
+    fprintf(['run_gjToolbox -- TAG AUDIT FAILED: a tag no tier names, so ' ...
+        'these points CANNOT RUN\n']);
+    for k = 1:height(audit.unknown)
+        fprintf('    %s: tag "%s", %d point(s) never selected\n', ...
+            audit.unknown.Class(k), audit.unknown.Tag(k), ...
+            audit.unknown.Points(k));
+    end
+    fprintf('    add it to iKnownTags, or retag the tests.\n');
 end
 end
 
@@ -557,6 +734,8 @@ summary.static     = iBlankStatic();
 summary.env        = struct();
 summary.setupErrors = cell(1, 0);
 summary.tags       = string.empty(1, 0);
+summary.tagAudit   = struct('ok', true, 'unknown', table(), ...
+    'counts', table(), 'excluded', 0, 'failed', {cell(1, 0)});
 summary.label      = '';
 summary.green      = false;
 summary.logFile    = '';
@@ -1356,6 +1535,11 @@ end
 
 fprintf('  MANIFEST    : %s\n', iTernary(summary.manifest.ok, 'OK', 'FAILED'));
 fprintf('  STATIC      : %s\n', iTernary(summary.static.ok, 'OK', 'NOT CLEAN'));
+% NAMED IN THE VERDICT BLOCK because it can turn the gate red, and every other
+% condition that can do that is named here.
+fprintf('  TAG AUDIT   : %s\n', iTernary(summary.tagAudit.ok, ...
+    sprintf('OK, %d point(s) not in this tier', summary.tagAudit.excluded), ...
+    'FAILED - a tag no tier names'));
 if summary.green
     fprintf('  GATE        : GREEN\n');
 else
@@ -1429,6 +1613,34 @@ if ~isempty(summary.setupErrors)
         'below still happened; what failed is a step that OBSERVES it.\n']);
     for k = 1:numel(summary.setupErrors)
         fprintf(fid, '  %s\n', summary.setupErrors{k});
+    end
+end
+
+% IN THE LOG, NOT ONLY ON THE CONSOLE. The console scrolls and the log is what
+% a review reads; a count that exists only in the terminal is a count nobody
+% reconciles. This is the table that says what the tier left behind.
+fprintf(fid, '\n--- TAG AUDIT (what this tier judged) ---\n');
+if isempty(summary.tagAudit.counts)
+    fprintf(fid, '  no tags observed\n');
+else
+    t = summary.tagAudit.counts;
+    for k = 1:height(t)
+        fprintf(fid, '  %-12s %5d point(s)  %s\n', t.Tag(k), t.Points(k), ...
+            iTernary(t.Selected(k), 'judged', 'NOT IN THIS TIER'));
+    end
+    fprintf(fid, '  excluded   : %d point(s)\n', summary.tagAudit.excluded);
+end
+for k = 1:numel(summary.tagAudit.failed)
+    fprintf(fid, '  unreadable : %s\n', summary.tagAudit.failed{k});
+end
+if ~summary.tagAudit.ok
+    fprintf(fid, ['  FAILED: a tag no tier names. These points CANNOT RUN ' ...
+        'and the gate is red.\n']);
+    for k = 1:height(summary.tagAudit.unknown)
+        fprintf(fid, '    %s: tag "%s", %d point(s)\n', ...
+            summary.tagAudit.unknown.Class(k), ...
+            summary.tagAudit.unknown.Tag(k), ...
+            summary.tagAudit.unknown.Points(k));
     end
 end
 

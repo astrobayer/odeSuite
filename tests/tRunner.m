@@ -85,10 +85,19 @@ classdef tRunner < matlab.unittest.TestCase
             % the byte-for-byte test that is the level's acceptance gate.
             % Naming the expected set here means the next change to it has to
             % be deliberate.
+            %
+            % AND IT OMITTED A THIRD, "reference", which is in the list below
+            % because the same thing happened again: a class carrying the
+            % external coefficient oracle was written, ran green by hand, and
+            % contributed nothing to the gate. THE LIST IS A TRIPWIRE, NOT A
+            % SECOND AUTHORITY - iKnownTags owns the tags, and the test
+            % immediately below ties this literal to it - but a tripwire is
+            % the point: the set the gate judges should not be able to change
+            % without someone editing a line that says so (decision D-212).
             opt = struct('Tag', string.empty(1, 0), 'Full', false);
             tags = run_gjToolbox('testHook', 'resolveTags', opt);
             tc.verifyEqual(sort(tags), sort(["unit", "property", ...
-                "contract", "precision", "regression"]));
+                "contract", "precision", "regression", "reference"]));
         end
 
         function tPerfIsTheOnlyTagOutsideTheDefault(tc)
@@ -101,6 +110,36 @@ classdef tRunner < matlab.unittest.TestCase
                 struct('Tag', string.empty(1, 0), 'Full', true));
             tc.verifyEqual(setdiff(full, base), "perf");
             tc.verifyEmpty(setdiff(base, full));
+        end
+
+        function tBothTiersAreBuiltFromTheRegistry(tc)
+            % [UNIT] The literal above is a tripwire; THIS is the tie that
+            % stops it becoming a second authority. Both tiers must be exactly
+            % what iKnownTags says they are, so a tag added to the registry
+            % reaches the gate without anyone remembering to edit a list, and
+            % a tag removed from it leaves.
+            reg = run_gjToolbox('testHook', 'knownTags');
+            base = run_gjToolbox('testHook', 'resolveTags', ...
+                struct('Tag', string.empty(1, 0), 'Full', false));
+            full = run_gjToolbox('testHook', 'resolveTags', ...
+                struct('Tag', string.empty(1, 0), 'Full', true));
+            tc.verifyEqual(sort(full), sort(reg.Tag(:).'), ...
+                'Full is every registered tag');
+            tc.verifyEqual(sort(base), sort(reg.Tag(~reg.FullOnly).'), ...
+                'the default is every registered deterministic tag');
+        end
+
+        function tTheRegistrySaysWhyEachTagExists(tc)
+            % [UNIT] A registry of bare names would not survive contact with
+            % the next person deciding where a new test belongs. Every row
+            % carries the sentence that answers that, and an empty one is the
+            % row that will be guessed at.
+            reg = run_gjToolbox('testHook', 'knownTags');
+            tc.verifyGreaterThan(height(reg), 0);
+            tc.verifyTrue(all(strlength(reg.Why) > 0), ...
+                'every registered tag says what it is for');
+            tc.verifyEqual(numel(unique(reg.Tag)), height(reg), ...
+                'and no tag is registered twice');
         end
 
         function tExplicitTagWinsOverFull(tc)
@@ -304,6 +343,84 @@ classdef tRunner < matlab.unittest.TestCase
 
     % =====================================================================
     methods (Test, TestTags = {'contract'})
+
+        function tEveryTagTheTreeUsesIsOneTheGateSelects(tc)
+            % [CONTRACT] THE GUARD THAT WAS MISSING BOTH TIMES. A test point
+            % whose tag no tier names is not skipped and not reported: it is
+            % never selected, and the run prints GREEN over it. That has now
+            % happened twice, and both times the evidence was a test that
+            % passed by hand and contributed nothing.
+            %
+            % This runs over the REAL tests folder, because that is the tree
+            % whose tags matter, and it is the one check that fails the moment
+            % somebody invents a tag.
+            here = fileparts(mfilename('fullpath'));
+            d = dir(fullfile(here, 't*.m'));
+            files = fullfile({d.folder}, {d.name});
+            tags = run_gjToolbox('testHook', 'resolveTags', ...
+                struct('Tag', string.empty(1, 0), 'Full', true));
+            audit = run_gjToolbox('testHook', 'scanTags', files, tags);
+            tc.verifyEmpty(audit.failed, 'every class had to be readable');
+            if ~audit.ok
+                tc.verifyTrue(false, sprintf( ...
+                    'unregistered tag(s): %s', strjoin(compose('%s in %s', ...
+                    audit.unknown.Tag, audit.unknown.Class).', '; ')));
+            end
+            tc.verifyTrue(audit.ok, 'no tag outside iKnownTags');
+            % AND FULL REALLY IS EVERYTHING, which is the claim that makes
+            % "Full is the complete verdict" true rather than customary.
+            tc.verifyEqual(audit.excluded, 0, ...
+                'the Full tier leaves nothing behind');
+        end
+
+        function tAnUnregisteredTagIsNotGreen(tc)
+            % [CONTRACT] The instrument fires. Written as a real class in a
+            % temporary folder rather than a stubbed table, because what is
+            % being tested is that the TAG SURVIVES THE FRAMEWORK - the audit
+            % reads tags from the built suite, so a check that never built one
+            % would be testing the wrong thing.
+            import matlab.unittest.fixtures.TemporaryFolderFixture
+            f = tc.applyFixture(TemporaryFolderFixture);
+            file = fullfile(f.Folder, 'tInventedTag.m');
+            fid = fopen(file, 'w');
+            tc.assertNotEqual(fid, -1);
+            fprintf(fid, '%s\n', ...
+                'classdef tInventedTag < matlab.unittest.TestCase', ...
+                '    methods (Test, TestTags = {''smoke''})', ...
+                '        function tOne(tc), tc.verifyTrue(true); end', ...
+                '        function tTwo(tc), tc.verifyTrue(true); end', ...
+                '    end', ...
+                'end');
+            fclose(fid);
+            tags = run_gjToolbox('testHook', 'resolveTags', ...
+                struct('Tag', string.empty(1, 0), 'Full', true));
+            audit = run_gjToolbox('testHook', 'scanTags', {file}, tags);
+            tc.verifyFalse(audit.ok, 'an unregistered tag is not green');
+            tc.verifyEqual(audit.unknown.Tag, "smoke", 'and it is named');
+            tc.verifyEqual(audit.unknown.Class, "tInventedTag", ...
+                'and so is the class carrying it');
+            tc.verifyEqual(audit.unknown.Points, 2, ...
+                'and how many points would have been lost');
+        end
+
+        function tADeliberateExclusionIsReportedNotJudged(tc)
+            % [CONTRACT] The other half, and the one a reader needs in order
+            % to reconcile a predicted count: leaving "perf" out of the
+            % default tier is a decision, not a defect, so it must be COUNTED
+            % and REPORTED while the gate stays green.
+            here = fileparts(mfilename('fullpath'));
+            d = dir(fullfile(here, 't*.m'));
+            files = fullfile({d.folder}, {d.name});
+            base = run_gjToolbox('testHook', 'resolveTags', ...
+                struct('Tag', string.empty(1, 0), 'Full', false));
+            audit = run_gjToolbox('testHook', 'scanTags', files, base);
+            tc.verifyTrue(audit.ok, 'an excluded tag is still a known tag');
+            tc.verifyGreaterThan(audit.excluded, 0, ...
+                'and the points it leaves out are counted');
+            left = audit.counts.Tag(~audit.counts.Selected);
+            tc.verifyEqual(sort(left(:).'), "perf", ...
+                'and perf is the only thing the default leaves out');
+        end
 
         function tUnknownHookNameIsRejected(tc)
             % [CONTRACT] The documented identifier fires and the message

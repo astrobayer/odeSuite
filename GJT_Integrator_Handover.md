@@ -10135,6 +10135,10 @@ incomplete`, `gate : GREEN`, `CLASSES THAT LOADED (39 of 39)`, `249 file(s)
 verified against docs_src/MANIFEST.txt`; `Full` **899 / 899**,
 `gate : GREEN`, `tFixtures 9/9`, `WARNING INVENTORY: none`.
 
+**GREEN ON CI 2026-09-16 on commit `7895204`, run 35071677995**, default
+tier: `result : 879 / 879 passed, 0 failed, 0 incomplete`, `gate : GREEN`,
+with `TestRepository` **39** and the Python mirror **168** on the static job.
+
 ---
 
 ## 5a.4 Errata found while building L0

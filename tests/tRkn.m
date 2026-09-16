@@ -75,12 +75,17 @@ classdef tRkn < matlab.unittest.TestCase
 %   Generated 2026-09-16 03:05 UTC by Claude (Anthropic).
 
     properties (Constant)
-        Mu = 3.986004418e14;
-        Radius = 6.878e6;
-        R0 = [6.878e6; 0; 0];
-        % AN e = 0.7 ORBIT, the arc the adaptive step exists for.
-        EccA = 24.0e6;
-        Ecc = 0.7;
+        % THE STATES COME FROM tests/+fixtures, NOT FROM HERE (decision
+        % D-209). This class was one of the twenty-one that held its own
+        % copy of Mu, and one of the three that added a copy in the very
+        % session which noticed. The values are identical - that is what
+        % makes the conversion a no-op and every band below still the band
+        % it was measured as.
+        Mu = fixtures.circular().Mu;
+        Radius = fixtures.circular().A;
+        R0 = fixtures.circular().R0;
+        EccA = fixtures.eccentricState().A;
+        Ecc = fixtures.eccentricState().Eccentricity;
     end
 
     methods (TestClassSetup)
@@ -652,8 +657,8 @@ classdef tRkn < matlab.unittest.TestCase
         end
 
         function v0 = velocity()
-            %VELOCITY The circular speed at tRkn.R0.
-            v0 = [0; sqrt(tRkn.Mu / tRkn.Radius); 0];
+            %VELOCITY The circular speed at tRkn.R0, from the fixture.
+            v0 = fixtures.circular().V0;
         end
 
         function sol = circular(tspan, h, varargin)
@@ -668,10 +673,10 @@ classdef tRkn < matlab.unittest.TestCase
 
         function [r0, v0, period] = eccentricState()
             %ECCENTRICSTATE Perigee state and period of the e = 0.7 orbit.
-            rp = tRkn.EccA * (1 - tRkn.Ecc);
-            r0 = [rp; 0; 0];
-            v0 = [0; sqrt(tRkn.Mu * (1 + tRkn.Ecc) / rp); 0];
-            period = 2 * pi * sqrt(tRkn.EccA ^ 3 / tRkn.Mu);
+            s = fixtures.eccentricState();
+            r0 = s.R0;
+            v0 = s.V0;
+            period = s.Period;
         end
 
         function period = periodOf()

@@ -56,9 +56,10 @@ classdef tMcpi < matlab.unittest.TestCase
 %   Generated 2026-09-16 05:40 UTC by Claude (Anthropic).
 
     properties (Constant)
-        Mu = 3.986004418e14;
-        A = 6.878e6;
-        R0 = [6.878e6; 0; 0];
+        % FROM tests/+fixtures, not a fourth copy (decision D-209).
+        Mu = fixtures.circular().Mu;
+        A = fixtures.circular().A;
+        R0 = fixtures.circular().R0;
     end
 
     methods (TestClassSetup)
@@ -348,13 +349,13 @@ classdef tMcpi < matlab.unittest.TestCase
         end
 
         function v0 = velocity()
-            %VELOCITY The circular speed at tMcpi.R0.
-            v0 = [0; sqrt(tMcpi.Mu / tMcpi.A); 0];
+            %VELOCITY The circular speed at tMcpi.R0, from the fixture.
+            v0 = fixtures.circular().V0;
         end
 
         function p = period()
-            %PERIOD The circular orbital period, s.
-            p = 2 * pi * sqrt(tMcpi.A ^ 3 / tMcpi.Mu);
+            %PERIOD The circular orbital period, s, from the fixture.
+            p = fixtures.circular().Period;
         end
 
         function sol = arc(span, segment, N)

@@ -9957,6 +9957,188 @@ than recorded: substitutability over the four in `tAlternatives`, the
 symplecticity in `tIrkGauss` (D-203), and the crossovers in the table above,
 measured through `gjToolbox.workPrecision`. What L8 owes now is nothing.
 
+
+---
+
+## 5a.3ad L9.1, THE SHARED FIXTURES AND THE TOLERANCE REGISTRY, D-209
+## *(2026-09-16)*
+
+*L9.1 is the first component of L9 and every other one consumes it, so it
+goes first. D-209 is written before the code, and it carries one ruling the
+owner approved in advance and one discovery that changes what the component
+can mean.*
+
+**D-209 THE FIXTURES ARE EXTRACTED FROM WHAT IS ALREADY DUPLICATED, THE
+CANONICAL INCLINED STATE IS NEW AND DOES NOT REPLACE IT, AND THE TOLERANCE
+REGISTRY HOLDS WHAT IS SHARED RATHER THAN EVERYTHING.**
+
+*The duplication, measured on the merged tree.* **21 test files define their
+own `Mu = 3.986004418e14`** and **17 their own `R0 = [6.878e6; 0; 0]`**.
+Three of those classes were added in this session's own rounds, which is
+precisely the drift L9.1's "so no test hard-codes an orbit again" exists to
+stop.
+
+**1. `fixtures.leoState()` IS A DIFFERENT ORBIT FROM THE ONE THE SUITE USES,
+AND THAT IS THE DISCOVERY.** L9.1 specifies it as `a = 6878 km, i = 89 deg,
+e = 0.001` - a GRACE-like inclined, slightly eccentric orbit. Every existing
+test uses a CIRCULAR EQUATORIAL state: `r0 = [6.878e6; 0; 0]`,
+`v0 = [0; sqrt(mu/a); 0]`. **They are not the same problem, so
+`fixtures.leoState` cannot be a drop-in replacement for the duplicated
+constants** - substituting it would change the problem every measured band in
+the suite was measured against, and dozens of tolerances would have to be
+re-derived to keep tests passing. That is not consolidation, it is a rewrite
+wearing its clothes.
+
+So the package carries BOTH, and says which is which:
+- **`fixtures.circular()`** - the circular equatorial state the suite already
+  uses, extracted unchanged so that 21 copies become one. **No number
+  changes**, which is what makes the change verifiable: the gate must return
+  the same counts and the same green.
+- **`fixtures.leoState()`** - the canonical inclined state L9.1 asks for, for
+  L9.2 to L9.6 and everything after. It is NEW work rather than a
+  replacement, and nothing is migrated onto it in this round.
+
+**2. THE CONVERSION IS INCREMENTAL, AND ONLY THIS ROUND'S OWN CLASSES MOVE.**
+`tRkn`, `tMcpi` and `tAlternatives` - the three this session wrote - are
+converted, which proves the fixtures work in situ and pays back the drift
+this session caused. The other eighteen are a separate round: a
+twenty-one-file mechanical edit landing in the same pull request as brand-new
+fixture code would be one diff nobody can review as two things.
+
+**3. THE EXISTING HELPERS ARE WRAPPED, NOT REWRITTEN.**
+`tests/mockDynamicsSource.m` (214 lines, used by nine classes),
+`mockDynamicsLog.m`, `callCounter.m`, `bucketDynamicsSource.m` and
+`nativeJ2Source.m` stay where they are and keep their names;
+`fixtures.mockDynamics()` RETURNS one built from `mockDynamicsSource`. **A
+second mock would be worse than none**, because the next reader could not
+tell which is authoritative - and the classes are referenced by name from
+nine files, so moving them buys churn and no clarity.
+
+**4. THE TOLERANCE REGISTRY HOLDS WHAT IS SHARED, NOT EVERYTHING - APPROVED
+BY THE OWNER ON 2026-09-16.** L9.1's words are "no bare magic numbers
+anywhere in the suite". Taken literally that is about three hundred edits
+across forty files, and it would make the suite WORSE in a specific way:
+most of those literals already carry their origin in a comment on the line
+above - "measured 1.22e-16, asserted at 1e-15 with a margin of eight" - and
+moving the number into a registry puts the number and its justification in
+different files. **The rule's purpose is that a tolerance carries its origin,
+and a comment beside the assertion serves that better than an indirection.**
+
+So `fixtures.tolerance(name)` holds a tolerance that encodes a fact SHARED
+between classes, because those are one fact and must not drift apart:
+
+| name | value | origin |
+|---|---|---|
+| `keplerOracle` | 1e-8 m | `gjToolbox.workPrecision`'s own help: on a 7e6 m orbit an error below this is at `referenceKepler`'s floor, not the integrator's |
+| `keplerAnomaly` | 1e-14 | `gjToolbox.referenceKepler`'s documented default `Tol` on the universal anomaly |
+| `fdGradient` | 1e-8 | `gjToolbox.Dynamics`'s fallback warning: central differences reach about this, which caps any Phi built from them |
+| `correctorFloor` | 8*eps | `gjToolbox.Options`'s documented `CorrectorTol` default, the convergence floor every kernel iterates to |
+| `leoRoundoff` | 1.6e-9 m | `eps * 6.878e6`, the last-bit resolution of a position on this orbit - below it a difference is arithmetic, not integration |
+
+**A band measured once, for one assertion, stays beside that assertion.** The
+deviation from the component text is recorded here rather than the item being
+quietly half-done.
+
+*How it will be shown to work.* `tests/tFixtures.m`:
+- [UNIT] every fixture returns what its help documents, including that
+  `circular()` returns EXACTLY the constants the converted classes used to
+  hard-code - which is what makes the conversion a no-op rather than a hope;
+- [UNIT] `leoState()` really is inclined and eccentric, so the two states
+  cannot be confused for one another;
+- [CONTRACT] the mock records a known call sequence;
+- [CONTRACT] every `tolerance` name resolves, an unknown one is refused by
+  name, and the registry's values match the sources the table above cites.
+
+
+**D-210 L9.1 AS BUILT, AND THE INJECTION THAT PROVED WHY ONE OF ITS TESTS HAS
+TO EXIST, WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
+
+*Built.* `tests/+fixtures/` with seven fixtures - `circular`, `leoState`,
+`eccentricState`, `oscillator`, `polynomial`, `mockDynamics`,
+`discontinuous` - and `tolerance`, the registry. `tests/tFixtures.m`, nine
+tests. `tRkn`, `tMcpi` and `tAlternatives` converted, and their counts are
+unchanged at 23, 10 and 5, which is what makes the conversion a no-op rather
+than a hope.
+
+*Measured while building.*
+- `fixtures.polynomial(4)` integrates to **exactly zero** error under an
+  order-8 kernel over [0, 10] at `h = 1`. Exactness is exact.
+- `fixtures.discontinuous` does both of its jobs: DECLARED, the plan honours
+  one breakpoint and the monitor flags nothing; UNDECLARED, the monitor
+  flags once, **at exactly 1800 s**, the offset the jump was put at.
+- `fixtures.mockDynamics`'s log and `Diagnostics.ForceEvals` agree on the
+  evaluation count - two counters on opposite sides of the adapter, which is
+  what makes either one evidence.
+
+**THE INJECTION IS THE INTERESTING PART, AND IT JUSTIFIES A TEST THAT LOOKS
+REDUNDANT.** `tFixtures.tCircularIsExactlyWhatTheSuiteHardCoded` asserts that
+the fixture returns the literal constants twenty-one classes used to hold,
+which reads like testing that a constant is a constant. Moving the fixture's
+orbit radius by **1 km** - 6.878e6 to 6.879e6, one part in 6878 - gives:
+
+| class | failed |
+|---|---|
+| `tFixtures` | **2 of 9** |
+| `tAlternatives` | 1 of 5 |
+| `tRkn` | **0 of 23** |
+| `tMcpi` | **0 of 10** |
+
+**The two converted classes with the most numerical assertions in the suite
+do not notice that their orbit moved a kilometre**, because every band in
+them has a margin and a slightly different orbit is still an orbit. So a
+wrong fixture would not fail: it would quietly make thirty-three tests
+measure a problem nobody chose, and all of them would pass. That is the
+failure mode a fixture has that a function does not, and the exact-constants
+test is the only thing standing in front of it.
+
+**AND THE FIRST GATE RUN WAS NOT GREEN, FOR A REASON THE DIAGNOSIS ORDER
+FOUND AT ITS FIRST STEP.** `878 / 879`, with
+`tMcpi.tTheDenseOutputIsTheExpansionAndOutputTimesReadIt` reporting a dense
+position 75.8 m out against a 1e-6 m band - while `tMcpi` passed 10 of 10 on
+its own. Configuration before criterion before code: a test class reads the
+fixture into `properties (Constant)`, MATLAB evaluates those ONCE at class
+load and caches them for the session, and the session still held the values
+from the 1 km injection above. A cached `R0` beside a freshly called
+`velocity()` describes an orbit that is not circular, and the dense output
+disagrees with the closed form by about that much. `clear classes`, same
+tree, and it returns **879 / 879, GREEN**.
+
+**It was session state, and it is ALSO a fragility this round introduced**,
+so it is documented rather than filed as a nuisance: before L9.1 those
+constants were literals and no cache could be stale.
+`fixtures.circular`'s LIMITATIONS now says that editing a fixture needs
+`clear classes`, that the symptom is one test failing in a full run and
+passing alone, and that CI never sees it because every job starts a fresh
+MATLAB.
+
+*Static, on Tier A:* `buildtool check` 3 of 3, which includes the help
+conformance scan over the new `tests/+fixtures` folder.
+
+**Predicted before the gate:** `870 + 9 =` **879** default and `890 + 9 =`
+**899** `Full` - `tFixtures`' five unit and four contract tests, none of them
+`perf`. **39 of 39** classes, one more; `TestRepository` **39** and the
+mirror suite **168**, both unchanged.
+
+**AND THE FILE COUNT WAS PREDICTED WRONG, BY ONE, WHICH IS RECORDED RATHER
+THAN QUIETLY CORRECTED.** The prediction said **248**, "eight more - seven
+fixtures and the test class". The manifest returned **249**: there are EIGHT
+fixtures, not seven - `circular`, `discontinuous`, `eccentricState`,
+`leoState`, `mockDynamics`, `oscillator`, `polynomial` and `tolerance` - and
+the miscount was in the prediction, not in the tree. A missed count is a
+finding even when the gate is green (rule S5), and the discipline it
+enforces is exactly this: the number had to be written down before the run
+for the mistake to be visible at all.
+
+**GREEN ON BOTH LOCAL TIER-A TIERS 2026-09-16, BOTH RECONCILED WITH THE TEST
+COUNTS PREDICTED.** default `result : 879 / 879 passed, 0 failed, 0
+incomplete`, `gate : GREEN`, `CLASSES THAT LOADED (39 of 39)`, `249 file(s)
+verified against docs_src/MANIFEST.txt`; `Full` **899 / 899**,
+`gate : GREEN`, `tFixtures 9/9`, `WARNING INVENTORY: none`.
+
+**GREEN ON CI 2026-09-16 on commit `7895204`, run 35071677995**, default
+tier: `result : 879 / 879 passed, 0 failed, 0 incomplete`, `gate : GREEN`,
+with `TestRepository` **39** and the Python mirror **168** on the static job.
+
 ---
 
 ## 5a.4 Errata found while building L0

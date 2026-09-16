@@ -71,9 +71,10 @@ classdef tAlternatives < matlab.unittest.TestCase
 %   Generated 2026-09-16 06:40 UTC by Claude (Anthropic).
 
     properties (Constant)
-        Mu = 3.986004418e14;
-        A = 6.878e6;
-        R0 = [6.878e6; 0; 0];
+        % FROM tests/+fixtures (decision D-209).
+        Mu = fixtures.circular().Mu;
+        A = fixtures.circular().A;
+        R0 = fixtures.circular().R0;
     end
 
     methods (TestClassSetup)
@@ -243,8 +244,8 @@ classdef tAlternatives < matlab.unittest.TestCase
     methods (Static)
 
         function v0 = velocity()
-            %VELOCITY The circular speed at tAlternatives.R0.
-            v0 = [0; sqrt(tAlternatives.Mu / tAlternatives.A); 0];
+            %VELOCITY The circular speed at R0, from the fixture.
+            v0 = fixtures.circular().V0;
         end
 
         function runs = substitutable()

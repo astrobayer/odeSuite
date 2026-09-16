@@ -9693,6 +9693,48 @@ are green; what L8 still owes is its GATE - drop-in substitutability asserted
 across the five, and the crossovers collected in one place. L8.1's crossover
 is in D-201 and L8.4's in this entry.
 
+
+**D-206 THE perf TAG IS A BLIND SPOT OF THE DEFAULT GATE, AND THE SWEEP FOUND
+A SECOND CLAIM SITTING IN IT.**
+
+*D-205 found the pattern; this is what looking for more of it turned up.*
+`run_gjToolbox` runs `unit property contract precision regression` by
+default and `perf` only under `Full`, which is right - `perf` is the one
+machine-dependent tag and a busy desktop must not turn a pull request red.
+**The consequence is that a claim asserted only by a `[PERF]` test is not
+checked on any pull request**, and two such claims existed.
+
+*The sweep.* All 19 `[PERF]` tests were listed and read. Most assert cost
+and nothing else, which is what the tag is for. **One asserted a mechanism:**
+`tRkn.tTheCostPerAcceptedStepIsSeventeen`, which is the only thing standing
+behind D-200 rule 5 - that stage 1 sits at `c = 0` and IS the acceleration
+at the node the step starts from, so it is cached and re-used rather than
+re-evaluated.
+
+*Measured, on the merged code.* With the cached stage not re-used - an 18th
+evaluation per step for a number already in hand - **0 of the 20 default-tier
+tests of `tRkn` fail, and 1 of the 22 with `perf` included.** The defect was
+therefore invisible to every CI run on a pull request since #54 merged.
+
+*The rule.* **A `[PERF]` test may assert what something COSTS. It may not be
+the only thing asserting what something DOES.** Where a cost is the
+observable of a mechanism, the mechanism gets its own default-tier test and
+the perf one keeps the ratio. `tRkn.tTheCachedFirstStageIsActuallyReused` is
+that test; it fails 1 of 21 on the injection and 0 on the healthy tree.
+`tMcpi.tTheIterationCountIsWhatTheOrderingBuys` is the same repair for the
+same reason, one round earlier.
+
+*The count.* One test added, in the default tier: `863 + 1 =` **864**
+default and `882 + 1 =` **883** `Full`. Green on the local default tier at
+`result : 864 / 864 passed, 0 failed, 0 incomplete`, `gate : GREEN`.
+
+*The other seventeen were read and left alone*, because each asserts a
+genuine cost: a cache being worth having, an amortised counter, a batch
+overhead, a MEX ceiling, an interpreter overhead per step. The two
+integrator-cost tests that remain - `tIrkGauss`'s documented multiple and
+`tMcpi`'s serial factor - are ratios against another integrator, which is a
+statement about cost and not about mechanism.
+
 ---
 
 ## 5a.4 Errata found while building L0

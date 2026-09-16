@@ -1,12 +1,25 @@
 function [sol, dense] = altMcpi(dyn, tspan, r0, v0, N, opt)
 %ALTMCPI Modified Chebyshev-Picard iteration. THE PARALLELISABLE ONE.
-%   IT COSTS ABOUT TWELVE TIMES WHAT GAUSS-JACKSON COSTS, IN SERIAL, AND
-%   THAT IS SAID FIRST. Measured on a circular LEO orbit over one period:
-%   2231 force evaluations at N = 96 against gjToolbox.propagate's 190 at
-%   h = 60 s, a factor of 11.7, for a position error of 4.8e-09 m. Use
-%   gjToolbox.propagate unless you have many workers and an expensive force
-%   model - that is the only situation in which this method wins, and it
-%   wins on WALL CLOCK, never on evaluations.
+%   IT COSTS SEVERAL TIMES WHAT GAUSS-JACKSON COSTS, IN SERIAL, AND THAT IS
+%   SAID FIRST. Use gjToolbox.propagate unless you have many workers and an
+%   expensive force model - that is the only situation in which this method
+%   wins, and it wins on WALL CLOCK, never on evaluations.
+%
+%   TWO RATIOS ARE MEASURED AND THEY ANSWER DIFFERENT QUESTIONS, so both are
+%   given rather than whichever is more convenient (decision D-208).
+%     AT EQUAL ACCURACY, which is the work-precision question and the one a
+%     caller choosing an integrator is asking: 2.6x. Over one circular LEO
+%     day, the force evaluations to reach 1e-5 m are 8772 here against
+%     gjToolbox.propagate's 3313, from gjToolbox.workPrecision driving both
+%     through one budget.
+%     AT FIXED SETTINGS, which is what a caller who has already chosen the
+%     settings will see: 8.6x over that same day at N = 32 and 1350 s
+%     segments against GJ-8 at h = 60 s - 25409 evaluations against 2958 -
+%     but at 3.3x the accuracy, 5.7e-06 m against 1.9e-05 m. A single pair
+%     of configurations is not a work-precision comparison, and quoting one
+%     as though it were overstates this method's cost by about three.
+%     The component text's "5-15x MORE force evaluations" is a claim of the
+%     second kind.
 %
 %   WHY IT EXISTS ANYWAY. It is the ONLY formulation in this toolbox whose
 %   force evaluations inside a single arc are independent of each other. A
@@ -56,10 +69,15 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, N, opt)
 %   OPTIONS
 %     READ      Step - as the SEGMENT length, see ALGORITHM - Epoch,
 %               CorrectorTol, Parallel = "nodes", OutputSelection,
-%               OutputTimes, OutputFcn, MaxForceEvals.
+%               OutputTimes, OutputFcn, MaxForceEvals, and Order, which
+%               names the INTERPOLATION STENCIL gjToolbox.Solution.eval will
+%               use and has nothing to do with the Chebyshev degree N
+%               (decision D-207). Putting N there instead made eval fail on
+%               a default run, because eval builds the Gauss-Jackson node
+%               interpolant and no such stencil exists above order 14.
 %     REFUSED   Events, every Variational mode, Startup = "seeded", an Encke
 %               reference, a dynamics bound natively. Each errors.
-%     NOT READ  Order, CorrectorIters, MaxCorrectorIters, EstimateError,
+%     NOT READ  CorrectorIters, MaxCorrectorIters, EstimateError,
 %               SmoothnessMonitor, RelTol, AbsTol, Verbose. A Picard
 %               iteration has no predictor, no corrector count and no
 %               embedded estimate, and nothing in this toolbox prints from
@@ -548,6 +566,21 @@ seg = min(max(seg, 1), numel(T) - 1);
 end
 
 % =========================================================================
+function stencil = iStencil(opts)
+%ISTENCIL What gjToolbox.Solution.eval WILL INTERPOLATE WITH, not what this
+%   method integrated with (decision D-207).
+%   THE CHEBYSHEV DEGREE DOES NOT BELONG HERE and putting it here was a
+%   defect: eval builds the Gauss-Jackson node interpolant from this struct
+%   and refuses above order 14, so a default degree of 32 made eval fail on
+%   an ordinary run. A degree and a stencil order are not the same quantity
+%   in any units. The degree travels in Sums.Degree and
+%   Diagnostics.Picard.Degree, where it is read as what it is.
+C = gjToolbox.coeffTables(opts.Order);
+stencil = struct('Order', C.order, 'M', C.M, 'Nodes', C.nodes, ...
+    'Source', "gjToolbox.coeffData");
+end
+
+% =========================================================================
 function sol = iAssemble(plan, history, diagnostics, T, opts, dyn, n)
 %IASSEMBLE The same Solution gjToolbox.propagate builds, MARKED.
 map = plan.ColumnMap;
@@ -576,7 +609,8 @@ end
 % continuation needs is the final state and the degree, which is a fresh
 % call. gjToolbox.Solution.restart refuses it for that reason.
 sums = struct('Formulation', "picard", 'Node', history.Steps, ...
-    'Degree', T.N, 'R', history.R(:, end), 'V', history.V(:, end));
+    'Degree', T.N, 'Order', T.N, 'Source', "gjToolbox.mcpiTables", ...
+    'R', history.R(:, end), 'V', history.V(:, end));
 
 sol = gjToolbox.Solution(struct( ...
     'Grid', plan.Grid, ...
@@ -589,8 +623,7 @@ sol = gjToolbox.Solution(struct( ...
     'Yv', Yv, ...
     'Columns', map, ...
     'Sums', sums, ...
-    'Coefficients', struct('Order', T.N, 'M', T.N + 1, ...
-        'Nodes', T.nodes, 'Source', "gjToolbox.mcpiTables"), ...
+    'Coefficients', iStencil(opts), ...
     'Options', opts, ...
     'Plan', plan, ...
     'Dynamics', dyn.snapshot(), ...

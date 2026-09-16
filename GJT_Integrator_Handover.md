@@ -8069,7 +8069,11 @@ measured.
   Gauss-Legendre has no embedded pair; the two bands move to what Tier A
   measures.)*
 - **L8.4** `altMcpi`, including `Parallel = "nodes"`, which `Options` does not
-  accept today.
+  accept today. *(Designed by D-204, 5a.3ab: the Picard operator is built at
+  run time rather than shipped, because the reason R2 ships constants - a
+  condition number of 2.2e12 - does not transfer to a product of closed
+  forms measured at 1e4; the segment is one grid step; the 5-15x cost claim
+  is confirmed by measurement at 11.7x.)*
 - **L8 gate** - drop-in substitutability and crossovers measured.
 - **L9** - all six components: fixtures and the tolerance registry, coefficient
   properties, contracts (identifiers both ways, shapes at m = 1 and 13,
@@ -9491,6 +9495,119 @@ PREDICTION.** default `result : 854 / 854 passed, 0 failed, 0 incomplete`,
 (`TestKeplerOracle.test_round_trip`, green on CI's Linux runner) and nothing
 else. The reference page for the changed help was regenerated and the gate
 re-run after it, because the pages are in the manifest.
+
+
+---
+
+## 5a.3ab L8.4, MODIFIED CHEBYSHEV-PICARD ITERATION, D-204
+## *(2026-09-16)*
+
+*L8.4 is the last component of L8 and the last undelivered function of the
+toolbox. D-204 is written before the code, and every number in it was
+measured in a prototype first.*
+
+**D-204 THE PICARD OPERATOR IS BUILT AT RUN TIME AND NOT SHIPPED, THE SEGMENT
+IS ONE GRID STEP, AND THE COST IS REPORTED AS MEASURED RATHER THAN SOLD.**
+
+*The method.* On a segment mapped to `tau` in [-1, 1] with `w = T/2`, sample
+at the `N+1` Chebyshev-Gauss-Lobatto nodes and iterate the Picard operator:
+
+    V(k+1) = v0 + w * P * a(t, R(k), V(k))
+    R(k+1) = r0 + w * P * V(k+1)
+
+where `P` maps the nodal values of a function to the nodal values of its
+integral from `-1`. Every force evaluation inside one iteration depends only
+on the PREVIOUS iterate, which is the whole reason this component exists: it
+is the only way to parallelise a single arc.
+
+**1. THE OPERATORS ARE BUILT AT RUN TIME, AND THAT IS A DEPARTURE FROM R2
+WITH A MEASURED REASON.** Rule R2 ships `coeffData` as constants because
+v1.8 solved the monomial system on every call at condition numbers reaching
+**2.2e12**. That reason does not transfer. `P = Tx * S * Ca` is a product of
+three closed forms - a cosine table, a bidiagonal integration recurrence, and
+the discrete Chebyshev transform whose inverse the CGL points give in closed
+form - so nothing is solved, nothing is inverted, and there is no
+conditioning to lose. Measured in the prototype:
+
+| N | worst residual, every monomial to degree N-1 | cond(P) |
+|---|---|---|
+| 8 | 4.441e-16 | 7.220e+01 |
+| 16 | 3.331e-16 | 2.680e+02 |
+| 32 | 3.886e-16 | 1.042e+03 |
+| 64 | 4.441e-16 | 4.122e+03 |
+| 96 | 6.661e-16 | 9.242e+03 |
+
+**Eight orders better conditioned than the thing R2 was written about**, and
+exact to roundoff. So `gjToolbox.mcpiTables(N)` builds them, no data file
+ships, and `tools/python/mcpi_reference.py` is the mirror that verifies the
+construction rather than a generator that emits a table.
+
+**2. THE ORACLE IS EXACTNESS ON POLYNOMIALS, and it has already earned its
+place.** `P` applied to the nodal values of `tau^m` must equal the nodal
+values of `(tau^(m+1) - (-1)^(m+1))/(m+1)` for every `m` up to `N-1`. The
+FIRST prototype of the transform applied the end-point weights twice to one
+index and never to the other - a defect no eye would catch in a cosine
+table - and the check reported a residual of **1.9 instead of 3e-16** on the
+first run. The same oracle is what the shipped tests assert.
+
+**3. ONE SEGMENT PER GRID STEP, so `opts.Step` IS the segment length.** The
+integrator reports at grid nodes like every other, which is what keeps the
+`Solution` substitutable for reading; a caller who wants long Picard segments
+asks for a coarse `Step`, exactly as `gjToolbox.altRkn1210` documents for its
+reporting step. A declared breakpoint is a grid node and therefore a segment
+boundary, so it is ACCEPTED and costs nothing, as in D-200 rule 11.
+
+**4. `N` IS AN ARGUMENT, NOT AN OPTION**, in the fifth position with the
+options sixth - `gjToolbox.altMcpi(dyn, tspan, r0, v0, N, opts)` - for the
+reason D-98 item 1 gives for `altIrkGauss`'s stage count: `opts.Order` indexes
+a stencil of integer nodes and cannot also index a Chebyshev node count. The
+swapped call is refused by name.
+
+**5. THE DENSE OUTPUT IS THE CHEBYSHEV EXPANSION**, returned as a second
+output and read by `OutputTimes` (D-190), exactly as `altIrkGauss` returns its
+collocation polynomial. It is the one place this method is genuinely better
+than everything else here, and it costs nothing extra because the expansion
+is what the iteration already converged.
+
+**6. `Parallel = "nodes"` IS ADDED TO `Options`**, which accepts only "off"
+and "batch" today. It parallelises the force evaluations WITHIN one
+iteration, never across iterations or segments, and it is refused with a
+named identifier when no pool is available rather than silently running
+serially - `gjToolbox.propagateBatch` already sets that precedent with
+`gjToolbox:propagateBatch:noPool`.
+
+**7. THE COST IS REPORTED AS MEASURED. IT IS NOT COMPETITIVE IN SERIAL AND
+THE HELP WILL SAY SO IN THE FIRST PARAGRAPH.** Measured in the prototype on a
+circular LEO orbit, against the exact solution:
+
+| segment | N | iterations | force evaluations | position error |
+|---|---|---|---|---|
+| 1/8 period | 24 | 9 | 225 | 1.317e-09 m |
+| 1/4 period | 32 | 12 | 396 | 1.865e-09 m |
+| 1/2 period | 64 | 16 | 1040 | 4.077e-09 m |
+| one period | 96 | 23 | 2231 | 4.775e-09 m |
+
+Gauss-Jackson over the same full period at `h = 60` s costs **190**
+evaluations. **2231 against 190 is 11.7x**, which lands inside the component
+text's own "5-15x MORE force evaluations" and is the number the help and the
+Alternatives page will carry. Its value is wall-clock with many workers and
+an expensive model, and nothing here will claim otherwise.
+
+**8. Refused by name:** `Events`, every `Variational` mode, an Encke
+reference, `Startup = "seeded"`, and a natively bound dynamics. Picard
+non-convergence is an error with its own identifier, never an unconverged
+iterate returned as a trajectory (rule R4).
+
+*How it will be shown to work.* `tests/tMcpi.m`, with L8.4's three test
+classes and the operator tests the mirror shares:
+- [PROPERTY] the operator is exact on every monomial to degree `N-1`, swept
+  over the supported `N`, and agreement with `gjToolbox.propagate` to 1e-9
+  relative on a one-day Kepler arc;
+- [CONTRACT] the drop-in substitutability L9.3 will assert, `N` as an
+  argument and the swapped call refused, every refusal, and the dense output
+  answering `OutputTimes`;
+- [PERF] force evaluations against GJ8 with the crossover reported and NOT
+  oversold, and the parallel path exercised where a pool exists.
 
 ---
 

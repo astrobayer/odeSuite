@@ -215,6 +215,11 @@ classdef tSolution < matlab.unittest.TestCase
             %   (D-178). Each handled "final" in its own copy of the same
             %   lines and stored "nodes" as "all", and none reached an index
             %   vector at all.
+            %
+            %   EVERY MEANS EVERY, AND THE LIST IS THE CLAIM. A fourth
+            %   integrator arrived with L8.1 and this list said "every
+            %   integrator" while naming three, which is how a shared rule
+            %   quietly stops being shared (decision D-201).
             two = gjToolbox.referenceTwoBody();
             v0 = tSolution.velocity();
             runs = {
@@ -224,6 +229,8 @@ classdef tSolution < matlab.unittest.TestCase
                     tSolution.R0, v0, opts)
                 @(opts) gjToolbox.altIrkGauss(two, [0 600], tSolution.R0, ...
                     v0, 4, opts)
+                @(opts) gjToolbox.altRkn1210(two, [0 600], tSolution.R0, ...
+                    v0, opts)
                 };
             for c = 1:numel(runs)
                 what = func2str(runs{c});

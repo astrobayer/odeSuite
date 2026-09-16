@@ -76,7 +76,7 @@ d802cc2d23a8  07087-1278942201     351  tests/tIrkTables.m
 8575e7ee5130  15829-1413742013     308  tests/tReseed.m
 43945e23f552  22535-1134885360     669  tests/tRkn.m
 0c1946ef5315  32572-1382225858     500  tests/tRunner.m
-ab231afa7cfd  40751-0225253097     471  tests/tSolution.m
+1bc12e55ef90  02498-0882774223     478  tests/tSolution.m
 32f539a59d45  35205-1880038861     329  tests/tStartup.m
 46554c90594b  24689-1503345990     538  tests/tStep.m
 dad2627443dc  12829-0189878900     638  tests/tStormerCowell.m

@@ -9394,6 +9394,104 @@ tightening is the discharge D-98 named.
 - [CONTRACT] `"params"` and `"stm+params"` still refused by name, and the
   columns' cost measured against the analytic-gradient claim in item 2.
 
+
+**D-203 WHAT WAS BUILT, AND THE CORRECTION THE FAULT INJECTIONS FORCED TO
+D-202 ITSELF, WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
+
+*Built.*
+- **`gjToolbox.altIrkGauss` carries `Variational = "stm"`**, exactly as D-202
+  specifies: the variational stage system is the exact linearisation about
+  the converged stages, solved to `opts.CorrectorTol` by an iteration
+  preconditioned by the `M` already factorised for the trajectory, with the
+  stage Jacobians taken in the closing sweep. `iAdvancePhi` and `iCondPhi`
+  are the new locals; `gjToolbox:altIrkGauss:variational` is the new
+  identifier.
+- **The cost claim is exact, not approximate.** Measured on two-body,
+  2400 s, with and without the columns: **441, 641, 841, 1041, 1241, 1441,
+  1641 evaluations at `s = 2..8` - identical to the digit in both runs.**
+  The test asserts integer equality rather than a ratio.
+- **`tests/tIrkGauss.m` gains three tests** and tightens two bands.
+
+*Measured on Tier A, and these are what the tests assert against.*
+
+| | measured | asserted |
+|---|---|---|
+| two-body Phi against the summed kernel, 2400 s | 8.7e-12 relative | 1e-9 |
+| normalised symplectic defect, s = 2..8 | 4.2e-23 to 1.7e-19 | 1e-18 |
+| \|det(Phi) - 1\|, two-body, s = 2..8 | up to 1.19e-14 | 1e-13 |
+| oscillator defect, s = 2,4,6,8 x h = 0.1, 0.5 | 0 to 2.220e-16 | 1e-15 |
+| one step, s = 4, h = 0.05 | 1.22e-16 relative | 1e-15 |
+| Phi blocks over one step | see below | 0.02 and 1e-3 |
+
+**THE SYMPLECTIC DEFECT HAD TO BE NORMALISED, AND THAT IS RULE R6 IN ONE
+LINE.** `|Phi' J Phi - J|` is a difference of products of `Phi`'s entries, so
+its scale is `|Phi|^2` - and `Phi`'s position-velocity block grows like the
+arc length. Measured over 600, 1200, 2400 and 5400 s the ABSOLUTE defect runs
+5.7e-14, 5.7e-13, 3.6e-12, 1.1e-11 while the NORMALISED one is flat at
+1.2e-19, 2.4e-19, 8.7e-20, 4.0e-20. **The 1e-14 the component text asks for is
+therefore a claim about how long the arc is**, and a 600 s arc already misses
+it at 5.7e-14 while being symplectic to 1.2e-19. The test asserts the
+normalised quantity and the help says why.
+
+**Fault-injected, one mechanism at a time**, each file restored and compared
+byte for byte afterwards (all four restorations verified identical):
+
+| injection | caught by |
+|---|---|
+| `oneshot` - the right stage Jacobians, iteration stopped after one pass | the two-body defect (6.9e-10 normalised) AND the kernel comparison (3.9e-4) |
+| `nodejac` - **D-96's sketch implemented exactly**, the columns solved against the NODE Jacobian | the kernel comparison alone, at **39 per cent** |
+| `rows` - Phi's position and velocity ROW blocks swapped on the way out | the kernel comparison (4.5e6) and, after it was written, the layout test |
+
+**AND THE FIRST INJECTION CORRECTS D-202's OWN CLAIM.** D-202 said the
+two-body symplecticity test "is the only one of the two that can see this
+decision". **It is not, and the injection proves it: `nodejac` passes the
+two-body symplecticity test.** The reason is worth keeping. Freezing the
+Jacobian at the node does not produce a non-symplectic map - it produces the
+exact Gauss-collocation map of the LINEAR system `y' = J_node y`, and that
+system is Hamiltonian whenever `Gr` is symmetric and `Gv = 0`, which two-body
+is. A Gauss method is symplectic for every Hamiltonian system, so the wrong
+`Phi` is symplectic too. **It is symplectic for the wrong problem.**
+
+So the correction: **symplecticity pins down the FORM of `Phi`, never WHICH
+system it linearises.** What pins the system down is agreement with an
+integrator that reaches `Phi` by a different route, and that is why
+`tPhiMatchesTheSummedKernels` is the load-bearing test of this round rather
+than the one D-96 asked for. The two-body defect test still earns its place -
+it catches an unconverged solve, which the comparison also catches but less
+sharply - and the oscillator one still cannot see either, for D-202's reason.
+
+**A THIRD TEST WAS WRITTEN BECAUSE THE SECOND INJECTION EXPOSED A GAP.**
+`rows` was caught only by the comparison, which means the column layout
+rested entirely on another integrator being right. It also slips past the
+symplecticity test for a reason worth recording: `stm(t1, t2)` returns
+`Phi(t2) / Phi(t1)`, so swapping the row blocks returns `P Phi P` rather than
+`P Phi`, and since `P J P = -J` the conjugation maps `J` to `-J` twice and
+cancels - `P Phi P` is symplectic whenever `Phi` is.
+`tThePhiBlocksAreWhereTheLayoutSaysTheyAre` closes it using only the model's
+own gradient: over one step `Phi = I + h J + O(h^2)`, so each block is
+identifiable without a second integrator. Measured at `h = 60` s:
+`|Phi_rr - I| = 4.4e-3`, `|Phi_rv - hI| / h = 1.5e-3`, `|Phi_vv - I| = 4.4e-3`,
+`|Phi_vr - h Gr| = 7.3e-6`.
+
+*Static, on Tier A:* `buildtool check` 3 of 3, including the
+documented-equals-raised scan that the new identifier passes.
+
+**Predicted before the gate:** `851 + 3 =` **854** default and `869 + 3 =`
+**872** `Full` - two `precision` tests and one `contract` test, all three in
+the default tier. **36 of 36** classes; **233 files**, unchanged, since this
+round adds no file; `TestRepository` **39** and the mirror suite **163**, both
+unchanged.
+
+**GREEN ON BOTH LOCAL TIER-A TIERS 2026-09-16, BOTH RECONCILED WITH THE
+PREDICTION.** default `result : 854 / 854 passed, 0 failed, 0 incomplete`,
+`gate : GREEN`, 62.40 s; `Full` **872 / 872**, `gate : GREEN`, 65.29 s,
+`tIrkGauss 28/28`; both `CLASSES THAT LOADED (36 of 36)` and
+`233 file(s) verified against docs_src/MANIFEST.txt`. The Python mirror ran
+**163**, with the one known Windows-only failure D-144 records
+(`TestKeplerOracle.test_round_trip`, green on CI's Linux runner) and nothing
+else. The reference page for the changed help was regenerated and the gate
+re-run after it, because the pages are in the manifest.
+
 ---
 
 ## 5a.4 Errata found while building L0

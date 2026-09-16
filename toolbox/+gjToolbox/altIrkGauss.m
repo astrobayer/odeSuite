@@ -79,10 +79,10 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, stages, opt)
 %
 %   OPTIONS
 %     READ      Step, Epoch, CorrectorTol, OutputSelection, OutputTimes,
-%               OutputFcn, MaxForceEvals.
-%     REFUSED   Events, Variational, Startup = "seeded", an Encke
-%               reference, breakpoints, a dynamics bound natively. Each
-%               errors; none is ignored.
+%               OutputFcn, MaxForceEvals, Variational = "stm".
+%     REFUSED   Events, Variational = "params" or "stm+params",
+%               Startup = "seeded", an Encke reference, breakpoints, a
+%               dynamics bound natively. Each errors; none is ignored.
 %     NOT READ  Order, CorrectorIters, MaxCorrectorIters,
 %               SmoothnessMonitor, EstimateError, Parallel, Verbose. They
 %               have no counterpart here and the reasons are in ACCURACY
@@ -108,10 +108,18 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, stages, opt)
 %                                       step size nor a gjToolbox.Options.
 %     gjToolbox:altIrkGauss:unsupported An option or a model asked for a
 %                                       feature this method does not
-%                                       implement: events, variational
-%                                       columns, an Encke reference, a
-%                                       breakpoint, a seeded startup, or a
-%                                       dynamics bound natively.
+%                                       implement: events, the PARAMETER
+%                                       sensitivity columns, an Encke
+%                                       reference, a breakpoint, a seeded
+%                                       startup, or a dynamics bound
+%                                       natively. Variational = "stm" is
+%                                       supported (decision D-202).
+%     gjToolbox:altIrkGauss:variational The variational stage system did
+%                                       not converge. The system is LINEAR,
+%                                       so this is the iteration matrix
+%                                       being a poor preconditioner - the
+%                                       same too-large step that makes the
+%                                       trajectory's Newton fail.
 %     gjToolbox:altIrkGauss:iterationMatrix
 %                                       I - h (A kron J) is not finite, so
 %                                       the model's gradient is not either;
@@ -175,6 +183,35 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, stages, opt)
 %     converged to that in m/s - 3e-12 relative, not 8*eps. It is what the
 %     mirror measured the quoted accuracies with and it is stated rather
 %     than left to be discovered.
+%
+%   THE STATE TRANSITION MATRIX, when Variational = "stm" (decision D-202).
+%     THE FACTORISATION IS REUSED AND THE JACOBIAN IS NOT. The columns obey
+%     the EXACT linearisation of the converged stage equations,
+%       W_i = Phi_n + h sum_l a_il J(t + c_l h, Z_l) W_l,
+%     with the Jacobian of each STAGE. That system is linear and is solved
+%     to opts.CorrectorTol by an iteration PRECONDITIONED by the same
+%     M = I - h (A kron J_node) already factorised for the trajectory - so
+%     one lu per step still serves everything and no second factorisation
+%     is formed.
+%
+%     SOLVING IT ONCE AGAINST M ALONE WOULD NOT DO, and the number is why:
+%     measured on two-body at h = 60 s, the stage Jacobians differ from the
+%     node's by up to 9.2 per cent, so a Phi from one solve is accurate to
+%     about a part in ten. The symplecticity these columns exist to show
+%     would be gone.
+%
+%     IT COSTS NO EXTRA FORCE EVALUATIONS UNDER AN ANALYTIC GRADIENT. The
+%     stage Jacobians are taken in the closing sweep, which was already
+%     visiting every stage, and gjToolbox.Dynamics charges accelAndGradient
+%     exactly what it charges accel. Measured: identical totals with and
+%     without the columns at every stage count. UNDER THE FINITE-DIFFERENCE
+%     FALLBACK IT COSTS 4n PER STAGE PER STEP, which is the opposite of the
+%     trajectory's case, where the fallback's 1e-8 never reaches the
+%     converged answer: here the Jacobian IS the answer.
+%
+%     "params" and "stm+params" stay refused, because the time-windowed
+%     scheme needs the window switching in gjToolbox.propagate's segment
+%     walk.
 %
 %   ALGORITHM
 %     With y = [r; v] and F(t, y) = [v; a(t, r, v)], the s-stage
@@ -381,11 +418,11 @@ if ~isempty(opts.Events)
         "locating an event needs the refinement machinery the summed " + ...
         "kernel's interpolant carries");
 end
-if opts.Variational ~= "none"
+if ismember(opts.Variational, ["params", "stm+params"])
     iUnsupported("Variational = """ + opts.Variational + """", ...
-        "the linear columns would solve in one step against the same " + ...
-        "factorised iteration matrix, and that is the next round " + ...
-        "(decision D-96) rather than this one");
+        "the time-windowed scheme needs the window switching that lives " + ...
+        "in gjToolbox.propagate's segment walk (decision D-187), which " + ...
+        "this integrator does not have");
 end
 if opts.Startup == "seeded"
     iUnsupported("Startup = ""seeded""", ...
@@ -453,6 +490,21 @@ nodeDyn = dyn.withPhase(gjToolbox.Phase.Predictor);
 stageDyn = dyn.withPhase(gjToolbox.Phase.Corrector);
 zeroBlock = zeros(n);
 identity = eye(n);
+
+% THE STATE TRANSITION MATRIX, CARRIED BESIDE THE TRAJECTORY AND NOT INSIDE
+% IT (decision D-202). The variational system is linear and, given the
+% converged stages, decoupled from the trajectory - so it is solved after
+% them rather than by widening the stage system to n-by-m, which would have
+% made the Newton solve 2n*m wide for a system that needs no Newton at all.
+wantStm = opts.Variational == "stm";
+twoN = 2 * n;
+Phi = eye(twoN);
+Ph = zeros(twoN, twoN, N + 1);
+if wantStm
+    Ph(:, :, 1) = Phi;
+else
+    Ph = zeros(twoN, twoN, 0);
+end
 outputFcn = opts.OutputFcn;
 hasOutput = ~isempty(outputFcn);
 
@@ -577,10 +629,29 @@ for k = 1:N
     % ONE MORE SWEEP, over the CONVERGED stages. Measured: worth nothing at
     % s = 3 and 4.6x at s = 6, because without it the leftover Newton
     % correction dominates and the method stops delivering its own order.
+    %
+    % AND IT IS WHERE THE STAGE JACOBIANS COME FROM, at no extra force
+    % evaluation: gjToolbox.Dynamics charges accelAndGradient exactly what
+    % it charges accel, so a fused analytic gradient returns both from the
+    % visit this sweep was making anyway. Under the finite-difference
+    % fallback it costs 4n per stage, which the help states (decision
+    % D-202).
+    Jst = cell(1, s * double(wantStm));
     for i = 1:s
         F(1:n, i) = Z(n + 1:end, i);
-        F(n + 1:end, i) = stageDyn.accel(t + c(i) * h, ...
-            Z(1:n, i), Z(n + 1:end, i));
+        if wantStm
+            [ai, Gri, Gvi] = stageDyn.accelAndGradient(t + c(i) * h, ...
+                Z(1:n, i), Z(n + 1:end, i));
+            F(n + 1:end, i) = ai;
+            Jst{i} = [zeroBlock, identity; Gri, Gvi];
+        else
+            F(n + 1:end, i) = stageDyn.accel(t + c(i) * h, ...
+                Z(1:n, i), Z(n + 1:end, i));
+        end
+    end
+    if wantStm
+        Phi = iAdvancePhi(Phi, Jst, A, T.bT, h, L, U, p, tol, maxIter, ...
+            k, t);
     end
     if wantDense
         Sa(:, :, k) = F(n + 1:end, :);
@@ -603,6 +674,9 @@ for k = 1:N
     Rh(:, k + 1) = r;
     Vh(:, k + 1) = v;
     Ah(:, k + 1) = a;
+    if wantStm
+        Ph(:, :, k + 1) = Phi;
+    end
     if hasOutput && outputFcn(tNext, r, v, a)
         break
     end
@@ -611,7 +685,8 @@ end
 keep = 1:taken + 1;
 history = struct('T', tOut(keep).', 'R', Rh(:, keep), 'V', Vh(:, keep), ...
     'A', Ah(:, keep), 'StageA', Sa(:, :, 1:min(taken, size(Sa, 3))), ...
-    'HasDense', wantDense, 'Steps', taken);
+    'HasDense', wantDense, 'Steps', taken, ...
+    'Phi', Ph(:, :, 1:min(taken + 1, size(Ph, 3))), 'HasStm', wantStm);
 
 diagnostics = struct( ...
     'ForceEvals', struct('total', dyn.Budget.total - startEvals, ...
@@ -625,7 +700,85 @@ diagnostics = struct( ...
     'WallTime', 0, ...
     'DiscontinuitiesFlagged', NaN, ...
     'DiscontinuityTimes', zeros(1, 0), ...
+    'CondPhi', iCondPhi(wantStm, Phi), ...
     'Warnings', strings(0, 1));
+end
+
+% =========================================================================
+function Phi = iAdvancePhi(Phi, Jst, A, bT, h, L, U, p, tol, maxIter, k, t)
+%IADVANCEPHI One step of the EXACT discrete variational system.
+%   THE FACTORISATION IS REUSED AND THE JACOBIAN IS NOT, and that is the
+%   whole of decision D-202. The stage system linearised about the converged
+%   stages is
+%     W_i = Phi_n + h sum_l a_il J_l W_l,
+%   with the Jacobian of each STAGE. M = I - h (A kron J_node), already
+%   factorised for the trajectory, is used as the PRECONDITIONER of that
+%   solve, never as the system itself: measured on two-body at h = 60 s the
+%   stage Jacobians differ from the node's by up to 9.2 per cent, so one
+%   solve against M alone would return a Phi accurate to about a part in ten
+%   and the symplecticity these columns exist to demonstrate would be lost.
+%
+%   The iteration converges like the trajectory's Newton, on a system that
+%   is LINEAR, so it costs solves against a factorisation already in hand
+%   and no further force evaluations at all.
+s = numel(Jst);
+twoN = size(Phi, 1);
+W = repmat(Phi, 1, 1, s);
+JW = zeros(twoN, twoN, s);
+for it = 1:maxIter
+    for l = 1:s
+        JW(:, :, l) = Jst{l} * W(:, :, l);
+    end
+    delta = 0;
+    G = zeros(twoN * s, twoN);
+    for i = 1:s
+        acc = zeros(twoN, twoN);
+        for l = 1:s
+            acc = acc + A(i, l) * JW(:, :, l);
+        end
+        rows = (i - 1) * twoN + 1:i * twoN;
+        G(rows, :) = Phi + h * acc - W(:, :, i);
+    end
+    dW = U \ (L \ G(p, :));
+    for i = 1:s
+        rows = (i - 1) * twoN + 1:i * twoN;
+        W(:, :, i) = W(:, :, i) + dW(rows, :);
+        delta = max(delta, max(abs(dW(rows, :)), [], 'all'));
+    end
+    if delta <= tol * max(max(abs(W), [], 'all'), 1)
+        break
+    end
+    if it == maxIter
+        error('gjToolbox:altIrkGauss:variational', ...
+            ['The variational stage system did not converge at node %d ' ...
+             '(t = %.17g s) in %d iterations: last correction %.3e. The ' ...
+             'system is LINEAR, so this is the iteration matrix being a ' ...
+             'poor preconditioner rather than the problem being hard - ' ...
+             'the step is too large for this many stages on this model, ' ...
+             'exactly as it is when the trajectory fails to converge.'], ...
+            k, t, maxIter, delta);
+    end
+end
+for l = 1:s
+    JW(:, :, l) = Jst{l} * W(:, :, l);
+end
+acc = zeros(twoN, twoN);
+for l = 1:s
+    acc = acc + bT(l) * JW(:, :, l);
+end
+Phi = Phi + h * acc;
+end
+
+% =========================================================================
+function c = iCondPhi(wantStm, Phi)
+%ICONDPHI cond(Phi) at the arc's last node, NaN without the columns.
+%   There are no closed windows here: this integrator refuses the parameter
+%   columns, so the only Phi ever inverted is the final one.
+c = struct('Final', NaN, 'Closed', zeros(1, 0), 'Max', NaN);
+if wantStm
+    c.Final = cond(Phi);
+    c.Max = c.Final;
+end
 end
 
 % =========================================================================
@@ -718,6 +871,18 @@ tOut = history.T(rows);
 if columns
     Y = reshape(history.R(:, rows), n, 1, []);
     Yv = reshape(history.V(:, rows), n, 1, []);
+    if history.HasStm
+        % THE COLUMNS GO WHERE gjToolbox.Solution.stm READS THEM, and the
+        % layout is gjToolbox.VariationalSource.initialState's rather than a
+        % second copy of it: Phi's rows split into position and velocity,
+        % its columns are [PhiR, PhiV] (decision D-202).
+        phiCols = [map.PhiR, map.PhiV];
+        kept = history.Phi(:, :, rows);
+        Y = cat(2, Y, zeros(n, numel(phiCols), size(kept, 3)));
+        Yv = cat(2, Yv, zeros(n, numel(phiCols), size(kept, 3)));
+        Y(:, phiCols, :) = kept(1:n, :, :);
+        Yv(:, phiCols, :) = kept(n + 1:end, :, :);
+    end
 else
     Y = [];
     Yv = [];

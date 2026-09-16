@@ -90,10 +90,10 @@
 </pre>
 <h2>OPTIONS</h2>
 <pre>    READ      Step, Epoch, CorrectorTol, OutputSelection, OutputTimes,
-              OutputFcn, MaxForceEvals.
-    REFUSED   Events, Variational, Startup = "seeded", an Encke
-              reference, breakpoints, a dynamics bound natively. Each
-              errors; none is ignored.
+              OutputFcn, MaxForceEvals, Variational = "stm".
+    REFUSED   Events, Variational = "params" or "stm+params",
+              Startup = "seeded", an Encke reference, breakpoints, a
+              dynamics bound natively. Each errors; none is ignored.
     NOT READ  Order, CorrectorIters, MaxCorrectorIters,
               SmoothnessMonitor, EstimateError, Parallel, Verbose. They
               have no counterpart here and the reasons are in ACCURACY
@@ -119,10 +119,18 @@
                                       step size nor a gjToolbox.Options.
     gjToolbox:altIrkGauss:unsupported An option or a model asked for a
                                       feature this method does not
-                                      implement: events, variational
-                                      columns, an Encke reference, a
-                                      breakpoint, a seeded startup, or a
-                                      dynamics bound natively.
+                                      implement: events, the PARAMETER
+                                      sensitivity columns, an Encke
+                                      reference, a breakpoint, a seeded
+                                      startup, or a dynamics bound
+                                      natively. Variational = "stm" is
+                                      supported (decision D-202).
+    gjToolbox:altIrkGauss:variational The variational stage system did
+                                      not converge. The system is LINEAR,
+                                      so this is the iteration matrix
+                                      being a poor preconditioner - the
+                                      same too-large step that makes the
+                                      trajectory's Newton fail.
     gjToolbox:altIrkGauss:iterationMatrix
                                       I - h (A kron J) is not finite, so
                                       the model's gradient is not either;
@@ -186,6 +194,35 @@
     converged to that in m/s - 3e-12 relative, not 8*eps. It is what the
     mirror measured the quoted accuracies with and it is stated rather
     than left to be discovered.
+
+  THE STATE TRANSITION MATRIX, when Variational = "stm" (decision D-202).
+    THE FACTORISATION IS REUSED AND THE JACOBIAN IS NOT. The columns obey
+    the EXACT linearisation of the converged stage equations,
+      W_i = Phi_n + h sum_l a_il J(t + c_l h, Z_l) W_l,
+    with the Jacobian of each STAGE. That system is linear and is solved
+    to opts.CorrectorTol by an iteration PRECONDITIONED by the same
+    M = I - h (A kron J_node) already factorised for the trajectory - so
+    one lu per step still serves everything and no second factorisation
+    is formed.
+
+    SOLVING IT ONCE AGAINST M ALONE WOULD NOT DO, and the number is why:
+    measured on two-body at h = 60 s, the stage Jacobians differ from the
+    node's by up to 9.2 per cent, so a Phi from one solve is accurate to
+    about a part in ten. The symplecticity these columns exist to show
+    would be gone.
+
+    IT COSTS NO EXTRA FORCE EVALUATIONS UNDER AN ANALYTIC GRADIENT. The
+    stage Jacobians are taken in the closing sweep, which was already
+    visiting every stage, and gjToolbox.Dynamics charges accelAndGradient
+    exactly what it charges accel. Measured: identical totals with and
+    without the columns at every stage count. UNDER THE FINITE-DIFFERENCE
+    FALLBACK IT COSTS 4n PER STAGE PER STEP, which is the opposite of the
+    trajectory's case, where the fallback's 1e-8 never reaches the
+    converged answer: here the Jacobian IS the answer.
+
+    "params" and "stm+params" stay refused, because the time-windowed
+    scheme needs the window switching in gjToolbox.propagate's segment
+    walk.
 </pre>
 <h2>ALGORITHM</h2>
 <pre>    With y = [r; v] and F(t, y) = [v; a(t, r, v)], the s-stage

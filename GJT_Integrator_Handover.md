@@ -10139,6 +10139,157 @@ verified against docs_src/MANIFEST.txt`; `Full` **899 / 899**,
 tier: `result : 879 / 879 passed, 0 failed, 0 incomplete`, `gate : GREEN`,
 with `TestRepository` **39** and the Python mirror **168** on the static job.
 
+
+---
+
+## 5a.3ae L9.2, AND THE EXTERNAL ORACLE THE TABLES NEVER HAD, D-211
+## *(2026-09-16)*
+
+*L1.1 asked that the shipped order-8 table match the published Berry & Healy
+/ Koblick tables EXACTLY, and `tools/python/coeff_reference.py` has carried a
+substitution ever since: the table was not reachable, so the Adams-Moulton
+identity stood in its place, and the substitution was recorded rather than
+glossed. The owner cleared a fetch on 2026-09-16 and then supplied the source
+directly. D-211 records what it settled.*
+
+**D-211 THE ORDER-8 TABLE IS NOW CHECKED AGAINST THE PUBLISHED ONE, INTEGER
+FOR INTEGER, AND THE ONE DIFFERENCE IS AN IDENTITY RATHER THAN A TOLERANCE.**
+
+*Why this matters more than another property test.* Everything the toolbox
+knew about its coefficients, it had derived itself: the exact-rational
+generation in `derive.py` and `lagrange.py`, the seven properties of
+`gjToolbox.coeffVerify`, the Adams-Moulton identity in `coeff_reference.py`.
+Each is a good check and **all of them are internally consistent by
+construction** - they are the same mathematics asked in different ways. A
+table that was wrong in a way the derivation itself was wrong about would
+pass every one. **These numbers were computed by other people, decades ago,
+and published.** That is what an external oracle is for.
+
+*The source, and what was taken.* Berry, M. M. and Healy, L. M. (2004),
+"Implementation of Gauss-Jackson Integration for Orbit Propagation", J.
+Astronaut. Sci. 52(3), 331-357, Tables 5 and 6. The digits were read from
+`GJ8.m` of Darin Koblick's "Gauss-Jackson Eighth-Order ODE Solver", MATLAB
+Central File Exchange #36542, **BSD 2-clause, Copyright (c) 2012 Darin
+Koblick**, which carries the table in source form and cites the paper.
+**ONLY THE NUMBERS WERE TAKEN** - no code - and on the owner's instruction
+**the archive is not redistributed**: the constants live in
+`tests/+fixtures/publishedGj8.m` with the citation, and nothing else from it
+is kept.
+
+*The result, and every claim in it is exact.* The published columns run
+`-4 -3 -2 -1 0 +1 +2 +3 +4`, which is `coeffData(8).nodes` exactly, so no
+reordering or interpretation is involved:
+
+| our table | against | result |
+|---|---|---|
+| `bSummedNum`, `bSummedDen` 9x9 | published velocity mid-correctors | **IDENTICAL as int64** |
+| `aSummedNum`, `aSummedDen` 9x9 | published position mid-correctors | **IDENTICAL as int64** |
+| `aPredictNum`, `aPredictDen` 1x9 | published position predictor | **IDENTICAL as int64** |
+| `bPredict` 1x9 | published velocity predictor | differs by an IDENTITY, below |
+
+**The comparison is of the stored INTEGERS, not of the doubles they divide
+to.** Two different rationals can round to the same double; these do not
+merely agree to 1e-16, they are the same numerators over the same
+denominators.
+
+**THE ONE DIFFERENCE IS THE PAPER'S OWN OTHER FORMULATION.**
+`published - ours = (-1)^k C(9,k) / 2` exactly - `[0.5, -4.5, 18, -42, 63,
+-63, 42, -18, 4.5]`, maximum deviation exactly zero. Berry and Healy give
+two formulations, their equations (68) and (70), differing in whether the
+leading sum term is carried with the COEFFICIENTS or with the SUM, and they
+say plainly that the coefficients then differ. **So the velocity predictor is
+not a disagreement; it is the other convention, identified exactly.** The
+test asserts the identity, because an identity asserted is a statement and a
+tolerance asserted is a hope.
+
+*What the round does NOT do, and why.* L9.2 lists seven properties to verify
+over orders 2 to 14. **Items 1 to 5 are already discharged** and are NOT
+re-asserted in a second class: `gjToolbox.coeffVerify` implements exactness,
+symmetry, shift invariance, predictor/corrector consistency and the error
+constants, and `tCoeffVerify.tAllCoversEveryOrder` already runs all of them
+over EVERY supported order against the shipped data. The verifier also has
+two properties L9.2 does not list - the Milne device and the ordinate rows -
+so the shipped instrument is ahead of the component text, not behind it.
+Writing a second class that re-ran them would be the duplication this stage
+exists to remove. `tCoefficientProperties` therefore carries the three things
+that were genuinely missing: **item 6, above**; **item 7**, that every entry
+is finite and of plausible magnitude, which nothing asserted; and **item 5's
+second half**, that the error constants predict a MEASURED order of
+convergence rather than only satisfying their own definition.
+
+*A FINDING FROM THIS ROUND: TWO INSTRUMENTS ARE BOTH CALLED THE MANIFEST
+CHECK, AND THEY INSPECT DIFFERENT THINGS.* `tCoefficientProperties.m` was
+committed without regenerating the manifest - a rule S2 miss - and the local
+gate reported `MANIFEST: OK, 250 file(s) verified` over it, three separate
+times. It was not wrong: `run_gjToolbox`'s check verifies that every file the
+manifest LISTS is present and unaltered, which is the transfer loss rule S2
+exists for, and an unlisted extra file is not a loss. **The stale LIST is a
+different defect**, and the instrument that catches it is
+`tools/python/make_manifest.py --check`, which reports `STALE` and which the
+static CI job runs - so CI would have gone red where the local gate went
+green. Both instruments are correct; neither is sufficient alone.
+
+**The lesson is the one the discipline already states: name which instrument
+establishes a claim, and read what it inspects.** "The manifest was verified"
+is not a single fact. Recorded rather than repaired here, because repairing it
+means changing the gate, and a change to the gate carries nothing else.
+
+*THREE MORE FINDINGS, AND THE FIRST IS A PROCESS MISS.* The local gate was
+green at 902 / 902 and CI was RED, on `tests/+fixtures/publishedGj8.m`: twelve
+generated rows of integers ran past the 88-column structural limit. The check
+that catches it is `test_structural_lint` in `tools/python/test_l0_mirror.py`,
+**which CLAUDE.md names as a command to run and which this round did not run
+before pushing.** The pre-check step of the loop exists precisely so CI is a
+confirmation rather than a discovery, and skipping it turned CI into the
+discovery. The rows are now wrapped; the wrap was applied by a script that
+re-read all 436 integers afterwards and refused to write unless they were
+unchanged and in the same order, because a re-indentation of a table of
+constants is exactly where a silent digit change would hide.
+
+*And running the mirror surfaced two defects that are NOT this round's.* Both
+were measured, and both are invisible to CI because CI is Linux:
+
+- `test_handover_records_this_revision` **errors on Windows** with a
+  `UnicodeDecodeError`: it calls `read_text()` with no encoding, so Python
+  takes the platform default - `cp1252` here - and fails on the first non-ASCII
+  byte of this file. Proven pre-existing rather than assumed: `origin/main`'s
+  copy and this branch's copy fail at the **same byte offset, 27351**, in a
+  region this round never touched. On the hosted runner the default is UTF-8
+  and it passes. **A check that cannot run on the local tier is a CI-only
+  check**, and nothing said so.
+- `TestKeplerOracle.test_round_trip` fails on Windows at the hyperbolic case,
+  `e = 1.5`, `dt = 432000 s`: error `3.11e-11` against a tolerance of `1e-11`.
+  This is the Windows Kepler round trip D-144 already owes, now with a
+  measured number attached to it.
+
+Neither is repaired here. The first is a change to the static gate and the
+second is D-144's, and in both cases a fix would be arriving inside a round
+that is about coefficient tables.
+
+*And `coeff_reference.py`'s substitution is retired.* Its note that the
+published table "is not reachable from this sandbox" is no longer true, and
+the file says the check was written so that adding the table would be a
+lookup. It is now a lookup.
+
+---
+
+*The verdicts, both tiers, counts predicted in writing first.*
+
+| tier | predicted | measured |
+|---|---|---|
+| local Tier A, default | 902 | **902 / 902 green** |
+| local Tier A, `Full` | 922 | **922 / 922 green** |
+| CI, default, commit `d52cf2e` | 902 | **902 / 902 green** |
+
+Per-tag on the default tier: unit 260, property 251, contract 306, precision
+67, regression 15, **reference 3 - judged**. That last figure is the one worth
+reading: until D-212 landed, those three points existed and did not run.
+Manifest verified at 251 files, static checks clean, 40 of 40 classes loaded,
+no warning identifiers, tag audit clean.
+
+**CI was RED on the first attempt and that is recorded above as a process
+miss, not smoothed over.** The second attempt is the green one.
+
 ---
 
 ## 5a.3af THE GATE COULD SUBTRACT TESTS SILENTLY, AND HAD DONE IT TWICE, D-212

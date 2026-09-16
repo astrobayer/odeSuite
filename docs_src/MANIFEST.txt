@@ -18,7 +18,7 @@
 5ab392562fcc  46173-0117992390     471  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-19df03a9e762  50586-1418767757   11078  GJT_Integrator_Handover.md
+df9d17f93cf7  09644-1359329826   11229  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
 9e8caa98f7aa  64562-1829159756     402  buildfile.m
 ca17e5c4424a  10575-0797095978     123  csrc/gj_arc.c
@@ -49,6 +49,7 @@ b670ff81ebac  32121-0306914624      57  examples/gjExample09CustomForceModel.m
 0e0eeb9a11b5  50372-0375630833      67  tests/+fixtures/mockDynamics.m
 8767fdbd7b95  17792-0302113598      73  tests/+fixtures/oscillator.m
 e215560be6b4  23800-0547094335      92  tests/+fixtures/polynomial.m
+b9b9e50c0397  07461-1907816627     147  tests/+fixtures/publishedGj8.m
 334a41a96974  60793-1003528130     113  tests/+fixtures/tolerance.m
 f94c95a642fd  60516-1110294467     137  tests/bucketDynamicsSource.m
 a282cd8e6245  20068-0157020831      63  tests/callCounter.m
@@ -62,6 +63,7 @@ b606cb09da75  36006-1950159931     297  tests/tBudget.m
 3691270f18c2  21916-0397667721     562  tests/tCoeffGenerate.m
 4f000b7e2646  64032-1128450989     353  tests/tCoeffTables.m
 98204a7c8646  48885-0927197076     294  tests/tCoeffVerify.m
+6580f030252c  54990-0769341474     290  tests/tCoefficientProperties.m
 ca61f11d5c7a  08852-2023982739     171  tests/tCompensated.m
 495782732cee  35227-1461592858     408  tests/tEncke.m
 28ebb2900a45  50933-1223010905     499  tests/tEvents.m

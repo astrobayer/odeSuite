@@ -10273,6 +10273,25 @@ lookup. It is now a lookup.
 
 ---
 
+*The verdicts, both tiers, counts predicted in writing first.*
+
+| tier | predicted | measured |
+|---|---|---|
+| local Tier A, default | 902 | **902 / 902 green** |
+| local Tier A, `Full` | 922 | **922 / 922 green** |
+| CI, default, commit `d52cf2e` | 902 | **902 / 902 green** |
+
+Per-tag on the default tier: unit 260, property 251, contract 306, precision
+67, regression 15, **reference 3 - judged**. That last figure is the one worth
+reading: until D-212 landed, those three points existed and did not run.
+Manifest verified at 251 files, static checks clean, 40 of 40 classes loaded,
+no warning identifiers, tag audit clean.
+
+**CI was RED on the first attempt and that is recorded above as a process
+miss, not smoothed over.** The second attempt is the green one.
+
+---
+
 ## 5a.3af THE GATE COULD SUBTRACT TESTS SILENTLY, AND HAD DONE IT TWICE, D-212
 ## *(2026-09-16)*
 

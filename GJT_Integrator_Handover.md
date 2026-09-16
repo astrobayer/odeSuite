@@ -8074,11 +8074,12 @@ measured.
   condition number of 2.2e12 - does not transfer to a product of closed
   forms measured at 1e4; the segment is one grid step; the 5-15x cost claim
   is confirmed by measurement at 11.7x.)*
-- **L8 gate** - drop-in substitutability and crossovers measured. *(In
-  progress, D-207, 5a.3ac. Measuring substitutability BEFORE writing the gate
-  found it false: `altIrkGauss` at s = 8 and `altMcpi` at its default degree
-  both refuse `eval`, because `Coefficients.Order` meant the METHOD's order
-  to them and the INTERPOLANT's stencil to `eval`.)*
+- **L8 gate** - drop-in substitutability and crossovers measured. *(Done by
+  D-207 and D-208, 5a.3ac. Measuring substitutability BEFORE writing the gate
+  found it false - `altMcpi` refused `eval` at its own default degree - and
+  the crossover table corrected `altMcpi`'s headline cost from a
+  fixed-setting 8.59x to an equal-accuracy 2.6x. `tests/tAlternatives.m`
+  asserts all three clauses.)*
 - **L9** - all six components: fixtures and the tolerance registry, coefficient
   properties, contracts (identifiers both ways, shapes at m = 1 and 13,
   substitutability, the mock's call contract, contraction), precision,
@@ -9865,6 +9866,91 @@ absent-mindedly.
 
 **L9.3 item 4 is discharged by this test**, not duplicated later; when
 `tContracts.m` is written it points here.
+
+
+**D-208 THE L8 GATE AS BUILT, THE CROSSOVER TABLE, AND THE COST CLAIM IT
+CORRECTED, WRITTEN AFTER THE CODE AND BEFORE THE GATE RUN.**
+
+*Built.* `tests/tAlternatives.m` - four `[CONTRACT]` tests and one `[PERF]` -
+plus one `[CONTRACT]` test in `tWorkPrecision`. `altMcpi`'s `Coefficients` is
+the interpolation stencil, its own provenance moved to `Sums.Source`, and
+`Solution.report` reads the METHOD's order from `Sums.Order` when a
+formulation offers one so that the header line names the method rather than
+the interpolant.
+
+**THE GATE FOUND ITS FIRST DEFECT BEFORE IT WAS WRITTEN**, which is recorded
+in D-207: `altMcpi` refused `eval` at its own DEFAULT degree. Fixed here.
+
+*The crossover table.* Force evaluations to reach a stated accuracy on one
+circular LEO day, every method counted by one `gjToolbox.Budget`, no
+extrapolation across the roundoff bend:
+
+| series | 1e-3 m | 1e-5 m |
+|---|---|---|
+| **GJ-8** | **2089** | **3313** |
+| rkn1210 | 2468 | 3480 |
+| mcpi | 8389 | 8772 |
+| irk-gauss | 16606 | 20824 |
+
+**The summed kernel is the cheapest at both targets on this problem, which is
+why it is the default**, and `altRkn1210` is within 5 to 18 per cent of it -
+much closer than the fixed-step comparison in D-201 suggested, because there
+the two were compared at settings rather than at accuracy.
+
+**AND THE TABLE CORRECTS A NUMBER THE TOOLBOX WAS ABOUT TO BELIEVE.**
+`altMcpi`'s help headlined **8.59x** the summed kernel's cost. That is a
+FIXED-SETTING ratio - one MCPI configuration against one GJ-8 configuration,
+at accuracies differing by 3.3x. **At equal accuracy it is 2.6x**, from this
+study. Both are true and they answer different questions, so the help now
+gives both and says which is which; quoting only the first overstates this
+method's cost by about three. The component text's "5-15x MORE force
+evaluations" is a claim of the fixed-setting kind, and is labelled as one.
+
+*The sweep control follows the method, and that was a real design question.*
+Gauss-Jackson and Stormer-Cowell sweep the STEP, `altMcpi` the DEGREE,
+`altIrkGauss` the STAGE COUNT, and `altRkn1210` the TOLERANCE - **whose
+reporting step must be coarse enough for the tolerance to bind.** Measured:
+at `Step = 600` over a day, tolerances of 1e-8 and 1e-11 both return exactly
+2450 evaluations, because every internal step is clipped to a node and the
+control controls nothing. At `Step = 5400` the same sweep runs 1105, 2159 and
+3808. **A flat work-precision curve can mean the method is insensitive or
+that the sweep is,** and only the second is a mistake.
+
+*And one modification to `workPrecision`, for a trap found by using it.* A
+`Custom` runner receives the problem when it declares a second argument.
+Without it a runner integrates a span it hard-coded, returns a perfectly
+well-shaped state at the WRONG TIME, and the study reports it against the
+truth at the right one - **a plausible error in metres that means nothing**,
+which is exactly what happened on the first use of `Custom` in this round.
+The existing shape check could not see it; it checks that `R` is `[n x 1]`,
+and a wrong-span `R` is. The change is compatible - a one-argument runner
+still works, and `tWorkPrecision` asserts both paths. **`workPrecision` is
+otherwise untouched, and no method name was added to it**, which is the
+decision its own error message defends.
+
+**Fault-injected**, each file restored and compared byte for byte (both
+restorations verified identical):
+
+| injection | caught by |
+|---|---|
+| the Chebyshev degree back in `Coefficients` - D-207's defect | `tAlternatives`'s substitutability test, and `tMcpi` |
+| the problem no longer offered to a span-aware runner | `tAlternatives`'s crossover test - and **`tWorkPrecision` did NOT catch it**, because no existing test used a two-argument runner, so a test was added there where the contract lives |
+
+**Predicted before the gate:** `865 + 5 =` **870** default and `884 + 6 =`
+**890** `Full` - `tAlternatives`' 4 contract and 1 perf, plus one contract
+test in `tWorkPrecision`. **38 of 38** classes, one more; **240 files**, one
+more; `TestRepository` **39** and the mirror suite **168**, both unchanged.
+
+**GREEN ON BOTH LOCAL TIER-A TIERS 2026-09-16, BOTH RECONCILED WITH THE
+PREDICTION.** default `result : 870 / 870 passed, 0 failed, 0 incomplete`,
+`gate : GREEN`, `CLASSES THAT LOADED (38 of 38)`, `240 file(s) verified
+against docs_src/MANIFEST.txt`; `Full` **890 / 890**, `gate : GREEN`,
+`tAlternatives 5/5`. Every number predicted came back: 870, 890, 38 and 240.
+
+**L8 IS NOW COMPLETE, GATE INCLUDED.** Its three clauses are asserted rather
+than recorded: substitutability over the four in `tAlternatives`, the
+symplecticity in `tIrkGauss` (D-203), and the crossovers in the table above,
+measured through `gjToolbox.workPrecision`. What L8 owes now is nothing.
 
 ---
 

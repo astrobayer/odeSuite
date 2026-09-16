@@ -8061,10 +8061,13 @@ measured.
   the truth generator, because `gjToolbox.referenceKepler` already is one and
   is exact. What is delivered is the third: the eccentric-orbit crossover,
   measured in both directions.)*
-- **L8.3** - the variational columns and the two-body symplecticity test to
-  1e-14 that needs them (D-96, item 1). Step control has no embedded estimate
-  to use (D-96, item 2), so the round decides an estimator or records the
-  requirement as unmeetable. D-98's two bands are also open.
+- **L8.3** - the variational columns, the two-body symplecticity test to
+  1e-14 that needs them, the step control, and D-98's two bands. *(Decided by
+  D-202, 5a.3aa: the columns reuse the factorisation and NOT the node
+  Jacobian, which is a correction to D-96's sketch and not an implementation
+  of it; the step control is recorded as unmeetable as written, because
+  Gauss-Legendre has no embedded pair; the two bands move to what Tier A
+  measures.)*
 - **L8.4** `altMcpi`, including `Parallel = "nodes"`, which `Options` does not
   accept today.
 - **L8 gate** - drop-in substitutability and crossovers measured.
@@ -9138,6 +9141,11 @@ So the integrator cannot be handed a model whose acceleration reads `v`.
     no difference table to reseed - so honouring one costs nothing and
     refusing it would be a refusal with no reason behind it.
 
+---
+
+## 5a.3z L8.1 AS BUILT, AND WHAT THE INJECTIONS CAUGHT, D-201
+## *(2026-09-16)*
+
 **D-201 WHAT WAS BUILT, WHAT THE TESTS WERE SHOWN TO CATCH, AND THE COUNT,
 WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
 
@@ -9273,6 +9281,216 @@ D-132's round and it has now appeared three times**, so the fix belongs in
 one place across all five writers rather than in whichever file a round
 happens to touch. Recorded here and raised separately rather than fixed in
 this round, which is about L8.1.
+
+
+---
+
+## 5a.3aa L8.3 ROUND C, THE THREE DEBTS D-96 AND D-98 LEFT, D-202
+## *(2026-09-16)*
+
+*D-96 deferred two spec requirements with reasons and D-98 left two bands at
+the requirement rather than at a measurement, because round B was Tier B and
+could not measure MATLAB's own arithmetic. Tier A is reachable now. D-202 is
+written before the code, and it corrects the deferred design rather than
+implementing it as sketched.*
+
+**D-202 THE VARIATIONAL COLUMNS REUSE THE FACTORISATION AND NOT THE
+JACOBIAN, THE TWO-BODY SYMPLECTICITY TEST IS WHAT MAKES THE DIFFERENCE
+OBSERVABLE, AND THE TWO BANDS MOVE TO THE NUMBERS TIER A MEASURES.**
+
+*The correction, and it is the whole of this decision.* D-96 recorded the
+deferred design as "the linear variational columns solved in one Newton step
+against the same factorised `M`" - `M = I - h (A kron J)`, where `J` is the
+Jacobian **at the node**, formed once per step because that is what makes the
+trajectory's iteration SIMPLIFIED Newton. For the trajectory that choice is
+free: a simplified Newton converges to the exact stage values whatever
+Jacobian preconditions it, because the residual is evaluated with the true
+model. **For the variational columns it is not free, because there is no
+residual to converge - one solve IS the answer, so the answer inherits
+whatever Jacobian the matrix was built from.**
+
+Measured on Tier A before deciding, two-body at `h = 60` s, `s = 4`, the
+Gauss stages against the node:
+
+| stage | c | \|Gr(stage) - Gr(node)\| / \|Gr(node)\| |
+|---|---|---|
+| 1 | 0.0694 | 6.916e-03 |
+| 2 | 0.3300 | 3.286e-02 |
+| 3 | 0.6700 | 6.665e-02 |
+| 4 | 0.9306 | 9.246e-02 |
+
+**Nine per cent.** A `Phi` from one solve against the node Jacobian is
+therefore accurate to about a part in ten, not to 1e-14, and it would fail
+the symplecticity test the columns were deferred to make possible. So:
+
+1. **The factorisation is reused; the linearisation is not.** The
+   variational stage system is the EXACT linearisation of the converged
+   stage equations,
+   `Z_j,i = y0_j + h sum_l a_il J(t + c_l h, Z_l) Z_j,l`,
+   with the Jacobian of each STAGE. It is linear, and it is solved to the
+   same `CorrectorTol` by simplified Newton **preconditioned by the `M`
+   already factorised for the trajectory**. That is what "nearly free" can
+   honestly mean here: one `lu` per step still serves everything, and no
+   second factorisation is formed.
+2. **The stage Jacobians cost nothing extra under an analytic gradient.**
+   The closing sweep over the converged stages already visits every stage to
+   form `F`; it calls `accelAndGradient` instead of `accel` when columns are
+   carried, so the same visit returns both and the budget is unchanged.
+   **Under the finite-difference fallback it costs `4n` per stage per step**,
+   which is stated here and in the help rather than discovered in a
+   measurement: that is the opposite of D-98 item 3's finding, where the
+   fallback did NOT touch the converged answer, because here the Jacobian
+   enters the answer itself.
+3. **THE OSCILLATOR CANNOT TELL THE TWO DESIGNS APART, AND THAT IS WHY THE
+   TWO-BODY TEST IS OWED.** `gjToolbox.referenceOscillator` has
+   `Gr = -diag(omega.^2)`, a CONSTANT: every stage Jacobian equals the node's
+   and both designs give the identical `Phi`. D-96's replacement test - exact
+   `Phi` by stepping `2n` unit initial conditions on the linear problem -
+   therefore passes at 1.11e-16 either way, and would have passed on a design
+   carrying nine per cent error on any real force model. The two-body test is
+   not a stricter version of the oscillator one; **it is the only one of the
+   two that can see this decision at all.**
+4. **`Variational = "stm"` is what this round delivers**; `"params"` and
+   `"stm+params"` stay refused, for D-199 rule 6's reason - the time-windowed
+   scheme needs the window switching that lives in `gjToolbox.propagate`'s
+   segment walk.
+
+*The step control, D-96 item 2, is recorded as unmeetable AS WRITTEN rather
+than met.* The component text asks for step control "from the embedded
+estimate". Gauss-Legendre collocation has no embedded pair: no lower-order
+formula shares its stages, which is exactly why RADAU5 uses Radau IIA. The
+honest options are step doubling, at slightly over twice the cost per step,
+or an `s` versus `s-1` comparison, which needs a second tableau and a second
+factorisation. **Neither is "embedded" and neither is free, so this
+integrator stays fixed-step**, and a caller who wants an adaptive step now
+has `gjToolbox.altRkn1210`, which L8.1 delivered and which is adaptive by
+construction. This is a deviation from the component text, recorded as one.
+
+*The two bands D-98 left at the requirement move to what Tier A measures.*
+Oscillator, `h = 0.05`, `Phi` assembled exactly:
+
+| s | symplectic defect | \|det(Phi) - 1\| | one-step error |
+|---|---|---|---|
+| 2 | 0.000e+00 | 2.220e-16 | 3.392e-09 |
+| 3 | 1.110e-16 | 2.220e-16 | 1.751e-13 |
+| 4 | 1.110e-16 | 0.000e+00 | 5.551e-17 |
+| 5-8 | 1.110e-16 | 0.000e+00 | 0.000e+00 |
+
+**The MATLAB arithmetic reaches exactly what the mirror reached**, which is
+what D-98 said the first green MATLAB run would decide. The symplectic
+defect band moves from **1e-14 to 1e-15** and the one-step band at `s = 4`
+from `RelTol 1e-14` to the measured `5.551e-17` with a margin - **but not to
+zero**, because `s >= 5` reaching exactly 0 is a property of this problem at
+this step and not a promise. Widening either would be a finding (rule R6);
+tightening is the discharge D-98 named.
+
+*How it will be shown to work.* In `tests/tIrkGauss.m`:
+- [PRECISION] two-body `Phi' J Phi = J` to 1e-14, and `det(Phi) = 1` - the
+  test D-96 deferred, and the one that can see D-202's correction;
+- [PRECISION] `Phi` against `gjToolbox.propagate`'s on the same arc, which is
+  an independent kernel with independent coefficients;
+- [PROPERTY] the oscillator defect and the one-step error at the tightened
+  bands, every stage count;
+- [CONTRACT] `"params"` and `"stm+params"` still refused by name, and the
+  columns' cost measured against the analytic-gradient claim in item 2.
+
+
+**D-203 WHAT WAS BUILT, AND THE CORRECTION THE FAULT INJECTIONS FORCED TO
+D-202 ITSELF, WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
+
+*Built.*
+- **`gjToolbox.altIrkGauss` carries `Variational = "stm"`**, exactly as D-202
+  specifies: the variational stage system is the exact linearisation about
+  the converged stages, solved to `opts.CorrectorTol` by an iteration
+  preconditioned by the `M` already factorised for the trajectory, with the
+  stage Jacobians taken in the closing sweep. `iAdvancePhi` and `iCondPhi`
+  are the new locals; `gjToolbox:altIrkGauss:variational` is the new
+  identifier.
+- **The cost claim is exact, not approximate.** Measured on two-body,
+  2400 s, with and without the columns: **441, 641, 841, 1041, 1241, 1441,
+  1641 evaluations at `s = 2..8` - identical to the digit in both runs.**
+  The test asserts integer equality rather than a ratio.
+- **`tests/tIrkGauss.m` gains three tests** and tightens two bands.
+
+*Measured on Tier A, and these are what the tests assert against.*
+
+| | measured | asserted |
+|---|---|---|
+| two-body Phi against the summed kernel, 2400 s | 8.7e-12 relative | 1e-9 |
+| normalised symplectic defect, s = 2..8 | 4.2e-23 to 1.7e-19 | 1e-18 |
+| \|det(Phi) - 1\|, two-body, s = 2..8 | up to 1.19e-14 | 1e-13 |
+| oscillator defect, s = 2,4,6,8 x h = 0.1, 0.5 | 0 to 2.220e-16 | 1e-15 |
+| one step, s = 4, h = 0.05 | 1.22e-16 relative | 1e-15 |
+| Phi blocks over one step | see below | 0.02 and 1e-3 |
+
+**THE SYMPLECTIC DEFECT HAD TO BE NORMALISED, AND THAT IS RULE R6 IN ONE
+LINE.** `|Phi' J Phi - J|` is a difference of products of `Phi`'s entries, so
+its scale is `|Phi|^2` - and `Phi`'s position-velocity block grows like the
+arc length. Measured over 600, 1200, 2400 and 5400 s the ABSOLUTE defect runs
+5.7e-14, 5.7e-13, 3.6e-12, 1.1e-11 while the NORMALISED one is flat at
+1.2e-19, 2.4e-19, 8.7e-20, 4.0e-20. **The 1e-14 the component text asks for is
+therefore a claim about how long the arc is**, and a 600 s arc already misses
+it at 5.7e-14 while being symplectic to 1.2e-19. The test asserts the
+normalised quantity and the help says why.
+
+**Fault-injected, one mechanism at a time**, each file restored and compared
+byte for byte afterwards (all four restorations verified identical):
+
+| injection | caught by |
+|---|---|
+| `oneshot` - the right stage Jacobians, iteration stopped after one pass | the two-body defect (6.9e-10 normalised) AND the kernel comparison (3.9e-4) |
+| `nodejac` - **D-96's sketch implemented exactly**, the columns solved against the NODE Jacobian | the kernel comparison alone, at **39 per cent** |
+| `rows` - Phi's position and velocity ROW blocks swapped on the way out | the kernel comparison (4.5e6) and, after it was written, the layout test |
+
+**AND THE FIRST INJECTION CORRECTS D-202's OWN CLAIM.** D-202 said the
+two-body symplecticity test "is the only one of the two that can see this
+decision". **It is not, and the injection proves it: `nodejac` passes the
+two-body symplecticity test.** The reason is worth keeping. Freezing the
+Jacobian at the node does not produce a non-symplectic map - it produces the
+exact Gauss-collocation map of the LINEAR system `y' = J_node y`, and that
+system is Hamiltonian whenever `Gr` is symmetric and `Gv = 0`, which two-body
+is. A Gauss method is symplectic for every Hamiltonian system, so the wrong
+`Phi` is symplectic too. **It is symplectic for the wrong problem.**
+
+So the correction: **symplecticity pins down the FORM of `Phi`, never WHICH
+system it linearises.** What pins the system down is agreement with an
+integrator that reaches `Phi` by a different route, and that is why
+`tPhiMatchesTheSummedKernels` is the load-bearing test of this round rather
+than the one D-96 asked for. The two-body defect test still earns its place -
+it catches an unconverged solve, which the comparison also catches but less
+sharply - and the oscillator one still cannot see either, for D-202's reason.
+
+**A THIRD TEST WAS WRITTEN BECAUSE THE SECOND INJECTION EXPOSED A GAP.**
+`rows` was caught only by the comparison, which means the column layout
+rested entirely on another integrator being right. It also slips past the
+symplecticity test for a reason worth recording: `stm(t1, t2)` returns
+`Phi(t2) / Phi(t1)`, so swapping the row blocks returns `P Phi P` rather than
+`P Phi`, and since `P J P = -J` the conjugation maps `J` to `-J` twice and
+cancels - `P Phi P` is symplectic whenever `Phi` is.
+`tThePhiBlocksAreWhereTheLayoutSaysTheyAre` closes it using only the model's
+own gradient: over one step `Phi = I + h J + O(h^2)`, so each block is
+identifiable without a second integrator. Measured at `h = 60` s:
+`|Phi_rr - I| = 4.4e-3`, `|Phi_rv - hI| / h = 1.5e-3`, `|Phi_vv - I| = 4.4e-3`,
+`|Phi_vr - h Gr| = 7.3e-6`.
+
+*Static, on Tier A:* `buildtool check` 3 of 3, including the
+documented-equals-raised scan that the new identifier passes.
+
+**Predicted before the gate:** `851 + 3 =` **854** default and `869 + 3 =`
+**872** `Full` - two `precision` tests and one `contract` test, all three in
+the default tier. **36 of 36** classes; **233 files**, unchanged, since this
+round adds no file; `TestRepository` **39** and the mirror suite **163**, both
+unchanged.
+
+**GREEN ON BOTH LOCAL TIER-A TIERS 2026-09-16, BOTH RECONCILED WITH THE
+PREDICTION.** default `result : 854 / 854 passed, 0 failed, 0 incomplete`,
+`gate : GREEN`, 62.40 s; `Full` **872 / 872**, `gate : GREEN`, 65.29 s,
+`tIrkGauss 28/28`; both `CLASSES THAT LOADED (36 of 36)` and
+`233 file(s) verified against docs_src/MANIFEST.txt`. The Python mirror ran
+**163**, with the one known Windows-only failure D-144 records
+(`TestKeplerOracle.test_round_trip`, green on CI's Linux runner) and nothing
+else. The reference page for the changed help was regenerated and the gate
+re-run after it, because the pages are in the manifest.
 
 ---
 

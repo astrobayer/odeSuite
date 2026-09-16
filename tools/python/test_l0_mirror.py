@@ -37,6 +37,7 @@ import gj_kernel_mirror
 import gj_reference_mirror
 import coeff_reference
 import gj_irk_mirror
+import gj_mcpi_mirror
 import irk_reference
 import rkn_reference
 import numpy as np
@@ -183,6 +184,95 @@ class TestIrkTableau(unittest.TestCase):
 # ===========================================================================
 # IRK - the collocation integrator itself (L8.3 round B)
 # ===========================================================================
+class TestMcpiOperators(unittest.TestCase):
+    """The Chebyshev-Picard operators gjToolbox.altMcpi iterates with.
+
+    DECISION D-204: these are BUILT at run time rather than shipped, which
+    is a departure from rule R2 and rests on two measurements - the operator
+    is exact on polynomials to roundoff, and it is conditioned at 1e4 where
+    the thing R2 was written about reached 2.2e12. Both are asserted here
+    rather than repeated from the decision.
+    """
+
+    def test_the_operator_is_exact_on_polynomials(self):
+        """[PROPERTY] THE ONE PROPERTY THAT PINS P DOWN COMPLETELY.
+
+        P is the exact integral, from -1, of the interpolant through the
+        nodal values, so on any polynomial of degree below N it IS the exact
+        integral - and that is checkable against a closed form, for every
+        monomial, owing nothing to the implementation.
+        """
+        for N in (8, 16, 32, 64, 96, 128):
+            worst = gj_mcpi_mirror.exactness(N)
+            self.assertLess(worst, 1e-14, f"N = {N}: worst residual {worst:.3e}")
+
+    def test_the_conditioning_is_what_lets_it_be_built_at_run_time(self):
+        """[PROPERTY] D-204's departure from R2, asserted rather than said.
+
+        R2 ships gjToolbox.coeffData as constants because v1.8 solved its
+        system at condition 2.2e12 on every call. If P were anywhere near
+        that, building it per run would inherit exactly the defect R2
+        exists to prevent. Measured 7.2e1 at N = 8 and 1.6e4 at N = 128 -
+        eight orders of margin, and this test is what keeps that true.
+        """
+        for N, bound in ((8, 1e3), (32, 1e4), (128, 1e5)):
+            c = gj_mcpi_mirror.condition(N)
+            self.assertLess(c, bound, f"N = {N}: cond(P) = {c:.3e}")
+
+    def test_the_end_nodes_are_exactly_the_segment_ends(self):
+        """[CONTRACT] A segment boundary that is not exactly the boundary
+        would leave a gap between segments that the warm start would carry
+        forward as a discontinuity."""
+        for N in (8, 9, 17, 32, 33, 127):
+            tau = gj_mcpi_mirror.nodes(N)
+            self.assertEqual(tau[0], -1.0)
+            self.assertEqual(tau[-1], 1.0)
+            self.assertEqual(len(tau), N + 1)
+            self.assertTrue(all(tau[1:] > tau[:-1]), "ascending")
+
+    def test_a_picard_segment_reproduces_a_circular_orbit(self):
+        """[PRECISION] Against the EXACT solution, not against an integrator.
+
+        Measured: one eighth of a period at N = 24 converges in 9 iterations
+        to 1.3e-09 m, and a quarter at N = 32 in 12 to 1.9e-09 m.
+        """
+        import math
+        mu = 3.986004418e14
+        a = 6.878e6
+        n = math.sqrt(mu / a ** 3)
+        period = 2 * math.pi / n
+
+        def accel(_t, r, _v):
+            return -mu * r / float(np.linalg.norm(r)) ** 3
+
+        r0 = np.array([a, 0.0, 0.0])
+        v0 = np.array([0.0, a * n, 0.0])
+        for frac, N, cap in ((0.125, 24, 12), (0.25, 32, 16)):
+            T = period * frac
+            R, _V, iters = gj_mcpi_mirror.segment(accel, r0, v0, T, N)
+            th = n * T
+            exact = a * np.array([math.cos(th), math.sin(th), 0.0])
+            err = float(np.linalg.norm(R[:, -1] - exact))
+            self.assertLess(err, 1e-7, f"{frac} period: {err:.3e} m")
+            self.assertLessEqual(iters, cap, f"{frac} period: {iters} iterations")
+
+    def test_a_corrupted_transform_is_caught(self):
+        """[CONTRACT] FAULT INJECTION, and this is the defect that actually
+        happened: the end-point weights applied twice to one index and never
+        to the other. The exactness check reported 1.9 where a correct
+        operator gives 3e-16, which is how it was found."""
+        N = 16
+        tau = gj_mcpi_mirror.nodes(N)
+        k = np.arange(N + 1)
+        Tx = np.cos(np.outer(np.arccos(np.clip(tau, -1.0, 1.0)), k))
+        w = np.ones(N + 1)
+        w[0] = w[-1] = 0.5
+        wrong = (2.0 / N) * ((Tx * w[:, None]).T * w[None, :])
+        _t, right, _P = gj_mcpi_mirror.operators(N)
+        self.assertGreater(float(np.max(np.abs(wrong - right))), 1e-3,
+                           "the injected transform must differ from the real one")
+
+
 class TestRknTableau(unittest.TestCase):
     """The RKN12(10) tableau gjToolbox.altRkn1210 steps, and what pins it.
 

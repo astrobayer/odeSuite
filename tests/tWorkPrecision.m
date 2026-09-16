@@ -219,6 +219,44 @@ classdef tWorkPrecision < matlab.unittest.TestCase
     % =====================================================================
     methods (Test, TestTags = {'contract'})
 
+        function tARunnerThatAsksForTheProblemIsGivenIt(tc)
+            % [CONTRACT] A Custom runner declared as @(control, problem) is
+            %   handed the problem, so that it integrates problem.Span
+            %   rather than a span it hard-coded (decision D-207).
+            %
+            %   THE TRAP THIS CLOSES IS SILENT, which is why it is asserted
+            %   rather than trusted: a runner over the wrong span returns a
+            %   perfectly well-shaped state at the wrong TIME, the study
+            %   reports it against the truth at the right one, and the
+            %   result is a plausible error in metres that means nothing.
+            %   That is what happened on the first use of Custom, and the
+            %   shape check the contract already had could not see it.
+            seen = struct('Span', [], 'Called', 0);
+            function out = runner(control, problem)
+                seen.Span = problem.Span;
+                seen.Called = seen.Called + 1;
+                out = struct('R', [7e6; 0; 0] * control, ...
+                    'V', [0; 7.5e3; 0], 'ForceEvals', 100);
+            end
+            custom = struct('Name', "probe", 'ControlName', "scale", ...
+                'Controls', 1, 'Run', @runner);
+            study = gjToolbox.workPrecision(Methods = string.empty(1, 0), ...
+                Custom = custom, Targets = 1e-3);
+            tc.verifyEqual(seen.Called, 1, 'the runner ran once');
+            tc.verifyEqual(seen.Span, study.Problem.Span, ...
+                'and it was given the span it is judged against');
+            % AND A ONE-ARGUMENT RUNNER STILL WORKS, because the second
+            % argument is an offer and not a new requirement.
+            old = struct('Name', "legacy", 'ControlName', "scale", ...
+                'Controls', 1, 'Run', @(c) struct('R', [7e6; 0; 0], ...
+                    'V', [0; 7.5e3; 0], 'ForceEvals', 100));
+            legacy = gjToolbox.workPrecision( ...
+                Methods = string.empty(1, 0), Custom = old, ...
+                Targets = 1e-3);
+            tc.verifyEqual(height(legacy.Curve), 1, ...
+                'a one-argument runner is still accepted');
+        end
+
         function tAnUnknownMethodIsRefusedAndTheMessageSaysHow(tc)
             % [CONTRACT] Naming a method this function does not know is not
             %   a typo to guess at. The message must point at Custom, which

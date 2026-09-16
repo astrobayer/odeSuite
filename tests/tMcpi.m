@@ -275,8 +275,26 @@ classdef tMcpi < matlab.unittest.TestCase
             sol = tMcpi.arc([0 2700], 1350, 16);
             tc.verifyEqual(string(sol.Sums.Formulation), "picard", 'marker');
             tc.verifyEqual(sol.Sums.Degree, 16, 'the degree travels');
+            tc.verifyEqual(string(sol.Sums.Source), ...
+                "gjToolbox.mcpiTables", 'the METHOD''s provenance');
+            % AND Coefficients DESCRIBES THE INTERPOLANT, not the method
+            % (decision D-207): eval builds the Gauss-Jackson stencil from
+            % it, so a Chebyshev degree of 16 there made eval fail on an
+            % ordinary run.
+            tc.verifyEqual(sol.Coefficients.Order, 8, 'the stencil order');
             tc.verifyEqual(string(sol.Coefficients.Source), ...
-                "gjToolbox.mcpiTables", 'provenance');
+                "gjToolbox.coeffData", 'the stencil provenance');
+            % AND eval WORKS, on an arc with enough nodes to build the
+            % stencil from. THAT PRECONDITION IS NOT THIS METHOD'S: the
+            % Gauss-Jackson interpolant needs M rows whoever produced them,
+            % and a three-node arc cannot be evaluated from any integrator.
+            % It bites here more often because coarse segments are the whole
+            % point of Picard iteration, which is why the help recommends
+            % the second output instead.
+            fine = tMcpi.arc([0 1200], 60, 16);
+            tc.verifySize(fine.eval(630), [1 3], 'eval on a full stencil');
+            tc.verifyError(@() sol.eval(630), ...
+                'gjToolbox:solution:noHistory');
             tc.verifyError(@() sol.restart(tMcpi.model(), [2700 5400]), ...
                 'gjToolbox:solution:formulation');
             text = evalc('sol.report()');
@@ -292,10 +310,13 @@ classdef tMcpi < matlab.unittest.TestCase
         function tTheSerialCostIsWhatTheHelpSays(tc)
             % [PERF] THE CLAIM THIS COMPONENT MUST NOT OVERSELL. The
             % component text says MCPI costs 5-15x MORE force evaluations
-            % than Gauss-Jackson in serial, and the help's first paragraph
-            % repeats it. Measured over one day: 25409 against 2958, which
-            % is 8.59x - inside the band - for 5.7e-06 m against GJ8's
+            % than Gauss-Jackson in serial, and that is a FIXED-SETTING
+            % claim. Measured over one day: 25409 against 2958, which is
+            % 8.59x - inside the band - for 5.7e-06 m against GJ8's
             % 1.9e-05 m, so it buys 3.3x the accuracy for 8.6x the cost.
+            % AT EQUAL ACCURACY IT IS 2.6x, and tAlternatives measures that
+            % through gjToolbox.workPrecision; this test owns the
+            % fixed-setting number the component text states (D-208).
             % The band asserted is 4 to 20, because a ratio is a machine's
             % and the DIRECTION is the claim.
             span = [0 86400];

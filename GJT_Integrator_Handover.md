@@ -9609,6 +9609,90 @@ classes and the operator tests the mirror shares:
 - [PERF] force evaluations against GJ8 with the crossover reported and NOT
   oversold, and the parallel path exercised where a pool exists.
 
+
+**D-205 L8.4 AS BUILT, THE TWO CLAIMS THE INJECTIONS CORRECTED, AND THE
+COUNT, WRITTEN AFTER THE CODE AND BEFORE THE GATE.**
+
+*Built.* `gjToolbox.mcpiTables` (the operators, built not shipped),
+`gjToolbox.altMcpi` (the integrator, with the dense output as its second
+return), `tools/python/gj_mcpi_mirror.py` (the mirror), `tests/tMcpi.m`
+(10 tests) and `TestMcpiOperators` in the mirror suite (5). `Options` accepts
+`Parallel = "nodes"`; `Solution` learns its FIFTH formulation, "picard", with
+a report line and a `.Picard` diagnostics field joined on append.
+
+*Measured on Tier A, and these are what the tests assert against.*
+
+| | measured | asserted |
+|---|---|---|
+| operator exactness, N = 8..128 | 2.5e-16 to 1.6e-15 | 1e-13 |
+| cond(P), N = 8 to 128 | 7.2e1 to 1.6e4 | the R2 departure |
+| one day against the summed kernel | 1.924e-12 relative | 1e-9 |
+| one day, cost against GJ8 | 25409 / 2958 = **8.59x** | 4 to 20 |
+| one day, accuracy against Kepler | 5.7e-06 m, GJ8's 1.9e-05 m | better than GJ8 |
+| dense output against the exact orbit | 4.4e-08 m, 4.8e-11 m/s, 6.5e-13 m/s^2 | 1e-6, 1e-9, 1e-11 |
+| Picard iterations, 1350 s segment | 12 | < 15 |
+
+**The component's own cost claim is confirmed rather than repeated:** "5-15x
+MORE force evaluations than Gauss-Jackson in serial" measures 8.59x, and the
+help says so in its FIRST paragraph rather than in a footnote. It buys 3.3x
+the accuracy for 8.6x the cost, which is not a bargain and is not presented
+as one.
+
+**Fault-injected, one mechanism at a time**, each file restored and compared
+byte for byte afterwards (all five restorations verified identical):
+
+| injection | caught by |
+|---|---|
+| `weights` - **the defect that actually happened in the prototype**, the end-point weights twice on one index and never on the other | **7 of 9**, the operator test reporting the same 1.9 residual the prototype did |
+| `constant` - the constant of integration never fixed, so P is an antiderivative and not an integral from -1 | 5 of 9, the operator test at exactly 1.0 |
+| `stale` - the position integrating the OLD velocity | see below |
+| `coldstart` - the first-order warm start removed | **nothing at all** - see below |
+
+**THE `stale` INJECTION WAS CAUGHT ONLY BY THE [PERF] TEST, AND perf IS THE
+ONE TAG THE DEFAULT TIER DOES NOT RUN.** Both orderings are valid Picard
+iterations converging to the SAME fixed point, so no accuracy test can
+separate them; what differs is the RATE, measured at 12 iterations and 1589
+evaluations against 20 and 2645. On a pull request the ordering was therefore
+unguarded. `tTheIterationCountIsWhatTheOrderingBuys` was written from that
+measurement, sits in `property`, and asserts 15 - above the healthy 12 and
+below the broken 20. **A claim guarded only by a Full-only test is a claim
+the default gate cannot see.**
+
+**AND THE `coldstart` INJECTION CORRECTS THE HELP RATHER THAN THE CODE.**
+Removing the first-order warm start changes nothing at all on a circular arc
+- 12 iterations and 1589 evaluations either way - and saves 2.6 per cent on
+an e = 0.7 orbit, 2484 evaluations against 2550, with the worst iteration
+count unchanged at 14. The help had implied it mattered. It now states what
+was measured, including that **no test guards it**, because a 2.6 per cent
+difference is below any band worth asserting and pretending otherwise would
+be a tolerance chosen to make a sentence true. The lines stay, because the
+acceleration is already in hand and a real saving is a real saving.
+
+*Static, on Tier A:* `buildtool check` 3 of 3 including the
+documented-equals-raised scan over six new identifiers; `buildtool doc`
+generated 69 reference pages, two of them new.
+
+**Predicted before the gate:** `854 + 9 =` **863** default and `872 + 10 =`
+**882** `Full` - tMcpi's 10 tests, of which the one `perf` test is outside
+the default tier. **37 of 37** classes, one more than before; **239 files**,
+six more - the integrator, the operators, the mirror, the test class and two
+reference pages; `TestRepository` **39** unchanged and the mirror suite
+`163 + 5 =` **168**.
+
+**GREEN ON BOTH LOCAL TIER-A TIERS 2026-09-16, BOTH RECONCILED WITH THE
+PREDICTION.** default `result : 863 / 863 passed, 0 failed, 0 incomplete`,
+`gate : GREEN`, 100.43 s; `Full` **882 / 882**, `gate : GREEN`, 66.71 s,
+`tMcpi 10/10`; both `CLASSES THAT LOADED (37 of 37)`,
+`WARNING INVENTORY: none` and `239 file(s) verified against
+docs_src/MANIFEST.txt`. The Python mirror ran **168** with only the known
+Windows-only failure D-144 records. **Every number predicted came back: 863,
+882, 37, 239 and 168.**
+
+**L8 IS NOW COMPLETE AS A SET OF FUNCTIONS.** L8.1 to L8.5 all exist and all
+are green; what L8 still owes is its GATE - drop-in substitutability asserted
+across the five, and the crossovers collected in one place. L8.1's crossover
+is in D-201 and L8.4's in this entry.
+
 ---
 
 ## 5a.4 Errata found while building L0

@@ -9957,6 +9957,98 @@ than recorded: substitutability over the four in `tAlternatives`, the
 symplecticity in `tIrkGauss` (D-203), and the crossovers in the table above,
 measured through `gjToolbox.workPrecision`. What L8 owes now is nothing.
 
+
+---
+
+## 5a.3ad L9.1, THE SHARED FIXTURES AND THE TOLERANCE REGISTRY, D-209
+## *(2026-09-16)*
+
+*L9.1 is the first component of L9 and every other one consumes it, so it
+goes first. D-209 is written before the code, and it carries one ruling the
+owner approved in advance and one discovery that changes what the component
+can mean.*
+
+**D-209 THE FIXTURES ARE EXTRACTED FROM WHAT IS ALREADY DUPLICATED, THE
+CANONICAL INCLINED STATE IS NEW AND DOES NOT REPLACE IT, AND THE TOLERANCE
+REGISTRY HOLDS WHAT IS SHARED RATHER THAN EVERYTHING.**
+
+*The duplication, measured on the merged tree.* **21 test files define their
+own `Mu = 3.986004418e14`** and **17 their own `R0 = [6.878e6; 0; 0]`**.
+Three of those classes were added in this session's own rounds, which is
+precisely the drift L9.1's "so no test hard-codes an orbit again" exists to
+stop.
+
+**1. `fixtures.leoState()` IS A DIFFERENT ORBIT FROM THE ONE THE SUITE USES,
+AND THAT IS THE DISCOVERY.** L9.1 specifies it as `a = 6878 km, i = 89 deg,
+e = 0.001` - a GRACE-like inclined, slightly eccentric orbit. Every existing
+test uses a CIRCULAR EQUATORIAL state: `r0 = [6.878e6; 0; 0]`,
+`v0 = [0; sqrt(mu/a); 0]`. **They are not the same problem, so
+`fixtures.leoState` cannot be a drop-in replacement for the duplicated
+constants** - substituting it would change the problem every measured band in
+the suite was measured against, and dozens of tolerances would have to be
+re-derived to keep tests passing. That is not consolidation, it is a rewrite
+wearing its clothes.
+
+So the package carries BOTH, and says which is which:
+- **`fixtures.circular()`** - the circular equatorial state the suite already
+  uses, extracted unchanged so that 21 copies become one. **No number
+  changes**, which is what makes the change verifiable: the gate must return
+  the same counts and the same green.
+- **`fixtures.leoState()`** - the canonical inclined state L9.1 asks for, for
+  L9.2 to L9.6 and everything after. It is NEW work rather than a
+  replacement, and nothing is migrated onto it in this round.
+
+**2. THE CONVERSION IS INCREMENTAL, AND ONLY THIS ROUND'S OWN CLASSES MOVE.**
+`tRkn`, `tMcpi` and `tAlternatives` - the three this session wrote - are
+converted, which proves the fixtures work in situ and pays back the drift
+this session caused. The other eighteen are a separate round: a
+twenty-one-file mechanical edit landing in the same pull request as brand-new
+fixture code would be one diff nobody can review as two things.
+
+**3. THE EXISTING HELPERS ARE WRAPPED, NOT REWRITTEN.**
+`tests/mockDynamicsSource.m` (214 lines, used by nine classes),
+`mockDynamicsLog.m`, `callCounter.m`, `bucketDynamicsSource.m` and
+`nativeJ2Source.m` stay where they are and keep their names;
+`fixtures.mockDynamics()` RETURNS one built from `mockDynamicsSource`. **A
+second mock would be worse than none**, because the next reader could not
+tell which is authoritative - and the classes are referenced by name from
+nine files, so moving them buys churn and no clarity.
+
+**4. THE TOLERANCE REGISTRY HOLDS WHAT IS SHARED, NOT EVERYTHING - APPROVED
+BY THE OWNER ON 2026-09-16.** L9.1's words are "no bare magic numbers
+anywhere in the suite". Taken literally that is about three hundred edits
+across forty files, and it would make the suite WORSE in a specific way:
+most of those literals already carry their origin in a comment on the line
+above - "measured 1.22e-16, asserted at 1e-15 with a margin of eight" - and
+moving the number into a registry puts the number and its justification in
+different files. **The rule's purpose is that a tolerance carries its origin,
+and a comment beside the assertion serves that better than an indirection.**
+
+So `fixtures.tolerance(name)` holds a tolerance that encodes a fact SHARED
+between classes, because those are one fact and must not drift apart:
+
+| name | value | origin |
+|---|---|---|
+| `keplerOracle` | 1e-8 m | `gjToolbox.workPrecision`'s own help: on a 7e6 m orbit an error below this is at `referenceKepler`'s floor, not the integrator's |
+| `keplerAnomaly` | 1e-14 | `gjToolbox.referenceKepler`'s documented default `Tol` on the universal anomaly |
+| `fdGradient` | 1e-8 | `gjToolbox.Dynamics`'s fallback warning: central differences reach about this, which caps any Phi built from them |
+| `correctorFloor` | 8*eps | `gjToolbox.Options`'s documented `CorrectorTol` default, the convergence floor every kernel iterates to |
+| `leoRoundoff` | 1.6e-9 m | `eps * 6.878e6`, the last-bit resolution of a position on this orbit - below it a difference is arithmetic, not integration |
+
+**A band measured once, for one assertion, stays beside that assertion.** The
+deviation from the component text is recorded here rather than the item being
+quietly half-done.
+
+*How it will be shown to work.* `tests/tFixtures.m`:
+- [UNIT] every fixture returns what its help documents, including that
+  `circular()` returns EXACTLY the constants the converted classes used to
+  hard-code - which is what makes the conversion a no-op rather than a hope;
+- [UNIT] `leoState()` really is inclined and eccentric, so the two states
+  cannot be confused for one another;
+- [CONTRACT] the mock records a known call sequence;
+- [CONTRACT] every `tolerance` name resolves, an unknown one is refused by
+  name, and the registry's values match the sources the table above cites.
+
 ---
 
 ## 5a.4 Errata found while building L0

@@ -10974,6 +10974,28 @@ that a restart recovers what interpolation does not, as a ratio.
 
 ---
 
+*The verdicts, both tiers, counts predicted in writing first.*
+
+| tier | predicted | measured |
+|---|---|---|
+| local Tier A, default | 925 | **925 / 925 green** |
+| local Tier A, `Full` | 945 | **945 / 945 green** |
+| CI, default, commit `0a48451` | 925 | **925 / 925 green** |
+
+Per-tag on the default tier: unit 260, property 252, contract 321, precision
+**74**, regression 15, reference 3. Manifest verified at 253 files, static
+checks clean, 42 of 42 classes loaded, no warning identifiers, tag audit clean.
+The new class costs 6.8 s, four five-day arcs and an n = 3000 leg included.
+
+**WHAT L9 STILL OWES:** L9.5, the performance suite with
+`resources/perfBaseline.mat`; L9.6, regression and external validation, whose
+oracle now exists in `fixtures.publishedGj8`; coverage at or above 90 per cent;
+and the `Full` tier on CI. **And one item inside L9.4 is open rather than
+done** - item 10's convergence half, with the measurement above and no
+assertion written on it.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

@@ -10520,6 +10520,138 @@ first time as a result.
 
 ---
 
+## 5a.3ah L9.3's CONTRACTION CONTRACTS, AND TWO ITEMS THE MEASUREMENT REWROTE, D-214
+## *(2026-09-16)*
+
+*Items 8 to 11 of component L9.3, in `tests/tContracts.m`. The interface
+contracts, items 1 to 3 and 5, are a separate round. Items 4, 6 and 7 are
+discharged elsewhere and are POINTED AT, per the handover's own instruction at
+§5a.3ac: "when `tContracts.m` is written it points here."*
+
+**D-214 WHERE THE COMPONENT TEXT AND THE MEASUREMENT DISAGREE, THE MEASUREMENT
+WINS - AND THE TEXT IS QUOTED SO THE DIFFERENCE IS VISIBLE RATHER THAN QUIETLY
+DROPPED.**
+
+*Item 8, asserted as written.* θ < 0.5 for orders 4 to 12 on
+`fixtures.leoState` at h = 240 s, which is 23.7 steps per period and gives
+1.5e-9 relative accuracy at order 8. **Measured θ runs from 0.0073 to
+0.0121** - the worst is forty times inside the bound. 0.5 is not invented here:
+it is the threshold `selectStep` uses to mark a candidate unstable and
+`coreStep` warns above, so the test asserts the number the shipped code acts on.
+
+*Item 10's first half, asserted, and it is the quantitative justification for
+the `"auto"` corrector policy.* If a second corrector iteration moved the
+answer by more than the method's own local truncation error, truncating at one
+would be discarding something that mattered. **Measured at h = 240, the
+PECE-to-PECEC difference divided by the REPORTED `LteMax` is 0.762, 1.014,
+0.771, 0.824 and 0.852 at orders 4, 6, 8, 10 and 12.** The difference IS the
+truncation error, to within a factor of about one. The asserted bound is 1.5 -
+half as much again as the worst measured - and it bounds a RATIO, so it does
+not need restating when a fixture or a step changes. That is rule R6 satisfied
+in the form the rule asks for: the tolerance names which error dominates.
+
+**ITEM 10's SECOND HALF IS NOW UNREACHABLE, AND THAT IS A STRONGER RESULT THAN
+THE ONE ASKED FOR.** The text wants PECE and PECEC shown DIVERGING when θ > 1.
+Since D-213 you cannot get there. Measured by sweeping 59 step sizes from 200 s
+to 6000 s at order 8: **ten ran, worst θ = 0.0246, and every other one was
+refused by name** - `startup:noConvergence` or `startup:unresolved`. The test
+therefore asserts the guarantee that actually holds: *every step that runs
+contracts, and every step that would not is refused with an identifier that
+says which problem it was.* A sweep that found a bare crash, or a step that ran
+with θ ≥ 0.5, fails it.
+
+**ITEM 9's "WITHIN 20 PER CENT" CANNOT BE MET, AND NOT BECAUSE OF A TOLERANCE
+CHOICE.** θ is a WORST CASE over the arc, and at order 7 and above a realistic
+LEO step drives the corrector below the roundoff floor after a single
+correction, leaving no second rate to form a ratio from. Measured, 240 to 120
+at a matched step count: `5.9, 4.1, 6.7` at orders 4 to 6, then `4.2, 1.65,
+0.43` at orders 7 to 9 - **a contraction factor that GROWS as the step halves,
+which a contraction factor cannot do.** Raising the floor guard to `1e6*eps` as
+a probe makes orders 7 to 12 report exactly zero, which identifies those values
+as ratios of roundings (§5a.3ag carries that measurement). **So the claim is
+asserted only where it can be measured, orders 4 to 6, with the same two-to-
+eight band, for the same reason, that `tStep.tContractionIsFarInsideTheBound`
+chose at order 8.** Widening it further would not be conservatism; it would be
+giving up the claim.
+
+*Item 11, widened from four orders to all eleven, and the margin is now
+asserted too.* Every order 4 to 14 converges at h = 240, taking 7 to 11
+iterations against a `MaxIter` of 12. The error half - that failing to converge
+ERRORS rather than exiting a loop quietly, as v1.8 did - stays in
+`tStartup.tNonConvergenceErrors` and is not repeated.
+
+**AND MEASURING IT CONTRADICTED THE HELP, WHICH IS NOW CORRECTED.**
+`coreStartup` said the residual "reaches roundoff in four to six" iterations
+and that twelve is therefore "generous for any step a POD run would use". The
+four-to-six is true at h = 60 s and the text did not say so. Measured:
+
+| order | h=360 | h=240 | h=120 | h=60 |
+|---|---|---|---|---|
+| 4 | 9 | 7 | 5 | 4 |
+| 8 | **12** | 8 | 6 | 5 |
+| 12 | refused | 10 | 7 | 5 |
+| 14 | refused | 11 | 8 | 5 |
+
+**At h = 360 - a usable step, 15.8 per period, 1.4e-7 relative accuracy - order
+8 uses the entire budget.** Twelve is *adequate*, not generous, and the help now
+says so with the table. **`MaxIter` is NOT raised**: a larger cap lets a step
+that should be refused iterate its way to a converged answer, and D-213 records
+what converging to the wrong solution costs. The test asserts the remaining
+margin so it cannot quietly reach zero; the first symptom otherwise would be a
+spurious `noConvergence` in someone's run.
+
+*One risk taken deliberately.* That margin assertion sits one iteration from
+the measurement, so a platform needing one more iteration fails it. **That is
+the wanted outcome**: an iteration count that differs between Windows and a
+hosted runner is a real finding about the convergence test, not something to
+absorb into a looser bound before anyone has seen it.
+
+*A FINDING FROM BUILDING IT, AND THE DIAGNOSIS ORDER IS WHY IT COST MINUTES
+RATHER THAN HOURS.* The first full gate run of this round reported **eight
+failures in four unrelated classes** - `tBatch`, `tFixtures`, `tGrid`,
+`tInterpolant`, `tInvariants` - every one of them a `verifyWarning` reporting
+that no warning was issued. `tContracts` itself passed 6 of 6, and three of the
+failing classes run BEFORE it alphabetically, so it could not have broken them.
+
+**A cluster of unrelated failures sharing one symptom is session state, not
+code**, which is what the validation guide says to suspect first, and it was.
+The interactive sweep that produced this section's own θ numbers did
+`warning('off', 'all')` inside a `try` and restored it after the call - so on
+the 136 step sizes out of 146 that THREW, the restore never ran. The MATLAB
+session was left with warnings globally off and the gate inherited it. Nothing
+was wrong with the tree: re-running after restoring the state gave 911 of 911.
+
+The same leak was available inside the test, and is now closed by construction:
+the state is captured ONCE before the loop and restored ONCE on exit. Capturing
+inside the loop is the subtle version of the same bug - the second pass
+captures the already-disabled state and the final restore re-applies it.
+
+*And the pointers cannot rot.* `tThePointersStillLand` checks that each item
+discharged elsewhere still exists by name. A renamed or deleted test would
+otherwise stop covering its item silently, and the class help above would
+become a false statement about what is tested.
+
+---
+
+*The verdicts, both tiers, counts predicted in writing first.*
+
+| tier | predicted | measured |
+|---|---|---|
+| local Tier A, default | 911 | **911 / 911 green** |
+| local Tier A, `Full` | 931 | **931 / 931 green** |
+| CI, default, commit `bcd123d` | 911 | **911 / 911 green** |
+
+**AND THE DELIBERATE TRIPWIRE DID NOT FIRE.** The iteration-margin assertion
+sits one iteration from the Windows measurement and was pushed expecting that a
+hosted Linux runner might disagree. It did not: orders 4 to 14 take the same
+counts on both, so the startup's convergence test is platform-stable at these
+orders, which is now known rather than assumed.
+
+Manifest verified at 252 files, static checks clean, 41 of 41 classes loaded,
+no warning identifiers, tag audit clean.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

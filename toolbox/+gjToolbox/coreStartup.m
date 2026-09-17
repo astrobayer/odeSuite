@@ -124,12 +124,31 @@ function [state, report] = coreStartup(dyn, grid, R0, V0, C, opt)
 %     acceleration in km/s^2. NOT converging is an ERROR. v1.8 exited a
 %     fifty-iteration loop silently and reported success.
 %
-%     WHY MaxIter = 12 AND NOT MORE. Measured contraction on the mirror: at
-%     a realistic LEO step the residual falls by a factor of about 50 per
-%     iteration and reaches roundoff in four to six. Twelve is therefore
-%     generous for any step a POD run would use, and a case that needs
-%     twenty - order 12 at h*omega = 1.1, at the edge of the stability
-%     region - is a case whose step is wrong, which is what the error says.
+%     WHY MaxIter = 12 AND NOT MORE, AND THE MARGIN IS SMALLER THAN THIS
+%     USED TO CLAIM. The residual falls by a factor of about 50 per
+%     iteration and reaches roundoff in four to six AT h = 60 s - this text
+%     previously gave that range without naming the step, and then called
+%     twelve "generous for any step a POD run would use", which the
+%     measurement does not support. Measured on fixtures.leoState, iterations
+%     to convergence:
+%
+%         order        h=360   h=240   h=120    h=60
+%         4                9       7       5       4
+%         8               12       8       6       5
+%         12         refused      10       7       5
+%         14         refused      11       8       5
+%
+%     So the cost climbs with order and with step, and at h = 360 - a usable
+%     step, 15.8 per period, giving 1.4e-7 relative accuracy - ORDER 8 USES
+%     THE WHOLE BUDGET. Twelve is adequate rather than generous, and
+%     tContracts.tStartupConvergesAtEveryOrderItSupports asserts the
+%     remaining margin so that it cannot quietly reach zero.
+%
+%     RAISING IT WOULD NOT BE FREE, which is why it stays at twelve: a larger
+%     cap lets a step that should be refused iterate its way to a converged
+%     answer, and decision D-213 records what converging to the wrong
+%     solution looks like. A case that needs twenty is a case whose step is
+%     wrong, which is what the error says.
 %
 %   EXAMPLE
 %     C = gjToolbox.coeffTables(8);

@@ -11654,6 +11654,18 @@ this one took three tries to stop doing that.
 
 ---
 
+*The verdicts.* Local Tier A **938 / 938** default and **964 / 964** Full, CI
+**938 / 938** on commit `c6c9e30`. 46 of 46 classes loaded; the reference pages
+are 70 now that the index has one.
+
+*What L10.1 still owes:* `info.xml`'s version read at build time (the file
+exists), `helptoc.xml` as a deliverable in its own right rather than the
+generated one under `doc/html`, and the hand-classified units audit above. The
+other four components of L10 - the example live scripts, the J2 reference arc,
+the theory restructure and packaging - have not been started.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

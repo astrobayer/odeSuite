@@ -10,7 +10,7 @@
 % three mistakes ODE habits make natural. Every mistake below is RUN, not
 % described, and every number printed comes from that run.
 %
-% Gauss-Jackson Toolbox example 10 of 10.
+% Gauss-Jackson Toolbox example 10 of 12.
 %
 %   Generated 2026-09-17 17:00 UTC by Claude (Anthropic).
 

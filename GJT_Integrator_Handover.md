@@ -12006,6 +12006,114 @@ clean. CI on the commit named in the pull request.
 
 ---
 
+## 5a.3aw READING A RUN, AND WHAT IT COSTS, D-229
+## *(2026-09-18)*
+
+*Two more of L10.2's ten pages: Diagnostics and Performance. Writing them meant
+reading the diagnostics as a new user would, and one field does not mean what it
+looks like.*
+
+**D-229 `Diagnostics.Contraction` REPORTS `0` FOR "NO RATE WAS MEASURABLE", AND
+THE PAGES SAY SO; THE SENTINEL ITSELF IS OWED A FIX.**
+
+### The finding: a numeric status printed as a measurement
+
+`sol.report()` prints `contraction  0`. A reader takes that as *the corrector
+contracted perfectly*. It means the opposite of informative: **no sample was
+taken.**
+
+θ is accumulated in `coreStep` only when `c > 1` **and** the previous correction
+is above `8·eps·max|R|` - decision D-58, and the reasoning there is sound: once
+the corrector has converged, `delta/prev` is the ratio of one rounding to
+another, and a fixed three-iteration run once reported 8.6e304 that way. So the
+sample is skipped. `worstTheta` is initialised to `0` and stays there.
+
+Measured on the LEO fixture, order 8, h = 30 s:
+
+| CorrectorIters | contraction | force evals |
+|---|---|---|
+| 1 | 0 | 429 |
+| 2 | 0 | 605 |
+| 3 | 0 | 781 |
+
+**Every configuration reports 0**, and the extra iterations buy nothing but 176
+evaluations each - itself the useful finding, since it says the step is well
+inside the corrector's range.
+
+`0` is therefore doing double duty as a value and as "not measured", which is
+what rule R4 means by a numeric status return. **The honest repair is a NaN
+sentinel and a `report()` line that says `not measured`**, but
+`gjToolbox.selectStep` reads `sol.Diagnostics.Contraction` and branches on it,
+and `Solution`'s merge takes `max(a, b)` - so the change needs its own tests and
+its own fault injection. **It is owed, not done here.** What is done here is
+that the documentation stops repeating the misreading: example 11 states what
+`0` means and shows the table above.
+
+### What the two pages establish, measured
+
+**Startup is a fixed cost**, so a per-step figure is meaningless without the arc
+length. Same configuration throughout:
+
+| span | nodes | startup evals | total | per stepped node |
+|---|---|---|---|---|
+| 900 s | 31 | 77 | 129 | 4.962 |
+| 5400 s | 181 | 77 | 429 | 2.438 |
+| 43200 s | 1441 | 77 | 2949 | 2.054 |
+| 86400 s | 2881 | 77 | 5829 | 2.027 |
+
+The asymptote is **2.000**, one predictor and one corrector, which is the entire
+argument for a multistep method.
+
+**Order is nearly free.** Over one orbit, order 4 → 12 costs **+17.6 %**
+evaluations and reduces the error by a factor of **160 192**. Above order 10 the
+gain stops - that is roundoff, not the method.
+
+**The lifecycle, in seconds** (L10.2 requires preparation cost be reported
+separately from evaluation cost): construct **54.0 ms**, prepare **0.6 ms**,
+evaluate **95.4 ms** for a one-day arc. Construction is 36 % of the first arc and
+**0 % of the second**. Over an 8-member batch, constructing per member instead of
+once would add **378 ms**.
+
+**The STM is free on an analytic model.** `Variational = "stm"` on
+`referenceJ2` costs **429 evaluations - exactly the same as without it**, because
+the gradient rides inside the same evaluation. That is the strongest argument
+this toolbox can make for writing an analytic gradient, and it is a measurement
+rather than an assertion.
+
+### Two defects the pages' own verification blocks caught
+
+**`predictor` is not `numel(T) - 1`.** The startup produces the first
+`StartupNodes` nodes, so the stepper walks `numel(T) - StartupNodes` - 176, not
+180. The draft asserted "one per step" against the wrong denominator and the
+verification line went `false`.
+
+**A fabricated demonstration.** Section 6 was written to show a non-empty
+warning inventory, with the warning silenced three lines above - so it printed a
+claim followed by an empty list. **A shipped example cannot demonstrate a
+non-empty inventory at all**, because a raised identifier lands in the gate's
+warning inventory and the gate requires it empty. The page now says that, which
+is the more useful fact.
+
+Both were caught because every page ends with a verification block computed from
+its own run. That is the requirement earning its keep rather than decorating.
+
+### What L10.2 still owes
+
+**Alternatives and Validation**, the flagship requirement on
+VariationalEquations (STM against finite differences, a covariance mapped
+forward, an RTN error ellipse), and the Breakpoints requirement that the WRONG
+result - order silently lost with no breakpoint declared - is shown beside the
+right one. D-218 has already measured that case at 69.4 m, so the page has its
+numbers waiting.
+
+---
+
+*The verdicts.* Local Tier A **948 / 948** default and **974 / 974** `Full`, from
+sessions cleared per D-227. Mirror `OK (skipped=12)`, static gate clean, manifest
+265 files. CI on the commit named in the pull request.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

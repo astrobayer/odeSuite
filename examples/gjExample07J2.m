@@ -4,7 +4,7 @@
 % secular precession of the node, which is a WEAK truth that nevertheless
 % catches a wrong sign, a wrong factor or a wrong frame.
 %
-% Gauss-Jackson Toolbox example 7 of 10.
+% Gauss-Jackson Toolbox example 7 of 12.
 %
 %   Generated 2026-09-11 09:00 UTC by Claude Opus 5 (Anthropic).
 

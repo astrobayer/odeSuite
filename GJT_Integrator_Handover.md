@@ -11534,6 +11534,55 @@ un-entered functions, and L9.5's items 6 and 7.
 
 ---
 
+## 5a.3ar THE `Full` TIER ON CI WAS NOT A THING TO BUILD, D-224
+## *(2026-09-17)*
+
+*A change to the workflow, carrying nothing else: one stale comment corrected,
+and the verdict of a dispatch.*
+
+**D-224 THE `Full` TIER RUNS ON CI, GREEN AT 961 OF 961 INCLUDING EVERY `perf`
+POINT, AND WHAT WAS OWED WAS A DISPATCH RATHER THAN AN IMPLEMENTATION.**
+
+*The mistake this round nearly made.* "The `Full` tier on CI" has sat on the
+owed list for several rounds and was about to be built as a second CI job.
+**It has existed all along**: `workflow_dispatch` carries a `full` boolean that
+feeds `run_gjToolbox("Strict", true, "Label", "CI", "Full", full)`, and section
+5a.3ad records it being dispatched once already, green at 869 points. It is
+deliberately NOT part of the `pull_request` run, and the workflow says why in
+its own header - `perf` is the only machine-dependent tag, and a hosted runner
+is a different machine every run.
+
+**So the item was never "make CI able to run Full". It was "run it".** The last
+dispatch was at 869 test points and the suite is now 961. Reading the workflow
+before changing it is the only reason a job that already existed was not added
+a second time - the same trap `tIrkGauss` caught at D-207 and the shape check
+caught at D-216.
+
+*The verdict, dispatched on `main` on 2026-09-17, run 35231646573:*
+
+> `invoked : CI`
+> `tags : unit property contract precision regression reference external perf`
+> `result : 961 / 961 passed, 0 failed, 0 incomplete`
+> `gate : GREEN`, `LOADED (45 of 45)`, `WARNINGS : none`
+
+**AND THE PERF TESTS SURVIVED A HOSTED RUNNER**, the pre-existing wall-clock
+ones included - `tCoeffTables`'s cache ratio, `tBatch`'s batch-against-serial,
+`tStormerCowell`'s no-slower-than, `tBudget`'s per-call cost. That is worth
+recording precisely because D-222 argued that absolute timing gates are unsound
+on a busy machine: **those assertions pass because they are RATIOS measured
+inside one run, which is the form the guide prescribes.** It is evidence for the
+ratio discipline and it licenses nothing about absolute budgets - the one
+absolute figure in the suite, `tBudget`'s "1e7 calls under a second", is
+reported as 1.09 s against its own specification even on the fast machine.
+
+*And the workflow's own description of itself was stale.* Its header said "The
+default tag set - unit, property, contract - is what blocks". That set has been
+seven tags since D-212 and D-219. The comment now describes the registry rather
+than duplicating it, and says outright that if the two disagree the registry is
+right - which is the only way a comment about a list can stay true.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

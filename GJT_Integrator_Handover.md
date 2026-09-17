@@ -11343,6 +11343,12 @@ noticed.
 
 ---
 
+*The verdicts.* Local Tier A **935 / 935** default and **955 / 955** Full, CI
+**935 / 935** on commit `e18ca14` - the same counts as before, which is what a
+change proven bitwise should produce. Zero new analyzer findings.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

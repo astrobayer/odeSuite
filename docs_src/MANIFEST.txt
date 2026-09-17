@@ -18,7 +18,7 @@
 2ace127332b7  41197-1672997281     483  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-b2283a93e396  58490-1088133827   12426  GJT_Integrator_Handover.md
+8fbefec99ca6  01267-1983647256   12498  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
 9e8caa98f7aa  64562-1829159756     402  buildfile.m
 ca17e5c4424a  10575-0797095978     123  csrc/gj_arc.c
@@ -67,6 +67,7 @@ b606cb09da75  36006-1950159931     297  tests/tBudget.m
 98204a7c8646  48885-0927197076     294  tests/tCoeffVerify.m
 6580f030252c  54990-0769341474     290  tests/tCoefficientProperties.m
 ca61f11d5c7a  08852-2023982739     171  tests/tCompensated.m
+e198a1032990  61851-1389358615     129  tests/tContents.m
 314d5a461fa9  25057-1540217387     654  tests/tContracts.m
 495782732cee  35227-1461592858     408  tests/tEncke.m
 28ebb2900a45  50933-1223010905     499  tests/tEvents.m
@@ -106,6 +107,7 @@ a1a937952c45  38411-1757776268     439  tests/tVariational.m
 e2af41b8fe67  23862-0757291723     558  tests/tWorkPrecision.m
 4e34c6f83dfc  20556-0466226613     267  toolbox/+gjToolbox/Budget.m
 7b3c6bdfbcba  12528-0480213931     185  toolbox/+gjToolbox/Comparison.m
+231f574e60f4  27387-1822769264      96  toolbox/+gjToolbox/Contents.m
 1cfff5a9cfd3  19319-1341326656    1029  toolbox/+gjToolbox/Dynamics.m
 da8caeeb751f  39624-2115588316     579  toolbox/+gjToolbox/DynamicsSource.m
 762a82c68628  35243-1538469022     525  toolbox/+gjToolbox/EnckeSource.m
@@ -172,6 +174,7 @@ f4f774920a68  49173-1690652272     239  toolbox/+gjToolbox/selectStep.m
 0c7b74f6972c  45806-0196543098     858  toolbox/+gjToolbox/workPrecision.m
 f810653d682a  27547-0807910721      97  toolbox/doc/html/gjToolbox.Budget.html
 14f693379bb7  17090-0776619271      92  toolbox/doc/html/gjToolbox.Comparison.html
+29973992b548  35753-0007882243      17  toolbox/doc/html/gjToolbox.Contents.html
 60a640fb92fd  10554-0188763851     287  toolbox/doc/html/gjToolbox.Dynamics.html
 2106ef6b6273  35582-0541802196     340  toolbox/doc/html/gjToolbox.DynamicsSource.html
 0ae529545747  36689-1054794411     167  toolbox/doc/html/gjToolbox.EnckeSource.html
@@ -237,8 +240,8 @@ ac8f5cf755dd  22031-0153426123      53  toolbox/doc/html/gjToolbox.referenceTrut
 5e2b73468a66  14423-0131513121      47  toolbox/doc/html/gjToolbox.valueSummary.html
 8e8e442127bc  10732-0772598812      89  toolbox/doc/html/gjToolbox.versionInfo.html
 e783400a9b58  08147-0974452987     270  toolbox/doc/html/gjToolbox.workPrecision.html
-4040f134754e  35515-0083097358      72  toolbox/doc/html/helptoc.xml
-e3611d53afd4  19232-0557478322      84  toolbox/doc/html/index.html
+66251958cfb9  42674-0154344656      73  toolbox/doc/html/helptoc.xml
+e23fe714e921  26677-0635169462      85  toolbox/doc/html/index.html
 85f9fdddbbe6  41853-0009891137      11  toolbox/info.xml
 70f940a07ecd  21699-0990477235     253  tools/+gjToolboxBuild/exportHelpHtml.m
 9f7305659da2  50030-0216855477      84  tools/+gjToolboxBuild/helpBlock.m

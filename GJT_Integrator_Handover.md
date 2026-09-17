@@ -11594,6 +11594,78 @@ functions the suite never enters.
 
 ---
 
+## 5a.3as L10.1 BEGINS, AND AN INSTRUMENT THAT TOOK THREE TRIES, D-225
+## *(2026-09-17)*
+
+*The first round of L10.1. `Contents.m` is delivered with the test that keeps
+it true; the units clause is measured and NOT shipped as a checker, for a
+reason worth recording.*
+
+**D-225 THE NAMESPACE INDEX IS CHECKED AGAINST THE NAMESPACE, AND THE UNITS
+AUDIT IS NOT AUTOMATED UNTIL AN INSTRUMENT EXISTS THAT IS RIGHT.**
+
+*`Contents.m`, and where it goes.* The component's prose says "at the TOOLBOX
+ROOT (not in a subfolder - v1.8 put it in code/, where `help
+GaussJacksonToolbox` could not find it)" and its file manifest says
+`toolbox/+gjToolbox/Contents.m`. **They disagree in words and agree in intent**:
+for a NAMESPACE, `help gjToolbox` reads `+gjToolbox/Contents.m`, so the manifest
+location is the one that makes the prose's requirement true. `tContents` asserts
+that `help gjToolbox` actually prints it rather than assuming the location works.
+
+*Why an index needs a test.* It is the only file in the toolbox whose entire
+content is a claim about OTHER files, and **nothing fails when it stops being
+true**: a function added without a line is invisible to `help`, a rename leaves
+a line pointing at nothing, and a summary edited in the source leaves the index
+describing the old behaviour. All three are silent. The test compares the index
+with the folder listing and each entry with the file's own H1.
+
+**THE SUMMARY IS ASSERTED AS A PREFIX OF THE H1, NOT AS EQUAL TO IT.** A
+Contents line must fit one line and some H1 lines do not, so the generator
+truncates at a word boundary. Equality would force every H1 short; a prefix lets
+the index be shortened and still forbids it being invented - which is the
+property that matters. Fault injection: rewriting one summary fires the check
+and prints both strings.
+
+**AND THE UNITS CLAUSE IS MEASURED BUT NOT ENFORCED, AFTER THREE INSTRUMENTS.**
+L10.1 requires every INPUTS/OUTPUTS entry to state type, dimension, description
+AND UNIT. Three attempts at an automated check:
+
+1. A unit-token list: reported **170 of 228 entries (75 %) missing a unit** -
+   almost all false, because `tspan ... Offsets in seconds` names its unit as a
+   WORD, `stages ... Stage count` is dimensionless, and an `Options` argument has
+   no unit at all.
+2. With object types and count-like entries excluded: **93 of 93**, which is
+   absurd on its face and was - `Initial position, m.` was being reported as
+   missing a unit.
+3. The bug found: **an unescaped `(` inside the character class `[\s,;(]`**, which
+   silently broke the group it was in. Corrected: **27 of 92 (29 %)**.
+
+Reading those 27, most are still legitimate - indices, counts, `rad/s` spelled
+with a solidus the pattern did not accept, "offsets in STEPS". **The genuine gap
+is a handful**, `coreStartup`'s `R0` and `modelEncke`'s `mu` among them.
+
+So the tree is largely conformant and **the requirement is owed as a
+hand-classified audit rather than a regular expression**. Shipping instrument
+three would have been shipping a check whose output a reader has to second-guess,
+which is the failure D-216 named when `verifySize` buried a diagnostic and
+D-215 named when a one-space rule over-collected twelve prose lines. **An
+instrument that reports the wrong thing confidently is worse than none**, and
+this one took three tries to stop doing that.
+
+---
+
+*The verdicts.* Local Tier A **938 / 938** default and **964 / 964** Full, CI
+**938 / 938** on commit `c6c9e30`. 46 of 46 classes loaded; the reference pages
+are 70 now that the index has one.
+
+*What L10.1 still owes:* `info.xml`'s version read at build time (the file
+exists), `helptoc.xml` as a deliverable in its own right rather than the
+generated one under `doc/html`, and the hand-classified units audit above. The
+other four components of L10 - the example live scripts, the J2 reference arc,
+the theory restructure and packaging - have not been started.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

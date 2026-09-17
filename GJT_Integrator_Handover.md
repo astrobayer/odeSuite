@@ -11139,6 +11139,16 @@ to it stays deliberate.
 
 ---
 
+*The verdicts.* Local Tier A **926 / 926** default and **946 / 946** Full, CI
+**926 / 926** on commit `ffd8f9d` - the same counts as before the change, which
+is the claim: a tier gained a name and no points.
+
+*And the mirror earned its place in the loop again.* A section sign had gone
+into a source comment and the structural lint requires ASCII. Caught locally,
+before CI, which is the ordering that should hold.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

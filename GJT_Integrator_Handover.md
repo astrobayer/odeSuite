@@ -10855,6 +10855,125 @@ every class reaches is edited.
 
 ---
 
+## 5a.3ak L9.4, AND A BUDGET ITS OWN STEP SIZE CANNOT MEET, D-217
+## *(2026-09-17)*
+
+*Component L9.4, the precision suite, in `tests/tPrecision.m`. Four of its ten
+items were already discharged - two of them in a STRONGER form than the text
+asks for - and are pointed at rather than repeated, the L9.3 idiom.*
+
+**D-217 THE PRECISION CLAIMS ARE ASSERTED WHERE THEY ARE CLAIMS ABOUT
+ROUNDOFF, AND WHERE THE COMPONENT TEXT PUT ONE SOMEWHERE ELSE THE MEASUREMENT
+SAYS SO IN PLACE.**
+
+*Item 1, the epoch, and it is an IDENTITY.* The gap was the dense output: node
+values were already compared at 2026-03-01, and `coreInterpolant` was compared
+on a synthetic state, but nothing ran the dense output end to end through
+`Solution.eval`, and nothing used the 7.5e8 s separation the item names.
+Measured across **8.2e8 s of epoch separation**, the node values, the node
+TIMES and 97 off-node evaluations are **bit identical** - not "agree to the
+roundoff floor", identical - because the run keeps its own axis (D-159) and the
+epoch never reaches the arithmetic. Asserted with `AbsTol 0`. v1.8 lost 375 m
+here, and the comment says so, so that nobody removes it as redundant with the
+node test.
+
+*Item 3, canonical units, which nothing covered.* The same arc in SI and with
+`DU = 6878 km` and `TU` chosen so `mu = 1`: **7.287e-16 relative, 3.3 eps**.
+What it catches that an SI-only suite cannot is a constant with units baked
+into it, and any absolute tolerance that should have been relative - in
+canonical units the same state has magnitude 1 rather than 1e7.
+
+**ITEM 5's BUDGET CANNOT BE MET AT THE STEP THE ITEM NAMES, AND THAT IS NOT A
+DEFECT.** The text asks for relative energy drift below 1e-13 AND non-secular
+over five days at h = 60 s, order 8. Measured at exactly that configuration:
+**1.896e-13, with the fitted slope accounting for all of it.** Both halves
+fail. Sweeping the step over the same arc says why:
+
+| h | steps | max drift | slope × arc |
+|---|---|---|---|
+| 240 | 1800 | 5.068e-07 | 4.985e-07 |
+| 120 | 3600 | 3.636e-10 | 3.634e-10 |
+| 60 | 7200 | **1.896e-13** | 1.898e-13 |
+| 30 | 14400 | **1.414e-15** | −2.713e-16 |
+
+That is about `2^10` per halving - the method's TRUNCATION at order + 2 - until
+h = 30, where it reaches the roundoff floor and the slope collapses. **At h = 60
+the drift is truncation and is correctly secular.** The item's bound implicitly
+claims roundoff dominates there, which is precisely the claim rule R6 says a
+tolerance makes, and the measurement refutes it.
+
+*So the claim is asserted where it is a claim about roundoff*, at h = 30, and
+**the h^10 fall is asserted separately** so the h = 60 figure is pinned as
+truncation rather than excused. The pair is stronger than the original: a
+genuine conservation defect breaks the scaling, and a step-size regression
+breaks the floor. The existing five-day tests stay as they are - order 12 at
+1e-12 - and the slope is compared by SIZE rather than by a t-statistic, because
+`tStep` already records, with measurement, that a circular case gives t = 18719
+on a total drift of 1.5e-15.
+
+*Item 6, and the first instrument was wrong.* Comparing the last interval with
+the MEDIAN OF THE WHOLE ARC gave 5.2x and an apparent failure of the item's
+budget of two. **The global error grows along the arc**, so the median of every
+interval is not what the last one should be compared with; against its own three
+neighbours the same run gives **1.143**. And the budget is the larger of two and
+the interior's own spread, for a measured reason: at order 10, h = 30 the
+interpolation error is near the roundoff floor and **the interior intervals
+already scatter by a factor of 3 between neighbours**, so a boundary ratio of 2
+is not an outlier and a flat 2 would be asserting noise.
+
+*Item 8 at the driver level.* `tStep` reverses `coreStep`; nothing reversed
+`gjToolbox.propagate`, which is what a user does and which exercises the plan,
+the startup and the output policy as well as the kernel. Measured **9.066e-08 m
+over a 120-step round trip, 1.32e-14 relative**, against a single-rounding floor
+of 1.53e-09 m - about sixty roundings, which is what a trip of that length
+costs. The return needs the step NEGATED, and the grid refuses the mismatch and
+says so.
+
+*Item 9, which nothing covered.* The suite's smallest step had been 0.01 s, its
+largest integrated state six components, and every integrated state of orbital
+magnitude. Now `h = 1e-6`, `n = 3000`, and states of 1e-3 and 1e11: **5.74e-16,
+2.06e-16, 2.01e-16 and 2.82e-16**, every leg at eps level. The three legs are
+sized separately on purpose - the small step costs step COUNT, the large state
+costs a 3000-row history per step, and combining them would multiply two costs
+to test nothing extra.
+
+*What is pointed at, not repeated.* Item 2 (`tGrid`, already k = 1e7 at h = 5 s
+against an exact rational oracle over six step sizes), item 4 (`tStep` at
+N = 1e5, with `tCompensated` carrying the sqrt(N) law), item 7 and item 10's
+flagging half. **Item 7 is discharged in a stronger form than the text asks
+for** - `tInterpolant` compares the interpolant COEFFICIENTS over orders 2 to 14
+- and it records in place why the finite-difference form must not be written.
+**That was confirmed independently here before the note was read**: on a LEO arc
+a central difference floors at about 2.5e-10 relative, two orders of magnitude
+above the 1e-12 the item wants, so such a test would measure the differencing
+rather than the interpolant. Two instruments, the same conclusion, arrived at
+separately.
+
+**ITEM 10's CONVERGENCE HALF IS NOT DELIVERED, AND THE MEASUREMENT IS RECORDED
+RATHER THAN A TEST GUESSED AT.** Its flagging half is discharged twice over. The
+remaining half - that full order is retained across a DECLARED breakpoint -
+measured on `fixtures.discontinuous` at order 8, span [0 3600], jump 1e-3 m/s^2
+at 1800 s, every step landing the breakpoint on a node:
+
+| h | declared | undeclared |
+|---|---|---|
+| 60 | 63.64 | 110.6 |
+| 40 | 40.34 | 70.15 |
+| 30 | 28.76 | 50.03 |
+| 20 | 17.22 | 29.97 |
+
+Rates `1.12, 1.18, 1.27` DECLARED and `1.12, 1.18, 1.26` undeclared. **Declaring
+the breakpoint changes the error by a factor of about 1.7 and does not restore
+the order**, and a smooth arc at h = 60 has an error near 1e-2 m against the
+63.6 m here. Either the restart is not doing what the component text assumes, or
+this fixture's jump is outside what a restart can recover, or the comparison
+needs a reference the method did not produce. **That is a diagnosis this round
+did not do, so no assertion is written on it** - a test whose passing condition
+is not understood is worse than an acknowledged gap. `tReseed` already asserts
+that a restart recovers what interpolation does not, as a ratio.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

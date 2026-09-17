@@ -18,7 +18,7 @@
 5ab392562fcc  46173-0117992390     471  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-3899f21254d7  42065-0877577933   12181  GJT_Integrator_Handover.md
+ef96452e8434  35051-0628945666   12259  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
 9e8caa98f7aa  64562-1829159756     402  buildfile.m
 ca17e5c4424a  10575-0797095978     123  csrc/gj_arc.c
@@ -42,6 +42,7 @@ b80fad143ec8  51314-0086693431      39  examples/gjExample07J2.m
 dc7e0348caea  52275-0084283262      38  examples/gjExample08Restart.m
 b670ff81ebac  32121-0306914624      57  examples/gjExample09CustomForceModel.m
 7741e6704f7b  31187-1557746055     168  gjToolboxSetup.m
+7a64b5df6d10  48613-0078419084      14  resources/perfBaseline.json
 8c3a76e52188  58122-0421809493      78  tests/+fixtures/circular.m
 8f2e3cf31b6b  24035-0821668315     116  tests/+fixtures/discontinuous.m
 5578291f4088  34395-0194109064      67  tests/+fixtures/eccentricState.m
@@ -85,6 +86,7 @@ d802cc2d23a8  07087-1278942201     351  tests/tIrkTables.m
 7d9e79617e42  02531-0498427529     302  tests/tLte.m
 1b5d6a13bb7c  29919-1807877100     367  tests/tMcpi.m
 6df228960ff9  36386-1164458533     956  tests/tNative.m
+f748e85914c1  14946-1408016112     319  tests/tPerformance.m
 563811c37cad  33030-1437453935     468  tests/tPlan.m
 98bfa58f1c2a  43669-1887205106     476  tests/tPrecision.m
 10b496bbaf2a  01933-2146299681     336  tests/tRat.m

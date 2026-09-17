@@ -11583,6 +11583,17 @@ right - which is the only way a comment about a list can stay true.
 
 ---
 
+*The verdicts.* Local Tier A default **935 / 935** green and CI green on commit
+`6596af7`; the `Full` tier's verdict is the dispatch above, 961 of 961.
+
+**LEVEL L9 IS COMPLETE.** All six components are built, its acceptance gate is
+measured, and the `Full` tier has run on CI. Two things inside L9.5 are recorded
+as owed rather than done - items 6 and 7, each with the measurement that says why
+- and one clause of the gate is owed in the same way: the names of the fourteen
+functions the suite never enters.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

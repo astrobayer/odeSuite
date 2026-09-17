@@ -967,7 +967,8 @@ class TestRepository(unittest.TestCase):
                          "a second documentation generator has reappeared in "
                          "repo_checks; the MATLAB exportHelpHtml is the only "
                          "authority and CI is the route that runs it")
-        src = (rc.REPO_ROOT / "tools" / "python" / "repo_checks.py").read_text()
+        src = (rc.REPO_ROOT / "tools" / "python"
+               / "repo_checks.py").read_text(encoding="utf-8")
         self.assertNotIn("<html", src.lower(),
                          "repo_checks is emitting HTML again")
 
@@ -1048,7 +1049,14 @@ class TestRepository(unittest.TestCase):
         actually happened: an edit that silently did nothing at all.
         """
         import re
-        text = (rc.REPO_ROOT / "GJT_Integrator_Handover.md").read_text()
+        # ENCODING DECLARED, NOT INHERITED. The handover is a document about
+        # Phi(t2,t1), partial derivatives and square roots, so it holds 32
+        # non-ASCII characters; Python's default encoding is UTF-8 on the
+        # Linux runner and cp1252 on Windows, where this raised
+        # UnicodeDecodeError on the second byte of a rho. The file was always
+        # valid UTF-8 - the read was wrong (decision D-227).
+        text = (rc.REPO_ROOT / "GJT_Integrator_Handover.md").read_text(
+            encoding="utf-8")
         rev = re.findall(r"\*Revision ([A-Z](?:\.\d+)?), (\d{4}-\d{2}-\d{2})",
                          text)
         self.assertTrue(rev, "the handover has no revision footer")
@@ -1173,7 +1181,8 @@ class TestRepository(unittest.TestCase):
     def test_every_discovered_test_file_is_a_classdef(self):
         """[CONTRACT] run_gjToolbox globs tests/t*.m and runs the classdef ones."""
         for f in sorted((rc.REPO_ROOT / "tests").glob("t*.m")):
-            head = [ln.strip() for ln in f.read_text().splitlines()
+            head = [ln.strip()
+                    for ln in f.read_text(encoding="utf-8").splitlines()
                     if ln.strip() and not ln.strip().startswith("%")]
             self.assertTrue(head and head[0].startswith("classdef"),
                             f"{f.name} matches the discovery glob but is not "
@@ -1539,17 +1548,46 @@ class TestKeplerOracle(unittest.TestCase):
                 dh = math.sqrt(sum((a - b) ** 2 for a, b in zip(h, h0)))
                 self.assertLess(dh / hn0, 1e-12, f"{key} angular momentum")
 
+    # The closed-orbit floor, measured on this tree: the worst round trip over
+    # the three elliptic cases and all five spans is 4.8e-13, so this holds
+    # with a margin of twenty. It is roundoff in the f and g series and
+    # nothing else - every closed orbit reaches its state through BOUNDED
+    # trigonometric Stumpff functions, so there is no amplification to carry.
+    ROUND_TRIP_FLOOR = 1e-11
+
     def test_round_trip(self):
-        """[METAMORPHIC] Propagating dt then -dt returns the start."""
+        """[METAMORPHIC] Propagating dt then -dt returns the start.
+
+        THE BOUND IS THE FLOOR TIMES THE CONIC'S OWN CONDITIONING, not one
+        number for four differently-conditioned problems. The hyperbolic
+        branch of the Stumpff functions is (cosh(sqrt(-z)) - 1)/(-z), so
+        roundoff in chi reaches the position amplified by cosh(H) with
+        H = sqrt(-alpha)*|chi|. That factor is 1 for every closed orbit and
+        116 for e = 1.5 at five days, and the measured error grows with the
+        span exactly where it does: 1.4e-16, 1.4e-16, 1.9e-15, 3.6e-13,
+        3.1e-11.
+
+        A flat 1e-11 was slack by twenty for the three elliptic cases and
+        was STRADDLED by the hyperbolic one - under it on glibc, 3.1x over
+        it on MSVCRT - so it measured the platform's cosh rather than the
+        solver (decision D-227). cosh(H) is recomputed here from the
+        solver's own returned chi, so the claim is re-measured every run.
+        """
         for key in self.CASES:
             r0, v0 = self._state(key)
             rn = math.sqrt(sum(x * x for x in r0))
+            alpha = 2.0 / rn - sum(x * x for x in v0) / self.MU
             for dt in self.TIMES:
-                r, v, _, _ = gj_kepler_mirror.propagate(r0, v0, dt, self.MU)
+                r, v, chi, _ = gj_kepler_mirror.propagate(r0, v0, dt, self.MU)
                 rb, _, _, _ = gj_kepler_mirror.propagate(r, v, -dt, self.MU)
                 err = math.sqrt(sum((a - b) ** 2
                                     for a, b in zip(rb, r0))) / rn
-                self.assertLess(err, 1e-11, f"{key} at dt = {dt}")
+                amplification = 1.0
+                if alpha < 0:
+                    amplification = math.cosh(math.sqrt(-alpha) * abs(chi))
+                self.assertLess(
+                    err, self.ROUND_TRIP_FLOOR * amplification,
+                    f"{key} at dt = {dt}: cosh(H) = {amplification:.4g}")
 
     def test_argument_reduction_bounds_the_iteration(self):
         """[PERF] A five-day arc must not cost more Newton steps than one.
@@ -2808,7 +2846,7 @@ class TestVersion(unittest.TestCase):
     def test_matlab_source_agrees_with_the_mirror(self):
         """[CONTRACT] The mirror's metadata equals the MATLAB literals."""
         src = (rc.REPO_ROOT / "toolbox" / "+gjToolbox"
-               / "versionInfo.m").read_text()
+               / "versionInfo.m").read_text(encoding="utf-8")
         for key in ("Version", "Uuid", "MatlabMin", "Name"):
             self.assertIn(VERSION_METADATA[key], src,
                           f"{key} differs between mirror and MATLAB source")

@@ -11736,6 +11736,158 @@ has no numbers left to discover.
 
 ---
 
+## 5a.3au THE MIRROR WAS RED ON WINDOWS AND NOBODY KNEW, D-227
+## *(2026-09-17)*
+
+*The mirror is the instrument every round is required to run before pushing. It
+has been failing on the authoring machine and passing on CI, for two unrelated
+reasons, neither of which is about the arithmetic it exists to check. Both were
+found by reading its verdict line instead of the tail of its output.*
+
+**D-227 THE MIRROR DECLARES ITS ENCODING, AND THE KEPLER ROUND TRIP'S TOLERANCE
+IS SCALED BY THE CONDITIONING IT IS BOUNDING.**
+
+### How it hid
+
+`python -m unittest test_l0_mirror` ends with `FAILED (failures=1, errors=1)`.
+The generators it invokes print their own `OK` lines *after* that verdict, so
+`| tail -5` shows four cheerful `OK`s and no verdict at all. **That is how this
+was nearly missed a second time** - the same shape as the PR #60 miss, where
+the mirror was not run, and the same shape as the `verifySize` and units-checker
+episodes: *read what the instrument actually reports, not what is nearby.*
+
+### Defect one: the locale decides whether the tests pass
+
+`test_handover_records_this_revision` calls `read_text()` with no encoding.
+Python uses the platform default - UTF-8 on the Linux runner, **cp1252 on
+Windows** - and the handover contains 32 non-ASCII characters, because it is a
+document about Φ(t₂,t₁), ∂r/∂r₀, √, ≈, θ, π and ω. Byte 27351 is the second
+byte of a ρ, and cp1252 has nothing there:
+
+```
+UnicodeDecodeError: 'charmap' codec can't decode byte 0x81 in position 27351
+```
+
+The file is valid UTF-8 and always was. **The test reads it wrongly**, and the
+test is the thing that changes. Four calls in the mirror were bare; fourteen
+already passed `encoding="utf-8"`, so this is an inconsistency rather than a
+policy, and the majority was already right.
+
+**THIS IS THE CRLF RULING AGAIN, ONE LAYER UP.** `.gitattributes` already
+carries the reasoning for line endings: *a repository setting travels with every
+clone and every new runner; machine configuration does not.* Character encoding
+is the same property and had no such ruling. It has one now: **every read of a
+repository file declares `encoding="utf-8"`.** A default that differs per
+machine cannot be part of a contract.
+
+### Defect two: one tolerance for four differently-conditioned problems
+
+`test_round_trip` propagates `dt` then `-dt` and asserts the start returns to
+1e-11 relative, over four conics and five spans. Measured on this tree:
+
+| case | worst error | cosh H at the worst span |
+|---|---|---|
+| circular | 8.5e-14 | 1 |
+| `e = 0.1` | 4.8e-13 | 1 |
+| `e = 0.9` | 1.4e-13 | 1 |
+| **hyperbolic `e = 1.5`** | **3.1e-11** | **116** |
+
+Three cases clear the bound with twenty times to spare. The fourth exceeds it by
+3.1x - **on MSVCRT; on glibc it lands just under, which is why CI is green.** A
+bound a case straddles by a factor of three is not measuring the code, it is
+measuring the platform's `cosh`.
+
+**WHICH TERM DOMINATES.** The state is reached through the f and g series,
+which reach it through the Stumpff functions. Their hyperbolic branch is
+`(cosh(√-z) - 1)/(-z)`, so roundoff in χ arrives at the position amplified by
+**cosh H**, `H = √(-α)·|χ|`. For every closed orbit `H` is an argument to a
+bounded trigonometric function and the amplification is 1; for `e = 1.5` at five
+days `H = 5.45` and `cosh H = 116`. The error grows with the span exactly where
+that factor does - 1.4e-16, 1.4e-16, 1.9e-15, 3.6e-13, 3.1e-11 - and nowhere
+else.
+
+So the bound is written as **the closed-orbit floor times the case's own
+amplification**, rather than as one number that is slack for three cases and
+platform-dependent for the fourth. The floor stays 1e-11, measured; the
+hyperbolic case is then allowed 1.2e-9 and uses 3.1e-11, a margin of 37.
+
+**THE TOLERANCE WAS NOT WIDENED TO PASS.** Widening to pass is a finding, and
+this is the opposite: the elliptic cases got *no* new room, and the hyperbolic
+case got room that is derived from the term that dominates its error rather than
+from the number that happened to fail. `cosh H` is computed from the solver's
+own returned χ, so the claim is re-measured on every run instead of asserted.
+
+### A third thing, found by fault-injecting the first
+
+Both fixes were injected against, and the round trip caught a solver perturbed
+by 1e-9 relative at once. **The revision check did not fire.** Mangling
+`*Revision P, 2026-08-24` left it green, because §12 carries **two identical
+revision lines** and the regex found the survivor. Corrupting both fires it.
+
+That duplicated line has been on the cleanup list as cosmetic. It is not
+cosmetic: **it is a redundant copy of the fact a check reads, and it degrades
+that check to the point where half the defect it exists to catch is invisible.**
+Rule R1 says one authority per fact, and this is what the rule is for. The
+removal stays on the record-cleanup list, but it is no longer filed as tidying.
+
+### And a fourth: the MATLAB session was lying about a perf number too
+
+The `Full` tier came back **969 / 970**, failing
+`tBudget/tPerCallCostIsBoundedAndReported`: `Budget.count` measured **9.86
+µs/call against a 1.5 µs bound**, having measured 0.108 µs in the previous run
+of the same commit. This round's diff contains **no MATLAB code at all**, so it
+could not be the cause, and two wrong guesses were made before the right one -
+that chaining both tiers in one session did it (it did not; standalone `Full`
+gave 9.909), and that the pool or `tBatch` did it (it did not; 0.100 µs after
+both).
+
+What found it was **comparing every measured number in the two logs instead of
+the failing one**. The long, allocating measurements were untouched -
+`Rat.mtimes` 15.56 → 15.34 µs, `coeffTables` 1.557 → 1.517 ms, `invariants` over
+1e6 nodes 0.036 → 0.034 s - while the tight per-call loops moved together:
+`Budget.count` 0.108 → 9.86 µs and `interpreter overhead n = 3` 20.4 → 65.2
+µs/step. **A cluster of unrelated measurements sharing one symptom is session
+state**, and that is what it was: `clear classes` and the same tier returns
+**970 / 970 green, `Budget.count` 0.103 µs, overhead 19.5 µs/step**, in 79.51 s.
+
+The MCP session had been open for hours and held 2.6 GB. So:
+
+**A PERF VERDICT IS ONLY VALID FROM A SESSION THAT HAS NOT BEEN USED
+INTERACTIVELY.** Clear the class caches before the `Full` tier, or read its perf
+rows as unmeasured. CI is unaffected - a runner is fresh by construction - which
+is exactly why this has never appeared there and why it is the local tier that
+has to carry the rule.
+
+It also puts a second entry on the perf-honesty debt beside D-178: this bound is
+**absolute** (1.5 µs), and its own comment explains that the specification's 100
+ns figure was not gated *because absolute wall-clock varies with the machine*.
+The replacement varies too - it just took a degraded session rather than a
+different machine to show it. The fix is the one this discipline already knows:
+**a ratio against a reference loop timed in the same repeat.** Not this round.
+
+### What this says about the workflow
+
+The mirror is run every round by rule, and its verdict was being read from the
+wrong line. **Neither defect is in the toolbox**, and neither would ever have
+been caught by CI, because CI is the platform on which both are invisible. A
+second platform is not redundancy here; it is the only reason these were seen at
+all.
+
+---
+
+*The verdicts.* **The mirror is green on Windows for the first time**: 168 tests,
+`OK (skipped=12)`, the twelve being the native-prototype tests that need a C
+compiler on PATH. Static gate clean - manifest, its self-test, `doc_sync`, its
+self-test, `sync_header --check`. Local Tier A **944 / 944** default and, after
+`clear classes`, **970 / 970** Full in 79.51 s. This round touches no MATLAB
+source at all.
+
+*What this round does not do:* it does not remove the duplicated revision line,
+and it does not convert the `Budget.count` budget to a ratio. Both are named
+above; both are their own rounds.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

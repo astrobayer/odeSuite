@@ -33,7 +33,19 @@
 # MACHINE. A hosted runner is a different machine every run, so an absolute
 # timing assertion here would be exactly the instrument that document
 # retires. The perf tag runs on the MCP tier, where the machine is known.
-# The default tag set - unit, property, contract - is what blocks.
+#
+# WHAT BLOCKS IS THE DEFAULT TAG SET, and that set is no longer the three this
+# comment used to name. It is now unit, property, contract, precision,
+# regression, reference and external - seven, built from the registry in
+# iKnownTags rather than from a list written here (decisions D-212, D-219).
+# This line is a description of that registry and not a second copy of it: if
+# the two ever disagree, the registry is right and this comment is stale.
+#
+# AND "NOT GATED" IS NOT "NOT RUN". The full set, perf included, is available
+# on this workflow as the "full" dispatch input, so the machine-dependent tag
+# can be executed deliberately on a hosted runner without a timing flake
+# blocking a merge. Dispatched on 2026-09-17: 961 of 961, green, no warnings
+# (decision D-224).
 #
 # gjToolbox | 2026-08-23 | Claude Opus 5 (Anthropic)
 

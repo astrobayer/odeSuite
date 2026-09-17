@@ -11427,6 +11427,26 @@ choice D-217 made for item 10 before that turned out to be a real defect.
 
 ---
 
+*The verdicts, both tiers, counts predicted in writing first.*
+
+| tier | predicted | measured |
+|---|---|---|
+| local Tier A, default | 935 | **935 / 935 green** |
+| local Tier A, `Full` | 961 | **961 / 961 green** |
+| CI, default, commit `abda3a9` | 935 | **935 / 935 green** |
+
+The default tier is unchanged because `perf` is Full-only; the six new points
+raise that tag from 20 to 26. 45 of 45 classes loaded.
+
+**EVERY L9 COMPONENT IS NOW BUILT**: L9.1 fixtures, L9.2 coefficients, L9.3
+contracts, L9.4 precision, L9.5 performance, L9.6 regression and external. What
+the LEVEL still owes is its acceptance gate, which is not a component: coverage
+at or above 90 per cent of statements and 100 per cent of public functions, and
+the `Full` tier on CI. Two items inside the components are owed rather than
+done, both recorded with measurements: L9.5's items 6 and 7.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

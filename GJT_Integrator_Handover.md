@@ -10758,6 +10758,80 @@ clauses are already covered by `tStep`, `tStartup`, `tGjDynamics`, `tPlan` and
 
 ---
 
+## 5a.3aj L9.3 CLOSED - THE SHAPES AND THE ONE CLAUSE LEFT, D-216
+## *(2026-09-17)*
+
+*Items 3 and 5, the last two of component L9.3. With D-214 and D-215 the
+component is complete: items 1, 2, 3, 5 and 8 to 11 are asserted in
+`tests/tContracts.m`, and items 4, 6 and 7 are pointed at with a test that
+fails if a pointer stops landing.*
+
+**D-216 THE DOCUMENTED DIMENSIONS ARE NOW BOUND TO A RUN AND CHECKED, AND THE
+FORCE MODEL IS NEVER HANDED A NUMBER THAT IS NOT ONE.**
+
+*Item 3, and the hour it cost to read rather than assume.* `gjToolbox.Solution`
+states its shapes in symbols - `T` and `Nodes` `[N x 1]`, `R`, `V`, `A`
+`[N x n]`, `Y` and `Yv` `[n x m x N]` - and nothing had ever bound those
+symbols to an actual run.
+
+**THE FIRST ATTEMPT AT m = 13 WAS A MISREADING OF THE API, AND IT LOOKED
+EXACTLY LIKE A DEFECT.** Passing a 3-by-13 `r0` gives `R` as `[N x 39]` and `Y`
+as `[39 x 1 x N]`, which contradicts both documented shapes. It is not a
+defect: **`propagate` documents `r0` as `[n x 1]` and coerces to columns**, so
+that run has `n = 39` and `m = 1` and is behaving exactly as written. `m` is
+the number of CARRIED COLUMNS - one nominal, six for the state transition
+matrix, and one per active parameter - not a batch of initial states. Had this
+been written up before the documentation was read, it would have been a
+"finding" that was really a misuse, which is the same trap `tIrkGauss` caught
+at D-207.
+
+*Thirteen is awkward on purpose:* not one, not a power of two, and not equal to
+`n`. A hard-coded 3, or a confusion between `n` and `m`, survives `m = 1` and
+dies at thirteen. Reaching it needed six parameter columns carried at once, and
+`bucketDynamicsSource` declared exactly three - `repelem(declared, 3)` - so it
+**gained a `PerBucket` option defaulting to 3**. Every existing caller is
+unchanged, and `eye(3, PerBucket)` is `eye(3)` at the default, so the shipped
+behaviour is identical to the bit. Its `ParameterRule` string is now DERIVED
+from `PerBucket` rather than the literal `"3 per bucket"`, which would have
+become a statement the object contradicts (rule R3).
+
+*And the assertion checks it cannot pass vacuously.* `N` must exceed one and
+must differ from `n`, or `[N x 1]` and `[1 x N]`, or `[N x n]` and `[n x N]`,
+would be indistinguishable and the check would pass on a transposed result.
+
+*Item 5's remaining clause.* Four of its five were already covered - exact call
+counts per phase in `tStep`, the span in `tStartup`, argument shapes in
+`tGjDynamics`, nothing-before-a-planning-error in `tPlan` and `tGjPropagate`.
+The fifth, **that no argument is ever NaN**, had nowhere to look:
+`mockDynamicsLog` recorded `Times` and `Columns` and never whether what the
+source was handed was a number. It now carries a `NonFinite` count.
+
+**WHY THAT CLAUSE MATTERS MORE THAN IT LOOKS.** A force model is entitled to
+assume its arguments are numbers. Hand it a NaN and it returns a NaN, the
+corrector "converges" on NaNs, and the run finishes with a result of the right
+SHAPE and no warning. That is the same failure shape as D-213's: an answer that
+passes every structural check and is wrong. **The mock RECORDS rather than
+throws**, because a fixture that throws turns a contract violation into a stack
+trace from inside the fixture and reads like a broken test rather than a broken
+caller.
+
+*Fault injection, one per instrument.* One parameter column removed from the
+bucketed source, and the finiteness check forced true. Exactly two of twelve
+tests failed - `carried columns` reporting 12 against 13, and `135 of 135
+evaluations were handed a NaN or an Inf` - and both files restored
+byte-identical.
+
+**AND THE INJECTION IMPROVED THE INSTRUMENT.** `verifySize` prints the whole
+actual value on failure, so the shape mismatch dumped 2379 numbers per failing
+case into the log. `tests/last_run.txt` is the artefact a review reads, and a
+shape mismatch that buries the rest of the run under a matrix is a worse
+diagnostic than one line naming two sizes. The assertions compare `size(...)`
+instead. **That is only visible if the failure is actually looked at**, which is
+what fault injection is for - a check that fires is not the same as a check
+that is useful when it fires.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

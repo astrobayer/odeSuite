@@ -31,8 +31,14 @@ classdef tContracts < matlab.unittest.TestCase
 %   code still agree with each other (decision D-215). Both are MECHANICAL
 %   SWEEPS over the shipped tree rather than lists maintained by hand, because
 %   the component text says so and because a hand-maintained list of error
-%   identifiers is the thing most likely to be out of date. Items 3 and 5 are
-%   a separate round.
+%   identifiers is the thing most likely to be out of date.
+%
+%   ITEMS 3 AND 5 COMPLETE THE COMPONENT (decision D-216). Item 3 checks the
+%   documented dimensions at m = 1 and at m = 13, where m is the number of
+%   CARRIED COLUMNS - one nominal, six for the state transition matrix, and
+%   six parameter columns - and not a batch of initial states: gjToolbox.propagate
+%   documents r0 as [n x 1] and coerces to columns. Item 5 covers the one
+%   clause of the force-model call contract nothing asserted.
 %
 %   SYNTAX
 %     results = runtests('tContracts')
@@ -142,6 +148,35 @@ classdef tContracts < matlab.unittest.TestCase
                 id, 'match')));
             doc = doc(:);
             raised = raised(:);
+        end
+
+        function [sol, n] = variationalRun(perBucket)
+            %VARIATIONALRUN A run with a stated number of carried columns.
+            %   perBucket 0 means no variational columns at all, m = 1.
+            %   Otherwise the bucketed source declares perBucket parameters
+            %   per window, and m is 1 + 6 + perBucket.
+            %
+            %   ONE-SIDED STARTUP AND 900 s BUCKETS AT h = 60 put the first
+            %   window edge at node 15, past the startup's last node 8 - the
+            %   planner refuses an edge the startup steps over, and says so.
+            mu = 3.986004418e14;
+            r0 = [6.878e6; 0; 0];
+            v0 = [0; sqrt(mu / 6.878e6); 0];
+            n = numel(r0);
+            if perBucket == 0
+                sol = gjToolbox.propagate( ...
+                    gjToolbox.referenceTwoBody(mu), [0 3600], r0, v0, ...
+                    gjToolbox.Options(Order = 8, Step = 60, ...
+                        Startup = "onesided", OutputSelection = "all"));
+                return
+            end
+            src = bucketDynamicsSource(Buckets = 4, Seconds = 900, ...
+                Only = 0, Mu = mu, PerBucket = perBucket);
+            dyn = gjToolbox.Dynamics(src, ValidateGradient = false);
+            sol = gjToolbox.propagate(dyn, [0 3600], r0, v0, ...
+                gjToolbox.Options(Order = 8, Step = 60, ...
+                    Startup = "onesided", Variational = "stm+params", ...
+                    OutputSelection = "all"));
         end
 
         function [state, out] = arc(dyn, s, order, h, nSteps, iters)
@@ -446,6 +481,99 @@ classdef tContracts < matlab.unittest.TestCase
                 'the native identifiers must still be documented');
             tc.verifyTrue(ismember(exempt, unique(doc)), ...
                 'the subclass contract identifier must still be documented');
+        end
+
+        function tTheDocumentedShapesHoldAtOneColumnAndAtThirteen(tc)
+            % [CONTRACT] L9.3 ITEM 3. gjToolbox.Solution's PROPERTIES block
+            % states the dimensions in symbols - T and Nodes [N x 1], R, V
+            % and A [N x n], Y and Yv [n x m x N] - and until now nothing
+            % bound those symbols to a run and checked them.
+            %
+            % m IS THE CARRIED COLUMN COUNT, NOT A BATCH OF STATES, and that
+            % distinction cost an hour before it was read rather than
+            % assumed: passing a 3-by-13 r0 does not give m = 13, because
+            % propagate documents r0 as [n x 1] and COERCES TO COLUMNS - the
+            % run then has n = 39 and m = 1, which is the documented
+            % behaviour and not a defect. Thirteen columns is one nominal,
+            % six for the state transition matrix, and six parameters.
+            %
+            % THIRTEEN IS AWKWARD ON PURPOSE: not 1, not a power of two, and
+            % not equal to n. A hard-coded 3 or a confusion between n and m
+            % survives m = 1 and dies here.
+            cases = struct( ...
+                'name', {"m = 1, no variational", "m = 13, stm+params"}, ...
+                'perBucket', {0, 6}, 'want', {1, 13});
+            for c = cases
+                [sol, n] = tContracts.variationalRun(c.perBucket);
+                N = numel(sol.T);
+                m = c.want;
+                tc.verifyEqual(size(sol.Y, 2), m, sprintf( ...
+                    '%s: carried columns', c.name));
+                % SIZES ARE COMPARED, NOT verifySize'd, and the reason is
+                % the log rather than the assertion: verifySize prints the
+                % whole ACTUAL VALUE on failure, and Y at m = 13 over 61
+                % nodes is 2379 numbers per failing case. tests/last_run.txt
+                % is the artefact a review reads, and a shape mismatch that
+                % buries the rest of the run under a megabyte of matrix is a
+                % worse diagnostic than one line naming the two sizes.
+                tc.verifyEqual(size(sol.T), [N 1], sprintf( ...
+                    '%s: T', c.name));
+                tc.verifyEqual(size(sol.Nodes), [N 1], sprintf( ...
+                    '%s: Nodes', c.name));
+                for f = ["R", "V", "A"]
+                    tc.verifyEqual(size(sol.(f)), [N n], sprintf( ...
+                        '%s: %s is documented [N x n]', c.name, f));
+                end
+                for f = ["Y", "Yv"]
+                    tc.verifyEqual(size(sol.(f)), [n m N], sprintf( ...
+                        '%s: %s is documented [n x m x N]', c.name, f));
+                end
+                % AND N MUST BE MORE THAN THE STENCIL, or [N x 1] and
+                % [1 x N] would be indistinguishable and the check above
+                % would pass on a transposed result.
+                tc.verifyGreaterThan(N, 1, sprintf( ...
+                    '%s: the run must have more than one node', c.name));
+                tc.verifyNotEqual(N, n, sprintf( ...
+                    '%s: N and n must differ, or [N x n] proves nothing', ...
+                    c.name));
+            end
+        end
+
+        function tTheForceModelIsNeverHandedANonFiniteArgument(tc)
+            % [CONTRACT] L9.3 ITEM 5's REMAINING CLAUSE. The other four - the
+            % exact call counts per phase, the argument shapes, no call
+            % outside the declared span, and no call at all before a
+            % planning-time error - are covered by tStep, tStartup,
+            % tGjDynamics, tPlan and tGjPropagate, and are not repeated.
+            %
+            % WHY IT MATTERS MORE THAN IT LOOKS. A force model is entitled to
+            % assume its arguments are numbers. Hand it a NaN and it returns
+            % a NaN, the corrector "converges" on NaNs, and the run finishes
+            % with a result that is the right SHAPE and no warning - which is
+            % the shape of every bad afternoon in orbit determination. The
+            % mock records the count rather than throwing, because a fixture
+            % that throws turns a contract violation into a stack trace from
+            % inside the fixture and reads like a broken test.
+            src = mockDynamicsSource(Accel = @(t, R, V) -3.986004418e14 * ...
+                R ./ vecnorm(R, 2, 1) .^ 3, ...
+                Gradient = @(t, r, v) deal(zeros(3), zeros(3)));
+            dyn = gjToolbox.Dynamics(src, ValidateGradient = false);
+            % THE LOG IS READ FROM THE SOURCE, not handed to it: the source
+            % keeps value semantics, which the interface requires, and the
+            % recorder it owns is the handle that survives being copied.
+            log = src.Log;
+            s = fixtures.leoState();
+            sol = gjToolbox.propagate(dyn, [0 3600], s.R0, s.V0, ...
+                gjToolbox.Options(Order = 8, Step = 240));
+            tc.verifyGreaterThan(log.Accels, 0, ...
+                'the model must actually have been called');
+            tc.verifyEqual(log.NonFinite, 0, sprintf( ...
+                ['%d of %d evaluations were handed a NaN or an Inf in ' ...
+                 't, R or V'], log.NonFinite, log.Accels));
+            % AND THE RESULT IS FINITE TOO, which is the symptom a caller
+            % would actually see if the clause above ever failed.
+            tc.verifyTrue(all(isfinite(sol.R), 'all'), ...
+                'the reported trajectory must be finite');
         end
 
         function tThePointersStillLand(tc)

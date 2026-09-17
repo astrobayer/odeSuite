@@ -18,6 +18,14 @@ classdef mockDynamicsLog < handle
 %                                checkable against behaviour rather than
 %                                against a reading of the documentation
 %     Columns   double  [1 x K]  the column count of each evaluation
+%     NonFinite double  [1 x 1]  how many evaluations were handed a NaN or
+%                                an Inf in t, R or V. A force model is
+%                                entitled to assume its arguments are
+%                                numbers; handing it a NaN and reading the
+%                                NaN back out of the result is how a bad
+%                                step hides as a plausible-looking answer,
+%                                so the count is kept rather than the
+%                                values (L9.3 item 5)
 %
 %   METHODS
 %     mockDynamicsLog  Constructor. INPUTS none. OUTPUT log.
@@ -42,6 +50,7 @@ classdef mockDynamicsLog < handle
     properties
         Prepares = 0
         Accels = 0
+        NonFinite = 0
         Releases = 0
         Times = zeros(1, 0)
         Columns = zeros(1, 0)
@@ -52,6 +61,7 @@ classdef mockDynamicsLog < handle
             %RESET Clear the recorded history.
             obj.Prepares = 0;
             obj.Accels = 0;
+            obj.NonFinite = 0;
             obj.Releases = 0;
             obj.Times = zeros(1, 0);
             obj.Columns = zeros(1, 0);

@@ -158,6 +158,14 @@ classdef mockDynamicsSource < gjToolbox.DynamicsSource
             obj.Log.Accels = obj.Log.Accels + 1;
             obj.Log.Times(end + 1) = t;
             obj.Log.Columns(end + 1) = size(R, 2);
+            % RECORDED, NOT REFUSED. A mock that threw on a non-finite
+            % argument would turn a contract violation into a stack trace
+            % from inside the fixture, which reads like a broken test rather
+            % than a broken caller. The count is what the test asserts on.
+            if ~all(isfinite(t)) || ~all(isfinite(R), 'all') || ...
+                    ~all(isfinite(V), 'all')
+                obj.Log.NonFinite = obj.Log.NonFinite + 1;
+            end
             A = obj.AccelFcn(t, R, V);
         end
 

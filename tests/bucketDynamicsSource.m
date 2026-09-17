@@ -64,6 +64,10 @@ classdef bucketDynamicsSource < gjToolbox.DynamicsSource
 
     properties (SetAccess = protected)
         StateSize = 3
+        % DERIVED FROM PerBucket, never a literal. This string is read back
+        % as the source's own description of what it declares, so writing
+        % "3 per bucket" beside a PerBucket that is 6 would be a statement
+        % the object contradicts (rule R3).
         ParameterRule = "3 per bucket"
     end
 
@@ -73,6 +77,7 @@ classdef bucketDynamicsSource < gjToolbox.DynamicsSource
         Seconds = 900
         Only = 0
         Start = 0
+        PerBucket = 3
     end
 
     methods
@@ -82,11 +87,22 @@ classdef bucketDynamicsSource < gjToolbox.DynamicsSource
                 opt.Seconds (1, 1) double = 900
                 opt.Only (1, 1) double = 0
                 opt.Mu (1, 1) double = 3.986004418e14
+                % HOW MANY PARAMETERS EACH BUCKET DECLARES, and so how many
+                % columns are carried at once, since a bucket's parameters
+                % are active only inside its own window. THREE IS THE
+                % DEFAULT, so every existing caller is unchanged; L9.3's
+                % shape contract asks for m = 13, which is one nominal
+                % column, six for the state transition matrix, and six of
+                % these.
+                opt.PerBucket (1, 1) double {mustBePositive, ...
+                    mustBeInteger} = 3
             end
             obj.Buckets = opt.Buckets;
             obj.Seconds = opt.Seconds;
             obj.Only = opt.Only;
             obj.Mu = opt.Mu;
+            obj.PerBucket = opt.PerBucket;
+            obj.ParameterRule = sprintf("%d per bucket", opt.PerBucket);
         end
 
         function obj = prepare(obj, context)
@@ -97,11 +113,11 @@ classdef bucketDynamicsSource < gjToolbox.DynamicsSource
             else
                 declared = obj.Only;
             end
-            bucket = repelem(declared, 3);
+            bucket = repelem(declared, obj.PerBucket);
             obj.ParameterSpec = struct('Count', numel(bucket), ...
                 'ActiveFrom', edges(bucket), 'ActiveTo', edges(bucket + 1), ...
-                'Id', sprintf("bucket:%d:%g:%d", obj.Buckets, obj.Seconds, ...
-                obj.Only));
+                'Id', sprintf("bucket:%d:%g:%d:%d", obj.Buckets, ...
+                obj.Seconds, obj.Only, obj.PerBucket));
             obj.Breakpoints = edges(2:end - 1);
             obj.BreakpointKinds = repmat("restart", 1, obj.Buckets - 1);
             obj.IsPrepared = true;
@@ -123,13 +139,20 @@ classdef bucketDynamicsSource < gjToolbox.DynamicsSource
             % bucket it opens: the one convention a source can have when it
             % is told only t.
             here = min(floor((t - obj.Start) / obj.Seconds), obj.Buckets - 1) + 1;
+            % WIDTH COMES FROM PerBucket, and eye(3, PerBucket) is exactly
+            % eye(3) at the default of three - so the shipped behaviour of
+            % every existing caller is unchanged to the bit, and a wider
+            % bucket simply carries more columns. Gp is FULL WIDTH over every
+            % declared parameter whatever the run carries, which is the
+            % contract VariationalSource checks.
+            p = obj.PerBucket;
             if obj.Only == 0
-                Gp = zeros(3, 3 * obj.Buckets);
-                Gp(:, 3 * (here - 1) + (1:3)) = eye(3);
+                Gp = zeros(3, p * obj.Buckets);
+                Gp(:, p * (here - 1) + (1:p)) = eye(3, p);
             else
-                Gp = zeros(3, 3);
+                Gp = zeros(3, p);
                 if here == obj.Only
-                    Gp = eye(3);
+                    Gp = eye(3, p);
                 end
             end
         end

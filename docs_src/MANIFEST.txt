@@ -18,7 +18,7 @@
 5ab392562fcc  46173-0117992390     471  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-e4cd06525e69  29696-0381754108   11981  GJT_Integrator_Handover.md
+fd8a3dce4553  18818-1247062697   12093  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
 9e8caa98f7aa  64562-1829159756     402  buildfile.m
 ca17e5c4424a  10575-0797095978     123  csrc/gj_arc.c
@@ -69,6 +69,7 @@ ca61f11d5c7a  08852-2023982739     171  tests/tCompensated.m
 495782732cee  35227-1461592858     408  tests/tEncke.m
 28ebb2900a45  50933-1223010905     499  tests/tEvents.m
 9003ca08fd43  62249-0705823621     106  tests/tExamples.m
+0ea1e4fe1aa3  58497-1101636248     269  tests/tExternal.m
 94b268364ebc  17897-1628853328     242  tests/tFixtures.m
 bc0eee557726  52007-0293356742     190  tests/tFrames.m
 d519b245ef0b  65001-1455822553     259  tests/tGjCompare.m
@@ -88,6 +89,7 @@ d802cc2d23a8  07087-1278942201     351  tests/tIrkTables.m
 98bfa58f1c2a  43669-1887205106     476  tests/tPrecision.m
 10b496bbaf2a  01933-2146299681     336  tests/tRat.m
 4ff2196ee0d4  55328-0054302664     362  tests/tReference.m
+cdc578525d9b  40166-1860727142     203  tests/tRegression.m
 8575e7ee5130  15829-1413742013     308  tests/tReseed.m
 f55a6b38560a  20907-1504578390     696  tests/tRkn.m
 6b1bd6c35666  12697-0536111907     618  tests/tRunner.m

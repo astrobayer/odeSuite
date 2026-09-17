@@ -18,7 +18,7 @@
 5ab392562fcc  46173-0117992390     471  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-7578d4faa1c7  18934-0704832874   12112  GJT_Integrator_Handover.md
+3899f21254d7  42065-0877577933   12181  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
 9e8caa98f7aa  64562-1829159756     402  buildfile.m
 ca17e5c4424a  10575-0797095978     123  csrc/gj_arc.c
@@ -112,7 +112,7 @@ e2c65ba17342  27442-1841292102     458  toolbox/+gjToolbox/Options.m
 a8e14382ddda  15016-0299728913      75  toolbox/+gjToolbox/Phase.m
 c50cc1ec22ce  24483-2111927411     286  toolbox/+gjToolbox/Plan.m
 f52ed15076bd  37806-1617059598     465  toolbox/+gjToolbox/Rat.m
-f3f29c3dd403  11166-1238237652    1045  toolbox/+gjToolbox/Solution.m
+58ee89f5c66c  27975-1168739674    1062  toolbox/+gjToolbox/Solution.m
 5258677053f3  29875-0905346939     307  toolbox/+gjToolbox/VariationalSource.m
 e0b200f8956f  08511-1401715229     919  toolbox/+gjToolbox/altIrkGauss.m
 5f97e4c6916f  20760-1754140435     644  toolbox/+gjToolbox/altMcpi.m

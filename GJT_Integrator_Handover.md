@@ -11280,6 +11280,75 @@ the L9 acceptance gate that are not test classes.
 
 ---
 
+## 5a.3ao A QUERY GOT DEARER THE LONGER THE ARC, D-221
+## *(2026-09-17)*
+
+*Found while measuring L9.5 item 5, which asks for 2e5 dense-output queries
+under 50 ms. They took 686 ms. The budget is a separate question - this section
+is about why the number depended on something it should not have.*
+
+**D-221 DENSE OUTPUT GROUPS ITS QUERIES BY SORTING ONCE INSTEAD OF SCANNING
+THEM ONCE PER GROUP, WHICH IS THE SAME ARITHMETIC AND A DIFFERENT COST.**
+
+*The symptom, and it is the shape that gives it away.* Holding the QUERY COUNT
+fixed at 5e4 and varying only the length of the arc:
+
+| nodes | time | per query |
+|---|---|---|
+| 61 | 44.3 ms | 0.89 us |
+| 241 | 73.9 ms | 1.48 us |
+| 721 | 166.9 ms | 3.34 us |
+| 1441 | 267.9 ms | 5.36 us |
+
+**Each query is independent of every other and of the arc's length**, so a query
+asked of a one-day solution cannot legitimately cost six times a query asked of
+a one-hour one. Fitted, the cost was about `34 ms + 0.162 ms x nodes` for a
+fixed 5e4 queries.
+
+*What it was.* `Solution.interpolateRows` groups the queries by their bracketing
+node and does ONE matrix multiply per group - which is right, and its comment
+says so. The grouping was found with `pick = base == g` INSIDE the loop, so
+every distinct base node read all K queries: **O(groups x K)**. At 2e5 queries
+over 1441 nodes that is 2.9e8 element comparisons before any interpolation
+happens.
+
+*The fix is bookkeeping, not arithmetic.* Sort the base nodes once, walk the
+contiguous runs, and index by position. MATLAB's sort is stable, so queries
+inside a group keep the order they were given, each still gets its own sigma and
+its own output row, and the stencils and `coreInterpolant` calls are untouched.
+**Measured 686 ms to 270 ms at 2e5 queries, and the node dependence falls from
+5.36 to 2.34 us per query.**
+
+**PROVEN IDENTICAL, NOT MERELY CLOSE.** D-190 requires `eval` and the
+`OutputTimes` path to agree to the bit, and both go through this function. The
+old and new groupings were run over 5003 queries - shuffled, with duplicates,
+and including node-exact times - and `isequal` holds for r, v and a with a
+maximum difference of exactly 0.
+
+**AND THE BUDGET IS STILL NOT MET, WHICH IS SAID HERE RATHER THAN LEFT TO BE
+DISCOVERED.** 270 ms against 50 ms. What remains is genuinely per-group: 1441
+distinct base nodes means 1441 struct builds and 1441 `coreInterpolant` calls,
+about 53 us each, and no amount of indexing removes them. Reaching 50 ms would
+need the interpolation itself batched across groups - a different and much
+larger change, since each group has a different stencil. **So item 5's budget
+remains unmet and is now unmet for one reason instead of two**, with the
+remaining reason named and measured.
+
+*Why this was worth doing anyway, separately from the budget.* The cost that was
+removed scaled with the arc, and long arcs are what this toolbox is for: a
+thirty-day precise-orbit run queried at every second is the case the function's
+own comment cites. The improvement is largest exactly where it matters and
+invisible on the short arcs a test suite mostly uses - which is why nothing had
+noticed.
+
+---
+
+*The verdicts.* Local Tier A **935 / 935** default and **955 / 955** Full, CI
+**935 / 935** on commit `e18ca14` - the same counts as before, which is what a
+change proven bitwise should produce. Zero new analyzer findings.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

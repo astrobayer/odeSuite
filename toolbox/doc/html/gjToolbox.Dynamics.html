@@ -158,6 +158,13 @@
     withSource    A copy bound to a replacement source, rebound.
                   INPUT src gjToolbox.DynamicsSource [1x1]. OUTPUT
                   obj.
+    withBreakpointSides  A copy that evaluates on a segment's OWN side
+                  of a declared breakpoint: the closing node at t minus a
+                  few ulp, the opening node at t plus a few ulp. One
+                  sample on the wrong side of a jump costs the whole
+                  order - 69 m against 2.7e-05 m measured (D-218).
+                  INPUTS tOpen, tClose double [1x1], NaN where the node
+                  is not a declared restart. OUTPUT obj.
     charge        Count evaluations made OUTSIDE this adapter - by the
                   native stepping kernel - through the same CountMode rule
                   accel() applies. INPUTS phase (string | gjToolbox.Phase |

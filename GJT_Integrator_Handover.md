@@ -10996,6 +10996,113 @@ assertion written on it.
 
 ---
 
+## 5a.3al ONE ACCELERATION SAMPLE, AND THE WHOLE ORDER, D-218
+## *(2026-09-17)*
+
+*L9.4 item 10's convergence half was left open by D-217 because the measurement
+did not support the claim. Diagnosing why is what found this.*
+
+**D-218 EACH SEGMENT NOW ASKS THE FORCE MODEL ON ITS OWN SIDE OF A DECLARED
+BREAKPOINT, BECAUSE ONE SAMPLE ON THE WRONG SIDE COSTS THE ENTIRE ORDER.**
+
+*The symptom.* With the breakpoint DECLARED - a 1e-3 m/s^2 step at t = 1800 s
+in a circular LEO arc, order 8, the breakpoint on a node at every step tried -
+the final position error was **69.4 m at h = 60 and fell as O(h)**, where the
+method is order 10 in position. Declaring the breakpoint improved the error by
+a factor of only 1.7 over not declaring it. A smooth arc at the same step sits
+near 1e-2 m.
+
+*The diagnosis, in the order the guide prescribes.* **Configuration first**: the
+source did declare `Breakpoints = 1800`, `BreakpointKinds = "restart"`, and the
+run did restart - `DiscontinuitiesFlagged` 0 against 1 undeclared, `LteMax`
+0.024 against 1.71, and five times the wall clock. The machinery was working.
+**Then the criterion**: the reference was an adaptive RKN at `RelTol` 1e-13, and
+its spread from 1e-10 to 1e-13 is 0.0092 m, so a 69 m disagreement is not the
+reference. **Only then the code.**
+
+*What it was.* Hand-splitting the arc into two GJ runs reproduced the toolbox's
+own numbers to the digit, so the restart was behaving exactly like a clean
+split. **Giving each segment its own SMOOTH BRANCH instead - no jump for the
+first, the jump everywhere for the second - gave 2.678e-05 m, flat in h.** So
+the entire 69 m was a single acceleration sample.
+
+**A BREAKPOINT SITS ON A NODE, AND THE MODEL IS ASKED FOR THE ACCELERATION AT
+THAT NODE WITH NOTHING TO SAY WHICH SEGMENT IS ASKING.** It can only answer one
+of the two one-sided limits, so one segment always gets the wrong branch: the
+closing segment's last sample or the opening segment's first. Testing both
+conventions confirmed it - `t >= at` and `t > at` give 69.36 and 67.72, the same
+O(h) either way, because each contaminates the other end. **A model cannot fix
+this by itself.**
+
+*Why one sample is worth 69 m.* A wrong acceleration over one step is a VELOCITY
+error proportional to h, and that velocity error then has the rest of the arc to
+grow in. Here 1e-3 m/s^2 over one step at h = 60, carried for the remaining
+1800 s, is tens of metres - and it scales as h^1, which is exactly the measured
+rate.
+
+*The fix, and it is not a tolerance.* The closing segment evaluates its final
+node at `t - delta` and the opening segment its first node at `t + delta`, with
+delta four ulp of t - about 9e-13 s at t = 1800. Enough to land on the right
+branch of any comparison a model makes against the breakpoint time, and far
+below any scale the smooth part of a force model can resolve. Only **declared
+restarts** count: an `"interpolate"` breakpoint says the acceleration is
+continuous, so both sides agree and there is nothing to choose. Measured after:
+**2.678e-05 m, flat in h** - identical to the each-segment-own-branch figure,
+and now limited by the reference rather than the method.
+
+**THE FIRST IMPLEMENTATION WAS WRONG IN A WAY THE SUITE CAUGHT.** It wrapped
+`BoundAccel` and cached the unwrapped handle to restore later. That cache went
+stale the moment anything else rebound the dynamics - which `iSwitchWindows`
+does whenever a parameter window opens - and the wrapper then reinstated the
+PRE-SWITCH closure, so a newly opened bucket was never forced. Three tests
+failed, two of them in `tVariational`, and they were right. **Holding the two
+times as state and mapping t where the handle is CALLED cannot go stale, because
+it never holds a handle**; that is what shipped.
+
+*And one test was measuring the wrong thing before this.*
+`tGjPropagate.tEachBoundaryIsReseededTheWayItsBreakpointSays` classified startup
+evaluations with `mod(t, 60) ~= 0` - exact modular arithmetic on floating-point
+times - and read the nudged samples as Runge-Kutta half-steps. A half-step sits
+30 s from a node and a nudge sits 1e-12 s from one. It now classifies by
+distance with a threshold of 1e-6 s: **six orders of magnitude above the nudge
+and seven below a half-step, so it separates the two categories by a wider
+margin than exact equality ever did.** That is a repaired classifier, not a
+widened tolerance.
+
+*What this changes for a user.* A model is now asked for t a few ulp off the
+node at a declared breakpoint, so **a model must not assume its t is exactly a
+node time** - which was already true of dense output and event location. Nothing
+else in the suite depended on it.
+
+*And L9.4 item 10 is now closed.* `tPrecision.tADeclaredBreakpointKeepsTheOrderAcrossIt`
+asserts the declared error below 1e-3 m at h = 60 and h = 20 - forty times the
+measurement and five orders below what a lost order costs - and that declaring
+gains more than 1e4 over not declaring. With the fix reverted it fails on all
+three assertions with the old numbers, 69.36 m, 22.94 m and a gain of 1.74.
+
+---
+
+*The verdicts, both tiers, counts predicted in writing first.*
+
+| tier | predicted | measured |
+|---|---|---|
+| local Tier A, default | 926 | **926 / 926 green** |
+| local Tier A, `Full` | 946 | **946 / 946 green** |
+| CI, default, commit `7051cc4` | 926 | **926 / 926 green** |
+
+**AND COMPONENT L9.4 IS NOW CLOSED**, item 10 included. Manifest verified at 253
+files, static checks clean, 42 of 42 classes loaded, no warning identifiers, tag
+audit clean.
+
+*What the whole L9.4 round cost, and what it bought.* Two decisions overruled
+the component text with measurements in place - item 5's budget at a step where
+truncation dominates, and item 9's instrument - and one of them, item 10, turned
+out to be a real defect in shipped behaviour rather than a specification that
+was too strict. **The component text was right and the toolbox was wrong**,
+which is the outcome a specification is for.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

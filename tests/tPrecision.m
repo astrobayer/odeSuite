@@ -32,7 +32,12 @@ classdef tPrecision < matlab.unittest.TestCase
 %                                  test would measure the differencing
 %     item 10 the flagging half    tGjPropagate and tFixtures both assert that
 %                                  an undeclared discontinuity is flagged and
-%                                  a declared one is not
+%                                  a declared one is not. Item 10's OTHER
+%                                  half, that full order survives a declared
+%                                  breakpoint, IS asserted here - it was left
+%                                  open when this class was written because
+%                                  the measurement did not support it, and
+%                                  decision D-218 is what changed that
 %
 %   SYNTAX
 %     results = runtests('tPrecision')
@@ -371,6 +376,54 @@ classdef tPrecision < matlab.unittest.TestCase
                 tc.verifyLessThan(rel, budget, sprintf( ...
                     'state of magnitude %g: %.4g relative', mag, rel));
             end
+        end
+
+        function tADeclaredBreakpointKeepsTheOrderAcrossIt(tc)
+            % [PRECISION] L9.4 ITEM 10's CONVERGENCE HALF, which was left
+            % open when this class was first written because the measurement
+            % did not support the claim: with the breakpoint DECLARED the
+            % error was 69.4 m at h = 60 and fell as O(h), not O(h^10).
+            %
+            % IT WAS ONE ACCELERATION SAMPLE. A breakpoint sits on a node, and
+            % the model was asked for the acceleration AT that node with
+            % nothing to say which of the two segments was asking - so one
+            % segment always got the wrong one-sided limit. Each segment now
+            % asks on its own side (decision D-218) and the same case gives
+            % 2.678e-05 m, flat in h.
+            %
+            % THE BOUND IS ABSOLUTE AND THE CONTRAST IS THE POINT. 1e-3 m is
+            % forty times the measured error and five orders of magnitude
+            % below what a lost order costs on this arc, so it cannot be met
+            % by anything that integrates across the jump. The remaining
+            % 2.7e-05 m is the RKN reference's own accuracy, not the method's,
+            % which is why no rate is fitted: there is nothing left above the
+            % reference to fit.
+            steps = [60 20];
+            dec = fixtures.discontinuous(Declared = true);
+            und = fixtures.discontinuous(Declared = false);
+            ref = gjToolbox.altRkn1210(dec.Source, [0 3600], dec.R0, ...
+                dec.V0, gjToolbox.Options(RelTol = 1e-13, AbsTol = 1e-9));
+            truth = ref.R(end, :).';
+            ws = warning('off', 'all');
+            restore = onCleanup(@() warning(ws));
+            eDec = zeros(size(steps));
+            for k = 1:numel(steps)
+                sol = gjToolbox.propagate(dec.Source, [0 3600], dec.R0, ...
+                    dec.V0, gjToolbox.Options(Order = 8, Step = steps(k), ...
+                    OutputSelection = "final"));
+                eDec(k) = norm(sol.R(end, :).' - truth);
+                tc.verifyLessThan(eDec(k), 1e-3, sprintf( ...
+                    'declared, h = %d: %.4g m', steps(k), eDec(k)));
+            end
+            % AND THE UNDECLARED RUN MUST STILL BE BAD, or the comparison
+            % would be against a problem that was never hard.
+            sol = gjToolbox.propagate(und.Source, [0 3600], und.R0, ...
+                und.V0, gjToolbox.Options(Order = 8, Step = 60, ...
+                OutputSelection = "final"));
+            eUnd = norm(sol.R(end, :).' - truth);
+            tc.verifyGreaterThan(eUnd / eDec(1), 1e4, sprintf( ...
+                'declaring the breakpoint gained %.4g m to %.4g m', ...
+                eUnd, eDec(1)));
         end
     end
 

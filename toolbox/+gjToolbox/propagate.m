@@ -429,6 +429,13 @@ stepArgs = {'CorrectorIters', opts.CorrectorIters, ...
     'EstimateError', opts.EstimateError};
 
 for b = 1:numel(boundaries)
+    % EACH SEGMENT ASKS THE MODEL ON ITS OWN SIDE of any declared breakpoint
+    % at its ends. One sample on the wrong branch costs the whole order -
+    % 69 m against 2.7e-05 m on the measured case - because a wrong
+    % acceleration over one step is a velocity error proportional to h with
+    % the rest of the arc to grow in (decision D-218).
+    dyn = iSideBind(dyn, grid, state.Node, boundaries(b), breakNodes, ...
+        breakModes);
     % A TERMINAL EVENT INSIDE THE STARTUP'S NODES ends the run at the top of
     % that stencil, the first node with a complete state (decision D-154).
     if terminal
@@ -516,6 +523,10 @@ for b = 1:numel(boundaries)
                 plan, boundaries(b));
         end
         before = state.Node;
+        % THE RESEED BUILDS THE NEXT SEGMENT'S STENCIL, so it must already be
+        % asking on the next segment's side of this breakpoint.
+        dyn = iSideBind(dyn, grid, boundaries(b), ...
+            iNextBoundary(boundaries, b), breakNodes, breakModes);
         [state, reseedReport] = gjToolbox.coreReseed(dyn, grid, ...
             state, C, mode, Floor = reseedFloor);
         if mode == "restart"
@@ -637,6 +648,46 @@ closed = struct('Parameter', zeros(1, 0), 'Node', zeros(1, 0), ...
 end
 
 % =========================================================================
+function dyn = iSideBind(dyn, grid, openNode, closeNode, breakNodes, breakModes)
+%ISIDEBIND Bind the segment's own side of any breakpoint at its ends.
+%   A node counts only when it is a DECLARED RESTART: an "interpolate"
+%   breakpoint says the acceleration is continuous there, so both sides agree
+%   and there is nothing to choose between.
+%   INPUTS   dyn         gjToolbox.Dynamics [1x1]
+%            grid        gjToolbox.Grid [1x1]
+%            openNode    double [1x1]  this segment's first node
+%            closeNode   double [1x1]  this segment's last node
+%            breakNodes  double [1xB]  declared breakpoint nodes
+%            breakModes  string [1xB]  their reseed modes
+%   OUTPUTS  dyn         gjToolbox.Dynamics [1x1]
+tOpen = iRestartTime(grid, openNode, breakNodes, breakModes);
+tClose = iRestartTime(grid, closeNode, breakNodes, breakModes);
+dyn = dyn.withBreakpointSides(tOpen, tClose);
+end
+
+% -------------------------------------------------------------------------
+function t = iRestartTime(grid, node, breakNodes, breakModes)
+%IRESTARTTIME The node's time when it is a declared restart, else NaN.
+t = NaN;
+if isempty(breakNodes) || isempty(node)
+    return
+end
+if any(breakModes(breakNodes == node) == "restart")
+    t = grid.offset(node);
+end
+end
+
+% -------------------------------------------------------------------------
+function node = iNextBoundary(boundaries, b)
+%INEXTBOUNDARY The boundary closing the segment after this one.
+if b < numel(boundaries)
+    node = boundaries(b + 1);
+else
+    node = [];
+end
+end
+
+% -------------------------------------------------------------------------
 function mode = iModeAt(node, breakNodes, breakModes)
 %IMODEAT The reseed a boundary gets: its breakpoint's, read by node.
 %   "carry" for a boundary no breakpoint is at, which is the end of the arc.

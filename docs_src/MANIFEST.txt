@@ -18,7 +18,7 @@
 5ab392562fcc  46173-0117992390     471  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-10b65926bc1f  52304-0538041850   11828  GJT_Integrator_Handover.md
+7d1743bdb017  36748-1668724354   11935  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
 9e8caa98f7aa  64562-1829159756     402  buildfile.m
 ca17e5c4424a  10575-0797095978     123  csrc/gj_arc.c
@@ -74,7 +74,7 @@ bc0eee557726  52007-0293356742     190  tests/tFrames.m
 d519b245ef0b  65001-1455822553     259  tests/tGjCompare.m
 3aa2257c4ec4  15177-1797786890     806  tests/tGjDynamics.m
 2e05718f108d  38099-0690345648     201  tests/tGjOptions.m
-16e7aa3ffe3d  51474-1969367180     577  tests/tGjPropagate.m
+bd39a1b59982  30966-1137229847     586  tests/tGjPropagate.m
 b4d9187ed7f4  57880-1419016086     146  tests/tGjSelectStep.m
 64f9835dab5a  56698-0540935956     545  tests/tGrid.m
 ad3b1e286141  37440-1340169278     278  tests/tInterpolant.m
@@ -85,7 +85,7 @@ d802cc2d23a8  07087-1278942201     351  tests/tIrkTables.m
 1b5d6a13bb7c  29919-1807877100     367  tests/tMcpi.m
 6df228960ff9  36386-1164458533     956  tests/tNative.m
 563811c37cad  33030-1437453935     468  tests/tPlan.m
-057064d648f7  20097-0876441889     423  tests/tPrecision.m
+98bfa58f1c2a  43669-1887205106     476  tests/tPrecision.m
 10b496bbaf2a  01933-2146299681     336  tests/tRat.m
 4ff2196ee0d4  55328-0054302664     362  tests/tReference.m
 8575e7ee5130  15829-1413742013     308  tests/tReseed.m
@@ -101,7 +101,7 @@ a1a937952c45  38411-1757776268     439  tests/tVariational.m
 e2af41b8fe67  23862-0757291723     558  tests/tWorkPrecision.m
 4e34c6f83dfc  20556-0466226613     267  toolbox/+gjToolbox/Budget.m
 7b3c6bdfbcba  12528-0480213931     185  toolbox/+gjToolbox/Comparison.m
-63db0f8f0434  22178-1458947101     948  toolbox/+gjToolbox/Dynamics.m
+1cfff5a9cfd3  19319-1341326656    1029  toolbox/+gjToolbox/Dynamics.m
 da8caeeb751f  39624-2115588316     579  toolbox/+gjToolbox/DynamicsSource.m
 762a82c68628  35243-1538469022     525  toolbox/+gjToolbox/EnckeSource.m
 3983cc37b6fc  18517-0388661633     243  toolbox/+gjToolbox/FunctionHandleSource.m
@@ -151,7 +151,7 @@ f41c97ca7a3a  29937-0329988849      74  toolbox/+gjToolbox/mustBeFiniteHandle.m
 df567819b665  49280-1741038201     219  toolbox/+gjToolbox/nativeState.m
 aa43d9d6723d  62276-0650707360     160  toolbox/+gjToolbox/nativeStepper.m
 1e82c61cd983  25406-0156920966      55  toolbox/+gjToolbox/orderRange.m
-228403216f4f  55087-2122014559     890  toolbox/+gjToolbox/propagate.m
+ec515b9b4e74  40157-0884198575     941  toolbox/+gjToolbox/propagate.m
 8d67f8e281c0  29604-0856837859     388  toolbox/+gjToolbox/propagateBatch.m
 1b091d2b406f  32305-0586465999      97  toolbox/+gjToolbox/referenceInvariants.m
 c171eb842969  24663-1216092127     133  toolbox/+gjToolbox/referenceJ2.m
@@ -167,7 +167,7 @@ f4f774920a68  49173-1690652272     239  toolbox/+gjToolbox/selectStep.m
 0c7b74f6972c  45806-0196543098     858  toolbox/+gjToolbox/workPrecision.m
 f810653d682a  27547-0807910721      97  toolbox/doc/html/gjToolbox.Budget.html
 14f693379bb7  17090-0776619271      92  toolbox/doc/html/gjToolbox.Comparison.html
-58859b0c8602  40739-1732041268     280  toolbox/doc/html/gjToolbox.Dynamics.html
+60a640fb92fd  10554-0188763851     287  toolbox/doc/html/gjToolbox.Dynamics.html
 2106ef6b6273  35582-0541802196     340  toolbox/doc/html/gjToolbox.DynamicsSource.html
 0ae529545747  36689-1054794411     167  toolbox/doc/html/gjToolbox.EnckeSource.html
 9d33e94c1f54  20358-1107005484     103  toolbox/doc/html/gjToolbox.FunctionHandleSource.html

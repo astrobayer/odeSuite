@@ -10737,6 +10737,27 @@ four files restored byte-identical.
 
 ---
 
+*The verdicts, both tiers, counts predicted in writing first.*
+
+| tier | predicted | measured |
+|---|---|---|
+| local Tier A, default | 915 | **915 / 915 green** |
+| local Tier A, `Full` | 935 | **935 / 935 green** |
+| CI, default, commit `1917be8` | 915 | **915 / 915 green** |
+
+Manifest verified at 252 files, static checks clean, 41 of 41 classes loaded,
+no warning identifiers, tag audit clean.
+
+**WHAT L9.3 STILL OWES:** items 3 and 5. Item 3 is the shape harness - every
+public entry point at m = 1 and at m = 13, checked against the dimension string
+in its own OUTPUTS block; the batch shape is `nodes x (n*m)`, measured, so the
+documented dimensions have to be read rather than assumed. Item 5 is one clause
+of the force-model call contract, that no logged argument is NaN; the other four
+clauses are already covered by `tStep`, `tStartup`, `tGjDynamics`, `tPlan` and
+`tGjPropagate`.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

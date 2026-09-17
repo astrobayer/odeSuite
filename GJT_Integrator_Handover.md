@@ -8042,8 +8042,10 @@ measured.
 
 *The levels' own work*
 - **Acceptance gates.** L1 to L10, each run and recorded with measured numbers
-  against its gate text. The L6 gate's Koblick cross-validation has never been
-  run, and it is L9.6's `tExternal`.
+  against its gate text. The L6 gate's Koblick cross-validation was
+  never run until 2026-09-17, when it was run once and its figures recorded
+  in 5a.3an (D-220); it is L9.6's `tExternal`, which reproduces it wherever
+  the archive is on the path and checks the recorded verdict where it is not.
 - **L1** - D-85's ninth `coeffVerify` property for the ordinate rows. *(Done by D-196 and D-197, 5a.3w; D-31's improvement stays open.)* D-31's
   exactness check above order 10 on the Lagrange basis. Section 11.5's
   "generator not yet written" is stale.
@@ -11149,6 +11151,135 @@ before CI, which is the ordering that should hold.
 
 ---
 
+## 5a.3an L9.6, AND THE CROSS-VALIDATION THAT HAD NEVER BEEN RUN, D-220
+## *(2026-09-17)*
+
+*Component L9.6, in `tests/tRegression.m` and `tests/tExternal.m`. The L6
+acceptance gate has asked for the Koblick cross-validation since the level was
+written, and section 5a's own open-items list records that it **has never been
+run**. It has now been run, once, and this section is its verdict.*
+
+**D-220 THE FROZEN ANSWERS ARE HELD BITWISE AND IN PLAIN SIGHT, AND THE
+CROSS-VALIDATION IS DISCHARGED BY A MEASUREMENT RATHER THAN BY A SKIP.**
+
+### The cross-validation, run once, 2026-09-17
+
+*Provenance and its limits.* Darin Koblick's "Gauss-Jackson Eighth-Order ODE
+Solver", MATLAB Central File Exchange #36542, BSD 2-clause, Copyright (c) 2012
+Darin Koblick. On the owner's instruction the archive is **not redistributed**
+(D-211), so it was extracted to a scratchpad OUTSIDE the tree, read before being
+executed - no file I/O, no `system`, no `eval`, no network - run once, and
+deleted. Nothing from it entered the repository. Koblick's code was run in its
+native km units, as its own demo does, because feeding it metres would hand it
+an `AbsTol` nine orders out of scale and measure that instead of the method.
+
+**THE MOST VALUABLE RESULT WAS THE ONE NOBODY ASKED FOR.** Koblick ships
+`keplerUniversal`, an independently written universal-variable solver, so the
+run also checked `gjToolbox.referenceKepler` - **the oracle every precision,
+reference and regression claim in this suite is measured against** - against
+something outside this repository, for the first time ever:
+
+| arc | difference | relative |
+|---|---|---|
+| 12 h | 1.25e-07 m | 1.82e-14 |
+| 5 day | 2.705e-06 m | 3.94e-13 |
+
+If that oracle had been wrong, every accuracy claim here would have been wrong
+together and consistently, and nothing in the tree could have noticed.
+
+*Position, both integrators against analytic truth, order 8 at h = 60 s:*
+
+| arc | Koblick GJ8 | gjToolbox | ratio |
+|---|---|---|---|
+| 12 h | 4.357e-06 m | 5.403e-06 m | 1.24 |
+| 5 day | 4.278e-04 m | 4.751e-04 m | 1.11 |
+
+**Two independent implementations of the same method, in the same accuracy
+class**, with Koblick marginally ahead. That is what a cross-validation passing
+looks like; agreement to a factor of ten would have been the interesting result.
+
+*Energy drift over the five-day arc, which is the "better energy behaviour"
+clause the component text asks for:*
+
+| | max relative drift |
+|---|---|
+| Koblick GJ8 | **2.072e-12** |
+| gjToolbox | **1.896e-13** |
+
+**About eleven times better.** One fixture at one step, so it is recorded as
+measured rather than as a general claim; it is consistent with the compensated
+summation this toolbox documents, but the cause was NOT isolated and is not
+asserted.
+
+**The L6 gate line and section 7's checklist box are therefore discharged**, and
+by a measurement rather than by an argument.
+
+### The frozen fixtures
+
+*Bitwise, not banded, because that was measured.* The same one-day arc run twice
+in one session and again after `clear classes` agrees to the bit - max `|dR|`
+exactly 0. The component text allows 1e-9 m; that would be nine orders of margin
+over a measurement that has none, and it would hide exactly the drift the class
+exists to catch. Four fixtures: the one-day LEO arc, the five-day worst energy
+drift, the one-orbit STM through its determinant, and a `stm+params` run.
+
+*Held as literals in the file, not in a `.mat`.* `resources/` is still empty and
+stays so. **A number a reviewer can see in the diff is a number a reviewer can
+question; a binary fixture changes silently in a pull request**, and the whole
+point of a frozen answer is that moving it should be hard to do without noticing.
+
+*The `stm+params` fixture freezes a number only that path produces.* The column
+and node counts catch a change to WHICH parameters are carried and when; they do
+not catch a change to the arithmetic inside the carried columns, and that is the
+silent break the component text warns about. The norm of the parameter block at
+the last node - `709306.76791924704` - is frozen for that reason. Nothing in the
+orbit a user reads depends on it, which is precisely why it needs a test.
+
+*And the procedure is now enforced rather than merely written.* The handover has
+said since L0 that a frozen fixture moves only with a CHANGELOG entry, and
+**nothing in the code had ever mentioned `CHANGELOG.md`**. Every diagnostic in
+`tRegression` now prints the procedure, and one test asserts that the file those
+diagnostics name still exists - an instruction pointing at a missing file is
+worst read at the moment someone is following it.
+
+### A correction to D-219, found by building on it
+
+D-219 argued that `external` belongs in the default tier because "a skip is a
+reported outcome the runner already counts". **It counts it as INCOMPLETE, and
+the gate's green requires zero incomplete** - so the first version of
+`tExternal`, which used `assumeFail` when the archive was absent, would have
+turned every run on every machine red. The reasoning was right about visibility
+and wrong about the consequence.
+
+**Nothing in `tExternal` skips now.** A test that cannot run its comparison
+asserts the thing that can actually rot in its absence: that the record still
+carries the one-time figures, matched on the NUMBERS rather than on a section
+heading, because a heading can be renamed while the measurement survives. Both
+halves are falsifiable, neither is silent, and the gate stays a gate. **A number
+measured once and written down is exactly the kind of claim that rots**, and on
+a machine that cannot recompute it the record IS the artefact under test.
+
+---
+
+*The verdicts, both tiers, counts predicted in writing first.*
+
+| tier | predicted | measured |
+|---|---|---|
+| local Tier A, default | 935 | **935 / 935 green** |
+| local Tier A, `Full` | 955 | **955 / 955 green** |
+| CI, default, commit `06e9b86` | 935 | **935 / 935 green** |
+
+Per-tag: unit 260, property 252, contract 321, precision 75, regression **20**,
+reference 3, **external 4 - judged, on CI as well as here**. 44 of 44 classes
+loaded, manifest verified, static clean, no warning identifiers.
+
+**AND COMPONENT L9.6 IS CLOSED**, which closes every component of L9 except L9.5.
+What L9 still owes is the performance suite with `resources/perfBaseline.mat`,
+coverage at or above 90 per cent, and the `Full` tier on CI - the three items of
+the L9 acceptance gate that are not test classes.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a
@@ -11521,7 +11652,7 @@ Before declaring v3.0 complete:
 - [ ] 5-day Kepler energy drift < 1e-13 and statistically non-secular
 - [ ] STM verified against finite differences to 5 digits; symplectic to integration accuracy
 - [ ] Time reversibility to the roundoff floor
-- [ ] Koblick GJ8 cross-validation reproduced against analytic truth
+- [x] Koblick GJ8 cross-validation reproduced against analytic truth *(run once 2026-09-17; measured figures in 5a.3an, D-220)*
 
 **Interface**
 - [ ] One entry point (`gjToolbox.propagate`); the public surface is exactly the eight documented functions

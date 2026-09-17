@@ -2,7 +2,7 @@
 % The smallest complete call. Everything else in this folder is a variation
 % on it.
 %
-% Gauss-Jackson Toolbox example 1 of 9.
+% Gauss-Jackson Toolbox example 1 of 10.
 %
 %   Generated 2026-09-11 09:00 UTC by Claude Opus 5 (Anthropic).
 
@@ -36,3 +36,16 @@ fprintf('position error after one orbit: %.3g m\n', ...
 % Position, velocity and acceleration at every node, always.
 fprintf('nodes: %d, columns: position %d, velocity %d, acceleration %d\n', ...
     numel(sol.T), size(sol.R, 2), size(sol.V, 2), size(sol.A, 2));
+
+%% One idea to carry forward: a force model has three phases
+% Nothing above needed it, and that is the point. But a model is CONSTRUCTED
+% once, PREPARED once per run, and EVALUATED many times per step - where the
+% odeXX family has only the third. The split is what lets an expensive model
+% be built once and reused across arcs and workers, and it is the one
+% concept that is genuinely new on arrival from ode45.
+%
+% Example 10 is the full treatment, including the three mistakes that ODE
+% habits make natural. Example 9 covers writing a source of your own.
+fprintf(['\nforce model phases: construct (shareable) -> prepare (per run) ' ...
+    '-> evaluate (per step)\n']);
+fprintf('   the full treatment: gjExample10DynamicsLifecycle\n');

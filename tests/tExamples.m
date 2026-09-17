@@ -84,6 +84,38 @@ classdef tExamples < matlab.unittest.TestCase
             tc.verifyGreaterThanOrEqual(numel(names), 9, ...
                 'fewer examples were discovered than the toolbox ships');
         end
+
+        function tEachExampleStatesItsPlaceInTheSetCorrectly(tc)
+            % [CONTRACT] Every page ends its preamble with "example N of M".
+            %   THE COUNT IS WRITTEN IN AS MANY PLACES AS THERE ARE PAGES,
+            %   so adding one falsifies every other page at once and
+            %   nothing notices: the scripts still run, so tExampleRuns
+            %   stays green. Adding the tenth page found all nine saying
+            %   "of 9" (decision D-228). The set of N must be exactly
+            %   1..M with M the discovered count, which catches a
+            %   duplicated number and a gap as well as a stale total.
+            here = fileparts(mfilename('fullpath'));
+            listing = dir(fullfile(fileparts(here), 'examples', ...
+                'gjExample*.m'));
+            stated = zeros(1, numel(listing));
+            totals = zeros(1, numel(listing));
+            for k = 1:numel(listing)
+                text = string(fileread(fullfile(listing(k).folder, ...
+                    listing(k).name)));
+                tok = regexp(text, ...
+                    '% Gauss-Jackson Toolbox example (\d+) of (\d+)\.', ...
+                    'tokens', 'once');
+                tc.assertNotEmpty(tok, sprintf( ...
+                    '%s states no place in the set', listing(k).name));
+                stated(k) = str2double(tok(1));
+                totals(k) = str2double(tok(2));
+            end
+            tc.verifyEqual(unique(totals), numel(listing), sprintf( ...
+                'the pages claim a total of %s; %d were discovered', ...
+                strjoin(string(unique(totals)), '/'), numel(listing)));
+            tc.verifyEqual(sort(stated), 1:numel(listing), ...
+                'the numbers must be 1..M with no gap and no repeat');
+        end
     end
 
     % =====================================================================

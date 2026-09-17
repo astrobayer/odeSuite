@@ -4,7 +4,7 @@
 % columns of the state on the same grid, with one gradient evaluation per
 % step shared by all of them.
 %
-% Gauss-Jackson Toolbox example 4 of 9.
+% Gauss-Jackson Toolbox example 4 of 10.
 %
 %   Generated 2026-09-11 09:00 UTC by Claude Opus 5 (Anthropic).
 

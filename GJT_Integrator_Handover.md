@@ -11888,6 +11888,124 @@ above; both are their own rounds.
 
 ---
 
+## 5a.3av L10.2 BEGINS WITH THE PAGE THE SPEC CALLS FIRST-CLASS, D-228
+## *(2026-09-17)*
+
+*L10.2 asks for ten example live scripts and names `DynamicsLifecycle` as
+required and first-class, with its content specified verbatim in §4a. This
+round writes that page. Three things in the specification could not be followed
+literally, and each is ruled on here rather than quietly worked around.*
+
+**D-228 THE EXAMPLES ARE PLAIN `.m` SCRIPTS, §4a's DragTerm IS ADAPTED INTO
+THIS TOOLBOX'S OWN VOCABULARY, AND THE PAGE COUNT IS CHECKED RATHER THAN
+WRITTEN DOWN TEN TIMES.**
+
+### Ruling one: `FILES: examples/*.mlx` is not what ships
+
+The component line says `.mlx`, and the level calls them live scripts. The nine
+pages already in `examples/` are plain `.m`, and they stay that way:
+
+- **`export()` refuses a plain `.m`.** Converting the existing nine is not a
+  loop over a converter - `MATLAB:Editor:Export:UsePublishForPlainM`, "File
+  must be a live script or function."
+- **`.mlx` is a binary.** `.gitattributes` states, as a property of this
+  repository, that it *contains no binary files*, and gives the reasoning for
+  why line endings are a contract here. A binary page cannot be reviewed in a
+  diff, and the whole point of `tExamples` is that a page is checked by running
+  it.
+- **`tExamples` already runs every page through `evalc` on every gate run**, so
+  the "cannot drift from behaviour" requirement is met by the format that is
+  already in use.
+
+**Consequence, named because it is now dead code:** `buildfile.m` exports
+`examples/*.mlx`, finds none, and prints `ok exported 0 Live Script topic
+page(s)`. A build step that reports success over an empty set is the shape of
+silence this project keeps finding. It is build infrastructure, so it gets its
+own round; it is not fixed here.
+
+### Ruling two: §4a's DragTerm subclasses a class this repository does not have
+
+The specification's item 3 asks for "the fully annotated DragTerm example from
+4a, running it". That class is `ofm.force.Term`, from the separate force-model
+toolbox, and **rule R9 forbids an example depending on it**. Writing the page
+without item 3 would have dropped the only part that shows a term genuinely
+needing all three phases.
+
+So the SAME term is written in this toolbox's own vocabulary and **it runs**: an
+area-to-mass ratio and a parsed density-scale table for CONSTRUCT, a span check
+that refuses and an interpolant over the planner's span for PREPARE, and
+allocation-free physics for EVALUATE. It is a local function with a persistent,
+not a class, because `examples/` ships no classes - example 9 already points at
+`tests/mockDynamicsSource.m` for a worked subclass. The area-to-mass ratio is
+exaggerated to 1 m²/kg and said to be, so that one hour moves the position a
+visible **625.3 m**.
+
+### Ruling three, and it is a correction to §4a
+
+§4a says the wrong-span mistake shows up as **a NaN in the answer**, with no
+error at the boundary. That was written about what happens in a toolbox that
+does not check. **This toolbox checks.** Prepared deliberately over `[0 3600]`
+when the stencil reaches to `t = -30`, the run does not return a NaN - it
+refuses, with `gjToolbox:dynamics:nonFinite`. Rule R4 got there first.
+
+The page therefore shows the refusal and says what the NaN would have been,
+which is a stronger lesson than the one the specification anticipated. **§4a's
+prose is stale on this point** and is corrected by this entry rather than left
+to mislead the next reader.
+
+### What the page measures, rather than asserts
+
+| claim | measured in the run |
+|---|---|
+| evaluation before `prepare` is refused | `gjToolbox:dynamics:notPrepared` |
+| `prepare` may refuse an arc | four-day arc, `gjExample10:drag:spanUnavailable` |
+| a wrong span is caught, not ignored | `gjToolbox:dynamics:nonFinite` |
+| the stencil reaches before `t0` | asked for `t = -30 s`, `t0 = 0` |
+| calls are **not** monotonic in time | **14 of 200** go backward |
+| drag actually changed the answer | 625.3 m over one hour |
+
+### The count was written down ten times and checked nowhere
+
+Adding a tenth page made all nine existing ones wrong: each ends its preamble
+with "Gauss-Jackson Toolbox example N **of 9**". Nothing noticed - the scripts
+still run, so `tExamples` stayed green over nine false statements.
+
+`tEachExampleStatesItsPlaceInTheSetCorrectly` now asserts that the stated total
+equals the discovered count and that the numbers are exactly `1..M`, so a gap, a
+repeat and a stale total are all red. Both were injected against: a stale total
+reports *"the pages claim a total of 9/10; 10 were discovered"*, and a duplicate
+reports the index and the expected value.
+
+### A re-run hazard in the warning guard
+
+The pages silence `gjToolbox:dynamics:fdGradient` and restore it with
+`onCleanup`. **Assigning `restore` destroys the object a previous run left in
+the workspace, and destroying it runs `warning('on')` - after the new
+`warning('off')` has already run.** The second run in a session then prints the
+warning it just silenced. This page clears the stale guard before setting the
+state; the idiom in example 9 has the same hazard and is left for its own round,
+since the gate gives each example a fresh workspace and never sees it.
+
+### What L10.2 still owes
+
+Six of the specification's ten names are covered by pages that already exist,
+under different names: GettingStarted by 01, ChoosingOrderAndStep by 02 and 06,
+VariationalEquations by 04, Breakpoints by 05 and 08, DenseOutput by 03, and now
+DynamicsLifecycle by 10. `GettingStarted`'s required lifecycle paragraph
+pointing at this page is added to 01 in this round.
+
+**Still owed: Diagnostics, Performance, Alternatives and Validation** - and the
+flagship requirement on VariationalEquations (STM against finite differences, a
+covariance mapped forward, the RTN error ellipse) is not met by 04 as it stands.
+
+---
+
+*The verdicts.* Local Tier A **946 / 946** default and **972 / 972** `Full`,
+taken from a session cleared per D-227. Mirror `OK (skipped=12)`, static gate
+clean. CI on the commit named in the pull request.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

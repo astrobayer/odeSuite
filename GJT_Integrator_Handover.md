@@ -10832,6 +10832,29 @@ that is useful when it fires.
 
 ---
 
+*The verdicts, both tiers, counts predicted in writing first.*
+
+| tier | predicted | measured |
+|---|---|---|
+| local Tier A, default | 917 | **917 / 917 green** |
+| local Tier A, `Full` | 937 | **937 / 937 green** |
+| CI, default, commit `7593640` | 917 | **917 / 917 green** |
+
+**AND COMPONENT L9.3 IS CLOSED.** Items 1, 2, 3, 5 and 8 to 11 are asserted in
+`tests/tContracts.m`; items 4, 6 and 7 are discharged elsewhere and pointed at,
+with `tThePointersStillLand` failing if one stops landing. Three of the eleven
+do not say what the component text asked for, and each says so in place with the
+measurement that overruled it: item 9's twenty per cent (D-214), item 10's
+divergence demonstration (D-214), and item 3's m, which is a column count and
+not a batch (D-216).
+
+**The shared fixtures changed and nothing else moved**: `bucketDynamicsSource`
+gained `PerBucket`, `mockDynamicsLog` gained `NonFinite`, and the whole suite
+ran unchanged at both tiers, which is the claim that matters when a fixture
+every class reaches is edited.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

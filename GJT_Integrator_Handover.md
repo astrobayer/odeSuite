@@ -11082,6 +11082,27 @@ three assertions with the old numbers, 69.36 m, 22.94 m and a gain of 1.74.
 
 ---
 
+*The verdicts, both tiers, counts predicted in writing first.*
+
+| tier | predicted | measured |
+|---|---|---|
+| local Tier A, default | 926 | **926 / 926 green** |
+| local Tier A, `Full` | 946 | **946 / 946 green** |
+| CI, default, commit `7051cc4` | 926 | **926 / 926 green** |
+
+**AND COMPONENT L9.4 IS NOW CLOSED**, item 10 included. Manifest verified at 253
+files, static checks clean, 42 of 42 classes loaded, no warning identifiers, tag
+audit clean.
+
+*What the whole L9.4 round cost, and what it bought.* Two decisions overruled
+the component text with measurements in place - item 5's budget at a step where
+truncation dominates, and item 9's instrument - and one of them, item 10, turned
+out to be a real defect in shipped behaviour rather than a specification that
+was too strict. **The component text was right and the toolbox was wrong**,
+which is the outcome a specification is for.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

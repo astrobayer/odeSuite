@@ -537,11 +537,27 @@ function reg = iKnownTags()
 %   is a different machine every run. A slow-but-deterministic tag does NOT
 %   belong here - it belongs in the default tier, slow.
 %
+%   AND "external" IS NOT FULL-ONLY EITHER, for the same reason read the other
+%   way. It marks a test that needs a resource which may be absent - the
+%   Koblick archive is the case the handover names - and such a test SKIPS
+%   with a message when the resource is missing. A skip is a reported outcome
+%   the runner already counts; excluding the tag from the default tier would
+%   instead make the test INVISIBLE, which is the failure D-212 exists to
+%   prevent. What it needs is to be in a tier and to say when it did nothing.
+%
+%   THE REGISTRY IS BUILT FROM THE RECORD, NOT FROM THE TREE, and this row is
+%   why that distinction matters. The first version of iKnownTags was written
+%   from the tags the tests actually carried, and "external" carries no tests
+%   yet - so it was omitted, and the gate would have gone red the moment L9.6
+%   added the class the handover has specified since section 5a's tag list was
+%   written. It is listed there, with "external only when the Koblick files
+%   are on the path", and that list is the authority (decision D-219).
+%
 %   INPUTS   (none)
 %   OUTPUTS  reg  table [n x 3]  .Tag string, .FullOnly logical, .Why string
 tag = ["unit"; "property"; "contract"; "precision"; "regression"; ...
-       "reference"; "perf"];
-fullOnly = [false; false; false; false; false; false; true];
+       "reference"; "external"; "perf"];
+fullOnly = [false; false; false; false; false; false; false; true];
 why = [ ...
     "one function, one behaviour, in isolation"
     "an identity that must hold across a set of inputs"
@@ -549,6 +565,7 @@ why = [ ...
     "a known answer, to a tolerance whose source is named"
     "an answer this toolbox produced before and must keep producing"
     "agreement with an authority NOT built here"
+    "needs a resource that may not be present; SKIPS when it is not"
     "a ratio against a baseline on the same machine"];
 reg = table(tag, fullOnly, why, 'VariableNames', {'Tag', 'FullOnly', 'Why'});
 end

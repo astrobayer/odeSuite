@@ -97,7 +97,8 @@ classdef tRunner < matlab.unittest.TestCase
             opt = struct('Tag', string.empty(1, 0), 'Full', false);
             tags = run_gjToolbox('testHook', 'resolveTags', opt);
             tc.verifyEqual(sort(tags), sort(["unit", "property", ...
-                "contract", "precision", "regression", "reference"]));
+                "contract", "precision", "regression", "reference", ...
+                "external"]));
         end
 
         function tPerfIsTheOnlyTagOutsideTheDefault(tc)

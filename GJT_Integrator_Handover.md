@@ -11103,6 +11103,42 @@ which is the outcome a specification is for.
 
 ---
 
+## 5a.3am THE REGISTRY WAS BUILT FROM THE TREE, NOT THE RECORD, D-219
+## *(2026-09-17)*
+
+*A change to the gate, carrying nothing else.*
+
+**D-219 "external" IS A REGISTERED TAG, BECAUSE §5a's TAG LIST HAS SAID SO ALL
+ALONG AND THE REGISTRY DID NOT.**
+
+*The gap, and it is the same shape as the one D-212 closed.* `iKnownTags` was
+written from the tags the tests actually carried. §5a of this record lists the
+tags the project HAS - "`unit`, `property`, `contract`, `precision`, `perf`,
+`regression`, `external`" - and adds that `external` runs "only when the Koblick
+files are on the path". **No test carries it yet**, so building the registry
+from the tree omitted it, and the gate would have gone red the moment L9.6 added
+the class this record has specified since that list was written.
+
+That is not the registry misbehaving - it is D-212 working exactly as intended,
+refusing a tag nobody registered. **The fix is that the registry is built from
+the RECORD, which is the authority on what the project's tags are, rather than
+from the tree, which is only the authority on which of them have been used
+yet.**
+
+*Not Full-only, and the reason is D-212's own read backwards.* `external` marks
+a test needing a resource that may be absent, and such a test SKIPS with a
+message when it is. **A skip is a reported outcome the runner already counts;
+excluding the tag from the default tier would instead make the test INVISIBLE**,
+which is the failure D-212 exists to prevent. What such a test needs is to be in
+a tier and to say when it did nothing.
+
+*No counts move.* Nothing carries the tag yet, so the tier gains a name and no
+points: 926 and 946 before and after. The tripwire in
+`tRunner.tDefaultRunsEveryDeterministicTag` names the new set, so the next change
+to it stays deliberate.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

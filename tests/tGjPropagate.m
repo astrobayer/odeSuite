@@ -455,7 +455,16 @@ classdef tGjPropagate < matlab.unittest.TestCase
                 Step = -60));
             tc.verifyEqual(sol.T([1 end]).', [0 -7200], 'AbsTol', 0);
             t = src.Log.Times;
-            halfSteps = t(mod(t, 60) ~= 0);
+            % OFF-NODE BY A MEANINGFUL AMOUNT, not by exact equality. A
+            % Runge-Kutta half-step sits 30 s from a node; a breakpoint's
+            % side nudge sits four ulp from one, about 1e-12 s (D-218).
+            % mod(t, 60) ~= 0 cannot tell those apart and counted the
+            % nudged samples as half-steps. The threshold below is six
+            % orders of magnitude above the nudge and seven below a half
+            % step, so it separates the two categories by a wider margin
+            % than exact arithmetic ever did.
+            offNode = abs(t - 60 * round(t / 60));
+            halfSteps = t(offNode > 1e-6);
             inStartup = halfSteps >= -240 & halfSteps <= 240;
             atRestart = halfSteps <= -1800 & halfSteps >= -1800 - 8 * 60;
             tc.verifyTrue(any(atRestart), ...

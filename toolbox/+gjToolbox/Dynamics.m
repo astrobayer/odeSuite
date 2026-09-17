@@ -147,6 +147,13 @@ classdef Dynamics
 %     withSource    A copy bound to a replacement source, rebound.
 %                   INPUT src gjToolbox.DynamicsSource [1x1]. OUTPUT
 %                   obj.
+%     withBreakpointSides  A copy that evaluates on a segment's OWN side
+%                   of a declared breakpoint: the closing node at t minus a
+%                   few ulp, the opening node at t plus a few ulp. One
+%                   sample on the wrong side of a jump costs the whole
+%                   order - 69 m against 2.7e-05 m measured (D-218).
+%                   INPUTS tOpen, tClose double [1x1], NaN where the node
+%                   is not a declared restart. OUTPUT obj.
 %     charge        Count evaluations made OUTSIDE this adapter - by the
 %                   native stepping kernel - through the same CountMode rule
 %                   accel() applies. INPUTS phase (string | gjToolbox.Phase |
@@ -289,6 +296,8 @@ classdef Dynamics
 
     properties (Access = private)
         BoundAccel                 % @(t, R, V) -> A, no mode branch inside
+        SideOpen = NaN             % see withBreakpointSides
+        SideClose = NaN
         BoundGradient              % @(t, r, v) -> [Gr, Gv, Gp]
     end
 
@@ -359,9 +368,57 @@ classdef Dynamics
             end
         end
 
+        function obj = withBreakpointSides(obj, tOpen, tClose)
+            %WITHBREAKPOINTSIDES Evaluate on the correct side of a breakpoint.
+            %   A DECLARED BREAKPOINT SITS ON A NODE, and the model is asked
+            %   for the acceleration AT that node with nothing to say which of
+            %   the two segments is asking. It can only answer one of the
+            %   one-sided limits, so one segment gets the wrong branch - the
+            %   closing segment's last sample, or the opening segment's first.
+            %   Either way it is a SINGLE wrong sample.
+            %
+            %   THAT ONE SAMPLE COSTS THE WHOLE ORDER. Measured on a 1e-3
+            %   m/s^2 step at t = 1800 s in a circular LEO arc at order 8, the
+            %   final position error was 69.4 m at h = 60 and fell as O(h)
+            %   rather than O(h^10). Giving each segment its own branch gives
+            %   2.7e-05 m, flat in h - so the entire 69 m was that sample. A
+            %   wrong acceleration over one step is a velocity error
+            %   proportional to h, and it then has the rest of the arc to grow
+            %   in (decision D-218).
+            %
+            %   SO THE SEGMENT ASKS ON ITS OWN SIDE: the closing segment
+            %   evaluates its final node at t - delta and the opening segment
+            %   its first node at t + delta, delta being four ulp of t - about
+            %   9e-13 s at t = 1800. Enough to land on the right branch of any
+            %   comparison the model makes, and far below any scale the smooth
+            %   part of a force model can resolve.
+            %
+            %   HELD AS TWO TIMES, NOT AS A WRAPPED HANDLE. The first version
+            %   wrapped BoundAccel and cached the unwrapped one to restore
+            %   later. That cache went stale as soon as anything else rebound
+            %   the dynamics - which happens whenever a parameter window opens
+            %   - and the wrapper then reinstated the pre-switch closure, so a
+            %   newly opened bucket was never forced. Three tests caught it.
+            %   Mapping t where the handle is CALLED cannot go stale, because
+            %   it never holds a handle.
+            %
+            %   INPUTS   tOpen   double [1x1]  time of this segment's first
+            %                                  node when that node is a
+            %                                  declared restart, else NaN
+            %            tClose  double [1x1]  likewise for its last node
+            %   OUTPUTS  obj     gjToolbox.Dynamics [1x1]
+            arguments
+                obj (1, 1) gjToolbox.Dynamics
+                tOpen (1, 1) double
+                tClose (1, 1) double
+            end
+            obj.SideOpen = tOpen;
+            obj.SideClose = tClose;
+        end
+
         function A = accel(obj, t, R, V)
             %ACCEL Counted, validated acceleration.
-            A = obj.BoundAccel(t, R, V);
+            A = obj.BoundAccel(obj.onOwnSide(t), R, V);
             obj.countCall(size(R, 2), 1);
             obj.checkResult(A, R, t);
         end
@@ -371,7 +428,7 @@ classdef Dynamics
             if obj.Fused
                 [A, Gr, Gv, Gp] = obj.Source.evaluate(t, R, V, "all");
             else
-                A = obj.BoundAccel(t, R, V);
+                A = obj.BoundAccel(obj.onOwnSide(t), R, V);
                 [Gr, Gv, Gp] = obj.BoundGradient(t, R(:, 1), V(:, 1));
             end
             obj.countCall(size(R, 2), 1);
@@ -473,6 +530,26 @@ classdef Dynamics
     end
 
     methods (Access = private)
+        function t = onOwnSide(obj, t)
+            %ONOWNSIDE Move an evaluation onto this segment's side.
+            %   FOUR ULP, NOT ONE: one ulp changes the value but leaves no
+            %   room for a model that rounds its own comparison, and four is
+            %   still eleven orders of magnitude below a second at the times
+            %   an orbit run uses. SCALAR t ONLY - every kernel path evaluates
+            %   one time at a time, and nudging one element of a vector would
+            %   be worse than nudging none.
+            %   INPUTS   t  double [1x1]  the time asked for
+            %   OUTPUTS  t  double [1x1]  the time to ask the model
+            if ~isscalar(t)
+                return
+            end
+            if t == obj.SideClose
+                t = t - 4 * eps(max(abs(t), 1));
+            elseif t == obj.SideOpen
+                t = t + 4 * eps(max(abs(t), 1));
+            end
+        end
+
 
         function countCall(obj, m, calls)
             %COUNTCALL Charge the budget for CALLS evaluations of M columns.
@@ -714,8 +791,12 @@ classdef Dynamics
             Rp = repmat(r, 1, n) + diag(hr);
             Rm = repmat(r, 1, n) - diag(hr);
             Vc = repmat(v, 1, n);
-            Ap = obj.BoundAccel(t, Rp, Vc);
-            Am = obj.BoundAccel(t, Rm, Vc);
+            % THE SAME SIDE AS THE ACCELERATION, or the differences
+            % would be taken across the discontinuity the side exists to
+            % stay on.
+            ts = obj.onOwnSide(t);
+            Ap = obj.BoundAccel(ts, Rp, Vc);
+            Am = obj.BoundAccel(ts, Rm, Vc);
             % THROUGH countCall, NOT Budget.count. Counting in two places
             % is counting by two rules: this one used to charge the budget
             % directly and so billed 4n evaluations under CountMode

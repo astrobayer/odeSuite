@@ -3,7 +3,7 @@
 % and the refinement converges on the fractional step, which is
 % dimensionless, rather than on absolute time.
 %
-% Gauss-Jackson Toolbox example 5 of 9.
+% Gauss-Jackson Toolbox example 5 of 10.
 %
 %   Generated 2026-09-11 09:00 UTC by Claude Opus 5 (Anthropic).
 

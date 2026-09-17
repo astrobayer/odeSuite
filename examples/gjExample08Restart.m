@@ -3,7 +3,7 @@
 % arc resumes the same integration instead of beginning a new one with a
 % new startup error. The result is BIT-IDENTICAL to one long run.
 %
-% Gauss-Jackson Toolbox example 8 of 9.
+% Gauss-Jackson Toolbox example 8 of 10.
 %
 %   Generated 2026-09-11 09:00 UTC by Claude Opus 5 (Anthropic).
 

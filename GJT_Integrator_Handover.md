@@ -11261,6 +11261,25 @@ a machine that cannot recompute it the record IS the artefact under test.
 
 ---
 
+*The verdicts, both tiers, counts predicted in writing first.*
+
+| tier | predicted | measured |
+|---|---|---|
+| local Tier A, default | 935 | **935 / 935 green** |
+| local Tier A, `Full` | 955 | **955 / 955 green** |
+| CI, default, commit `06e9b86` | 935 | **935 / 935 green** |
+
+Per-tag: unit 260, property 252, contract 321, precision 75, regression **20**,
+reference 3, **external 4 - judged, on CI as well as here**. 44 of 44 classes
+loaded, manifest verified, static clean, no warning identifiers.
+
+**AND COMPONENT L9.6 IS CLOSED**, which closes every component of L9 except L9.5.
+What L9 still owes is the performance suite with `resources/perfBaseline.mat`,
+coverage at or above 90 per cent, and the `Full` tier on CI - the three items of
+the L9 acceptance gate that are not test classes.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

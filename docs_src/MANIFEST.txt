@@ -18,7 +18,7 @@
 5ab392562fcc  46173-0117992390     471  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-91182b627ce4  41950-0829500571   12279  GJT_Integrator_Handover.md
+885818f756cf  52916-0657432717   12366  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
 9e8caa98f7aa  64562-1829159756     402  buildfile.m
 ca17e5c4424a  10575-0797095978     123  csrc/gj_arc.c
@@ -54,6 +54,7 @@ b9b9e50c0397  07461-1907816627     147  tests/+fixtures/publishedGj8.m
 334a41a96974  60793-1003528130     113  tests/+fixtures/tolerance.m
 63f90b939f85  39496-1781548755     160  tests/bucketDynamicsSource.m
 a282cd8e6245  20068-0157020831      63  tests/callCounter.m
+c989495177fa  19779-1062315745     128  tests/coverageReport.m
 f90ffed31bcc  46881-0232786218      70  tests/mockDynamicsLog.m
 bd2a871afb83  21404-1149716850     222  tests/mockDynamicsSource.m
 0a14852c9bcd  43353-0949351476     119  tests/nativeJ2Source.m

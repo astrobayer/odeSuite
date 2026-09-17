@@ -11447,6 +11447,93 @@ done, both recorded with measurements: L9.5's items 6 and 7.
 
 ---
 
+## 5a.3aq THE L9 ACCEPTANCE GATE, MEASURED, D-223
+## *(2026-09-17)*
+
+*The gate says: "Report the MEASURED numbers, not a claim that it passed." So
+these are the numbers, and `tests/coverageReport.m` is how they were taken, so
+the next person can take them again rather than trust this paragraph.*
+
+**D-223 THE L9 GATE IS MET ON COVERAGE AND ON BOTH OF ITS ASSERTION CLAUSES;
+WHAT IT STILL OWES IS THE `Full` TIER ON CI AND THE NAMES OF FOURTEEN
+FUNCTIONS.**
+
+### Coverage, over `toolbox/+gjToolbox` with subfolders
+
+| quantity | measured | the gate asks |
+|---|---|---|
+| statements | **5698 / 6028 = 94.53 %** | >= 90 % |
+| functions | 472 / 486 = 97.12 % | - |
+| files no test ever enters | **0** of 66 | - |
+
+**EVERY SHIPPED FILE IS ENTERED BY THE SUITE.** That is the strongest thing the
+instrument can say about "100 % of public functions" without naming individual
+methods: there is no file the tests never reach. The 14 functions never entered
+sit inside six files that ARE entered -
+
+| file | entered |
+|---|---|
+| `Dynamics` | 27 of 28 |
+| `DynamicsSource` | 8 of 10 |
+| `Rat` | 25 of 31 |
+| `Solution` | 22 of 24 |
+| `VariationalSource` | 7 of 9 |
+| `coeffGenerate` | 26 of 27 |
+
+- so they are local helpers, unexercised operator overloads and abstract-base
+stubs rather than unreached entry points. `Rat`'s six are the largest group and
+that is what a value class with a full set of arithmetic overloads looks like.
+**Naming all fourteen and ruling on each is owed**; asserting "100 % of public
+functions" before that would be a claim about a set nobody has enumerated.
+
+### The other two clauses
+
+*"Every documented error identifier fires."* Discharged by D-215, which sweeps
+the tree in BOTH directions: every `gjToolbox:*` identifier raised in a file is
+documented in that file's ERRORS block, and every documented identifier is
+raised somewhere. It found three that were not - `altMcpi:noDense`,
+`altMcpi:outsideArc` and `dynamics:noGradient` - and they are documented now.
+
+*"The contraction bound and its h^2 scaling are asserted."* Discharged by
+D-214. The bound is asserted over orders 4 to 12 on the LEO fixture, and the
+scaling is asserted over the orders where it can be measured, with the reason
+the others cannot recorded in place.
+
+### A finding about the instrument, not the toolbox
+
+**Three tests do not pass under a bare `TestRunner` and do pass through
+`run_gjToolbox`**: `tGjDynamics.tFallbackWarnsExactlyOnce`,
+`tInterpolant.tExtrapolationWarnsThenRefuses` and
+`tInvariants.tOmittingMuWarnsRatherThanAssumingSilently`. All three assert that
+a WARNING is raised, and MATLAB does not re-raise a warning already issued in
+the session; the runner manages that state and a bare harness does not.
+
+So **961 through the gate and 958 under coverage is not a regression**, and
+`coverageReport` prints the three by name rather than leaving a reader to
+reconcile two totals. This is the third time in this stage that two instruments
+with similar names have been found to inspect different things - after the two
+manifest checks (5a.3ae) and the two tag lists (D-212) - and the lesson each
+time has been the same one: name which instrument established a claim.
+
+### What the level still owes
+
+**The `Full` tier on CI.** Today CI runs the default tier, so the 26 `perf`
+points are never executed by anything except a local `Full` run. That is a
+change to the workflow and gets its own round.
+
+---
+
+*The verdicts.* Local Tier A **935 / 935** default and **961 / 961** Full, CI
+**935 / 935** on commit `e0d412c`. Counts unchanged, because `coverageReport.m`
+does not match the `t*.m` discovery glob and contributes no test points.
+
+**WHERE L9 STANDS.** All six components are built and their gate is measured.
+Three things are owed and each is recorded with a measurement rather than an
+intention: the `Full` tier on CI (a workflow change), the names of the fourteen
+un-entered functions, and L9.5's items 6 and 7.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

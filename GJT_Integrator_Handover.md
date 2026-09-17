@@ -10652,6 +10652,112 @@ no warning identifiers, tag audit clean.
 
 ---
 
+## 5a.3ai L9.3's ITEMS 1 AND 2, AND THREE UNDOCUMENTED ERRORS THEY FOUND, D-215
+## *(2026-09-17)*
+
+*The two interface contracts that ask whether the help text and the code still
+agree with each other. Both are swept mechanically over the shipped tree,
+because the component text says so - "Parse the source; do not maintain a list
+by hand" - and because a hand-maintained list of error identifiers is the thing
+most likely to be out of date. Items 3 and 5 are a separate round.*
+
+**D-215 THE HELP TEXT IS NOW CHECKED AGAINST THE CODE IN BOTH DIRECTIONS, AND
+THE SWEEP FOUND THREE ERRORS A USER COULD HIT WITH NOTHING IN THE HELP TO
+EXPLAIN THEM.**
+
+*What was already covered, and what was not.* `gjToolboxBuild.scanHelpConformance`
+runs inside the gate and fails on its `Missing` column - the REQUIRED sections.
+It has always also reported a `Warnings` column - `ALGORITHM`, `EXAMPLE`,
+`See also` - **which the gate did not fail on**, so those were reported and
+tolerated. Measured before asserting: **every shipped file already has all
+three**, so promoting them costs nothing today and stops the next file shipping
+without them. That is the whole value; it locks in a state that was reached but
+never defended.
+
+*And nothing had ever looked INSIDE a section.* The scanner matches section
+HEADERS. Item 1 also asks that the INPUTS and OUTPUTS entries list type and
+dimension, and no instrument read an entry. There are **239 of them** across 51
+function files.
+
+**THE PARSE TOOK TWO ATTEMPTS AND THE FIRST WAS WRONG IN AN INSTRUCTIVE WAY.**
+An entry is an identifier followed by **two or more** spaces; a single space
+means prose continuing the entry above. A first pass that allowed one space
+over-collected twelve continuation lines - `"THE PRE-TRAN..."`, `"transpose
+is..."` - and would have reported them as untyped entries. **An instrument that
+reports the wrong thing confidently is worse than none**, and the only reason
+it was caught is that the measurement was run and read before the assertion was
+written.
+
+*The dimension is excused only where it is meaningless, and the list is short
+and reasoned:* an object or `function_handle` has no `[n x m]`, `varargin` is
+not one argument, and a name-value group is a set rather than an array.
+Measured over the tree, exactly two entries hit those exemptions. **The
+exemption is matched against the TYPE, which is the first token, not against
+the whole line** - otherwise a description mentioning `gjToolbox.Options` would
+exempt its own entry.
+
+**ITEM 2, BOTH DIRECTIONS, AND WHAT IT FOUND.** 161 identifiers documented, 158
+raised. Three classes already swept themselves - `tValidators`, `tVersionInfo`,
+`tBudget` - covering three files out of 66.
+
+*Raised but not documented where it is raised - three real gaps, now fixed:*
+
+| file | identifier | what it is |
+|---|---|---|
+| `altMcpi` | `gjToolbox:altMcpi:noDense` | `eval` asked for a time when the run stored no segment expansions |
+| `altMcpi` | `gjToolbox:altMcpi:outsideArc` | `eval` asked for a time outside the integrated arc |
+| `Dynamics` | `gjToolbox:dynamics:noGradient` | partials wanted, no analytic gradient, fallback off |
+
+All three are reachable by a user. All three now have entries in their own
+`ERRORS` blocks.
+
+*Documented but raised nowhere - five, of which none is a defect, and the
+exemptions carry their reasons rather than "it failed":*
+
+- **`gjToolbox:native:entry`, `:field`, `:shape`, `:usage`** are raised by the
+  compiled kernel. That is a `.mexw64`, not a source file this sweep can read -
+  the identifiers are real and the instrument simply cannot see them.
+- **`gjToolbox:dynamics:spanUnavailable`** is documented by `DynamicsSource` as
+  part of the contract a SUBCLASS must honour. No shipped subclass needs it;
+  the base class names it so that someone writing one knows which identifier to
+  use.
+
+**AND THE EXEMPTIONS ARE THEMSELVES ASSERTED.** If the native identifiers
+stopped being documented, or `spanUnavailable` were deleted, the exemption would
+silently cover less while the test still passed. Both are checked to still
+exist.
+
+*Fault injection, four defects at once, one per instrument.* A documented
+identifier renamed so the raise no longer matches; an identifier documented that
+nothing raises; an INPUTS entry stripped of its dimension; a `See also` removed.
+**Exactly four of ten tests failed, each naming its own file and identifier** -
+`orderRange.m (See also)`, `referenceKepler: r0`, `altMcpi raises
+gjToolbox:altMcpi:noDense and does not document it`, and the two orphans. All
+four files restored byte-identical.
+
+---
+
+*The verdicts, both tiers, counts predicted in writing first.*
+
+| tier | predicted | measured |
+|---|---|---|
+| local Tier A, default | 915 | **915 / 915 green** |
+| local Tier A, `Full` | 935 | **935 / 935 green** |
+| CI, default, commit `1917be8` | 915 | **915 / 915 green** |
+
+Manifest verified at 252 files, static checks clean, 41 of 41 classes loaded,
+no warning identifiers, tag audit clean.
+
+**WHAT L9.3 STILL OWES:** items 3 and 5. Item 3 is the shape harness - every
+public entry point at m = 1 and at m = 13, checked against the dimension string
+in its own OUTPUTS block; the batch shape is `nodes x (n*m)`, measured, so the
+documented dimensions have to be read rather than assumed. Item 5 is one clause
+of the force-model call contract, that no logged argument is NaN; the other four
+clauses are already covered by `tStep`, `tStartup`, `tGjDynamics`, `tPlan` and
+`tGjPropagate`.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

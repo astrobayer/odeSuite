@@ -118,6 +118,16 @@
                                    that silently ignores the only option
                                    this method exists for would report a
                                    wall clock that means nothing.
+    gjToolbox:altMcpi:noDense      eval was asked for a time but the run
+                                   stored no segment expansions. Ask for
+                                   the second output, or set
+                                   opts.OutputTimes; either makes the run
+                                   keep them.
+    gjToolbox:altMcpi:outsideArc   eval was asked for a time outside the
+                                   arc that was integrated. The message
+                                   names the time and the arc, because an
+                                   off-by-one in a caller's grid is the
+                                   usual cause and the two numbers say so.
     Every identifier gjToolbox.corePlan and gjToolbox.mcpiTables document
     is reachable through this function and is not restated here.
 </pre>

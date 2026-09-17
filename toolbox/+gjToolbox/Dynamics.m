@@ -207,6 +207,14 @@ classdef Dynamics
 %                                         evaluate before prepare() has
 %                                         published its entry, or after
 %                                         release().
+%     gjToolbox:dynamics:noGradient       Partials were asked for, the
+%                                         source supplies none, and
+%                                         FiniteDifferenceFallback is false
+%                                         - so there is nothing to return
+%                                         and nothing was assumed. Turn the
+%                                         fallback on to accept about 1e-8
+%                                         relative accuracy, or give the
+%                                         source an analytic gradient.
 %
 %   WARNINGS
 %     gjToolbox:dynamics:fdGradient  Partials will be finite-differenced.

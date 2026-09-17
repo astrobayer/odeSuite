@@ -11523,6 +11523,17 @@ change to the workflow and gets its own round.
 
 ---
 
+*The verdicts.* Local Tier A **935 / 935** default and **961 / 961** Full, CI
+**935 / 935** on commit `e0d412c`. Counts unchanged, because `coverageReport.m`
+does not match the `t*.m` discovery glob and contributes no test points.
+
+**WHERE L9 STANDS.** All six components are built and their gate is measured.
+Three things are owed and each is recorded with a measurement rather than an
+intention: the `Full` tier on CI (a workflow change), the names of the fourteen
+un-entered functions, and L9.5's items 6 and 7.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

@@ -1,0 +1,14 @@
+{
+  "_what": "Performance numbers this repository has measured, for REPORTING beside a run. Nothing gates on them.",
+  "_whyNotGated": "Component L9.5 suggests gating wall-clock against a baseline with a 3x margin. On the machine below the interpreter overhead measured seven times in one session spread from 12.43 to 192.41 us/step, a factor of fifteen. No 3x margin survives that, so tPerformance asserts only force-evaluation counts (decision D-222).",
+  "_whyJsonNotMat": "The component names a .mat. MATLAB refuses to add a folder called resources/ to the path, so code cannot live here - which is exactly why the component chose a data file. A data file need not be on the path. JSON keeps the reason a .mat was wrong for this repository: a number a reviewer can see in the diff is a number a reviewer can question, and a binary changes silently in a pull request.",
+  "_procedure": "Updated only with a CHANGELOG.md entry, as the component requires and as tRegression's frozen answers are. A baseline quietly re-recorded on a faster machine turns every later comparison into a comparison with nothing.",
+  "Machine": "PCWIN64",
+  "Release": "2026a",
+  "Recorded": "2026-09-17",
+  "OverheadUsPerStep": 51.21,
+  "OverheadSpread": [12.43, 192.41],
+  "DenseMsFor2e5": 246,
+  "DenseSpread": [226, 273],
+  "ThirtyDayAllMB": 71.2
+}

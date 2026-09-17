@@ -11349,6 +11349,104 @@ change proven bitwise should produce. Zero new analyzer findings.
 
 ---
 
+## 5a.3ap L9.5, AND A BASELINE THAT CANNOT DO WHAT IT WAS ASKED TO, D-222
+## *(2026-09-17)*
+
+*Component L9.5, in `tests/tPerformance.m` and `resources/perfBaseline.json`.
+Its GATING RULE is followed literally - gate on force evaluations, report
+wall-clock - and the one place the component's own remedy does not hold is
+recorded rather than worked around.*
+
+**D-222 EVERY ASSERTION IS ON A COUNT AND EVERY TIME IS PRINTED, BECAUSE THE
+TIMES ON THIS MACHINE SPREAD BY A FACTOR OF FIFTEEN.**
+
+*The measurement that settled it.* The component suggests gating wall-clock
+"against a stored baseline with a 3x margin, so CI does not fail on a busy
+machine". Taken seven times in ONE session, the interpreter overhead for the
+same zero-cost run spread from **12.43 to 192.41 microseconds per step**. A 3x
+margin is five times too narrow for that, and a later run in the same session
+came in at 13.60 against a recorded median of 51.21. **A gate that fires on
+which other process woke up is not a gate**, so nothing here gates on a time.
+
+*What IS gated, and all of it is exact.*
+
+**The startup law, which was the one count of item 1 with no exact assertion**
+- PECE, PECEC and the reseed already have theirs elsewhere, and the startup was
+only ever bounded by "> 60" and a ratio. Measured over orders 4 to 14 at two
+step sizes:
+
+> **startup evaluations = (5M - 4) + iterations x M**
+
+The constant is the Runge-Kutta seed; the rest is one evaluation per stencil
+node per iteration. It also explains the zero-cost case, `6M - 4`, which is the
+same law at one iteration. The startup is the only phase whose cost depends on
+something the caller cannot see, so a change that added a sweep over the stencil
+would raise it by M per iteration while every bound-style test kept passing.
+
+**O(N) as an identity.** Exactly **2.000** evaluations per extra step at
+N = 100, 200, 400 and 800, asserted as an identity rather than a fitted slope -
+a change adding one evaluation every hundred steps fails at once instead of
+hiding inside a tolerance on a regression line.
+
+**The memory estimate's arithmetic**, three arrays per stored node: 37 324 872
+bytes for `"all"` on the 30-day 5 s arc against 72 for `"final"`.
+
+*And two things the estimate does not say, both now measured.* D-178 already
+records that `MemoryEstimate` is printed as a peak while counting only the
+stored history and the stencil. **A second gap is measured here**: the same
+30-day arc leaves **71.2 MB resident against a 35.6 MB estimate**, because the
+estimate counts R, V and A and not T, Nodes, Y or Yv. So the figure understates
+a user's workspace by about a factor of two, quite apart from the peak question.
+Recorded, not asserted; both belong to D-178's open debt.
+
+*Item 5's budget is not met and the class says so in place.* 2e5 dense queries
+take 270 ms against the component's 50 ms, for the single remaining reason D-221
+names. What the class DOES assert about dense output is deterministic and is the
+claim a user actually relies on: **evaluating it costs no force evaluations at
+all**.
+
+**AND THE BASELINE COULD NOT BE WHAT THIS ROUND FIRST MADE IT.** It was written
+as `resources/perfBaseline.m`, on the reasoning that put `tRegression`'s frozen
+answers in plain text. **MATLAB refuses to add a folder named `resources` to the
+path** - the name is reserved for packaging - so the file was unreachable and
+`perfBaseline` silently resolved to an unrelated built-in, which is how it was
+noticed. **That is why the component asked for a `.mat`: a data file is read by
+path and needs no path entry.** The reasoning for plain text still held, so the
+baseline is `resources/perfBaseline.json` - in the location the component names,
+read by path as a data file, and still a number a reviewer can see in a diff.
+
+*Items 6 and 7 are not delivered, and the reasons are not effort.* Item 6 asks
+for batch parallel efficiency at 1, 2, 4 and 8 workers and an assertion of "> 3x
+at 4 workers". **No pool exists on CI and `tBatch`'s own policy forbids starting
+one** - its header says "THE POOL IS NOT ASSUMED EITHER WAY" and its perf test
+already states the clause "neither CI nor a pool-less machine can supply". Item
+7's measured PEAK needs sampling inside the run rather than after it, and the
+estimate it would be compared against is the one D-178 records as not being a
+peak. **Both are recorded as owed rather than approximated**, which is the same
+choice D-217 made for item 10 before that turned out to be a real defect.
+
+---
+
+*The verdicts, both tiers, counts predicted in writing first.*
+
+| tier | predicted | measured |
+|---|---|---|
+| local Tier A, default | 935 | **935 / 935 green** |
+| local Tier A, `Full` | 961 | **961 / 961 green** |
+| CI, default, commit `abda3a9` | 935 | **935 / 935 green** |
+
+The default tier is unchanged because `perf` is Full-only; the six new points
+raise that tag from 20 to 26. 45 of 45 classes loaded.
+
+**EVERY L9 COMPONENT IS NOW BUILT**: L9.1 fixtures, L9.2 coefficients, L9.3
+contracts, L9.4 precision, L9.5 performance, L9.6 regression and external. What
+the LEVEL still owes is its acceptance gate, which is not a component: coverage
+at or above 90 per cent of statements and 100 per cent of public functions, and
+the `Full` tier on CI. Two items inside the components are owed rather than
+done, both recorded with measurements: L9.5's items 6 and 7.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

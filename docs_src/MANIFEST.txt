@@ -18,7 +18,7 @@
 2ace127332b7  41197-1672997281     483  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-8fbefec99ca6  01267-1983647256   12498  GJT_Integrator_Handover.md
+c6a94cba7b8f  62540-1384712474   12568  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
 9e8caa98f7aa  64562-1829159756     402  buildfile.m
 ca17e5c4424a  10575-0797095978     123  csrc/gj_arc.c
@@ -85,6 +85,7 @@ ad3b1e286141  37440-1340169278     278  tests/tInterpolant.m
 82ae32e2a491  54429-0144868616     280  tests/tInvariants.m
 0ae25c612eba  02761-1537007402     953  tests/tIrkGauss.m
 d802cc2d23a8  07087-1278942201     351  tests/tIrkTables.m
+f31a81b57cd7  40669-2105565030     335  tests/tJ2ReferenceArc.m
 7d9e79617e42  02531-0498427529     302  tests/tLte.m
 1b5d6a13bb7c  29919-1807877100     367  tests/tMcpi.m
 6df228960ff9  36386-1164458533     956  tests/tNative.m

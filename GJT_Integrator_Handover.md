@@ -11666,6 +11666,76 @@ the theory restructure and packaging - have not been started.
 
 ---
 
+## 5a.3at THE CAPSTONE, AND IT CATCHES D-218, D-226
+## *(2026-09-17)*
+
+*Component L10.3's test half, `tests/tJ2ReferenceArc.m`. The live script it is
+paired with, `examples/J2ReferenceArc.mlx`, is a following round; this file is
+the half that can FAIL.*
+
+**D-226 THE TOOLBOX IS POD-CAPABLE ON `referenceJ2` ALONE, AND THE SIX STEPS
+THAT SHOW IT ARE ASSERTED RATHER THAN NARRATED.**
+
+*Why this file matters more than its size suggests.* If it passes, the
+integrator is complete and correct on its own terms, and a later failure in a
+real application is a FORCE-MODEL problem rather than an integrator problem.
+**Preserving that separation of blame is one of the main reasons the toolboxes
+are split**, and nothing else in the suite makes the whole claim end to end.
+
+*The six steps, measured on the component's own scenario - a = 6878 km,
+e = 0.001, i = 89 deg, one day, h = 5 s, order 8.*
+
+| step | measured |
+|---|---|
+| 1 time tags | node times **exactly** right at k = 1, 1000, 8640, 17280 - `AbsTol 0` |
+| 2 plan | 17281 nodes, **34638 predicted against 34611 spent** - a ceiling, above the outcome and within 0.1 % of it |
+| 3 transition matrix | `det = 1.000000000000`; against central differences **9.78e-09** at a column's own optimum |
+| 4 dense output | at the nodes it IS the stored state, difference **0** in r and v; off-grid range rate to 1.29e-07 |
+| 5 Gauss-Newton | injected `[50 -30 20 m, 0.05 -0.02 0.03 m/s]` recovered as `[49.87 -30.03 19.99, 0.04973 -0.01995 0.03015]`, state error **449x smaller**, residual RMS 7334 m to 8.96 m |
+| 6 impulse | declared **6.18e-06, 6.36e-06, 5.61e-06** (flat); undeclared **1.952, 0.975, 0.487** (rate 1.00) |
+
+**STEP 3 IS PROBE-LIMITED AND THE COMMENT SAYS SO.** Sweeping the position
+perturbation on one column gives 3.98e-05 at 0.01 m, 2.63e-07 at 1 m, 9.78e-09
+at 10 m and 3.14e-08 at 100 m - the classic finite-difference V. **At its own
+optimum each column reaches the eight digits the component asks for**; with ONE
+shared step the worst sits near 1e-7, because the optimum is not the same for
+all six. This is the fourth time this stage a requirement has turned out to be
+stated against an instrument's precision rather than the toolbox's, after L9.4's
+items 6 and 7 and L10.1's units clause.
+
+**AND STEP 5 TAUGHT SOMETHING THE COMPONENT DID NOT SAY.** Its observation
+epochs must be ON nodes, while step 4's are deliberately off them - because the
+dense output interpolates the TRAJECTORY between nodes while the transition
+matrix is stored only AT them, and asking for `stm` between two nodes is refused
+with a message that says exactly that. A capstone should show both halves, and
+the refusal is how the distinction was found.
+
+**THE CAPSTONE CATCHES D-218.** Reverting the breakpoint side binding - one
+acceleration sample taken on the wrong side of a declared discontinuity - makes
+step 6's declared case degrade from 5.61e-06 m to **0.2795 m** at h = 5, and the
+declared-to-undeclared gain collapse from about 87000 to **1.74**. So this file
+is a live regression guard for the subtlest fix in the toolbox, and it is the
+scenario that would have found it.
+
+*One thing the test found in its own data.* The first version's off-grid epochs
+stepped by 997.3 s from 2.5 s - not a multiple of the 5 s step, and therefore
+apparently safe. One element landed exactly on a node anyway, and **the guard
+asserting the epochs are off-grid caught it**. They are now built as half a step
+past a node, which cannot do that for any element. A test's own data deserves
+the same suspicion as its subject.
+
+---
+
+*The verdicts.* Local Tier A **944 / 944** default and **970 / 970** Full, CI
+**944 / 944** on commit `867b48a`. 47 of 47 classes loaded; the capstone costs
+8 s.
+
+*What L10.3 still owes:* `examples/J2ReferenceArc.mlx`, the live script this
+test is paired with. The measurements above are what it has to narrate, so it
+has no numbers left to discover.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

@@ -11726,6 +11726,16 @@ the same suspicion as its subject.
 
 ---
 
+*The verdicts.* Local Tier A **944 / 944** default and **970 / 970** Full, CI
+**944 / 944** on commit `867b48a`. 47 of 47 classes loaded; the capstone costs
+8 s.
+
+*What L10.3 still owes:* `examples/J2ReferenceArc.mlx`, the live script this
+test is paired with. The measurements above are what it has to narrate, so it
+has no numbers left to discover.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

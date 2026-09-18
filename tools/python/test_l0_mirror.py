@@ -1086,6 +1086,25 @@ class TestRepository(unittest.TestCase):
         rev = re.findall(r"\*Revision ([A-Z](?:\.\d+)?), (\d{4}-\d{2}-\d{2})",
                          text)
         self.assertTrue(rev, "the handover has no revision footer")
+        # EXACTLY ONE FOOTER, AND THE REASON IS THAT THIS CHECK WAS BLIND
+        # WITHOUT IT. Section 12 carried TWO byte-identical copies of the
+        # footer's first line. Fault-injecting the assertion above did not
+        # fire: mangling one copy left the other satisfying the regex, so
+        # half the defect this test exists to catch was invisible to it. A
+        # duplicated copy of the fact a check reads is not cosmetic - it
+        # degrades the check (decision D-234).
+        #
+        # ANCHORED, BECAUSE THE PROSE QUOTES THE FOOTER. Two decision
+        # entries cite `*Revision P, 2026-08-24` in backticks while
+        # discussing exactly this defect, and an unanchored count reads
+        # them as footers - so the first draft of this clause failed on a
+        # healthy tree. A footer starts its line; a citation does not.
+        footers = re.findall(r"^\*Revision [A-Z](?:\.\d+)?, \d{4}-\d{2}-\d{2}",
+                             text, re.M)
+        self.assertEqual(len(footers), 1, (
+            f"the revision footer appears {len(footers)} times at the start "
+            f"of a line; a second copy silently satisfies the check above "
+            f"when the first is corrupted"))
         ids = [int(m) for m in re.findall(r"^\| D-(\d+) \|", text, re.M)]
         self.assertTrue(ids, "the handover has no decision table")
         self.assertEqual(ids, sorted(ids),
@@ -1094,6 +1113,18 @@ class TestRepository(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)),
                          f"duplicate decision numbers: "
                          f"{[i for i in ids if ids.count(i) > 1]}")
+        # NO TOP-LEVEL SECTION NUMBER TWICE. "## 4. Test guidelines"
+        # appeared twice, 137 lines apart: the first was a stray paste
+        # above section 4a and the second was the real one, so a document
+        # whose whole purpose is to be cited by section number had two
+        # different places answering to the same citation. Numbered
+        # headings only - "## 5a." and the decision sections carry letters
+        # on purpose and are not in this rule.
+        numbered = re.findall(r"^## (\d+)\. ", text, re.M)
+        dupes = sorted({n for n in numbered if numbered.count(n) > 1})
+        self.assertEqual(dupes, [], (
+            f"section number(s) used by more than one heading: {dupes}; a "
+            f"citation to them is ambiguous (decision D-234)"))
 
     def test_dense_output_tables_are_exact(self):
         """[PROPERTY] The interpolation tables satisfy three exact identities.

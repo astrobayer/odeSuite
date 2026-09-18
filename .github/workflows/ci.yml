@@ -186,6 +186,79 @@ jobs:
         run: python3 -m unittest -v test_l0_mirror
 
   # ------------------------------------------------------------------
+  # THE THEORY DOCUMENT. Until this job existed, doc/theory.tex was
+  # compiled by NOBODY: "buildtool doc" runs pdflatex only when pdflatex
+  # is on PATH and prints SKIP otherwise, the authoring machine has no
+  # TeX, and this workflow installed none. The document could have been
+  # broken LaTeX with every gate green (decision D-231).
+  #
+  # ITS OWN JOB, ALWAYS ON. A separate job runs in parallel with the
+  # MATLAB gate, which takes three and a half minutes, so compiling here
+  # costs no wall clock on the critical path. It is deliberately NOT
+  # behind a paths filter: a check that runs only when someone touched
+  # the file it guards is a check that stops firing the moment a macro
+  # moves to an included file, and this project has been bitten by
+  # conditional checks before.
+  # ------------------------------------------------------------------
+  latex:
+    name: theory document compiles
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Install a minimal TeX
+        # --no-install-recommends keeps this near 250 MB instead of the
+        # 4 GB texlive-full. The document needs geometry, amsmath, amssymb,
+        # booktabs, longtable, hyperref and parskip; latex-extra carries
+        # booktabs and pulls base and recommended as dependencies.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            texlive-latex-base texlive-latex-recommended \
+            texlive-latex-extra texlive-fonts-recommended
+
+      - name: Compile it, twice
+        # TWICE, AND THE SECOND PASS IS NOT OPTIONAL. LaTeX resolves the
+        # table of contents and every \ref against the .aux the previous
+        # pass wrote, so one pass over a clean tree produces a PDF whose
+        # contents page is empty and whose cross-references read "??".
+        working-directory: doc
+        run: |
+          pdflatex -interaction=nonstopmode -halt-on-error theory.tex
+          pdflatex -interaction=nonstopmode -halt-on-error theory.tex
+
+      - name: Every cross-reference resolved
+        # A PDF with "??" in it is a SUCCESSFUL pdflatex run, so the exit
+        # code above cannot see this. The log can: LaTeX says so in words,
+        # and those words are the only evidence that the second pass did
+        # what it is there for.
+        working-directory: doc
+        run: |
+          if grep -q "undefined references" theory.log; then
+            echo "::error::theory.tex has undefined references"
+            grep -n "undefined" theory.log || true
+            exit 1
+          fi
+          if grep -q "Rerun to get cross-references right" theory.log; then
+            echo "::error::two passes were not enough; references unstable"
+            exit 1
+          fi
+          pages=$(grep -oP "Output written .*\(\K[0-9]+" theory.log | tail -1)
+          echo "theory.pdf: ${pages} page(s), no undefined references"
+          if [ "${pages:-0}" -lt 10 ]; then
+            echo "::error::only ${pages} page(s); the document did not build"
+            exit 1
+          fi
+
+      - name: Keep the PDF for this run
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: theory-pdf
+          path: doc/theory.pdf
+          retention-days: 7
+
+  # ------------------------------------------------------------------
   # MATLAB. Public repository, so setup-matlab licenses base MATLAB with
   # no token. Runs only after the static gates pass.
   # ------------------------------------------------------------------

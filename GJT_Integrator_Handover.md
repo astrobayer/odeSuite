@@ -12416,6 +12416,65 @@ than after it.
 
 ---
 
+## 5a.3az THE THEORY DOCUMENT IS COMPILED BY SOMETHING NOW, D-232
+## *(2026-09-18)*
+
+*A change to the workflow, so it is its own round and carries nothing else.
+It discharges the first of the two debts D-231 named.*
+
+**D-232 CI COMPILES `doc/theory.tex` ON EVERY RUN, IN ITS OWN ALWAYS-ON JOB,
+AND FAILS ON AN UNRESOLVED CROSS-REFERENCE AS WELL AS ON A LaTeX ERROR.**
+
+### What was true until now
+
+`doc/theory.tex` was compiled by **nobody**. `buildtool doc` runs `pdflatex`
+only when it is on PATH and prints `SKIP` otherwise; the authoring machine has
+no TeX; and this workflow installed none. A 762-line document that is a
+deliverable of L10.4 could have been broken LaTeX for any length of time with
+every gate green. `tTheoryDocument` (D-231) checks what text alone can check -
+environments balance, references resolve, the topics are present - and was
+explicit that it is **not** a substitute for compiling.
+
+### The shape of the job, and why each choice
+
+**Its own job, not a step in `static`.** It runs in parallel with the MATLAB
+gate, which takes three and a half minutes, so compiling costs nothing on the
+critical path.
+
+**Always on, deliberately not behind a `paths` filter.** A check that runs only
+when someone touched the file it guards stops firing the moment a macro moves
+to an included file or a package changes underneath it. This project has been
+bitten by conditional checks before, and the run is cheap.
+
+**`--no-install-recommends` and four packages**, not `texlive-full`: about
+250 MB against 4 GB. The document needs `geometry`, `amsmath`, `amssymb`,
+`booktabs`, `longtable`, `hyperref` and `parskip`.
+
+**Two passes, then a check the exit code cannot make.** A PDF containing `??`
+is a *successful* `pdflatex` run, so the exit status says nothing about it. The
+log does: the step fails on `undefined references` and on `Rerun to get
+cross-references right`, and asserts the page count is at least ten so a
+document that collapsed to a title page is red rather than green.
+
+### What this round cannot claim
+
+**The job has never run.** There is no TeX on the authoring machine, so Tier A
+cannot compile the document and the first CI run of this job is the first time
+`doc/theory.tex` has ever been put through `pdflatex` by anything in this
+repository. **If it comes back red, that is information and not a regression** -
+it would mean the document has been broken for some time, which is precisely
+the condition this job exists to end. The verdict below records what CI
+actually said.
+
+---
+
+*The verdicts.* Tier A **cannot judge this change**: no TeX on the authoring
+machine, which is the whole reason the job exists. The MATLAB gate and the
+mirror are untouched by it. CI on the commit named in the pull request is the
+only tier that can speak, and it is named there.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

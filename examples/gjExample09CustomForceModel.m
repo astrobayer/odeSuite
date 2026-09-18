@@ -8,7 +8,7 @@
 % that depends on the arc is built, and EVALUATE is physics only and must
 % allocate nothing.
 %
-% Gauss-Jackson Toolbox example 9 of 14.
+% Gauss-Jackson Toolbox example 9 of 16.
 %
 %   Generated 2026-09-11 09:00 UTC by Claude Opus 5 (Anthropic).
 

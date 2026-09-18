@@ -14,7 +14,6 @@ function plan = buildfile
 %     buildtool coeff
 %     buildtool doc
 %     buildtool bench
-%     buildtool package
 %
 %   INPUTS
 %     (none) Task selection happens on the buildtool command line.
@@ -29,7 +28,7 @@ function plan = buildfile
 %
 %   ALGORITHM
 %     Tasks are the local functions named <name>Task. Dependencies are
-%     declared below, so "buildtool package" runs the whole chain.
+%     declared below, so "buildtool doc" runs check first.
 %
 %   EXAMPLE
 %     buildtool check test
@@ -45,7 +44,6 @@ plan("test").Dependencies     = "check";
 plan("testFull").Dependencies = "check";
 plan("coverage").Dependencies = "check";
 plan("doc").Dependencies      = "check";
-plan("package").Dependencies  = ["check", "test", "doc"];
 
 plan.DefaultTasks = ["check", "test"];
 end
@@ -178,18 +176,22 @@ end
 
 % =========================================================================
 function docTask(~)
-%Export Live Script topic pages and generate reference HTML from help text.
+%Write the toolbox metadata and generate reference HTML from the help text.
 iAddPaths();
 root   = gjToolboxBuild.repoRoot();
 outDir = fullfile(root, 'toolbox', 'doc', 'html');
 
-mlx = dir(fullfile(root, 'examples', '*.mlx'));
-for i = 1:numel(mlx)
-    [~, base] = fileparts(mlx(i).name);
-    export(fullfile(mlx(i).folder, mlx(i).name), ...
-        fullfile(outDir, [base '.html']));
-end
-fprintf('  ok    exported %d Live Script topic page(s).\n', numel(mlx));
+% THE .mlx EXPORT LOOP WAS REMOVED, AND IT NEVER DID ANYTHING. It globbed
+% examples/*.mlx, found none, and printed "ok exported 0 Live Script topic
+% page(s)" - success over an empty set, which is the shape of silence this
+% project keeps finding. Decision D-228 ruled the examples are plain .m:
+% export() refuses a plain .m, .mlx is binary and .gitattributes states this
+% repository holds none, and tExamples already runs every page through evalc
+% on every gate run. So there was nothing for the loop to do and no way for
+% it to say so.
+infoFile = gjToolboxBuild.writeInfoXml();
+fprintf('  ok    wrote %s with the version read from versionInfo.\n', ...
+    erase(infoFile, string(root) + filesep));
 
 pages = gjToolboxBuild.exportHelpHtml(outDir);
 fprintf('  ok    generated %d reference page(s) into toolbox/doc/html.\n', ...
@@ -288,41 +290,6 @@ study = gjToolbox.workPrecision("OutputFile", out);
 % "regenerated" without looking would say so over an empty table.
 fprintf('PASS  bench: %d configuration(s), %d series -> %s\n', ...
     height(study.Curve), height(study.Slope), out);
-end
-
-% =========================================================================
-function packageTask(~)
-%Package the .mltbx, stamping version and UUID from gjToolbox.versionInfo.
-iAddPaths();
-root       = gjToolboxBuild.repoRoot();
-toolboxDir = fullfile(root, 'toolbox');
-v          = gjToolbox.versionInfo();
-
-% The build stamp is what turns gjToolbox.versionInfo().BuildDate from NaT into a date.
-stampFile = fullfile(toolboxDir, '+gjToolbox', 'buildstamp.txt');
-fid = fopen(stampFile, 'w');
-if fid < 0
-    error('gjToolboxBuild:package:stamp', 'Cannot write build stamp: %s', stampFile);
-end
-fprintf(fid, '%s\n', string(datetime('now', 'TimeZone', 'UTC'), 'uuuu-MM-dd HH:mm:ss'));
-fclose(fid);
-clear gjToolbox.versionInfo    % drop the persistent cache so the stamp is picked up
-
-releaseDir = fullfile(root, 'release');
-if ~isfolder(releaseDir)
-    mkdir(releaseDir);
-end
-outFile = fullfile(releaseDir, sprintf('GaussJacksonToolbox-%s.mltbx', v.Version));
-
-opts = matlab.addons.toolbox.ToolboxOptions(toolboxDir, v.Uuid);
-opts.ToolboxName       = v.Name;
-opts.ToolboxVersion    = v.Version;
-opts.ToolboxMatlabPath = string(toolboxDir);   % toolbox/ only: never tests/ or tools/
-opts.OutputFile        = outFile;
-opts.MinimumMatlabRelease = v.MatlabMin;
-matlab.addons.toolbox.packageToolbox(opts);
-
-fprintf('PASS  package: %s\n', outFile);
 end
 
 % =========================================================================

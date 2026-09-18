@@ -9,7 +9,7 @@
 % convergence tests the implementation against its own theory; and the
 % interpolant can be checked against itself for free.
 %
-% Gauss-Jackson Toolbox example 14 of 14.
+% Gauss-Jackson Toolbox example 14 of 16.
 %
 %   Generated 2026-09-18 11:00 UTC by Claude (Anthropic).
 

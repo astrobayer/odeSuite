@@ -9,14 +9,14 @@ function [r, v, a] = referenceTruthOscillator(omega, r0, v0, t)
 %
 %   INPUTS
 %     omega  double  [n x 1] or [1 x 1]  Angular frequency, rad/s.
-%     r0     double  [n x 1]             Position at t = 0.
-%     v0     double  [n x 1]             Velocity at t = 0.
+%     r0     double  [n x 1]             Position at t = 0, m.
+%     v0     double  [n x 1]             Velocity at t = 0, m/s.
 %     t      double  [1 x K]             Times, s.
 %
 %   OUTPUTS
-%     r  double  [n x K]  Position at each time.
-%     v  double  [n x K]  Velocity.
-%     a  double  [n x K]  Acceleration, -omega.^2 .* r.
+%     r  double  [n x K]  Position at each time, m.
+%     v  double  [n x K]  Velocity, m/s.
+%     a  double  [n x K]  Acceleration, -omega.^2 .* r, m/s^2.
 %
 %   ERRORS
 %     gjToolbox:reference:size  R0 and V0 are not the same length, or do

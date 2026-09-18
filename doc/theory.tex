@@ -98,6 +98,29 @@ first sign that the derivation is right is that the moments come out as the
 Euler--Maclaurin constants,
 $m = [0, -\tfrac{1}{12}, 0, \tfrac{1}{120}, 0, -\tfrac{1}{252},\dots]$.
 
+\paragraph{The gauge freedom in $S$, and what removes it.}
+The coefficient rows are fixed, but the \emph{sequences} they act on are
+not. The recurrences $s_{n+1} = s_n + a_{n+1/2}$ and $S_{n+1} = S_n +
+s_{n+1}$ determine $s$ and $S$ only up to their starting values, and those
+starting values are a gauge: adding a constant $c$ to every $s_n$ adds $c$
+to the velocity at every node, and adding a constant to every $S_n$ shifts
+the whole trajectory. A second, subtler freedom follows from the double
+summation --- a constant added to $s$ enters $S$ as a term \emph{linear in
+$n$}, which is a uniform velocity offset rather than a position one.
+
+Nothing in the difference relations removes either freedom, because both
+leave every difference unchanged; this is exactly why the rows could be
+determined without an anchor. What removes it is the initial state, imposed
+once at node~0 through the exact relations
+\[
+  s_0 = \frac{v_0}{h} - b(0)\!\cdot\!A,
+  \qquad
+  S_0 = \frac{r_0}{h^{2}} - a(0)\!\cdot\!A ,
+\]
+which are the seeds the startup establishes. The gauge is therefore fixed
+by the boundary condition and not by the method, and that is the right
+place for it: the same coefficient tables serve every initial state.
+
 \paragraph{They are derived in exact rational arithmetic, offline.}
 The previous version of this code solved these systems \emph{at run time}
 in double precision in the monomial basis. Measured condition numbers were
@@ -614,6 +637,121 @@ difference to $2\lVert F \rVert_F$ and is still caught. The factor 4
 assumes the model's own evaluation is good to a few units in the last
 place; a model that is not raises $\tau$ instead, and the error message
 reports the floor so that choice is made on a number.
+
+\section{Stability, and the ceiling on the step}
+\label{sec:stability}
+
+\subsection{Two steps per cycle is not a guideline}
+
+A multistep formula has a stability region, and for a doubly summed method
+applied to oscillatory motion the binding constraint is not the region's
+boundary but the SAMPLING of the motion itself. With $\omega$ the dominant
+angular frequency, $h\omega$ is the phase advanced per step and $2\pi /
+(h\omega)$ the number of steps per cycle.
+
+Below two steps per cycle the stencil no longer determines the motion it is
+fitting, and the startup iteration can converge to a \emph{spurious} fixed
+point. This is worse than divergence, because the iteration's own
+convergence is then not evidence of anything. Measured on a circular orbit
+at order~8:
+
+\begin{center}
+\begin{tabular}{rrl}
+\toprule
+steps/period & $h\omega$ & outcome \\
+\midrule
+23.7, 15.8      & 0.27, 0.40 & runs; relative error $1.5\times10^{-9}$,
+                               $1.4\times10^{-7}$ \\
+11.8 \dots 2.4  & 0.53--2.6  & refused, \texttt{startup:noConvergence} \\
+2.00            & $\pi$      & ran; relative error \textbf{30.1} \\
+1.97            & 3.19       & ran; relative error \textbf{30.9} \\
+1.58            & 3.98       & ran; relative error \textbf{48.5} \\
+1.00            & $2\pi$     & ran; relative error \textbf{117} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The band in the middle is refused by the iteration cap, and that is the
+harmless failure. The rows below it are the dangerous ones: the run
+\emph{succeeded} and returned positions wrong by tens of orbit radii, while
+the reported corrector contraction read $6.19\times10^{-5}$ --- a healthy
+number describing a converged iteration around the wrong solution.
+
+The toolbox therefore refuses $h\omega \ge \pi$ outright, with
+\texttt{gjToolbox:startup:unresolved}. The frequency is estimated as
+$\omega = \sqrt{\lvert a\rvert / \lvert r\rvert}$ from the stencil
+accelerations already computed, so the guard costs no additional force
+evaluation. Where there is no scale to compare --- a zero acceleration, a
+state at the origin --- there is no frequency to bound and the guard stands
+down: a free particle is not an unresolved orbit.
+
+\subsection{The corrector's contraction}
+
+The corrector is a fixed-point iteration, and it converges when its map is
+a contraction. The rate is
+\[
+  \theta \;\approx\; h^{2}\,\lvert\gamma^{*}\rvert\,\rho(G_r),
+\]
+with $\gamma^{*}$ the leading corrector coefficient at the working order
+and $\rho(G_r)$ the spectral radius of the gravity gradient
+$\partial a/\partial r$. The $h^{2}$ is the useful part: halving the step
+quarters $\theta$, so a corrector that is marginal at one step size is
+comfortable at half of it, and no change of order is needed to fix it.
+
+The reported value is measured rather than predicted, and it is sampled
+only while the iteration is still contracting above the roundoff floor. A
+converged corrector produces successive corrections that differ only in
+their last bits, and their ratio is the ratio of one rounding to another;
+once with three fixed iterations that was reported as $8.6\times10^{304}$.
+Below the floor no sample is taken, and the field keeps its initial zero.
+\textbf{A reported contraction of zero therefore means ``no rate was
+measurable'', not ``the corrector contracted perfectly''}, and it must be
+read together with the corrector iteration count.
+
+\section{Known limitations}
+\label{sec:limitations}
+
+Numbered so they can be cited. Each is a property of the method or a
+deliberate boundary, not a defect awaiting repair.
+
+\begin{enumerate}
+  \item \textbf{One step size per run.} The grid is an epoch, a step and an
+        integer node index; a run with two step sizes is not supported and
+        will not be. Restart at a new step instead.
+  \item \textbf{The step must resolve the motion.} See
+        section~\ref{sec:stability}: $h\omega < \pi$ is enforced, and in
+        practice the accuracy argument wants far more than two steps per
+        cycle.
+  \item \textbf{Discontinuities must be declared.} A jump inside the
+        stencil costs the entire order, not part of it --- measured at
+        $O(h)$ from a method that is $O(h^{10})$. The smoothness monitor
+        flags an undeclared one, but it cannot repair it.
+  \item \textbf{Only the source knows a breakpoint's kind.} The integrator
+        will not guess between a restart and an interpolated join, and an
+        omitted kind is read as the conservative one.
+  \item \textbf{$\Phi$ is available at stored nodes only.} Between them the
+        reconstruction would need each column's acceleration history, which
+        is not stored; the request is refused rather than interpolated.
+  \item \textbf{The dense output is the method's own interpolant.} It is
+        exact to the order of the method on the arc it was built from, and
+        it is not an extrapolator: outside the span it warns and then
+        refuses.
+  \item \textbf{Invariants cannot see along-track error.} Energy and
+        angular momentum are functions of the orbit's shape; a phase error
+        moves the spacecraft along an orbit it is still on. They are
+        necessary checks, never sufficient ones.
+  \item \textbf{Symplecticity is checkable only to $\varepsilon\,
+        \mathrm{cond}(\Phi)$.} Forming $\Phi^{\top}J\Phi$ multiplies by
+        $\Phi$ twice. At $\mathrm{cond}(\Phi)\approx 5\times10^{8}$ the
+        floor is near $10^{-7}$, whatever the gradient's quality.
+  \item \textbf{There is no force model here.} This toolbox integrates; it
+        models nothing. A gravity field, an atmosphere or an ephemeris
+        enters through \texttt{DynamicsSource} from elsewhere, and that
+        boundary is what keeps a later failure attributable.
+  \item \textbf{No parallelism within an arc.} The running sums are
+        sequential by construction. Parallelism is between arcs, in
+        \texttt{propagateBatch}, and nowhere else.
+\end{enumerate}
 
 \section{Using it}
 

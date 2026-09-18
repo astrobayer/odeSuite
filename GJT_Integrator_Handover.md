@@ -12217,6 +12217,205 @@ requirement. CI on the commit named in the pull request.
 
 ---
 
+## 5a.3ay L10 IS COMPLETE, AND FOUR THINGS WERE FOUND FINISHING IT, D-231
+## *(2026-09-18)*
+
+*The remaining five components of L10, in one round on the owner's
+instruction. Each is recorded below with what was built, what the
+specification could not be followed on, and what the work turned up.*
+
+**D-231 L10 IS DELIVERED. THE SPECIFICATION IS FOLLOWED EXCEPT WHERE IT IS
+SUPERSEDED BY AN EARLIER RULING OR WRONG ON A FACT, AND EACH SUCH PLACE IS
+NAMED HERE.**
+
+### L10.2, finished: Breakpoints and the flagship
+
+**The Breakpoints page shows the wrong result first**, as the component
+demands. A thruster switches on mid-arc; the reference is the same physics
+integrated as two smooth pieces, so the discontinuity falls on the join and
+is never inside a stencil. Measured against it:
+
+| h | declared | undeclared |
+|---|---|---|
+| 60 s | 2.267e-07 m | **24.61 m** |
+| 30 s | 2.794e-09 m | **12.34 m** |
+| 15 s | 7.509e-09 m | **6.176 m** |
+
+The undeclared error **halves when the step halves** - ratios of 2.00 and
+2.00. That is first-order convergence from a method that is `O(h^10)`: the
+order is not degraded, it is **absent**, and one bad stencil costs all of
+it. Declaring the breakpoint costs **+79 evaluations (40 %)** and buys a
+factor of **1e8**. The monitor flags the undeclared case at exactly the
+switch epoch without being told it exists.
+
+**The flagship requirement on example 4 is met**: the arc is
+`referenceJ2`, a covariance is mapped forward by `Phi P0 Phi'`, and the
+1-sigma ellipse is reported in RTN - **31.797 / 1.550 / 0.934 m**, with the
+major axis **98.6 % along-track**. Cross-track stays at 0.93 m because J2
+does not couple in-plane error out of the plane.
+
+**A stale claim in that page was corrected.** It asserted that "with
+ANALYTIC gradients the tolerance is 1e-12 and not 1e-6". Measured across
+two sources, two eccentricities and three spans, **the symplecticity
+residual tracks `eps·cond(Phi)` every time** - 2.0e-08 against 1.16e-08,
+7.2e-08 against 6.6e-08, 1.9e-07 against 2.6e-07 - and is identical for
+`referenceTwoBody` and `referenceJ2`. Forming `Phi'JPhi` multiplies by Phi
+twice, so at `cond(Phi) ~ 5e8` the floor is near 1e-7 whatever the
+gradient's quality. **1e-12 was never achievable and the gradient is not
+what limits it.** The page now asserts against `eps·cond(Phi)`, which names
+the dominating term (rule R6).
+
+### L10.3: the capstone page, and two tests that did not exist
+
+`examples/gjExample16J2ReferenceArc.m` walks all nine steps of the
+component - the test only ever covered six. Measured on the component's own
+scenario (a = 6878 km, e = 0.001, i = 89 deg, one day, h = 5 s, order 8):
+
+| step | result |
+|---|---|
+| 1 time | 17281 nodes, worst node-time error **exactly 0** |
+| 2 plan | predicted 34638, spent 34611, **+0.08 %** |
+| 3 Phi | `cond(Phi)` 6.5e10; column 1 against re-propagation 2.07e-09 |
+| 4 dense | 10 off-grid epochs, `|d/dt r - v|/|v|` worst 3.80e-10 |
+| 5 fit | injected [12, -7, 3.5] m, recovered to **18.5 mm in one step** |
+| 6 burn | suppressed manoeuvre flagged at 43200 s |
+| 7 stream | streamed sum equals in-memory **to the last bit** |
+| 8 witness | `altIrkGauss` agrees to 1.35e-07 m |
+| 9 cost | m=7 and m=1 use **identical** force evaluations |
+
+The page runs in **12.5 s**, inside the component's 60 s.
+
+**Two tests were added because the component requires them and they were
+absent**: the streaming contract and the m=7 cost. Both were got wrong
+first, and both mistakes are worth keeping:
+
+- **`OutputFcn` reports STEPS, not nodes** - 17276 calls for 17281 nodes,
+  first at t = 25 s, because the startup's nodes are produced before any
+  step. Summing all the nodes on the other side compares two different
+  sets.
+- **`R` arrives as one step's `[n x 1]` column.** `vecnorm(R, 2, 2)` on a
+  3-by-1 returns the three components separately and silently sums
+  `|x|+|y|+|z|`.
+- **The accumulation order is part of the value.** `sum()` over a column is
+  blocked; the callback adds one term at a time, and over 17276 terms the
+  two differ in the last two digits. Floating-point addition is not
+  associative, so the in-memory side is summed in the callback's order -
+  and then the agreement is exact.
+
+**On "m = 7 costs under 2x m = 1": it does not, on this force model, and
+the reason is the finding.** Force evaluations are identical - the gradient
+rides inside the same call - so the extra cost is entirely the integrator's
+linear algebra. `referenceJ2` is analytic and costs well under a
+microsecond, so the integrator dominates and wall clock comes out near 5.
+Computing the ratio as a function of force-model cost from the measured
+numbers, the crossover is at about **27 us per evaluation** in a cleared
+session, and this project's own reference force model costs **30 us**
+(tBudget). **The requirement holds for a real model and fails for a toy
+one.** The crossover is wall clock and moves with the session (D-227), so
+what the test asserts is the force-evaluation ratio, which is 1.00 on every
+machine.
+
+### L10.1: the metadata, and two things the specification has wrong
+
+**`info.xml` is now generated**, by `gjToolboxBuild.writeInfoXml`, with the
+version read from `gjToolbox.versionInfo` at build time. D-10 keeps the
+version literal in one file and `scanHardcodedVersions` enforces it - but
+that scanner reads only `.m`, so an XML copy sits outside the rule. R1
+allows a duplicated fact when the copy is mechanical and compared, so
+`tToolboxMetadata` asserts the values against `versionInfo` **and** that
+regenerating reproduces the committed file byte for byte. The second check
+is the one that fails on a hand edit the first would pass.
+
+**`helptoc.xml` already existed.** The component names
+`toolbox/doc/helptoc.xml`; `exportHelpHtml` writes
+`toolbox/doc/html/helptoc.xml`, which is inside the `help_location`
+`info.xml` declares and where MATLAB looks. **The specification's path is
+wrong and the implementation is right.** The test asserts the
+RELATIONSHIP - helptoc.xml lives wherever info.xml says - so the two cannot
+drift apart, and every `tocitem` target is checked to be a file that
+exists.
+
+**The units audit, hand-classified.** Measured over
+`toolbox/+gjToolbox`: **257 INPUTS/OUTPUTS entries, 25 naming no unit
+(10 %)**, of which **five were genuine** and are fixed -
+`referenceTruthOscillator`'s `r0`, `v0`, `r`, `v` and `a` carried no unit
+anywhere. Every other entry is legitimately dimensionless: an order, a
+stage count, a Chebyshev degree, an iteration cap, a ratio, an index, a
+count. The instrument is shipped as `tools/python/units_audit.py` so the
+audit can be repeated rather than believed, and **it was wrong twice before
+it was right** - once from an unescaped `(` inside a character class that
+silently broke the group and reported 75 %, and once from reading only an
+entry's first line, which reported `mu`, `omega`, `Windows` and `Targets`
+as unit-less when every one names its unit on the continuation line.
+
+### L10.4: three missing topics, and a document nobody compiles
+
+`doc/theory.tex` was missing three of the component's thirteen topics, and
+they are added: **stability and the practical ceiling** (with D-213's
+measured table, and the reason a reported contraction of 0 means "not
+measured"), **the gauge freedom in S and how the seed fixes it**, and
+**known limitations as a numbered list** of ten.
+
+**The document is compiled by nobody.** `buildtool doc` runs pdflatex only
+when it is on PATH and prints SKIP otherwise; the authoring machine has no
+TeX, and **the CI workflow installs none**. So theory.tex could be broken
+LaTeX and every gate would stay green. `tTheoryDocument` now checks what
+can be checked from the text - environments balance, every `\ref` resolves,
+the thirteen topics are present, and the changelog and benchmarks are NOT
+(the component says so explicitly). **Installing TeX in CI is a change to
+the workflow and gets its own round; it is owed.**
+
+*Two parts of L10.4 need no work.* `CHANGELOG.md` is already
+Keep-a-Changelog, and its opening entry is **0.1.0, not the 3.0.0 the
+component asks for** - the renumber is recorded there with its reasoning,
+and supersedes the component. `doc/benchmarks.md` is generated by
+`buildtool bench` and git-ignored, which is exactly "GENERATED. Never
+hand-edited."
+
+### L10.5: the packaging task is gone, and it was hiding a defect
+
+**`buildtool package` is removed**, with its `ToolboxOptions`, its `.mltbx`
+and its install smoke test, per **D-182**. `tToolboxMetadata` asserts the
+removal, so reinstating it is a conversation rather than a commit.
+
+D-182 reads the gate's packaging clause as a property, and a property can
+be tested: **nothing a user needs may live outside `toolbox/`**. Asserting
+it found a real defect. `gjToolbox.coeffGenerate` is public and shipped,
+and with no target it resolved its default path through
+`gjToolboxBuild.repoRoot()` - which lives in `tools/`, a folder a user
+never has on the path. **A user who installed only `toolbox/` and called
+`gjToolbox.coeffGenerate()` got an undefined-function error.** The default
+is now this file's own folder, which is the same path computed from
+something that ships.
+
+### What L10 owed and no longer owes
+
+Every component is delivered. Two items are named above as owed and both
+are workflow changes that may not be mixed with anything else: **installing
+TeX in CI** so theory.tex is compiled by something, and **replacing
+`Diagnostics.Contraction`'s zero sentinel** with a NaN and a `report()`
+line that says "not measured" (D-229).
+
+---
+
+*The verdicts.* Local Tier A **963 / 963** default and **990 / 990** `Full`,
+from sessions cleared per D-227. Mirror `OK (skipped=12)`, static gate
+clean, manifest 273 files. CI on the commit named in the pull request.
+
+*The prediction was missed, and how.* Written before the run: 961 default
+and 988 `Full`. Measured: 963 and 990. **Every per-tag prediction was
+exact** - `contract` 324 to **336**, `unit` 265 to **267**, `perf` 26 to
+**27** - and so was every per-class count: `tExamples` 16 to 18,
+`tJ2ReferenceArc` 6 to 8, `tToolboxMetadata` 6 new, `tTheoryDocument` 4
+new, which is +13 in the default tier and +14 in `Full`. The arithmetic
+added them to **948**, which was the default total before D-230's round;
+the number after it is **950**. The reasoning was right and the baseline
+was stale. S5 asks for the prediction to be reconciled three ways, and
+reconciling against the tags would have caught this before the run rather
+than after it.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

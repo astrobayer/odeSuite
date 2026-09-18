@@ -7,7 +7,7 @@
 % THE ORDER MATTERS: read the report BEFORE the numbers. A trajectory that
 % is wrong for a reason the diagnostics already named costs an afternoon.
 %
-% Gauss-Jackson Toolbox example 11 of 12.
+% Gauss-Jackson Toolbox example 11 of 14.
 %
 %   Generated 2026-09-18 09:00 UTC by Claude (Anthropic).
 

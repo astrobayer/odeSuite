@@ -4,7 +4,7 @@
 % coefficients are exact for; the global position error falls as
 % h^(order+2).
 %
-% Gauss-Jackson Toolbox example 2 of 12.
+% Gauss-Jackson Toolbox example 2 of 14.
 %
 %   Generated 2026-09-11 09:00 UTC by Claude Opus 5 (Anthropic).
 

@@ -12114,6 +12114,109 @@ sessions cleared per D-227. Mirror `OK (skipped=12)`, static gate clean, manifes
 
 ---
 
+## 5a.3ax THE WITNESSES, AND WHAT EACH CHECK IS BLIND TO, D-230
+## *(2026-09-18)*
+
+*Alternatives and Validation, the last two of L10.2's ten names that had no
+page. Both are about evidence rather than about the integrator, so both are
+written around what a check CANNOT see.*
+
+**D-230 THE ALTERNATIVES ARE WITNESSES, NOT A LEADERBOARD, AND THE VALIDATION
+PAGE STATES EACH CHECK'S BLIND SPOT BESIDE ITS RESULT.**
+
+### The controlled comparison, which is the one that means something
+
+Five integrators, one arc, against `referenceKepler`, order 8 and h = 30 s
+throughout:
+
+| method | evals, 1 orbit | error | evals, 1 day | error |
+|---|---|---|---|---|
+| **gauss-jackson 8** | **429** | **8.945e-09** | **5 829** | **4.120e-07** |
+| `altIrkGauss` s=6 | 5 581 | 4.288e-08 | 89 281 | 2.115e-06 |
+| `altMcpi` N=40 | 29 701 | 5.051e-08 | 475 201 | 1.524e-06 |
+| `altRkn1210` | 3 062 | 4.046e-08 | 48 962 | 8.139e-06 |
+| `altStormerCowell` | 429 | 7.507e-08 | 5 829 | 3.525e-05 |
+
+Gauss-Jackson is the cheapest **and** the most accurate of the five, and the
+page says plainly that this is one problem class - smooth, non-stiff, fixed
+step, closed-form oracle - and names what each alternative is actually for.
+
+**The last row is the only controlled experiment in the table.**
+`altStormerCowell` is the same order, the same step and **the same 5 829
+evaluations**; it differs from row one in the double summation and in nothing
+else. The ratio is **8.4x over one orbit and 85.6x over one day** - the error is
+not larger, it is *secular*, and the growing ratio is the evidence for that.
+
+### The finding the Validation page is built around
+
+**Energy conservation cannot rank those two runs.** Measured over one day:
+
+| | energy drift | position error |
+|---|---|---|
+| doubly summed | 1.029e-15 | 4.120e-07 m |
+| non-summed | 7.315e-14 | 3.525e-05 m |
+
+The position errors differ by **86x**; both energy drifts are at roundoff. **An
+energy check would have passed both.** The reason is structural rather than
+numerical: energy and angular momentum are functions of the orbit's *shape*, and
+an along-track phase error moves the spacecraft along an orbit it is still on.
+
+This is why the page is a table of blind spots rather than a list of checks:
+
+| check | catches | blind to |
+|---|---|---|
+| closed form | everything | needs an analytic problem |
+| invariants | orbit-shape error | **along-track phase** |
+| convergence | order and implementation | a consistently wrong model |
+| second method | nearly everything | shared mathematics |
+| interpolant self-check | dense-output error | the nodes themselves |
+
+### A tolerance that is a claim about the test, not the toolbox
+
+The interpolant self-check differences dense output either side of an off-grid
+epoch and compares with the interpolated velocity. It returns **5.934e-11**
+relative - against a **cancellation floor of 1.003e-10** for that test:
+differencing two positions of 6.9e6 m loses `eps·|r|` and dividing by
+`2·dt = 2e-3 s` turns that into ~8e-7 m/s.
+
+**The measurement is at the floor.** So the page reports "no inconsistency this
+test could have detected" rather than "1e-11 of error", and asserts against the
+floor rather than a constant. Rule R6 asks which error dominates; here it is the
+question, not the answer.
+
+### Also measured
+
+Halving the step at order 4 gives error ratios **71.7 and 68.8** against the
+predicted `2^6 = 64`. Order 8 cannot be measured this way on this problem - it
+reaches roundoff first, which is itself the answer to "is the step small
+enough". And `compare` reports cross-track error of **exactly 0** for a planar
+two-body orbit, which is a check on the comparison rather than on either
+integrator.
+
+### What L10 still owes after this
+
+- **L10.2**: a Breakpoints page showing the WRONG result - order silently lost
+  with no breakpoint declared - beside the right one. D-218 already measured
+  that case at 69.4 m. And the flagship requirement on example 4: a covariance
+  mapped forward and an RTN error ellipse; the Phi identity, composition,
+  symplecticity and finite-difference checks are already there.
+- **L10.3**: `examples/J2ReferenceArc`, plain `.m` under D-228.
+- **L10.1**: `toolbox/doc/helptoc.xml`, `info.xml`'s version read at build time,
+  and the hand-classified units audit.
+- **L10.4**: `doc/theory.tex`'s thirteen sections, `CHANGELOG.md`'s v3.0.0
+  entry, `doc/benchmarks.md` as a generated artefact.
+- **L10.5**: removing `buildtool package` per **D-182**, and reading the L10
+  gate's packaging clause as that ruling directs.
+
+---
+
+*The verdicts.* Local Tier A **950 / 950** default and **976 / 976** `Full`, from
+sessions cleared per D-227. Mirror `OK (skipped=12)`, static gate clean, manifest
+267 files. Page 13 runs in 4.0 s and page 14 in 0.2 s, both inside L10.2's 30 s
+requirement. CI on the commit named in the pull request.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

@@ -290,8 +290,6 @@ an independent reader can check the generator.
 
 ---
 
-## 4. Test guidelines
-
 ### 4a. The dynamics lifecycle — canonical teaching text
 
 > This is a **new concept for anyone arriving from MATLAB's `odeXX` family**, and it is the single
@@ -3394,7 +3392,7 @@ README.md CHANGELOG.md LICENSE .gitignore
 ### 5a.3 Decisions this level had to make that §1 did not specify
 
 `D-10` (the version literal lives only in `gjToolbox.versionInfo`) is stated in §2.1. The following continue that
-numbering. **Two are OPEN and need a ruling before L1 closes.**
+numbering. **All are ruled**: the two that were open when this table was written were settled before L1 closed, and the State column is the authority for each.
 
 | # | Decision | State |
 |---|---|---|
@@ -12600,6 +12598,94 @@ pull request.
 
 ---
 
+## 5a.3bb THE RECORD'S OWN DEFECTS, AND TWO CHECKS SO THEY CANNOT RECUR, D-234
+## *(2026-09-18)*
+
+*This document is the single point of truth, and it had four structural
+defects. One of them was degrading a check that reads it.*
+
+**D-234 THE DUPLICATED REVISION FOOTER AND THE DUPLICATED SECTION NUMBER ARE
+REMOVED, AND `test_handover_records_this_revision` NOW FAILS ON EITHER.**
+
+### The duplicated revision footer, which was not cosmetic
+
+§12 carried **two byte-identical copies** of the footer's first line - same
+md5 - so the closing sentence read its opening line twice before continuing.
+
+It had been on the cleanup list as tidying. It is not. Fault-injecting the
+mirror's revision check while writing D-227 showed why: **mangling one copy left
+the other satisfying the regex, and the check stayed green.** Corrupting both
+fired it. A duplicated copy of the fact a check reads degrades that check to the
+point where half the defect it exists to catch is invisible - rule R1, and the
+sharpest demonstration of it this project has produced.
+
+The check now asserts **exactly one footer**, and the clause is anchored to the
+start of a line. Its first draft was not, and **failed on a healthy tree**: two
+decision entries quote `` `*Revision P, 2026-08-24` `` in backticks while
+discussing this very defect, and an unanchored count reads a citation as a
+footer. A footer starts its line; a citation does not.
+
+### One section number, two sections
+
+`## 4. Test guidelines` appeared **twice**, 137 lines apart. The first was a
+stray paste sitting above §4a; the real §4, with §4.1 to §4.3, was below it. A
+document whose entire purpose is to be cited by section number had two different
+places answering to "§4".
+
+The stray heading is removed, so **§4a now sits under §3 Documentation
+guidelines** - which is where its content belongs, by its own words: it is *"the
+source of truth for three deliverables"*, all of them documentation pages.
+
+**The label `4a` is kept deliberately.** Renumbering it to `3a` would be tidier
+and would break three live citations - `CLAUDE.md`'s pointer table, the L10.2
+component specification (*"SPECIFIED VERBATIM in section 4a"*) and the comment
+in shipped `examples/gjExample10DynamicsLifecycle.m`. A digit is not worth three
+broken references. The second new clause asserts **no `## N.` number is used
+twice**, so the ambiguity cannot return.
+
+### Two stale claims
+
+**"Two are OPEN and need a ruling before L1 closes."** §5a.3's table intro said
+so; the States are 21 `settled` and 1 `frozen`, **none open**, and L1 closed long
+ago.
+
+**The repository was named `matweigelt/odeSuite`** in §12, in two places. It is
+`astrobayer/odeSuite`. A third mention of `matweigelt/geomapper` is left alone -
+that is a citation of the *different* repository this CI was modelled on, and it
+is correct.
+
+### The progress tracker, which said L8, L9 and L10 were unfinished
+
+| row | said | is |
+|---|---|---|
+| **L8** | ◐ "L8.4 `altMcpi` remains" | ☑ `altMcpi` ships; tMcpi 10/10, tIrkGauss 28/28, tRkn 23/23, tStormerCowell 22/22, tAlternatives 5/5 |
+| **L9** | ◐ "the rest waits on L8" | ☑ acceptance gate measured in D-223 - 94.53 % statements, 0 of 66 files unreached |
+| **L10** | ☐ | ☑ complete, D-231 |
+
+The consolidation stage's own note is updated with it: **L8, L9 and L10 are
+finalised**, and what the stage still owes is **§7's checklist**, which is the
+acceptance evidence itself and gets its own round rather than a tick-fest.
+
+### A note on line endings, since it nearly mattered
+
+Editing this file from Python on Windows rewrites it as CRLF, because
+`write_text` translates `\n`. `.gitattributes` normalises it back to LF on
+commit, so the diff stayed at **7 insertions and 10 deletions** rather than the
+whole file - but the working copy differs from the committed one until git
+touches it, and a byte-anchored script that reads with `read_text` and writes
+with `write_bytes` will not find its own anchor. That cost two attempts at the
+fault injection above.
+
+---
+
+*The verdicts.* This round changes no MATLAB source and adds no MATLAB test
+point, so the gate totals are unchanged at **966 / 966** default and
+**993 / 993** `Full`. The mirror stays at 169 tests - the two new clauses extend
+an existing one - and both were injected against, with the handover restored
+byte-identical. CI on the commit named in the pull request.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a
@@ -12683,7 +12769,7 @@ pull request.
 
 ## 6. Progress tracker
 
-**CONSOLIDATION STAGE (D-181, 2026-09-15).** A ☑ below for L1 to L7 means built and green, on CI and since D-132 on the local tier. It does NOT mean the level's ACCEPTANCE GATE was run and recorded with measured numbers: only L0's was (5a.1). Recording L1 to L10's gates, finalising L8 to L10 and the list in D-185 is the consolidation stage. L11 waits for it.
+**CONSOLIDATION STAGE (D-181, 2026-09-15).** A ☑ below for L1 to L7 means built and green, on CI and since D-132 on the local tier. It does NOT mean the level's ACCEPTANCE GATE was run and recorded with measured numbers: only L0's was (5a.1). Recording L1 to L10's gates, finalising L8 to L10 and the list in D-185 is the consolidation stage. **L8, L9 and L10 are finalised as of 2026-09-18**; what the stage still owes is §7's checklist, which is the acceptance evidence itself. L11 waits for it.
 
 | Level | Name | Components | Status |
 |---|---|---|---|
@@ -12695,9 +12781,9 @@ pull request.
 | **L5** | Planning | 46 | ☑ **BUILT and GREEN on CI 2026-09-11** · tPlan 14/14, tGjOptions 9/9 |
 | **L6** | Driver and results | 19, 20, 21, 22 | ☑ **BUILT and GREEN on CI 2026-09-11** · tGjPropagate 20/20, tSolution 9/9, tGjSelectStep 5/5, tExamples 10/10 |
 | **L7** | Diagnostics | 27, 28, 29 | ☑ **BUILT and GREEN on CI 2026-09-11** · tInvariants 11/11, tFrames 9/9, tGjCompare 11/11 · decisions D-67 to D-75 · the C prototype in `csrc/` is measured and NOT shipped |
-| **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ◐ **L8.2 and L8.5 MERGED 2026-09-12** (green both CI tiers, 710 / 710 and 725 / 725; the local MATLAB verdict stays owed) · **L8.3 round A GREEN on CI 2026-09-13, both tiers: 724 / 724 default and 739 / 739 `Full`**, the Gauss-Legendre tableau: `gjToolbox.irkData`, `irkTables`, `irkStageRange`, tIrkTables 14 tests, derivation in `tools/python/irk_reference.py` · decisions D-87 to D-94 · **L8.3 round B BUILT 2026-09-13, MATLAB verdict OWED**: `gjToolbox.altIrkGauss` + tIrkGauss (24 tests), mirror `tools/python/gj_irk_mirror.py` 9/9 and the whole mirror suite 135/135, `gjToolbox.Solution` taught its third formulation · decisions D-96 to D-98 · **GREEN on CI 2026-09-13, default tier: `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`** on commit `a7b3d2e`, run 34780888267 - tIrkGauss 23/23, LOADED 34 of 34, WARNINGS none, MANIFEST OK, STATIC OK. **The count was predicted at 747 in writing before the run and came back 747.** The **`Full` tier's first dispatch (run 34781126758, same commit) was RED on one test** - the perf row's band compared arc totals where the claim it transcribed is per step, D-99; the integrator's cost measured exactly the 31 per step D-97 recorded - fixed, and the FIX ITSELF did not compile (D-100: an unbracketed two-literal `sprintf` format, caught by the load guard rather than by a total) - then a per-interval divisor where the claim is per step (D-101); the ratio now derives both step counts from `ForceEvals.byPhase` rather than from the fixture's N · **BOTH TIERS GREEN ON CI 2026-09-13 on commit `f690c0a`, and both reconciled with the prediction**: default `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`, 92.90 s, empty failure digest (run 34782335100); `Full` **763 / 763**, summed over the per-class table's 34 classes with every row at 0 failed and 0 incomplete, `tIrkGauss 24/24` in 3.70 s and `WARNING INVENTORY: none` (run 34782335694) · **the local MATLAB verdict stays owed, and with it the two bands D-98 leaves at the requirement rather than at the mirror's measurement** · **L8.1 BUILT 2026-09-16, decisions D-199 to D-201**: the owner cleared D-91's sourcing block, the RKN12(10)17M tableau was fetched from a cited BSD-2 source, verified against the order conditions in 60-digit decimals and shipped as the generated `gjToolbox.rknData` bound byte for byte to `tools/python/rkn_reference.py`; `gjToolbox.altRkn1210` steps adaptively and reports on the plan's grid, `Options` gained `RelTol` and `AbsTol`, `Solution` its fourth formulation; tRkn 22 tests. **D-200 corrects D-199 and the component text: the published tableau is a SPECIAL Runge-Kutta-Nystrom and a velocity-dependent model is refused, measured rather than assumed.** Order measured 11.77 / 11.93 / 12.03, one-day agreement with the summed kernel 2.3e-12 relative, and **the crossover measured in both directions** - GJ8 5.9x cheaper on a circular orbit, this method 3.3x cheaper at better accuracy on an e = 0.7 one · **GREEN on the local Tier-A default: `result : 851 / 851 passed, 0 failed, 0 incomplete`, `gate : GREEN`, 62.71 s, 36 of 36 classes, WARNINGS none, MANIFEST 233 files, STATIC OK. The count was predicted at 851 in writing before the run and came back 851.** · **GREEN ON CI 2026-09-16 on commit `0c71b90`, BOTH TIERS**: default `851 / 851`, `gate : GREEN`, 107.22 s (run 35052980565, with `TestRepository` 39 and the Python mirror 163); `Full` **869 / 869**, `gate : GREEN`, `tRkn 22/22` (run 35055035526) · L8.4 `altMcpi` remains |
-| **L9** | Verification | 30, 31, 32, 33, 34, 35 | ◐ **L9.5 work-precision GREEN on CI 2026-09-11 (677 / 677), the rest waits on L8** · `gjToolbox.workPrecision` + tWorkPrecision 21 tests, `buildtool bench` is live · decisions D-80, D-81 · the other five components need the alternative integrators they compare against |
-| **L10** | Delivery | 36, 37, 45, 38, 39 | ☐ |
+| **L8** | Alternative integrators | 23, 42, 41, 25, 26 | ☑ **L8.2 and L8.5 MERGED 2026-09-12** (green both CI tiers, 710 / 710 and 725 / 725; the local MATLAB verdict stays owed) · **L8.3 round A GREEN on CI 2026-09-13, both tiers: 724 / 724 default and 739 / 739 `Full`**, the Gauss-Legendre tableau: `gjToolbox.irkData`, `irkTables`, `irkStageRange`, tIrkTables 14 tests, derivation in `tools/python/irk_reference.py` · decisions D-87 to D-94 · **L8.3 round B BUILT 2026-09-13, MATLAB verdict OWED**: `gjToolbox.altIrkGauss` + tIrkGauss (24 tests), mirror `tools/python/gj_irk_mirror.py` 9/9 and the whole mirror suite 135/135, `gjToolbox.Solution` taught its third formulation · decisions D-96 to D-98 · **GREEN on CI 2026-09-13, default tier: `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`** on commit `a7b3d2e`, run 34780888267 - tIrkGauss 23/23, LOADED 34 of 34, WARNINGS none, MANIFEST OK, STATIC OK. **The count was predicted at 747 in writing before the run and came back 747.** The **`Full` tier's first dispatch (run 34781126758, same commit) was RED on one test** - the perf row's band compared arc totals where the claim it transcribed is per step, D-99; the integrator's cost measured exactly the 31 per step D-97 recorded - fixed, and the FIX ITSELF did not compile (D-100: an unbracketed two-literal `sprintf` format, caught by the load guard rather than by a total) - then a per-interval divisor where the claim is per step (D-101); the ratio now derives both step counts from `ForceEvals.byPhase` rather than from the fixture's N · **BOTH TIERS GREEN ON CI 2026-09-13 on commit `f690c0a`, and both reconciled with the prediction**: default `result : 747 / 747 passed, 0 failed, 0 incomplete`, `gate : GREEN`, 92.90 s, empty failure digest (run 34782335100); `Full` **763 / 763**, summed over the per-class table's 34 classes with every row at 0 failed and 0 incomplete, `tIrkGauss 24/24` in 3.70 s and `WARNING INVENTORY: none` (run 34782335694) · **the local MATLAB verdict stays owed, and with it the two bands D-98 leaves at the requirement rather than at the mirror's measurement** · **L8.1 BUILT 2026-09-16, decisions D-199 to D-201**: the owner cleared D-91's sourcing block, the RKN12(10)17M tableau was fetched from a cited BSD-2 source, verified against the order conditions in 60-digit decimals and shipped as the generated `gjToolbox.rknData` bound byte for byte to `tools/python/rkn_reference.py`; `gjToolbox.altRkn1210` steps adaptively and reports on the plan's grid, `Options` gained `RelTol` and `AbsTol`, `Solution` its fourth formulation; tRkn 22 tests. **D-200 corrects D-199 and the component text: the published tableau is a SPECIAL Runge-Kutta-Nystrom and a velocity-dependent model is refused, measured rather than assumed.** Order measured 11.77 / 11.93 / 12.03, one-day agreement with the summed kernel 2.3e-12 relative, and **the crossover measured in both directions** - GJ8 5.9x cheaper on a circular orbit, this method 3.3x cheaper at better accuracy on an e = 0.7 one · **GREEN on the local Tier-A default: `result : 851 / 851 passed, 0 failed, 0 incomplete`, `gate : GREEN`, 62.71 s, 36 of 36 classes, WARNINGS none, MANIFEST 233 files, STATIC OK. The count was predicted at 851 in writing before the run and came back 851.** · **GREEN ON CI 2026-09-16 on commit `0c71b90`, BOTH TIERS**: default `851 / 851`, `gate : GREEN`, 107.22 s (run 35052980565, with `TestRepository` 39 and the Python mirror 163); `Full` **869 / 869**, `gate : GREEN`, `tRkn 22/22` (run 35055035526) · **L8 IS COMPLETE 2026-09-18.** `altMcpi` ships and is exercised - tMcpi 10/10 - and every alternative is green in the same run: tIrkGauss 28/28, tRkn 23/23, tStormerCowell 22/22, tAlternatives 5/5. Example 13 measures all five against `referenceKepler` on one arc, and the doubly summed form is the cheapest AND the most accurate of them (D-230) |
+| **L9** | Verification | 30, 31, 32, 33, 34, 35 | ☑ **COMPLETE, ACCEPTANCE GATE MEASURED 2026-09-17 (D-223): 94.53 % statements, 0 of 66 files unreached**, tPrecision 9/9, tRegression 5/5, tExternal 4/4, tPerformance 6/6, tContracts 12/12, tContents 3/3, tWorkPrecision 22/22 · still owed: the names of the 14 functions no test enters, and L9.5 items 6 and 7 · was ◐ **L9.5 work-precision GREEN on CI 2026-09-11 (677 / 677)** · `gjToolbox.workPrecision` + tWorkPrecision 21 tests, `buildtool bench` is live · decisions D-80, D-81 · the other five components need the alternative integrators they compare against |
+| **L10** | Delivery | 36, 37, 45, 38, 39 | ☑ **COMPLETE 2026-09-18, D-231** · L10.1 `Contents.m` (D-225), `info.xml` generated from `versionInfo` and compared back both ways, `helptoc.xml` where `help_location` says, the units audit hand-classified (257 entries, 5 genuine gaps fixed) · L10.2 sixteen example pages, plain `.m` under D-228, every one run by `tExamples` on every gate run · L10.3 the capstone page and its eight tests · L10.4 theory.tex's thirteen topics, compiled by CI since D-232 · L10.5 `buildtool package` REMOVED per D-182, its replacement property asserted instead - which found a shipped public function reaching into `tools/` |
 | **L11** | Deferred extensions | L11.1 to L11.5 | ☐ **not to be started before the consolidation stage is done** (D-181) · Solution.plot, invariant auto-selection, stm/sensitivity between nodes, the native binding's refused cases, events for the two alternatives |
 | **#31.4** | The native binding | - | ☑ **GREEN on BOTH CI tiers AND BOTH LOCAL TIERS 2026-09-14 on `371b0ac`, D-145 and D-147**: CI default `787 / 787` (run 34895623820) and `Full` `803 / 803` (run 34895661530); local default `787 / 787` and `Full` `803 / 803`; all four `gate : GREEN` and all four predicted exactly (D-144); 35 of 35 classes, 226 files · decisions D-132 to D-147 (§5a.3i) · `Binding = "native"` steps every span of a run in C, per run and never per span (D-134); the C step reports the predictor-corrector gap and the contraction factor (D-135); the budget is charged with what the kernel spent (D-136); `Plan.Engine` (D-137); Encke, variational, `OutputFcn`, `"auto"` and a finite `Budget` ceiling refused by name · `gjToolbox.coreStepNative`, `tests/nativeJ2Source.m`, `tNative` 9 -> 22 · every new check fault-injected, and the unbuilt branches run for the first time anywhere (D-143) · **the first local verdict since `c339f50`, on `main` `ec3b112` before the round: `773 / 773` and `789 / 789` (D-132)** · the ulp band from 8 to 2 on an association experiment, holding at 1.00 on both machines (D-141, D-147) · **`doc/theory.pdf` built through `buildtool doc` with a real `pdflatex` for the first time, D-105 discharged (D-146)** · **findings, not fixed here: `propagate` locates events only in the last step of each segment (D-142); `.gitignore` trailing comments disable six patterns (D-147); the mirror's Kepler round trip fails under Windows Python (D-144)** · still owed: the `tStep` MEX-ceiling column (D-109, five observations), the D-100 lint rule |
 | **D-142** | Events over the whole arc | - | ☑ **GREEN on BOTH CI tiers AND BOTH LOCAL TIERS 2026-09-15 on `ddca67c`, D-156**: CI default `792 / 792` (run 34939669030) and `Full` `808 / 808` (run 34939727368); local default `792 / 792` and `Full` `808 / 808`; all four `gate : GREEN` and all four predicted exactly (D-155); 35 of 35 classes, 226 files · decisions D-152 to D-156 (§5a.3k), PR #39, **not yet merged** · `propagate` examines every interval of the reported arc - startup, stepped spans, restart stencils - once per node and identically for both engines (D-153); a terminal event ends the run at the node closing its step, the span stepped again and charged (D-154) · `coreEvents` scan form, `tEvents` 7 -> 12 · every new test fails on `main`, and eight planted defects each fire, one of them only after its test was strengthened (D-155) · events cost x1.03 on the MATLAB engine and x1.63 on the native one, one day at 60 s (D-155) |
@@ -13335,7 +13421,7 @@ MATLAB generator and the verified reference shows up as a diff.
 
 ## 12. CONTINUOUS INTEGRATION *(2026-08-23)*
 
-The repository is **matweigelt/odeSuite**, public. `.github/workflows/ci.yml` is
+The repository is **astrobayer/odeSuite**, public. `.github/workflows/ci.yml` is
 modelled on `matweigelt/geomapper` (14-Aug-2026), which follows the shAnalysis CI: cheap static gates
 before any runtime provisioning, a tight step-level cap on the MATLAB setup step, and repo-layout
 assertions before the suite so a wrong working directory fails loudly instead of running nothing.
@@ -13365,7 +13451,7 @@ artefact and commits only the files its change touched.
 
 **Green on CI, MCP debt open** - in those words, never as "green" (`WORKFLOW_GUIDE` Part 6).
 
-Run [32651149246](https://github.com/matweigelt/odeSuite/actions/runs/32651149246), branch
+Run [32651149246](https://github.com/astrobayer/odeSuite/actions/runs/32651149246), branch
 `ci/github-actions`, 2026-08-23. MATLAB R2026a Update 4 on `ubuntu-latest`, no Parallel Computing
 Toolbox. Both jobs green: manifest verified over 59 files, version literals none outside
 `versionInfo.m`, help conformance clean, code analyzer available and silent, **129 / 129 test points,
@@ -13427,6 +13513,5 @@ no unmoved reference. These are therefore recorded and left:
 
 ---
 
-*Revision P, 2026-08-24 · Claude Opus 5 (Anthropic). §0–§7 verbatim from revision A, with the §6
 *Revision P, 2026-08-24 · Claude Opus 5 (Anthropic). §0–§7 verbatim from revision A, with the §6
 tracker updated for L0; §5a, §8 and §9 new.*

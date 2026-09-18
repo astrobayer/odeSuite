@@ -18,7 +18,7 @@
 920d34a109ab  38197-0303333394     571  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-c81d45806705  16836-0287608262   13432  GJT_Integrator_Handover.md
+cbdf38b1bc0c  54874-2070574334   13517  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
 574c28d8b7b8  41352-1512581363     387  buildfile.m
 ca17e5c4424a  10575-0797095978     123  csrc/gj_arc.c
@@ -286,5 +286,5 @@ acc635ce03ce  36268-0058442985      21  tools/python/requirements.txt
 57998659b0a6  33272-0814018181     484  tools/python/rkn_reference.py
 af43eadaa68f  51609-0100198210      48  tools/python/roundeddiv.py
 6bf294ac306e  59653-0670526989     102  tools/python/sync_header.py
-ff6f112188d4  63947-0603543278    3367  tools/python/test_l0_mirror.py
+52c219d1bcb2  22795-0467425801    3398  tools/python/test_l0_mirror.py
 5e0174144f5b  26330-0572808528     103  tools/python/units_audit.py

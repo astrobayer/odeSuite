@@ -8,7 +8,7 @@
 % non-summed ancestor of this method - so an error shared by two of them
 % would have to be an error in the mathematics rather than in the code.
 %
-% Gauss-Jackson Toolbox example 13 of 14.
+% Gauss-Jackson Toolbox example 13 of 16.
 %
 %   Generated 2026-09-18 11:00 UTC by Claude (Anthropic).
 

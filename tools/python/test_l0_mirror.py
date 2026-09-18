@@ -36,6 +36,7 @@ import gj_kepler_mirror
 import gj_kernel_mirror
 import gj_reference_mirror
 import coeff_reference
+import units_audit
 import gj_irk_mirror
 import gj_mcpi_mirror
 import irk_reference
@@ -683,6 +684,31 @@ class TestRepository(unittest.TestCase):
             f"{orphans} sit in tools/python and no test imports them. "
             f"Either import and exercise them, or delete them - an "
             f"unexercised mirror is a claim with nothing behind it."))
+
+    def test_units_audit_reads_the_shipped_help(self):
+        """[CONTRACT] The units audit runs, and reports a classified list.
+
+        L10.1 asks that every INPUTS/OUTPUTS entry name a unit.
+        units_audit.py is the instrument that measures it, shipped so the
+        audit can be repeated rather than believed (decision D-231).
+
+        WHAT IS ASSERTED IS THAT IT STILL READS THE TREE, not a count. The
+        remaining entries are a JUDGEMENT - an order, a stage count, an
+        iteration cap and a ratio are dimensionless - so a number here
+        would be a tolerance on someone's classification. What can fail
+        informatively is the scan itself: if the help format changes and
+        the parser stops finding entries, the audit silently reports a
+        clean tree, which is the failure this guards.
+        """
+        total, missing = units_audit.audit()
+        self.assertGreater(total, 200, (
+            f"the audit found only {total} INPUTS/OUTPUTS entries; the "
+            f"parser has stopped matching the help format"))
+        self.assertLess(len(missing), 0.2 * total, (
+            f"{len(missing)} of {total} entries name no unit, which is "
+            f"well above the classified baseline of 25"))
+        for name, _, _ in ((m[1], m[0], m[2]) for m in missing):
+            self.assertIsInstance(name, str)
 
     def test_no_hardcoded_version_literals(self):
         """[CONTRACT] The version literal exists only in gjToolbox.versionInfo.m (D-10)."""

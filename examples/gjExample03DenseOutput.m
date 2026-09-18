@@ -4,7 +4,7 @@
 % KBR - and it is why this toolbox does not fit the two histories
 % separately.
 %
-% Gauss-Jackson Toolbox example 3 of 14.
+% Gauss-Jackson Toolbox example 3 of 16.
 %
 %   Generated 2026-09-11 09:00 UTC by Claude Opus 5 (Anthropic).
 

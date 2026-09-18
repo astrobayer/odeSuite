@@ -9,7 +9,7 @@
 % one machine on one day (decision D-227). A force-evaluation count is the
 % same number everywhere, which is what makes it a budget.
 %
-% Gauss-Jackson Toolbox example 12 of 14.
+% Gauss-Jackson Toolbox example 12 of 16.
 %
 %   Generated 2026-09-18 09:00 UTC by Claude (Anthropic).
 

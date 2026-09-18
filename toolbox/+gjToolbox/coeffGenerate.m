@@ -767,8 +767,15 @@ end
 function path = iWriteAll(target)
 %IWRITEALL Write coeffData.m. Refuses to write anything that did not validate.
 if strlength(target) == 0
-    target = string(fullfile(gjToolboxBuild.repoRoot(), 'toolbox', ...
-        '+gjToolbox', 'coeffData.m'));
+    % THE DEFAULT IS THIS FILE'S OWN FOLDER, not the repository root.
+    % coeffData.m sits beside this file, so the two answers are the same
+    % path - but gjToolboxBuild.repoRoot() lives in tools/, which a USER
+    % never has on the path. A shipped public function that reaches into
+    % the build tree fails with an undefined-function error for anyone who
+    % installed only toolbox/, which is precisely what D-182's packaging
+    % property forbids; tToolboxMetadata found this (decision D-231).
+    target = string(fullfile(fileparts(mfilename('fullpath')), ...
+        'coeffData.m'));
 end
 txt = iEmitAll();
 fid = fopen(target, 'w');

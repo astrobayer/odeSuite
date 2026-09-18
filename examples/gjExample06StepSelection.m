@@ -3,7 +3,7 @@
 % extrapolates what each (order, step) pair would cost and achieve. It is
 % an ESTIMATE: a long-arc validation run is still the final word.
 %
-% Gauss-Jackson Toolbox example 6 of 14.
+% Gauss-Jackson Toolbox example 6 of 16.
 %
 %   Generated 2026-09-11 09:00 UTC by Claude Opus 5 (Anthropic).
 

@@ -83,6 +83,15 @@ classdef Solution
 %                                       .DiscontinuitiesFlagged,
 %                                       .DiscontinuityTimes, .CondPhi,
 %                                       .Warnings.
+%                                       .Contraction is the worst corrector
+%                                       contraction factor MEASURED, and
+%                                       NaN when none could be: theta is
+%                                       sampled only while the iteration is
+%                                       still contracting above roundoff,
+%                                       so one corrector iteration never
+%                                       yields one and a well-resolved step
+%                                       may not either. NaN is "not
+%                                       measured", never "zero" (D-233).
 %                                       .CondPhi is cond(Phi) where it is
 %                                       inverted: .Final at the arc's last
 %                                       node, .Closed at each window closing
@@ -472,9 +481,27 @@ classdef Solution
             lines(end + 1) = sprintf( ...
                 "  local error  max %.3g m, mean %.3g m", d.LteMax, ...
                 d.LteMean);
-            lines(end + 1) = sprintf("  contraction  %.3g%s", ...
-                d.Contraction, iTernary(d.Contraction > 0.5, ...
-                "   WEAK - the step is large for this order", ""));
+            % NOT MEASURED IS NOT ZERO, AND THE REASON IS READABLE FROM
+            % THE RUN. theta is sampled only while the corrector is still
+            % contracting above roundoff, so with one corrector iteration
+            % there is never a second correction to form a ratio with, and
+            % with more there may be none left above the floor. Printing a
+            % bare 0 for either invited the best possible reading of the
+            % least informative outcome (decision D-233). Rule R3: derive
+            % the words from what the run holds.
+            if isnan(d.Contraction)
+                if obj.Options.CorrectorIters <= 1
+                    why = "one corrector iteration";
+                else
+                    why = "converged below roundoff";
+                end
+                lines(end + 1) = sprintf("  contraction  not measured (%s)", ...
+                    why);
+            else
+                lines(end + 1) = sprintf("  contraction  %.3g%s", ...
+                    d.Contraction, iTernary(d.Contraction > 0.5, ...
+                    "   WEAK - the step is large for this order", ""));
+            end
             lines(end + 1) = sprintf("  startup      %d iterations", ...
                 d.StartupIterations);
             if isfield(d, 'Picard')
@@ -953,6 +980,9 @@ for f = fields
 end
 d.LteMax = max(a.LteMax, b.LteMax);
 d.LteMean = (a.LteMean + b.LteMean) / 2;
+% max OMITS NaN, which is exactly the rule a merge wants: a segment that
+% measured nothing must not outvote one that did, and two that measured
+% nothing must stay unmeasured (decision D-233).
 d.Contraction = max(a.Contraction, b.Contraction);
 d.StartupIterations = a.StartupIterations + b.StartupIterations;
 d.StartupNodes = a.StartupNodes + b.StartupNodes;

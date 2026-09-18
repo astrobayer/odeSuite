@@ -211,7 +211,21 @@ else
     lteAll = zeros(1, K);
 end
 
+% THE C KERNEL KEEPS 0 AS ITS SENTINEL; MATLAB'S IS NaN. gj_arc.c,
+% gj_step.c and gj_conform.c all seed theta to 0.0 for "no sample taken",
+% and gj_conform.c PRINTS it for the cross-language conformance check the
+% mirror reads - so changing the C would ripple into a comparison that has
+% nothing to do with this. The sentinel is normalised here instead, at the
+% one boundary where the two languages meet, so both engines report the
+% same thing to a MATLAB caller (decision D-233).
+%
+% An exactly-zero MEASURED rate is indistinguishable from no sample, and
+% that is the right answer anyway: it needs a bitwise-zero correction,
+% which means the corrector converged exactly, so there is no rate.
 theta = report.Theta;
+if theta == 0
+    theta = NaN;
+end
 if theta > 0.5
     warning('gjToolbox:step:weakContraction', ...
         ['The corrector contraction factor reached %.3g, against the ' ...

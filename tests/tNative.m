@@ -733,8 +733,18 @@ classdef tNative < matlab.unittest.TestCase
             tc.verifyLessThanOrEqual(abs(dN.LteMean - dM.LteMean), allowed, ...
                 sprintf('LteMean %.17g native against %.17g MATLAB', ...
                 dN.LteMean, dM.LteMean));
-            tc.verifyEqual(dN.Contraction, 0);
-            tc.verifyEqual(dM.Contraction, 0);
+            % BOTH ENGINES SAY "NOT MEASURED", AND SAY IT THE SAME WAY.
+            % This run uses one corrector iteration, so there is never a
+            % second correction to form a ratio with and no rate can be
+            % sampled. It used to assert 0 for both, which was the sentinel
+            % standing in for exactly that - and reading as the best
+            % achievable rate. The C kernel still keeps 0 internally;
+            % coreStepNative normalises it at the boundary so a MATLAB
+            % caller sees one sentinel from either engine (decision D-233).
+            tc.verifyTrue(isnan(dN.Contraction), ...
+                'the native engine must report NaN, not a rate');
+            tc.verifyTrue(isnan(dM.Contraction), ...
+                'the MATLAB engine must report NaN, not a rate');
             fprintf(['    tNative: through propagate the engines agree to ' ...
                 '%.2f ulp\n'], worst);
         end

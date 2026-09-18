@@ -50,8 +50,12 @@ function rec = selectStep(dyn, tspan, r0, v0, targetAccuracy, opt)
 %       Step            double   the step, s
 %       PredictedError  double   position error over the full arc, m
 %       ForceEvals      double   predicted evaluations for the full arc
-%       Contraction     double   the measured corrector contraction factor
-%       Stable          logical  inside the contraction bound
+%       Contraction     double   the measured corrector contraction factor,
+%                                or NaN when none could be measured because
+%                                the corrector converged below roundoff
+%       Stable          logical  inside the contraction bound: a measured
+%                                factor under 0.5, or an unmeasurable one,
+%                                which means it converged below roundoff
 %       Recommended     logical  the cheapest that meets the target
 %
 %   ERRORS
@@ -70,7 +74,12 @@ function rec = selectStep(dyn, tspan, r0, v0, targetAccuracy, opt)
 %     3 Cost. Predicted evaluations are the planner's own arithmetic, so the
 %       two cannot disagree.
 %     4 Flag. A pair whose measured contraction exceeds 0.5 is marked
-%       unstable and is never recommended, however cheap.
+%       unstable and is never recommended, however cheap. The probe runs
+%       TWO corrector iterations so that this column is a verdict: with
+%       one, no rate is ever sampled and every candidate would read as
+%       stable (decision D-233). A pair outside the contraction region
+%       never reaches the flag - the startup refuses it and iProbe skips
+%       it - so the two mechanisms are complementary, not redundant.
 %
 %     THE PROBE COST IS BOUNDED AND REPORTED. With the default fraction it
 %     is under two per cent of the cheapest candidate's predicted cost,
@@ -140,8 +149,19 @@ for order = opt.Orders
         end
         predicted = iExtrapolate(err, h, arcLength, period);
         fullEvals = iCost(order, h, arcLength);
+        % STABLE MEANS ONE OF TWO MEASURED THINGS, not "theta happened to
+        % be zero". Until decision D-233 theta was 0 whenever no rate was
+        % sampled, so "theta < 0.5" was true for every candidate and this
+        % column screened nothing - the rejection users attributed to it
+        % was actually the startup refusing steps outside the contraction
+        % region, which iProbe catches and skips.
+        %
+        % With the probe running two corrector iterations (see iProbe), a
+        % NaN means the corrector converged below the roundoff floor, which
+        % is the comfortable case; a number is a real rate. Both are
+        % stable; neither is an absence of information.
         rows{end + 1} = {order, h, predicted, fullEvals, theta, ...
-            theta < 0.5, false};                                  %#ok<AGROW>
+            theta < 0.5 | isnan(theta), false};                   %#ok<AGROW>
     end
 end
 
@@ -202,9 +222,16 @@ theta = NaN;
 evals = 0;
 N = max(round(len / h), order + 4);
 try
+    % TWO CORRECTOR ITERATIONS, SO THETA MEANS SOMETHING. With one there
+    % is no second correction to form a ratio with, so no rate is ever
+    % sampled and the Stable column above would be reporting a verdict
+    % nobody made (decision D-233). The second iteration costs one extra
+    % force evaluation per probe step, over opt.Probe of the arc only, and
+    % it is what turns "no sample" into the informative statement that the
+    % corrector converged below roundoff.
     opts = gjToolbox.Options(Order = order, Step = h, ...
         OutputSelection = "final", EstimateError = true, ...
-        SmoothnessMonitor = false);
+        SmoothnessMonitor = false, CorrectorIters = 2);
     sol = gjToolbox.propagate(dyn, [t0, t0 + N * h], r0, v0, opts);
 catch cause
     if startsWith(cause.identifier, 'gjToolbox:startup')

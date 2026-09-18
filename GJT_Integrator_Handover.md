@@ -12489,6 +12489,117 @@ and it is named there.
 
 ---
 
+## 5a.3ba CONTRACTION SAYS "NOT MEASURED" WHEN IT WAS NOT, D-233
+## *(2026-09-18)*
+
+*The second of the two debts D-231 named, and the one D-229 found. It is a
+small change with three consumers, so the consumers are what this entry is
+mostly about.*
+
+**D-233 `Diagnostics.Contraction` IS `NaN` WHEN NO RATE WAS MEASURABLE, AND A
+NUMBER ONLY WHEN ONE WAS. `selectStep`'s `Stable` COLUMN BECOMES A VERDICT
+INSTEAD OF A CONSTANT.**
+
+### The defect
+
+θ is sampled in `coreStep` only when `c > 1` **and** the previous correction is
+above `8·eps·max|R|`. Both guards are right, and D-58 records why: once the
+corrector has converged, `delta/prev` is the ratio of one rounding to another,
+and a fixed three-iteration run once reported **8.6e304** that way.
+
+But `worstTheta` was initialised to **0** and stayed there, so `0` meant both
+*"the corrector contracted with rate zero"* - the best number achievable - and
+*"no rate could be measured"*. Every consumer read the optimistic one.
+
+### What it cost, measured before the change
+
+**The weak-contraction warning was unreachable on the default path.** With
+`CorrectorIters = 1` there is no second correction, so θ is never sampled, so it
+can never exceed 0.5, so neither `report()`'s `WEAK - the step is large for this
+order` suffix nor `gjToolbox:step:weakContraction` can fire. The diagnostic that
+exists to say the step is too large cannot speak in the configuration almost
+everyone runs.
+
+**`selectStep`'s stability column screened nothing.** `Stable = theta < 0.5`,
+and θ was always 0, so `Stable` was always true:
+
+| Order | Step | Contraction | Stable |
+|---|---|---|---|
+| 6, 8, 10 | 120 | 0 | true |
+| 6, 8, 10 | 60 | 0 | true |
+| 6, 8, 10 | 30 | 0 | true |
+
+Nine rows, nine identical verdicts. The screening that users would attribute to
+that column was actually being done by the startup's own refusals -
+`noConvergence` and D-213's Nyquist guard - which `iProbe` catches and skips. So
+no bad recommendation was ever issued; a verdict was reported that nobody made.
+
+**The codebase already had the right sentinel.** `altMcpi` and `altRkn1210` set
+`Contraction = NaN` for "no contraction to report", while `propagate` set `0`
+for the same thing. One fact, two spellings, one field - rule R1, and exactly
+what R4 means by a numeric status return.
+
+### When θ is actually measurable, measured
+
+Order 8 on the LEO fixture, two orbits, sweeping step and iteration count:
+
+| h | steps/orbit | iters = 1 | iters = 2 | iters = 3 |
+|---|---|---|---|---|
+| 30 | 189 | none | **none** | **none** |
+| 120 | 47 | none | 0.002546 | 0.01282 |
+| 300 | 19 | none | 0.01605 | 0.01694 |
+| >= 500 | <= 11 | refused | refused | refused |
+
+This is what makes `NaN` informative rather than merely honest. **With two or
+more corrector iterations, "no sample" means the corrector converged below the
+roundoff floor** - which is strong evidence the step is comfortable. With one
+iteration it means nothing at all. And steps beyond the contraction region never
+reach the question: the startup refuses them first.
+
+Note also that every measured θ here is between 0.0025 and 0.017, far below the
+0.5 bound. On this problem class the region where θ would approach 0.5 is
+already refused by the startup, so the 0.5 warning may be unreachable for a
+different and better reason than the one this decision fixes.
+
+### The change, and why it is small
+
+MATLAB's `max` **omits NaN by default**: `max(NaN, θ)` is θ, `max(NaN, NaN)` is
+NaN, and `NaN > 0.5` is false. So every accumulation and every guard already
+behaves correctly once the seed changes - **only the initialisations move**, in
+`coreStep`, `propagate`, `altIrkGauss` and `altStormerCowell`.
+
+**The C kernel keeps `0`.** `gj_arc.c`, `gj_step.c` and `gj_conform.c` use 0.0
+as their internal sentinel, and `gj_conform.c` prints it for the cross-language
+conformance check the mirror reads. Replumbing NaN through C - which cannot be
+compiled on the authoring machine at all - would be a much larger change for no
+gain, so `coreStepNative` **normalises at the boundary**: a kernel θ of exactly
+0 becomes NaN, and both engines then report the same sentinel to MATLAB. A
+genuinely measured θ of exactly 0 would be indistinguishable, and that requires
+a bitwise-zero correction - which means the corrector converged exactly, so
+"not measured" is the right thing to say about it anyway.
+
+**`report()` now gives the reason**, read from the run rather than guessed:
+`not measured (one corrector iteration)` when `CorrectorIters` is 1, and
+`not measured (converged below roundoff)` otherwise. Rule R3 - a diagnostic is
+a claim, so derive it from what the run holds.
+
+**`selectStep` probes with `CorrectorIters = 2`**, so that `NaN` carries the
+meaning the table above establishes, and `Stable` is then
+`theta < 0.5 | isnan(theta)` - measured and comfortable, or converged below
+roundoff. The column is a verdict now. The probe costs one extra evaluation per
+probe step, over `Probe` of the arc only.
+
+---
+
+*The verdicts.* Local Tier A **966 / 966** default and **993 / 993** `Full`,
+from sessions cleared per D-227. Mirror `OK (skipped=12)`, static gate clean,
+manifest 273 files. The counts were predicted as 966 and 993 and reconciled
+against the tags before the run - `contract` 336 to **339**, the three new
+points - after D-231 missed on a stale baseline. CI on the commit named in the
+pull request.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

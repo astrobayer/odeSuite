@@ -17,8 +17,14 @@ TWO WAYS IT WAS WRONG BEFORE, both of which inflated the count:
   - reading only an entry's FIRST line reported mu, omega, Windows and
     Targets as unit-less when every one of them names its unit on the
     continuation line.
-Measured after both fixes: 257 entries, 31 without a unit token, of which
-five were genuine and are now fixed.
+A THIRD way it was wrong: the type exemptions were substring tests, so
+"any" in "How many previous values" excused coreSmoothness's Window from
+naming a unit. They are token matches now.
+
+Measured after all three fixes: 257 entries, 26 without a unit token, of
+which five were genuine and are now fixed; the other 21 are dimensionless
+by hand-classification - an order, a stage count, an iteration cap, a
+ratio, an index, a count.
 
     python3 tools/python/units_audit.py
 """
@@ -51,6 +57,26 @@ def has_unit(text):
     return any(re.search(u, text) for u in UNIT_WORDS)
 
 
+def is_typeless(text):
+    """Does the entry name a type that carries no unit by nature?
+
+    A SUBSTRING TEST EXEMPTS THE WRONG ENTRIES. "any" in "How many
+    previous values" matched, so coreSmoothness's Window was quietly
+    excused from naming a unit; "cell" hides in "excellent", "char" in
+    "character", "table" in "suitable". The type is a TOKEN at a word
+    boundary, so match it as one - and anchor the dotted namespace
+    prefixes, which are legitimately prefixes rather than whole words.
+    """
+    for t in NO_UNIT_TYPES:
+        if t.endswith("."):
+            if t in text:
+                return True
+        elif re.search(r"(?<![A-Za-z])" + re.escape(t) + r"(?![A-Za-z])",
+                       text):
+            return True
+    return False
+
+
 def audit():
     total, missing = 0, []
     for f in sorted(SRC.glob("*.m")):
@@ -78,7 +104,7 @@ def audit():
                 continue
             total += 1
             rest = m.group(2)
-            if any(t in rest for t in NO_UNIT_TYPES) or has_unit(rest):
+            if is_typeless(rest) or has_unit(rest):
                 continue
             missing.append((f.name, m.group(1), rest))
     return total, missing

@@ -706,7 +706,7 @@ class TestRepository(unittest.TestCase):
             f"parser has stopped matching the help format"))
         self.assertLess(len(missing), 0.2 * total, (
             f"{len(missing)} of {total} entries name no unit, which is "
-            f"well above the classified baseline of 25"))
+            f"well above the classified baseline of 26"))
         for name, _, _ in ((m[1], m[0], m[2]) for m in missing):
             self.assertIsInstance(name, str)
 

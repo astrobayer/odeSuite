@@ -92,10 +92,21 @@
       never reaches the flag - the startup refuses it and iProbe skips
       it - so the two mechanisms are complementary, not redundant.
 
-    THE PROBE COST IS BOUNDED AND REPORTED. With the default fraction it
-    is under two per cent of the cheapest candidate's predicted cost,
-    which is the point: a pre-flight tool that costs a tenth of the run
-    is not a pre-flight tool.
+    THE PROBE COST IS REPORTED, AND IT IS NOT SMALL. This help claimed it
+    was "under two per cent of the cheapest candidate's predicted cost".
+    MEASURED on the documented example - one day, default Orders and
+    Steps, 32 candidates - the probe spends 18681 force evaluations
+    against the cheapest candidate's predicted 675 for the WHOLE arc, and
+    2525 for the recommended one. The claim was wrong by three orders of
+    magnitude and is corrected here rather than restated.
+
+    The reason is structural: the probe integrates Probe of the arc at
+    EVERY candidate pair, so its cost grows as
+    numel(Orders) * numel(Steps), and the small-step candidates dominate
+    it. Read UserData.ProbeForceEvals before assuming it is cheap, and
+    narrow Orders or Steps when it matters. The probe is worth its cost
+    when the arc is long - it is one period against a month - and not
+    when the arc is barely longer than the probe itself.
 </pre>
 <h2>EXAMPLE</h2>
 <pre>    rec = gjToolbox.selectStep(gjToolbox.referenceTwoBody(), ...

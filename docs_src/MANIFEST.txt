@@ -18,7 +18,7 @@
 920d34a109ab  38197-0303333394     571  .github/workflows/ci.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
-cbdf38b1bc0c  54874-2070574334   13517  GJT_Integrator_Handover.md
+75798348392d  59339-0278689745   13623  GJT_Integrator_Handover.md
 62005d30b1ea  28328-1045938185     202  README.md
 574c28d8b7b8  41352-1512581363     387  buildfile.m
 ca17e5c4424a  10575-0797095978     123  csrc/gj_arc.c
@@ -75,7 +75,7 @@ b606cb09da75  36006-1950159931     297  tests/tBudget.m
 6580f030252c  54990-0769341474     290  tests/tCoefficientProperties.m
 ca61f11d5c7a  08852-2023982739     171  tests/tCompensated.m
 e198a1032990  61851-1389358615     129  tests/tContents.m
-314d5a461fa9  25057-1540217387     654  tests/tContracts.m
+811b3ab0c210  38942-0130114237     672  tests/tContracts.m
 495782732cee  35227-1461592858     408  tests/tEncke.m
 28ebb2900a45  50933-1223010905     499  tests/tEvents.m
 2a96a1f18a6d  58963-1406223433     138  tests/tExamples.m
@@ -109,8 +109,8 @@ f55a6b38560a  20907-1504578390     696  tests/tRkn.m
 77b9908e3eba  00189-0462262696     403  tests/tStartup.m
 46554c90594b  24689-1503345990     538  tests/tStep.m
 dad2627443dc  12829-0189878900     638  tests/tStormerCowell.m
-41d1ba8f60a2  44348-1743516529     143  tests/tTheoryDocument.m
-a4a35444d2a5  13802-1494769347     206  tests/tToolboxMetadata.m
+fb468e7c7917  22911-2054993320     152  tests/tTheoryDocument.m
+8e18ac4bfed2  49698-0455988603     240  tests/tToolboxMetadata.m
 b732bbdeb188  29152-1381450474     295  tests/tValidators.m
 a1a937952c45  38411-1757776268     439  tests/tVariational.m
 5cfdb96d3e12  17845-0866903074     195  tests/tVersionInfo.m
@@ -127,7 +127,7 @@ e2c65ba17342  27442-1841292102     458  toolbox/+gjToolbox/Options.m
 a8e14382ddda  15016-0299728913      75  toolbox/+gjToolbox/Phase.m
 c50cc1ec22ce  24483-2111927411     286  toolbox/+gjToolbox/Plan.m
 f52ed15076bd  37806-1617059598     465  toolbox/+gjToolbox/Rat.m
-0788492ecf96  20369-1358043563    1092  toolbox/+gjToolbox/Solution.m
+d791054a3788  13238-1064385968    1124  toolbox/+gjToolbox/Solution.m
 5258677053f3  29875-0905346939     307  toolbox/+gjToolbox/VariationalSource.m
 e698076b08dd  25494-2070512307     922  toolbox/+gjToolbox/altIrkGauss.m
 5f97e4c6916f  20760-1754140435     644  toolbox/+gjToolbox/altMcpi.m
@@ -178,7 +178,7 @@ c84d6797aab9  33047-0346999317      81  toolbox/+gjToolbox/referenceOscillator.m
 dc5029710230  45962-0214748923      72  toolbox/+gjToolbox/referenceTruthOscillator.m
 99e8c1c10207  04465-0472923396      88  toolbox/+gjToolbox/referenceTwoBody.m
 650c85e260cc  17363-0179739533     347  toolbox/+gjToolbox/rknData.m
-cfdd40d3c920  04528-1137644109     266  toolbox/+gjToolbox/selectStep.m
+94ecbc6cbed4  00192-1858878227     277  toolbox/+gjToolbox/selectStep.m
 45d5899d3b9f  59761-0251649314      72  toolbox/+gjToolbox/valueSummary.m
 9d5c0aaa6044  03017-0180840375     178  toolbox/+gjToolbox/versionInfo.m
 0c7b74f6972c  45806-0196543098     858  toolbox/+gjToolbox/workPrecision.m
@@ -246,7 +246,7 @@ de8b45f00522  54120-0419708512      74  toolbox/doc/html/gjToolbox.referenceInva
 357659f23686  23586-0156803879      53  toolbox/doc/html/gjToolbox.referenceTruthOscillator.html
 67255f4542bc  17174-0293286297      64  toolbox/doc/html/gjToolbox.referenceTwoBody.html
 98199fdd81a8  33788-0570094035      82  toolbox/doc/html/gjToolbox.rknData.html
-feac4954b880  01342-1355171987     113  toolbox/doc/html/gjToolbox.selectStep.html
+e7f5617cbf3f  61800-1704669388     124  toolbox/doc/html/gjToolbox.selectStep.html
 5e2b73468a66  14423-0131513121      47  toolbox/doc/html/gjToolbox.valueSummary.html
 8e8e442127bc  10732-0772598812      89  toolbox/doc/html/gjToolbox.versionInfo.html
 e783400a9b58  08147-0974452987     270  toolbox/doc/html/gjToolbox.workPrecision.html
@@ -286,5 +286,5 @@ acc635ce03ce  36268-0058442985      21  tools/python/requirements.txt
 57998659b0a6  33272-0814018181     484  tools/python/rkn_reference.py
 af43eadaa68f  51609-0100198210      48  tools/python/roundeddiv.py
 6bf294ac306e  59653-0670526989     102  tools/python/sync_header.py
-52c219d1bcb2  22795-0467425801    3398  tools/python/test_l0_mirror.py
-5e0174144f5b  26330-0572808528     103  tools/python/units_audit.py
+e7b124bbe286  22796-0467556867    3398  tools/python/test_l0_mirror.py
+54091aa2e8a8  47224-0957896811     129  tools/python/units_audit.py

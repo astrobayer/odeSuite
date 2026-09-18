@@ -109,13 +109,22 @@ classdef tTheoryDocument < matlab.unittest.TestCase
         end
 
         function tEveryTopicL104NamesIsPresent(tc)
-            % [CONTRACT] The thirteen topics the component lists.
-            %   Each row is a marker chosen to be specific to that topic,
-            %   so the test fails when a topic is REMOVED rather than when
-            %   it is reworded. Three of these were absent when the check
-            %   was first written - stability, the known-limitations list,
-            %   and the gauge freedom in S - and were added in the same
-            %   round (decision D-231).
+            % [CONTRACT] L10.4's thirteen topics, as fifteen markers.
+            %   Thirteen topics, fifteen rows: the component's list folds
+            %   the references and the interface into neighbouring items,
+            %   and both are worth naming separately here.
+            %
+            %   A MARKER IS ONLY AS GOOD AS ITS SPECIFICITY, and the
+            %   weakest ones are labels rather than words. "startup" or
+            %   "variational" appear all over a document about an
+            %   integrator, so their rows would survive the topic's
+            %   removal and prove nothing; a \label{} is written once, for
+            %   one section, and vanishes with it. Every row that CAN cite
+            %   a label does, and the rows that cannot say what they are
+            %   settling for. Three topics were absent when this was first
+            %   written - stability, the known-limitations list and the
+            %   gauge freedom in S - and were added in the same round
+            %   (decision D-231).
             body = tTheoryDocument.stripComments(tTheoryDocument.source());
             topics = [ ...
                 "second-order problem",     "doubly summed"
@@ -126,8 +135,8 @@ classdef tTheoryDocument < matlab.unittest.TestCase
                 "local truncation error",   "Milne"
                 "secular drift mechanism",  "930"
                 "dense output derivation",  "sec:dense"
-                "startup self-consistency", "startup"
-                "variational equations",    "variational"
+                "startup self-consistency", "not self-starting"
+                "variational equations",    "\Phi_r'' = G_r \Phi_r"
                 "stability and the ceiling", "sec:stability"
                 "contraction estimate",     "rho(G_r)"
                 "the dynamics interface",   "sec:interface"

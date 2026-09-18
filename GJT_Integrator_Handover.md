@@ -12334,7 +12334,7 @@ drift apart, and every `tocitem` target is checked to be a file that
 exists.
 
 **The units audit, hand-classified.** Measured over
-`toolbox/+gjToolbox`: **257 INPUTS/OUTPUTS entries, 25 naming no unit
+`toolbox/+gjToolbox`: **257 INPUTS/OUTPUTS entries, 26 naming no unit
 (10 %)**, of which **five were genuine** and are fixed -
 `referenceTruthOscillator`'s `r0`, `v0`, `r`, `v` and `a` carried no unit
 anywhere. Every other entry is legitimately dimensionless: an order, a
@@ -12683,6 +12683,112 @@ point, so the gate totals are unchanged at **966 / 966** default and
 **993 / 993** `Full`. The mirror stays at 169 tests - the two new clauses extend
 an existing one - and both were injected against, with the handover restored
 byte-identical. CI on the commit named in the pull request.
+
+---
+
+## 5a.3bc A REVIEW OF THE LAST FOUR ROUNDS, AND WHAT IT FOUND, D-235
+## *(2026-09-18)*
+
+*A review pass over the four rounds that finished L10 and closed D-231's two
+debts. Six defects, fixed here. Three of them were checks that could not fail,
+and two were claims this document had already recorded as true.*
+
+**D-235 A DIAGNOSTIC THAT NAMES A CAUSE MUST READ THE THING THAT CAUSED IT, AND
+A CHECK THAT STRIPS COMMENTS MUST KNOW WHAT A COMMENT IS.**
+
+### The report stated a cause it had not established
+
+D-233 gave `report()` a reason for `not measured`, read from
+`Options.CorrectorIters`. Measured across all five integrators:
+
+| method | formulation | printed |
+|---|---|---|
+| `propagate` | summed | not measured (one corrector iteration) |
+| `altStormerCowell` | ordinate | not measured (one corrector iteration) |
+| **`altRkn1210`** | rkn | **not measured (one corrector iteration)** |
+| **`altMcpi`** | picard | **not measured (one corrector iteration)** |
+
+**`altRkn1210` iterates nothing** - it is an explicit Runge-Kutta-Nystrom pair -
+and **`altMcpi`'s Picard iteration is not a corrector**. Both set `Contraction`
+to NaN because the quantity does not apply to them at all, and `CorrectorIters`
+was simply its default for a field they never read. The reason now comes from
+the `Formulation` marker, which is already the one authority for turning a
+method into a sentence (`iHeaderFor`), so the two that have no corrector say so
+and the two that have one still report the iteration count.
+
+**This is D-229's own lesson recurring one level up.** That decision was about a
+field reporting a value it had not measured; this is about the *explanation*
+doing the same thing. Rule R3 covers both: a diagnostic is a claim, and it must
+be derived from what the run holds rather than from a field that happens to be
+in scope.
+
+### A cost this document recorded as true, measured
+
+`selectStep`'s help said the probe is *"under two per cent of the cheapest
+candidate's predicted cost"*. Measured on the documented example - one day,
+default `Orders` and `Steps`, 32 candidates:
+
+| quantity | value |
+|---|---|
+| probe force evaluations | **18 681** |
+| cheapest candidate, whole arc | 675 |
+| recommended candidate, whole arc | 2 525 |
+| probe / cheapest | **2 768 %** |
+
+Wrong by three orders of magnitude, and **already wrong before this work**: at
+two evaluations per probe step it was about 1 845 %. D-233 then added a second
+corrector iteration to `iProbe` - for good reason, it is what makes `Stable` a
+verdict - and raised it a further 50 % **while leaving the sentence standing**.
+The help now states the measured figures and the reason the cost scales with
+`numel(Orders) * numel(Steps)`.
+
+### Three checks that could not fail
+
+**The comment stripper ate format strings.** `regexprep(text, '%[^\n]*', '')`
+on `sprintf('%d items', n); y = gjToolboxBuild.repoRoot();` leaves
+`x = sprintf('` - the reference the check hunts for does not survive. So
+`tNothingAUserNeedsLivesOutsideToolbox`, added one round earlier to guard
+D-182's packaging property, would miss a violation on any line following a
+`sprintf`. It is quote-aware now, and the `packageToolbox` check uses the same
+stripper.
+
+**The units audit exempted entries by substring.** `"any" in rest` matched
+`coreSmoothness`'s `Window` - *"How many previous values the median trails"* -
+and excused it from naming a unit. The class is general: `cell` hides in
+*excellent*, `char` in *character*, `table` in *suitable*. Token matching now,
+and **the measured count is 26, not the 25 this record carried**; `Window` is
+still dimensionless, but it reaches the hand-classification instead of being
+silently exempted. §5a.3ay is corrected.
+
+**The theory topics were checked by words that survive removal.** `"startup"`
+and `"variational"` occur throughout a document about an integrator, so those
+rows would pass with the sections deleted. They cite distinctive text now; the
+header also said thirteen topics over fifteen rows, and says why.
+
+### And one the NaN sentinel left behind
+
+`tContracts`'s theta assertions compare against a value that is now NaN when no
+rate was sampled, and **every comparison against NaN is false** - so an
+unmeasured run would have failed with *"theta must not be negative"*, which is
+not what went wrong. They pass today only because `tContracts.arc` passes
+`CorrectorIters = 3`, a precondition stated nowhere. It is asserted now, and the
+sweep no longer reads an unmeasured step as a counter-example to the bound.
+
+### What was found and NOT fixed
+
+`tNothingAUserNeedsLivesOutsideToolbox` checks two identifiers by name. A
+shipped file reaching for `fixtures.circular`, `mockDynamicsSource` or any
+future helper outside `toolbox/` would break the same property and pass. The
+real check is that every identifier a shipped file resolves is itself shipped,
+which needs to separate built-ins from namespace-internal calls from genuine
+escapes - **a design job, not a widening, and it is owed.**
+
+---
+
+*The verdicts.* Local Tier A **966 / 966** default and **993 / 993** `Full`,
+unchanged: the fixes edit assertions and prose in place and add no test point.
+Mirror `OK (skipped=12)`, static gate clean, manifest 273 files. CI on the
+commit named in the pull request.
 
 ---
 

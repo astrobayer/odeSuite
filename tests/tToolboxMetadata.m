@@ -65,6 +65,40 @@ classdef tToolboxMetadata < matlab.unittest.TestCase
             r = fileparts(fileparts(mfilename('fullpath')));
         end
 
+        function code = stripComments(text)
+            %STRIPCOMMENTS Drop MATLAB comments, keeping quoted % intact.
+            %   A BARE '%[^\n]*' TRUNCATES AT A FORMAT SPECIFIER. On
+            %   "sprintf('%d items', n); y = gjToolboxBuild.repoRoot();"
+            %   it deletes everything from the %d onwards, so a reference
+            %   AFTER any sprintf on the same line is invisible - and the
+            %   check that uses this exists precisely to find such
+            %   references. Measured: that line's reference did not
+            %   survive the naive strip.
+            %
+            %   This walks each line and cuts at the first % that is
+            %   outside a single-quoted string. It is not a MATLAB lexer -
+            %   a transpose quote can still fool it - but it no longer
+            %   loses code to a format string, which was the live defect.
+            lines = splitlines(text);
+            for k = 1:numel(lines)
+                line = char(lines(k));
+                inQuote = false;
+                cut = 0;
+                for c = 1:numel(line)
+                    if line(c) == ''''
+                        inQuote = ~inQuote;
+                    elseif line(c) == '%' && ~inQuote
+                        cut = c;
+                        break
+                    end
+                end
+                if cut > 0
+                    lines(k) = string(line(1:cut - 1));
+                end
+            end
+            code = join(lines, newline);
+        end
+
         function v = tag(text, name)
             %TAG The content of one <name> element, or "" if absent.
             m = regexp(text, "<" + name + ">(.*?)</" + name + ">", ...
@@ -170,7 +204,7 @@ classdef tToolboxMetadata < matlab.unittest.TestCase
             for k = 1:numel(files)
                 text = string(fileread(fullfile(files(k).folder, ...
                     files(k).name)));
-                code = regexprep(text, '%[^\n]*', '');   % drop comments
+                code = tToolboxMetadata.stripComments(text);
                 if contains(code, "gjToolboxBuild.") || ...
                         contains(code, "run_gjToolbox")
                     offenders(end + 1) = string(files(k).name); %#ok<AGROW>
@@ -188,7 +222,7 @@ classdef tToolboxMetadata < matlab.unittest.TestCase
             %   than a commit.
             build = string(fileread(fullfile(tToolboxMetadata.root(), ...
                 'buildfile.m')));
-            code = regexprep(build, '%[^\n]*', '');
+            code = tToolboxMetadata.stripComments(build);
             tc.verifyFalse(contains(code, "packageToolbox"), ...
                 'buildfile must not package a .mltbx (decision D-182)');
             tc.verifyFalse(contains(code, "ToolboxOptions"), ...

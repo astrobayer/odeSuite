@@ -210,11 +210,23 @@ classdef tContracts < matlab.unittest.TestCase
             for order = 4:12
                 [~, out] = tContracts.arc(dyn, s, order, tContracts.Step, ...
                     10, 3);
+                % MEASURABILITY IS A PRECONDITION, SO STATE IT. Since
+                % decision D-233 an unmeasured theta is NaN, and every
+                % comparison against NaN is false - so without this the
+                % bound below would fail with "theta must not be
+                % negative", which is not what went wrong. These runs
+                % take three corrector iterations precisely so a rate
+                % exists to bound; if that stops being true, the run to
+                % blame is named here rather than inferred.
+                tc.assertFalse(isnan(out.Theta), sprintf( ...
+                    ['order %d at h = %d sampled no contraction; the ' ...
+                    'bound below has nothing to test'], order, ...
+                    tContracts.Step));
                 tc.verifyLessThan(out.Theta, 0.5, sprintf( ...
                     'order %d: theta %.4g at h = %d', order, out.Theta, ...
                     tContracts.Step));
-                tc.verifyGreaterThanOrEqual(out.Theta, 0, sprintf( ...
-                    'order %d: theta must not be negative', order));
+                tc.verifyGreaterThan(out.Theta, 0, sprintf( ...
+                    'order %d: a sampled theta is positive', order));
             end
         end
 
@@ -250,8 +262,14 @@ classdef tContracts < matlab.unittest.TestCase
                     [~, out] = tContracts.arc(dyn, s, 8, h, 6, 3);
                     ran = ran + 1;
                     worst = max(worst, out.Theta);
-                    tc.verifyLessThan(out.Theta, 0.5, sprintf( ...
-                        'h = %g ran with theta %.4g', h, out.Theta));
+                    % A STEP THAT RAN WITHOUT SAMPLING A RATE IS NOT A
+                    % COUNTER-EXAMPLE. NaN fails every comparison, so an
+                    % unmeasured theta would read as "outside the bound"
+                    % when it is nothing of the kind (decision D-233).
+                    if ~isnan(out.Theta)
+                        tc.verifyLessThan(out.Theta, 0.5, sprintf( ...
+                            'h = %g ran with theta %.4g', h, out.Theta));
+                    end
                 catch err
                     % REFUSAL IS THE PASS CONDITION HERE, but only a refusal
                     % that says which of the two things went wrong. An

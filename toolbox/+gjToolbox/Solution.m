@@ -490,12 +490,9 @@ classdef Solution
             % least informative outcome (decision D-233). Rule R3: derive
             % the words from what the run holds.
             if isnan(d.Contraction)
-                if obj.Options.CorrectorIters <= 1
-                    why = "one corrector iteration";
-                else
-                    why = "converged below roundoff";
-                end
-                lines(end + 1) = sprintf("  contraction  not measured (%s)", ...
+                why = iWhyNoContraction( ...
+                    iFormulationOf(obj.Sums), obj.Options.CorrectorIters);
+                lines(end + 1) = sprintf("  contraction  not measured%s", ...
                     why);
             else
                 lines(end + 1) = sprintf("  contraction  %.3g%s", ...
@@ -1078,6 +1075,41 @@ if isstruct(sums) && isfield(sums, 'Formulation')
     f = string(sums.Formulation);
 else
     f = "summed";
+end
+end
+
+% =========================================================================
+function why = iWhyNoContraction(form, correctorIters)
+%IWHYNOCONTRACTION The parenthetical after "not measured", or none.
+%   ONLY THE METHODS THAT HAVE A CORRECTOR MAY BE GIVEN A CORRECTOR'S
+%   REASON. The first version of this text read opts.CorrectorIters
+%   unconditionally, so gjToolbox.altRkn1210 - an explicit
+%   Runge-Kutta-Nystrom pair that iterates nothing - and
+%   gjToolbox.altMcpi - Picard, whose iteration is not a corrector -
+%   both reported "not measured (one corrector iteration)". They set
+%   Contraction to NaN because the quantity does not apply to them at
+%   all, and CorrectorIters is simply its default for a field they never
+%   read. A diagnostic is a claim (rule R3), and that one was false.
+%
+%   Formulations, and what NaN means for each:
+%     summed, ordinate  a corrector governed by opts.CorrectorIters, so
+%                       the iteration count is the reason.
+%     collocation       an iterated collocation solve, NOT keyed to
+%                       CorrectorIters; it converged below the floor.
+%     rkn, picard       no corrector exists; the field is not applicable.
+switch form
+    case {"summed", "ordinate"}
+        if correctorIters <= 1
+            why = " (one corrector iteration)";
+        else
+            why = " (converged below roundoff)";
+        end
+    case "collocation"
+        why = " (the collocation solve converged below roundoff)";
+    case {"rkn", "picard"}
+        why = " (this method has no corrector)";
+    otherwise
+        why = "";
 end
 end
 

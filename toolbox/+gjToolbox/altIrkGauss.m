@@ -530,7 +530,10 @@ tOut(1) = grid.offset(0);
 Rh(:, 1) = r;
 Vh(:, 1) = v;
 Ah(:, 1) = a;
-worstTheta = 0;
+% NaN for "not measured", as gjToolbox.coreStep and every other
+% integrator here report it (decision D-233). max omits NaN, so the
+% conditional sample below still accumulates correctly.
+worstTheta = NaN;
 taken = 0;
 
 E = ones(1, s);

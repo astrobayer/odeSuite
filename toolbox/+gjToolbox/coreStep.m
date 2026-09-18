@@ -229,7 +229,15 @@ else
     Ah = [];
 end
 lteAll = zeros(1, steps);
-worstTheta = 0;
+% NaN, NOT ZERO, AND THE DIFFERENCE IS THE WHOLE OF DECISION D-233. The
+% sample below is taken only while the iteration is still contracting above
+% roundoff, so a run may legitimately take none - with one corrector
+% iteration it never does. Seeded with 0 this field then reported the BEST
+% achievable rate for "no rate was measured", and every consumer read the
+% optimistic meaning. MATLAB's max omits NaN, so max(NaN, theta) is theta
+% and max(NaN, NaN) is NaN: the accumulation below needs no change, and
+% NaN > 0.5 is false so the weak-contraction warning stays correctly quiet.
+worstTheta = NaN;
 stopped = false;
 taken = 0;
 

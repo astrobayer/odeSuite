@@ -399,7 +399,7 @@ end
 monitor = iMonitor([], first, C, opts, false);
 history = iCollect(history, first, plan);
 
-worstTheta = 0;
+worstTheta = NaN;          % "not measured" - see coreStep and decision D-233
 lteMax = 0;
 lteSum = 0;
 lteCount = 0;

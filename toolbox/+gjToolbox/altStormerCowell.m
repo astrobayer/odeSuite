@@ -373,7 +373,10 @@ tOut = zeros(1, steps);
 Rh = zeros(n, m, steps);
 Vh = zeros(n, m, steps);
 Ah = zeros(n, m, steps);
-worstTheta = 0;
+% NaN for "not measured", as gjToolbox.coreStep and every other
+% integrator here report it (decision D-233). max omits NaN, so the
+% conditional sample below still accumulates correctly.
+worstTheta = NaN;
 taken = 0;
 
 for k = 1:steps

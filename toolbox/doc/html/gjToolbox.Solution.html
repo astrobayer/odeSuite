@@ -94,6 +94,15 @@
                                       .DiscontinuitiesFlagged,
                                       .DiscontinuityTimes, .CondPhi,
                                       .Warnings.
+                                      .Contraction is the worst corrector
+                                      contraction factor MEASURED, and
+                                      NaN when none could be: theta is
+                                      sampled only while the iteration is
+                                      still contracting above roundoff,
+                                      so one corrector iteration never
+                                      yields one and a well-resolved step
+                                      may not either. NaN is "not
+                                      measured", never "zero" (D-233).
                                       .CondPhi is cond(Phi) where it is
                                       inverted: .Final at the arc's last
                                       node, .Closed at each window closing

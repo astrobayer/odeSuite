@@ -111,6 +111,82 @@ classdef tGjSelectStep < matlab.unittest.TestCase
     % =====================================================================
     methods (Test, TestTags = {'contract'})
 
+        function tTheStableColumnIsAVerdictAndNotAConstant(tc)
+            % [CONTRACT] Stable must be capable of being false.
+            %   UNTIL D-233 IT WAS TRUE FOR EVERY ROW, ALWAYS. Contraction
+            %   was 0 whenever no rate was sampled, and with one corrector
+            %   iteration none ever is, so "theta < 0.5" held for every
+            %   candidate. Nine rows, nine identical verdicts, and the
+            %   screening users attributed to the column was actually the
+            %   startup refusing steps outside the contraction region.
+            %
+            %   Two things make it a verdict now, and both are asserted:
+            %   the probe runs two corrector iterations so a rate CAN be
+            %   sampled, and an unsampled rate is NaN - which means the
+            %   corrector converged below roundoff, not that it was zero.
+            rec = gjToolbox.selectStep(gjToolbox.referenceJ2(), ...
+                [0 5400], tGjSelectStep.R0, tGjSelectStep.velocity(), ...
+                1e-3, Orders = [6 8], Steps = [200 100 50]);
+            tc.assertGreaterThan(height(rec), 3, 'need several candidates');
+
+            measured = ~isnan(rec.Contraction);
+            tc.verifyTrue(any(measured), sprintf( ...
+                ['no candidate measured a contraction at all, so the ' ...
+                'column carries no information: %s'], ...
+                mat2str(rec.Contraction.', 4)));
+            tc.verifyTrue(all(rec.Contraction(measured) > 0), ...
+                'a measured rate must be positive, never the 0 sentinel');
+            tc.verifyEqual(rec.Stable, ...
+                rec.Contraction < 0.5 | isnan(rec.Contraction), ...
+                'Stable must be exactly the documented predicate');
+        end
+
+        function tAnUnmeasuredContractionIsNaNAndNotZero(tc)
+            % [CONTRACT] The sentinel, at the two ends of its meaning.
+            %   With one corrector iteration there is no second correction
+            %   to form a ratio with, so no rate exists to report and the
+            %   field must say so. With two on a step large enough that the
+            %   corrections stay above the roundoff floor, a rate does
+            %   exist and must be a number. Measured: order 8 on this
+            %   fixture gives no sample at h = 30 whatever the iteration
+            %   count, and 0.0025 at h = 120 with two (decision D-233).
+            v0 = tGjSelectStep.velocity();
+            one = gjToolbox.propagate(gjToolbox.referenceJ2(), [0 4800], ...
+                tGjSelectStep.R0, v0, gjToolbox.Options(Order = 8, ...
+                Step = 120, CorrectorIters = 1));
+            two = gjToolbox.propagate(gjToolbox.referenceJ2(), [0 4800], ...
+                tGjSelectStep.R0, v0, gjToolbox.Options(Order = 8, ...
+                Step = 120, CorrectorIters = 2));
+            tc.verifyTrue(isnan(one.Diagnostics.Contraction), sprintf( ...
+                ['one corrector iteration cannot sample a rate; got %g'], ...
+                one.Diagnostics.Contraction));
+            tc.verifyFalse(isnan(two.Diagnostics.Contraction), ...
+                'two iterations at this step must sample a rate');
+            tc.verifyGreaterThan(two.Diagnostics.Contraction, 0, ...
+                'a sampled rate is positive');
+            tc.verifyLessThan(two.Diagnostics.Contraction, 0.5, ...
+                'and this step is well inside the corrector''s range');
+        end
+
+        function tTheReportSaysNotMeasuredAndWhy(tc)
+            % [CONTRACT] The words, which are a claim like any other.
+            %   A bare "contraction 0" invited the best possible reading of
+            %   the least informative outcome. The reason is derivable from
+            %   the run - the iteration count is in the Options the
+            %   Solution carries - so rule R3 says derive it.
+            v0 = tGjSelectStep.velocity();
+            one = gjToolbox.propagate(gjToolbox.referenceJ2(), [0 4800], ...
+                tGjSelectStep.R0, v0, gjToolbox.Options(Order = 8, ...
+                Step = 120, CorrectorIters = 1));
+            text = evalc('one.report()');
+            tc.verifyTrue(contains(text, "contraction  not measured"), ...
+                sprintf('report said: %s', text));
+            tc.verifyTrue(contains(text, "one corrector iteration"), ...
+                'the report must say WHY no rate was measured');
+            tc.verifyFalse(contains(text, "contraction  0"), ...
+                'the old sentinel must not reappear in the words');
+        end
+
         function tImpossibleTargetErrorsWithANumber(tc)
             % [CONTRACT] "No answer" without a number is not actionable.
             f = @() gjToolbox.selectStep(gjToolbox.referenceTwoBody(), ...

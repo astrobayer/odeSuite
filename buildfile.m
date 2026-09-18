@@ -201,18 +201,36 @@ texFile = fullfile(root, 'doc', 'theory.tex');
 if isfile(texFile) && iHasPdflatex()
     old = cd(fullfile(root, 'doc'));
     closer = onCleanup(@() cd(old));
-    % TWICE, AND THE SECOND PASS IS NOT OPTIONAL. LaTeX resolves the table
-    % of contents and every \ref against the .aux file the PREVIOUS pass
-    % wrote, so a single pass over a clean tree ships a PDF whose contents
-    % page is empty and whose seven cross-references all read "??". The
-    % document's own header always said two passes; this task ran one.
-    for pass = 1:2
+    % UNTIL LaTeX STOPS ASKING, NOT A FIXED COUNT. It resolves the
+    % contents and every \ref against the .aux the PREVIOUS pass wrote, so
+    % one pass over a clean tree ships a PDF whose contents page is empty
+    % and whose cross-references read "??". This task once ran exactly
+    % one; it was then corrected to two, which is what the document's own
+    % header claims - and two is ALSO not enough. The longtable in "The
+    % public surface" settles its column widths across passes, so after
+    % the second LaTeX still asks to be rerun. Measured the first time CI
+    % ever compiled the file (decision D-232).
+    %
+    % Four is a ceiling, not a target: a document still unstable after
+    % four passes has a real cycle, and quietly running more would hide
+    % it.
+    stable = false;
+    for pass = 1:4
         [st, out] = system('pdflatex -interaction=nonstopmode theory.tex');
         if st ~= 0
             disp(out);
             error('gjToolboxBuild:doc:latex', ...
                 'pdflatex failed on doc/theory.tex (pass %d).', pass);
         end
+        if ~contains(fileread('theory.log'), 'Rerun to get')
+            stable = true;
+            fprintf('  ok    theory.tex stable after pass %d.\n', pass);
+            break
+        end
+    end
+    if ~stable
+        error('gjToolboxBuild:doc:latex', ...
+            'doc/theory.tex still asks to be rerun after 4 passes.');
     end
     fprintf('  ok    built doc/theory.pdf.\n');
 else

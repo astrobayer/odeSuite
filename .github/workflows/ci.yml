@@ -186,6 +186,94 @@ jobs:
         run: python3 -m unittest -v test_l0_mirror
 
   # ------------------------------------------------------------------
+  # THE THEORY DOCUMENT. Until this job existed, doc/theory.tex was
+  # compiled by NOBODY: "buildtool doc" runs pdflatex only when pdflatex
+  # is on PATH and prints SKIP otherwise, the authoring machine has no
+  # TeX, and this workflow installed none. The document could have been
+  # broken LaTeX with every gate green (decision D-231).
+  #
+  # ITS OWN JOB, ALWAYS ON. A separate job runs in parallel with the
+  # MATLAB gate, which takes three and a half minutes, so compiling here
+  # costs no wall clock on the critical path. It is deliberately NOT
+  # behind a paths filter: a check that runs only when someone touched
+  # the file it guards is a check that stops firing the moment a macro
+  # moves to an included file, and this project has been bitten by
+  # conditional checks before.
+  # ------------------------------------------------------------------
+  latex:
+    name: theory document compiles
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Install a minimal TeX
+        # --no-install-recommends keeps this near 250 MB instead of the
+        # 4 GB texlive-full. The document needs geometry, amsmath, amssymb,
+        # booktabs, longtable, hyperref and parskip; latex-extra carries
+        # booktabs and pulls base and recommended as dependencies.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            texlive-latex-base texlive-latex-recommended \
+            texlive-latex-extra texlive-fonts-recommended
+
+      - name: Compile it until it stops asking to be rerun
+        # NOT A FIXED TWO PASSES, AND THE FIRST RUN OF THIS JOB IS WHY.
+        # LaTeX resolves the contents and every \ref against the .aux the
+        # previous pass wrote, so one pass over a clean tree ships "??".
+        # Two was the number this project believed, and it is not enough
+        # for THIS document: the longtable in "The public surface" settles
+        # its column widths across passes, so after the second pass LaTeX
+        # still says "Rerun to get cross-references right". Measured on
+        # the first CI run that ever compiled the file (decision D-232).
+        #
+        # So the loop runs until LaTeX stops asking, rather than a count
+        # someone has to keep correct. Four is a ceiling, not a target: a
+        # document still unstable after four passes has a genuine cycle
+        # and silently running more would hide it.
+        working-directory: doc
+        run: |
+          for pass in 1 2 3 4; do
+            pdflatex -interaction=nonstopmode -halt-on-error theory.tex \
+              > /dev/null
+            if ! grep -q "Rerun to get" theory.log; then
+              echo "stable after pass ${pass}"
+              exit 0
+            fi
+            echo "pass ${pass}: LaTeX asked to be rerun"
+          done
+          echo "::error::still unstable after 4 passes"
+          grep -n "Rerun to get" theory.log || true
+          exit 1
+
+      - name: Every cross-reference resolved
+        # A PDF with "??" in it is a SUCCESSFUL pdflatex run, so the exit
+        # code above cannot see this. The log can: LaTeX says so in words,
+        # and those words are the only evidence that the second pass did
+        # what it is there for.
+        working-directory: doc
+        run: |
+          if grep -q "undefined references" theory.log; then
+            echo "::error::theory.tex has undefined references"
+            grep -n "undefined" theory.log || true
+            exit 1
+          fi
+          pages=$(grep -oP "Output written .*\(\K[0-9]+" theory.log | tail -1)
+          echo "theory.pdf: ${pages} page(s), no undefined references"
+          if [ "${pages:-0}" -lt 10 ]; then
+            echo "::error::only ${pages} page(s); the document did not build"
+            exit 1
+          fi
+
+      - name: Keep the PDF for this run
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: theory-pdf
+          path: doc/theory.pdf
+          retention-days: 7
+
+  # ------------------------------------------------------------------
   # MATLAB. Public repository, so setup-matlab licenses base MATLAB with
   # no token. Runs only after the static gates pass.
   # ------------------------------------------------------------------

@@ -12416,6 +12416,79 @@ than after it.
 
 ---
 
+## 5a.3az THE THEORY DOCUMENT IS COMPILED BY SOMETHING NOW, D-232
+## *(2026-09-18)*
+
+*A change to the workflow, so it is its own round and carries nothing else.
+It discharges the first of the two debts D-231 named.*
+
+**D-232 CI COMPILES `doc/theory.tex` ON EVERY RUN, IN ITS OWN ALWAYS-ON JOB,
+AND FAILS ON AN UNRESOLVED CROSS-REFERENCE AS WELL AS ON A LaTeX ERROR.**
+
+### What was true until now
+
+`doc/theory.tex` was compiled by **nobody**. `buildtool doc` runs `pdflatex`
+only when it is on PATH and prints `SKIP` otherwise; the authoring machine has
+no TeX; and this workflow installed none. A 762-line document that is a
+deliverable of L10.4 could have been broken LaTeX for any length of time with
+every gate green. `tTheoryDocument` (D-231) checks what text alone can check -
+environments balance, references resolve, the topics are present - and was
+explicit that it is **not** a substitute for compiling.
+
+### The shape of the job, and why each choice
+
+**Its own job, not a step in `static`.** It runs in parallel with the MATLAB
+gate, which takes three and a half minutes, so compiling costs nothing on the
+critical path.
+
+**Always on, deliberately not behind a `paths` filter.** A check that runs only
+when someone touched the file it guards stops firing the moment a macro moves
+to an included file or a package changes underneath it. This project has been
+bitten by conditional checks before, and the run is cheap.
+
+**`--no-install-recommends` and four packages**, not `texlive-full`: about
+250 MB against 4 GB. The document needs `geometry`, `amsmath`, `amssymb`,
+`booktabs`, `longtable`, `hyperref` and `parskip`.
+
+**Two passes, then a check the exit code cannot make.** A PDF containing `??`
+is a *successful* `pdflatex` run, so the exit status says nothing about it. The
+log does: the step fails on `undefined references` and on `Rerun to get
+cross-references right`, and asserts the page count is at least ten so a
+document that collapsed to a title page is red rather than green.
+
+### What the first run found: TWO PASSES ARE NOT ENOUGH
+
+The job went **red on its first run**, and it was the right failure.
+
+**The document compiles.** `pdflatex` exited 0, raised no error and produced a
+PDF. What failed was the check that the exit code cannot make: after the second
+pass the log still said **"Rerun to get cross-references right"**.
+
+The cause is the `longtable` in *The public surface*. A `longtable` measures its
+column widths on one pass and writes them to the `.aux` for the next, so it
+needs a third pass to settle - on top of the two the contents and the `\ref`s
+need. **"Twice" was stated in three places and wrong in all of them**:
+`buildfile.m`'s `docTask`, `theory.tex`'s own header, and this job as first
+written. All three now run **until LaTeX stops asking**, with four as a ceiling
+rather than a target, because a document still unstable after four passes has a
+genuine cycle and quietly running more would hide it.
+
+This is the second time this task's pass count has been wrong. It ran **one**
+pass until it was corrected to two; two is what the document's header claimed;
+and nobody could find out that two was also wrong, because **nothing compiled
+the file**. A fixed count is a number someone has to keep correct against a
+document that changes; "until it stops asking" is not.
+
+---
+
+*The verdicts.* Tier A **cannot judge this change**: no TeX on the authoring
+machine, which is the whole reason the job exists. The MATLAB gate and the
+mirror are untouched by it and stayed green on the first run. CI on the commit
+named in the pull request is the only tier that can speak about the new job,
+and it is named there.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

@@ -12456,22 +12456,36 @@ log does: the step fails on `undefined references` and on `Rerun to get
 cross-references right`, and asserts the page count is at least ten so a
 document that collapsed to a title page is red rather than green.
 
-### What this round cannot claim
+### What the first run found: TWO PASSES ARE NOT ENOUGH
 
-**The job has never run.** There is no TeX on the authoring machine, so Tier A
-cannot compile the document and the first CI run of this job is the first time
-`doc/theory.tex` has ever been put through `pdflatex` by anything in this
-repository. **If it comes back red, that is information and not a regression** -
-it would mean the document has been broken for some time, which is precisely
-the condition this job exists to end. The verdict below records what CI
-actually said.
+The job went **red on its first run**, and it was the right failure.
+
+**The document compiles.** `pdflatex` exited 0, raised no error and produced a
+PDF. What failed was the check that the exit code cannot make: after the second
+pass the log still said **"Rerun to get cross-references right"**.
+
+The cause is the `longtable` in *The public surface*. A `longtable` measures its
+column widths on one pass and writes them to the `.aux` for the next, so it
+needs a third pass to settle - on top of the two the contents and the `\ref`s
+need. **"Twice" was stated in three places and wrong in all of them**:
+`buildfile.m`'s `docTask`, `theory.tex`'s own header, and this job as first
+written. All three now run **until LaTeX stops asking**, with four as a ceiling
+rather than a target, because a document still unstable after four passes has a
+genuine cycle and quietly running more would hide it.
+
+This is the second time this task's pass count has been wrong. It ran **one**
+pass until it was corrected to two; two is what the document's header claimed;
+and nobody could find out that two was also wrong, because **nothing compiled
+the file**. A fixed count is a number someone has to keep correct against a
+document that changes; "until it stops asking" is not.
 
 ---
 
 *The verdicts.* Tier A **cannot judge this change**: no TeX on the authoring
 machine, which is the whole reason the job exists. The MATLAB gate and the
-mirror are untouched by it. CI on the commit named in the pull request is the
-only tier that can speak, and it is named there.
+mirror are untouched by it and stayed green on the first run. CI on the commit
+named in the pull request is the only tier that can speak about the new job,
+and it is named there.
 
 ---
 

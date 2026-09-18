@@ -2,9 +2,13 @@
 %
 % THIS IS THE SOURCE, AND THE PDF IS GENERATED FROM IT. Build with
 %     buildtool doc
-% which runs pdflatex twice - once to write the .aux, once to resolve the
-% table of contents and the \ref cross-references against it - and writes
-% doc/theory.pdf. The PDF is NOT committed, for the same reason the
+% which runs pdflatex until LaTeX stops asking to be rerun - the first
+% pass writes the .aux, the second resolves the contents and the \ref
+% cross-references against it, and a THIRD is needed here because the
+% longtable in "The public surface" settles its column widths across
+% passes. This header said "twice" until CI first compiled the file and
+% measured otherwise (decision D-232). It writes doc/theory.pdf, which is
+% NOT committed, for the same reason the
 % reference pages were once committed twice and drifted: a generated file
 % in the tree is a second copy of something, and the copy nobody rebuilds
 % is the one that rots.

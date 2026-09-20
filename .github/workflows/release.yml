@@ -1,0 +1,71 @@
+# Tag and release on merge - odeSuite's adoption of the shared action.
+#
+# WHAT IT DOES HERE
+#   mode: file. gjToolbox.versionInfo is the SOLE source of version
+#   information in this repository (design decision D-10), so nothing in
+#   this workflow decides a number. The bump happens INSIDE the pull request
+#   that earns it, and the action only asks whether a tag for the stated
+#   version exists yet.
+#
+#   A merge that does not touch versionInfo.m releases nothing and says so.
+#   Today it states 0.1.0 and v0.1.0 is tagged, so the first merge after
+#   this lands will do exactly that - the quiet way to prove the wiring
+#   before it has anything to create.
+#
+# WHY version-pattern IS GIVEN HERE
+#   The action's default reads a Contents.m header line, which this
+#   repository does not have. The pattern below is anchored to the
+#   ASSIGNMENT, at the start of a line: the help block of versionInfo.m
+#   also shows a version in prose, in its EXAMPLE section, and an
+#   unanchored pattern would read that instead. Anchoring is what keeps
+#   the D-10 literal the only thing this can match.
+#
+# D-10 IS NOT TRIPPED BY THE PIN BELOW
+#   scanHardcodedVersions reads .m files under toolbox, tests, tools,
+#   buildfile.m and gjToolboxSetup.m. A workflow file is none of those, so
+#   the action's version tag is not a hard-coded version literal in the
+#   sense D-10 forbids.
+#
+# WHY THE TAG IS ANNOTATED
+#   Creating a release for a tag that does not exist makes GitHub create
+#   the tag, lightweight. The action runs `git tag -a` first and then
+#   `gh release create --verify-tag`, so that cannot happen here.
+#
+# THE ACTION IS PINNED TO AN IMMUTABLE TAG, not @v1 and not @main: a moving
+#   tag would let a commit in ci-actions change this repository's release
+#   behaviour with nothing in this repository's diff to explain it.
+#
+# Created: 2026-09-20
+# Author:  Developed by Matthias Weigelt with the help of Anthropic
+#          Claude Opus 5, 2026-09-20
+
+name: release
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: release
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+
+      - uses: astrobayer/ci-actions/matlab-release@v1.3.1
+        with:
+          mode: file
+          version-file: toolbox/+gjToolbox/versionInfo.m
+          version-pattern: '^v\.Version\s*=\s*"(\d+\.\d+\.\d+)"'

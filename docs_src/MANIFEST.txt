@@ -16,6 +16,7 @@
 # report the whole tree as altered.
 
 920d34a109ab  38197-0303333394     571  .github/workflows/ci.yml
+849fe9b032ac  24577-0299883426      71  .github/workflows/release.yml
 5d86ff4a8fe3  27198-0011796941     174  CHANGELOG.md
 6891c8b25a9b  49655-0815120054      90  CLAUDE.md
 75798348392d  59339-0278689745   13623  GJT_Integrator_Handover.md

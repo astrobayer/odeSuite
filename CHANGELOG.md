@@ -8,6 +8,44 @@ This file is the *only* narrative record of version history; the version
 number itself lives exclusively in `toolbox/+gjToolbox/versionInfo.m` (design decision
 D-10), and `buildtool check` fails if any source file hard-codes one.
 
+## [0.2.0] - 2026-11-07
+
+The first release of the integrator itself. 0.1.0 tagged the foundation
+(level L0); everything below was merged to `main` between 2026-09-07 and
+2026-09-20 (pull requests #13 to #84) without a version change, so the
+release channel kept installing 0.1.0. Measured on the commit released
+here: `run_gjToolbox` 966 / 966 passed, 0 failed, 0 incomplete, 49 of 49
+classes loaded, manifest, static checks and warning inventory clean,
+`gate : GREEN` (R2026a, Windows, local tier). The per-level record, with
+every decision and verdict, is `GJT_Integrator_Handover.md` section 6.
+
+### Added
+- **L1 Coefficients**: `coeffGenerate`, `coeffTables`, `coeffVerify` and the
+  exact-rational derivation behind them.
+- **L2 Time**: `gjToolbox.Grid`, the time axis.
+- **L3 The dynamics interface**: `Dynamics`, `DynamicsSource` and its
+  `FunctionHandleSource`, `VariationalSource` and `EnckeSource`, with
+  `modelVariational` and `modelEncke`.
+- **L4 Numerical kernels**: `compensated` summation, `coreStartup`,
+  `coreStep`, `coreInterpolant`, `coreLte`, `coreEvents`, `coreReseed`.
+- **L5 Planning**: `Plan`, `Options`, `corePlan*`.
+- **L6 Driver and results**: `propagate`, `Solution`, `selectStep`, the
+  examples.
+- **L7 Diagnostics**: `invariants`, `frames`, `compare` / `Comparison`.
+- **L8 Alternative integrators**: `altStormerCowell`, `altRkn1210`,
+  `altIrkGauss`, `altMcpi`.
+- **L9 Verification**: precision, regression, external, performance and
+  contract suites; `workPrecision`.
+- **L10 Delivery**: `Contents.m`, `info.xml` generated from `versionInfo`,
+  the Help-browser pages, the theory document.
+- **The native binding** (issue #31): the force-model ABI `csrc/gj_native.h`,
+  the native stepping core (`nativeStepper`, `coreStepNative`) and its MEX
+  gateway, and events over the whole arc.
+
+### Changed
+- The release workflow tags and releases on merge from `versionInfo.m`
+  (#84).
+
 ## [0.1.0] - 2026-09-06
 
 ### Changed - version scheme

@@ -53,7 +53,7 @@ function mexFile = buildMex()
 %   See also GJTOOLBOX.NATIVESTEPPER, GJTOOLBOX.DYNAMICSSOURCE, MEX, BUILDTOOL.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build provenance.
-%   Generated 2026-11-08 UTC by Claude Opus 5.5 (Anthropic), from buildfile.m mexTask.
+%   Generated 2026-11-08 11:30 UTC by Claude Opus 5.5 (Anthropic), from buildfile.m mexTask.
 
 root = gjToolboxBuild.repoRoot();
 src = fullfile(root, 'csrc');

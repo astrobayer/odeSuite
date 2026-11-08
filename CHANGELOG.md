@@ -8,6 +8,19 @@ This file is the *only* narrative record of version history; the version
 number itself lives exclusively in `toolbox/+gjToolbox/versionInfo.m` (design decision
 D-10), and `buildtool check` fails if any source file hard-codes one.
 
+## [0.2.1] - 2026-11-08
+
+### Added
+- `gjToolboxBuild.buildMex`: builds the native stepping kernel
+  (`gj_stepper`), loads it and evaluates it once. toolboxInstaller calls it
+  after an install or update. Before this, a git pull or an installer update
+  left the kernel unbuilt, and the native binding refused with
+  `gjToolbox:native:notBuilt` (decision D-236).
+
+### Changed
+- `buildtool mex` now calls `gjToolboxBuild.buildMex`, so both run the same
+  build.
+
 ## [0.2.0] - 2026-11-07
 
 The first release of the integrator itself. 0.1.0 tagged the foundation

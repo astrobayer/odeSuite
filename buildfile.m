@@ -243,47 +243,13 @@ end
 % =========================================================================
 function mexTask(~)
 %Build the native stepping kernel into toolbox/+gjToolbox/private.
-%   THE OUTPUT IS PRIVATE, so only this namespace can reach it and
-%   gjToolbox.nativeStepper is the reachable name. A MEX on the bare path
-%   would be a global symbol called gj_stepper, which is the one thing a
-%   namespaced toolbox exists to avoid.
+%   THE BUILD LIVES IN gjToolboxBuild.buildMex, not here (D-236).
+%   toolboxInstaller has to build the kernel after an install or update and
+%   can only call a function inside the repository, which a buildfile local
+%   function is not. One definition, two callers: this task and the
+%   installer cannot drift apart.
 iAddPaths();
-root = gjToolboxBuild.repoRoot();
-src = fullfile(root, 'csrc');
-outDir = fullfile(root, 'toolbox', '+gjToolbox', 'private');
-if ~isfolder(outDir)
-    mkdir(outDir);
-end
-
-% THE NUMERICAL TRANSLATION UNITS ARE COMPILED IN, not linked from a
-% library. There is no build system here to keep a library in step, and a
-% stale object file that still links is the failure this avoids.
-sources = {fullfile(src, 'gj_stepper_mex.c'), ...
-    fullfile(src, 'gj_step.c'), fullfile(src, 'gj_arc.c')};
-
-% BEFORE the build, not after: a loaded MEX is locked on Windows and the
-% compiler's failure to overwrite it reads as a linker error about a file
-% permission, which is a long way from "it is already open".
-clear gj_stepper
-
-mex(sources{:}, ['-I' src], '-outdir', outDir, '-output', 'gj_stepper');
-fprintf('  ok    built %s\n', fullfile(outDir, ['gj_stepper.' mexext]));
-
-% A COMPILE IS NOT A LOAD, AND A LOAD IS NOT A CALL. The gateway can build
-% cleanly and still fail to resolve a symbol the first time MATLAB opens it,
-% and it can hand back a perfectly formed entry whose evaluation function was
-% never linked in. So the task asks for the entry, puts it through the SAME
-% rule a force model runs on its own, and then evaluates once.
-entry = gjToolbox.nativeStepper("model");
-gjToolbox.DynamicsSource.checkNativeEntry(entry, 3);
-A = gjToolbox.nativeStepper("accel", entry, 0, [6878e3; 0; 0], [0; 7613; 0]);
-if ~(isequal(size(A), [3 1]) && all(isfinite(A)) && any(A ~= 0))
-    error('gjToolboxBuild:mex:smoke', ...
-        ['The gateway built and loaded, but its own test model returned ' ...
-         '%s where a finite non-zero 3-by-1 acceleration was owed.'], ...
-        gjToolbox.valueSummary(A));
-end
-fprintf('PASS  mex: the gateway builds, loads, answers and evaluates.\n');
+gjToolboxBuild.buildMex();
 end
 
 % =========================================================================

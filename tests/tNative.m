@@ -204,6 +204,28 @@ classdef tNative < matlab.unittest.TestCase
             end
             tc.verifyWarningFree(@() gjToolbox.nativeStepper("require"));
         end
+
+        function tTheBuildIsOneFunctionAnInstallerCanCall(tc)
+            % [UNIT] toolboxInstaller builds the kernel after an install or
+            %   update by calling a function it finds INSIDE the repository
+            %   with no arguments (D-236), and "buildtool mex" must run the
+            %   same one, or the two builds drift. Nothing is compiled here:
+            %   CI's "buildtool mex" step does that before the gate.
+            root = string(gjToolboxBuild.repoRoot());
+            where = string(which('gjToolboxBuild.buildMex'));
+            tc.verifyTrue(startsWith(where, root), sprintf( ...
+                'gjToolboxBuild.buildMex resolves to "%s", not inside %s', ...
+                where, root));
+            tc.verifyEqual(nargin('gjToolboxBuild.buildMex'), 0, ...
+                'the installer calls the build with no arguments');
+            text = fileread(fullfile(root, 'buildfile.m'));
+            task = extractBetween(string(text), "function mexTask(~)", ...
+                "function benchTask(~)");
+            tc.verifyTrue(contains(task, "gjToolboxBuild.buildMex()"), ...
+                'buildfile.m mexTask no longer delegates to gjToolboxBuild.buildMex');
+            tc.verifyFalse(contains(task, "mex(sources"), ...
+                'buildfile.m mexTask compiles on its own again');
+        end
     end
 
     % =====================================================================

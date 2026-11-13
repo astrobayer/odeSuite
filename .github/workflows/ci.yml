@@ -64,6 +64,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      runner:
+        description: "auto | a8 | hosted - narrows the routing, never widens it"
+        required: false
+        default: auto
       dump_doc_html:
         description: >-
           Also print the regenerated reference pages into the job log, as a
@@ -92,6 +96,28 @@ permissions:
   contents: read
 
 jobs:
+  # Where may MATLAB run for this event: A8, a GitHub-hosted runner, or
+  # nowhere? One decision for the whole organisation, in
+  # astrobayer/ci-actions (ci-route; docs/CI_GUIDE.md section 2): members
+  # only, no forks, A8 from a public repository only for the allow-listed
+  # user. This job never fails - a refusal arrives in the MATLAB job as
+  # runner=none and matlab-setup turns that required context red.
+  route:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      runner: ${{ steps.route.outputs.runner }}
+      runs-on: ${{ steps.route.outputs.runs-on }}
+      reason: ${{ steps.route.outputs.reason }}
+    steps:
+      - id: route
+        uses: astrobayer/ci-actions/ci-route@v1.4.0
+        with:
+          policy: ${{ vars.CI_MATLAB_RUNNER }}
+          request: ${{ github.event.inputs.runner }}
+
 
   # ------------------------------------------------------------------
   # STATIC GATES AND THE MIRROR. No MATLAB, so a structural defect fails
@@ -279,7 +305,7 @@ jobs:
   # ------------------------------------------------------------------
   matlab:
     name: MATLAB gate
-    needs: static
+    needs: [static, route]
     # if: always() - AND THE REASON IS NOT TOLERANCE FOR A RED STATIC JOB.
     #
     # The last step of this job regenerates toolbox/doc/html and uploads it.
@@ -297,7 +323,7 @@ jobs:
     # MATLAB provisioning on runs that were going to be red anyway; the
     # alternative cost is a branch nobody can unblock.
     if: always()
-    runs-on: [self-hosted, Windows]
+    runs-on: ${{ fromJSON(needs.route.outputs.runs-on) }}
     timeout-minutes: 20
     env:
       # ONE AUTHORITY for "is this a full run". The gate step and the log
@@ -330,8 +356,15 @@ jobs:
       #
       # timeout-minutes sits here and not in the action: GitHub's
       # composite-action schema rejects the key on a step.
-      - uses: astrobayer/ci-actions/matlab-probe@v1.0.0
-        timeout-minutes: 2
+      # MATLAB on the routed runner: probed on A8, installed by setup-matlab on a
+      # GitHub-hosted runner (public repositories only), or a red step quoting
+      # the routing refusal. Replaces matlab-probe; same immutable-tag rule.
+      - uses: astrobayer/ci-actions/matlab-setup@v1.4.0
+        timeout-minutes: 15
+        with:
+          runner: ${{ needs.route.outputs.runner }}
+          reason: ${{ needs.route.outputs.reason }}
+          products: ${{ vars.CI_MATLAB_PRODUCTS }}
 
       # THE NATIVE KERNEL, BUILT BEFORE THE GATE RUNS AND NOT AFTER.
       #

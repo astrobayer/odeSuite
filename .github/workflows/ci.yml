@@ -59,8 +59,10 @@ name: gates
 # opened a PR for - which Part 5 says should not exist, since the draft PR is
 # what buys the verdict.
 on:
-  push:
-    branches: [main]
+  # No push trigger: main takes changes only through pull requests whose
+  # required checks are strict (the branch contains the latest main), so a
+  # run after the merge would test the same tree again and occupy A8.
+  # Re-run main by hand with workflow_dispatch when needed (2026-11-14).
   pull_request:
   workflow_dispatch:
     inputs:

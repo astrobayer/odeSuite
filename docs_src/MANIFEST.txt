@@ -31,7 +31,7 @@ e6755d870a35  06465-1718995879     357  csrc/gj_conform.c
 b0f60730951b  36589-1517148660     203  csrc/gj_native.h
 f453e5010ba3  57563-0692728366     204  csrc/gj_step.c
 6ae8dbd5930f  12899-1002433281     104  csrc/gj_step.h
-7fe870fd3156  44410-1712934634     702  csrc/gj_stepper_mex.c
+34b00b0006cf  58272-2119031150     704  csrc/gj_stepper_mex.c
 783154ba7b85  46988-1349302262     178  csrc/gj_variational.c
 0c9d29478330  46741-0196679778      43  csrc/gj_variational.h
 b0beb7e5729a  64721-0651199676     878  doc/theory.tex
@@ -67,7 +67,7 @@ a282cd8e6245  20068-0157020831      63  tests/callCounter.m
 c989495177fa  19779-1062315745     128  tests/coverageReport.m
 f90ffed31bcc  46881-0232786218      70  tests/mockDynamicsLog.m
 bd2a871afb83  21404-1149716850     222  tests/mockDynamicsSource.m
-56c049536ebe  14661-1142919292     128  tests/nativeJ2Source.m
+472a5a29bf20  36330-1687803482     153  tests/nativeJ2Source.m
 1dcf36f4f40b  30351-0006986049    1807  tests/run_gjToolbox.m
 0339a1886620  11282-0469310728     306  tests/tAlternatives.m
 a95013be0695  38202-1546777014     430  tests/tBatch.m
@@ -131,7 +131,7 @@ a8e14382ddda  15016-0299728913      75  toolbox/+gjToolbox/Phase.m
 c50cc1ec22ce  24483-2111927411     286  toolbox/+gjToolbox/Plan.m
 f52ed15076bd  37806-1617059598     465  toolbox/+gjToolbox/Rat.m
 d791054a3788  13238-1064385968    1124  toolbox/+gjToolbox/Solution.m
-de7b4c671fd4  60941-1286303246     359  toolbox/+gjToolbox/VariationalSource.m
+edc08b083018  10960-1547867071     362  toolbox/+gjToolbox/VariationalSource.m
 e698076b08dd  25494-2070512307     922  toolbox/+gjToolbox/altIrkGauss.m
 5f97e4c6916f  20760-1754140435     644  toolbox/+gjToolbox/altMcpi.m
 b3a22dc34e0a  50061-1417713465     699  toolbox/+gjToolbox/altRkn1210.m
@@ -198,7 +198,7 @@ b8699690c7c8  47487-1551434645     179  toolbox/doc/html/gjToolbox.Options.html
 c7a9bcf446df  62039-1412712128     115  toolbox/doc/html/gjToolbox.Plan.html
 ab151e0e37c9  52501-1245925121     111  toolbox/doc/html/gjToolbox.Rat.html
 2c0ef5eb2115  07292-1682159198     260  toolbox/doc/html/gjToolbox.Solution.html
-29e233afb8d2  61205-1779135192     129  toolbox/doc/html/gjToolbox.VariationalSource.html
+8344d6085d98  11017-1890768018     132  toolbox/doc/html/gjToolbox.VariationalSource.html
 b722aafb35f6  56840-0112432345     324  toolbox/doc/html/gjToolbox.altIrkGauss.html
 ff47d0e0f9bc  57059-0357751122     196  toolbox/doc/html/gjToolbox.altMcpi.html
 23716f175efd  48595-1653541942     222  toolbox/doc/html/gjToolbox.altRkn1210.html

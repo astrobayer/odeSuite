@@ -684,10 +684,12 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
     }
     if (strcmp(command, "varActive") == 0) {
         do_var_active(nrhs, prhs);
+        plhs[0] = mxCreateDoubleMatrix(0, 0, mxREAL);   /* nativeStepper asks for one */
         return;
     }
     if (strcmp(command, "varFree") == 0) {
         do_var_free(nrhs, prhs);
+        plhs[0] = mxCreateDoubleMatrix(0, 0, mxREAL);   /* nativeStepper asks for one */
         return;
     }
     if (strcmp(command, "varCount") == 0) {

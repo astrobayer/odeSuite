@@ -85,6 +85,9 @@ classdef VariationalSource < gjToolbox.DynamicsSource
 %                                       parameter a carried column must be
 %                                       forced by. Gp is full width over
 %                                       every declared parameter.
+%     gjToolbox:variational:nativeGradient  The inner dynamics is bound
+%                                       natively and its source published no
+%                                       NativeGradient at prepare (D-238).
 %
 %   ALGORITHM
 %     Column 1 is a(t, r, v). Every state-transition column j obeys

@@ -8,6 +8,17 @@ This file is the *only* narrative record of version history; the version
 number itself lives exclusively in `toolbox/+gjToolbox/versionInfo.m` (design decision
 D-10), and `buildtool check` fails if any source file hard-codes one.
 
+## [0.3.0] - 2026-11-18
+
+### Added
+- `gjToolbox.Dynamics` takes `ProbeState`, the state `[r; v]` the
+  prepare-time gradient check probes. The default (empty) keeps the
+  built-in probe. A force model defined only near its orbit, such as a
+  drag model with a bracketed density scale, can now be checked at a state
+  it serves instead of failing with `gradientMismatch` at 990 km
+  (decision D-237). A wrong-sized state is refused with
+  `gjToolbox:dynamics:probeState`.
+
 ## [0.2.1] - 2026-11-08
 
 ### Added

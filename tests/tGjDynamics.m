@@ -213,6 +213,42 @@ classdef tGjDynamics < matlab.unittest.TestCase
             end
         end
 
+        function tProbeStateValidatesWhereTheSourceIsDefined(tc)
+            % [CONTRACT] D-237: the gradient check probes the caller's
+            %   state. A source that refuses beyond 7.0e6 m (as a drag
+            %   model refuses outside its density bracket) fails the
+            %   built-in probe at 7.37e6 m and passes at a state it serves.
+            mu = 3.986004418e14;
+            accel = @(t, R, V) iBounded(mu, R);
+            honest = @(t, r, v) deal(iTwoBodyGr(mu, iInside(r)), ...
+                zeros(numel(r)));
+            src = gjToolbox.FunctionHandleSource(accel, ...
+                Vectorized = "on", Gradient = honest);
+            tc.verifyError(@() iPrepared(src), ...
+                'gjToolbox:dynamics:gradientMismatch');
+            x0 = [6.8e6; 1.0e5; -2.0e5; 100; 7.5e3; -50];
+            dyn = gjToolbox.Dynamics(src, ProbeState = x0);
+            tc.verifyEqual(dyn.ProbeState, x0);
+            dyn = dyn.prepare(struct('Span', [0 1], 'StencilSpan', [0 1]));
+            tc.verifyEqual(dyn.GradientProbeEvals, 12);
+            % A wrong gradient is still caught at the caller's state.
+            wrong = @(t, r, v) deal(-iTwoBodyGr(mu, r), zeros(numel(r)));
+            bad = gjToolbox.FunctionHandleSource(accel, ...
+                Vectorized = "on", Gradient = wrong);
+            tc.verifyError(@() iPreparedAt(bad, x0), ...
+                'gjToolbox:dynamics:gradientMismatch');
+        end
+
+        function tProbeStateOfTheWrongSizeIsRefused(tc)
+            % [CONTRACT] D-237: ProbeState is [r; v], 2n x 1; anything
+            %   else is refused at construction, not at the first prepare.
+            src = gjToolbox.FunctionHandleSource(@(t, R, V) -R, ...
+                Vectorized = "on");
+            tc.verifyError(@() gjToolbox.Dynamics(src, ...
+                ProbeState = [1; 2; 3]), 'gjToolbox:dynamics:probeState');
+            tc.verifyEmpty(gjToolbox.Dynamics(src).ProbeState);
+        end
+
         function tEagerGradientValidationCatchesATranspose(tc)
             % [CONTRACT] Same, for a transposed block.
             %   A transpose needs an ASYMMETRIC gradient to be visible, and
@@ -790,6 +826,30 @@ entry = struct( ...
     'EntryPtr', uint64(140737488355328), ...
     'StateSize', 3, ...
     'MaxColumns', 16);
+end
+
+% =========================================================================
+function dyn = iPreparedAt(src, x0)
+%IPREPAREDAT iPrepared, with the gradient check probing x0 (D-237).
+dyn = gjToolbox.Dynamics(src, ProbeState = x0);
+dyn = dyn.prepare(struct('Span', [0 1], 'StencilSpan', [0 1]));
+end
+
+% =========================================================================
+function r = iInside(r)
+%IINSIDE Refuse a position beyond 7.0e6 m, as a bracketed model does.
+if norm(r) > 7.0e6
+    error('test:bounded:outside', 'outside the served radius');
+end
+end
+
+% =========================================================================
+function A = iBounded(mu, R)
+%IBOUNDED Two-body that refuses beyond 7.0e6 m, as a bracketed model does.
+if any(vecnorm(R) > 7.0e6)
+    error('test:bounded:outside', 'outside the served radius');
+end
+A = -mu .* R ./ vecnorm(R) .^ 3;
 end
 
 % =========================================================================

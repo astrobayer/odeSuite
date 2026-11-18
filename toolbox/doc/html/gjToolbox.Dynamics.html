@@ -117,6 +117,11 @@
                                    block that is honestly smaller than
                                    its own difference quotient's noise
                                    is not failed for it. See ALGORITHM.
+    ProbeState    double  [2n x 1] The state [r; v] the gradient check
+                                   probes at t = 0, or empty for the
+                                   built-in asymmetric probe. Set it for
+                                   a source that is defined only near
+                                   its orbit (D-237).
     GradientProbeEvals double [1x1] What that check cost, in force
                                    evaluations: 4n, once, at prepare
                                    time. It is NOT on the Budget, which
@@ -136,6 +141,8 @@
                   made);
                   ValidateGradient logical (default true);
                   GradientTolerance double (default 1e-6, relative);
+                  ProbeState double [2n x 1] (default [], the built-in
+                  probe) - the state the gradient check probes;
                   FiniteDifferenceFallback logical (default true) - set
                   false to get NO gradient rather than a 1e-8 substitute;
                   CountMode ("columns" | "single" | "none", default
@@ -220,6 +227,7 @@
                                         with central differences of the
                                         supplied acceleration beyond
                                         GradientTolerance.
+    gjToolbox:dynamics:probeState       ProbeState is not 2n x 1.
     gjToolbox:dynamics:notPrepared      Raised by the source; or by a
                                         "native" dynamics asked to
                                         evaluate before prepare() has

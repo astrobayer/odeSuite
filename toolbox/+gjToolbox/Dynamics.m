@@ -106,6 +106,11 @@ classdef Dynamics
 %                                    block that is honestly smaller than
 %                                    its own difference quotient's noise
 %                                    is not failed for it. See ALGORITHM.
+%     ProbeState    double  [2n x 1] The state [r; v] the gradient check
+%                                    probes at t = 0, or empty for the
+%                                    built-in asymmetric probe. Set it for
+%                                    a source that is defined only near
+%                                    its orbit (D-237).
 %     GradientProbeEvals double [1x1] What that check cost, in force
 %                                    evaluations: 4n, once, at prepare
 %                                    time. It is NOT on the Budget, which
@@ -125,6 +130,8 @@ classdef Dynamics
 %                   made);
 %                   ValidateGradient logical (default true);
 %                   GradientTolerance double (default 1e-6, relative);
+%                   ProbeState double [2n x 1] (default [], the built-in
+%                   probe) - the state the gradient check probes;
 %                   FiniteDifferenceFallback logical (default true) - set
 %                   false to get NO gradient rather than a 1e-8 substitute;
 %                   CountMode ("columns" | "single" | "none", default
@@ -209,6 +216,7 @@ classdef Dynamics
 %                                         with central differences of the
 %                                         supplied acceleration beyond
 %                                         GradientTolerance.
+%     gjToolbox:dynamics:probeState       ProbeState is not 2n x 1.
 %     gjToolbox:dynamics:notPrepared      Raised by the source; or by a
 %                                         "native" dynamics asked to
 %                                         evaluate before prepare() has
@@ -287,6 +295,9 @@ classdef Dynamics
         Phase (1, 1) double = 2
         ValidateGradient (1, 1) logical = true
         GradientTolerance (1, 1) double = 1e-6
+        % The state [r; v] the prepare-time gradient check probes, 2n x 1,
+        % or empty for the built-in asymmetric probe (decision D-237).
+        ProbeState double = []
         % What the prepare-time gradient probe cost, in force evaluations.
         % It is deliberately NOT on the Budget (decision D-55) and just as
         % deliberately not invisible: a cost that is excluded from a number
@@ -314,6 +325,7 @@ classdef Dynamics
                 opt.GradientTolerance (1, 1) double ...
                     {mustBePositive, mustBeFinite} = 1e-6
                 opt.FiniteDifferenceFallback (1, 1) logical = true
+                opt.ProbeState double {mustBeFinite} = []
                 opt.CountMode (1, 1) string {mustBeMember(opt.CountMode, ...
                     ["columns", "single", "none"])} = "columns"
                 opt.Phase = gjToolbox.Phase.Predictor
@@ -347,6 +359,15 @@ classdef Dynamics
             obj = obj.resolveGradient(opt.FiniteDifferenceFallback);
             obj.ValidateGradient = opt.ValidateGradient;
             obj.GradientTolerance = opt.GradientTolerance;
+            if ~isempty(opt.ProbeState) && ...
+                    numel(opt.ProbeState) ~= 2 * obj.StateSize
+                error('gjToolbox:dynamics:probeState', ...
+                    ['ProbeState must be the state [r; v], %d x 1 for ' ...
+                     'this %d-dimensional source; got %d element(s).'], ...
+                    2 * obj.StateSize, obj.StateSize, ...
+                    numel(opt.ProbeState));
+            end
+            obj.ProbeState = reshape(opt.ProbeState, [], 1);
         end
 
         function obj = prepare(obj, context)
@@ -714,15 +735,23 @@ classdef Dynamics
             % A probe state with no symmetry and no zeros: a wrong sign or a
             % transposed block survives r = [1;1;1] and does not survive
             % this.
-            r = 1e6 * [6.878; 1.234; -2.345];
-            v = 1e3 * [0.517; 7.216; -1.083];
-            r = r(1:min(n, 3));
-            v = v(1:min(n, 3));
-            if n > 3
-                r(n) = 0;
-                v(n) = 0;
-                r(4:n) = 1e5 * (1:(n - 3)).';
-                v(4:n) = 1e2 * (1:(n - 3)).';
+            % A CALLER'S PROBE STATE where the source serves only part of
+            % space - a drag model refuses 990 km - so the check runs at a
+            % state the model is defined at (decision D-237).
+            if ~isempty(obj.ProbeState)
+                r = obj.ProbeState(1:n);
+                v = obj.ProbeState(n + 1:2 * n);
+            else
+                r = 1e6 * [6.878; 1.234; -2.345];
+                v = 1e3 * [0.517; 7.216; -1.083];
+                r = r(1:min(n, 3));
+                v = v(1:min(n, 3));
+                if n > 3
+                    r(n) = 0;
+                    v(n) = 0;
+                    r(4:n) = 1e5 * (1:(n - 3)).';
+                    v(4:n) = 1e2 * (1:(n - 3)).';
+                end
             end
             try
                 [Gr, Gv] = obj.Source.gradient(0, r, v);

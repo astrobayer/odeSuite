@@ -965,9 +965,15 @@ if isa(src, 'gjToolbox.EnckeSource')
         'evaluation, and the conic is re-osculated through a per-step hook ' ...
         'the C arc does not have'];
 elseif isa(src, 'gjToolbox.VariationalSource')
+    % A NATIVE INNER MODEL WITH A NATIVE GRADIENT IS THE EXCEPTION (D-238):
+    % csrc/gj_variational.h forms the columns in C from its entry and its
+    % NativeGradient, so there is something the C arc can step.
+    if src.Inner.Binding == "native" && src.Inner.Source.declaresNativeGradient()
+        return
+    end
     why = ['advances the transition and sensitivity columns with the ' ...
-        'gradient, in MATLAB, and csrc/gj_native.h has no place for a ' ...
-        'gradient'];
+        'gradient, in MATLAB, unless its inner dynamics is bound natively ' ...
+        'and declares a NativeGradient (D-238)'];
 else
     return
 end

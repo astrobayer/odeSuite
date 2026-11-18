@@ -194,6 +194,11 @@
                                     source gets for free. Only the
                                     source knows which it is, which is
                                     why the integrator refuses to guess.
+    NativeGradient struct  [1 x 1] | []  The partials of a compiled model,
+                                    beside NativeEntry: .AbiVersion,
+                                    .GradientPtr (uint64 address of a
+                                    gj_native_gradient), .StateSize,
+                                    .Parameters (D-238).
     NativeEntry    struct  [1 x 1] | []  A COMPILED force model's entry
                                     point, for the native stepping kernel
                                     of decision D-74. Empty - the default
@@ -270,6 +275,10 @@
                   parameters. INPUTS none. OUTPUT spec struct [1x1].
     checkSpec     (Static) Validate a ParameterSpec. INPUT spec struct
                   [1x1]. OUTPUT none; errors on a malformed spec.
+    checkNativeGradient (Static) Validate a NativeGradient (D-238).
+                  INPUTS g struct [1x1]; n double [1x1] (optional).
+    declaresNativeGradient  OUTPUT tf: will prepare() publish a
+                  NativeGradient? false in the base class (D-238).
     checkNativeEntry  (Static) Validate a NativeEntry. INPUTS entry
                   struct [1x1]; n double [1x1] the state size the run
                   needs (optional). OUTPUT none; errors on a malformed
@@ -285,6 +294,8 @@
                                     fields, a version skew, an EntryPtr
                                     that is not a nonzero uint64, or a
                                     StateSize the run cannot use.
+    gjToolbox:dynamics:nativeGradient  A NativeGradient is malformed, in
+                                    the same ways (D-238).
     gjToolbox:dynamics:notPrepared      accel() was called on a source
                                         that prepare() has not seen.
     gjToolbox:dynamics:noGradient       gradient() was called on a source

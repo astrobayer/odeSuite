@@ -187,8 +187,17 @@ report = raw.Report;
 % ---- 2. charged BEFORE anything is raised --------------------------------
 refused = ~strcmp(report.Status, 'ok');
 attempted = report.StepsDone + double(refused);
-dyn.charge(gjToolbox.Phase.Predictor, attempted, m);
-dyn.charge(gjToolbox.Phase.Corrector, report.Evals - attempted, m);
+% A VARIATIONAL RUN IS CHARGED AS ITS MATLAB TWIN CHARGES IT (D-238): the
+% wrapper counts nothing (CountMode "none") and its inner dynamics one column
+% per evaluation, the trajectory whose gradient forms the rest.
+payer = dyn;
+mPaid = m;
+if isa(dyn.Source, 'gjToolbox.VariationalSource')
+    payer = dyn.Source.Inner;
+    mPaid = 1;
+end
+payer.charge(gjToolbox.Phase.Predictor, attempted, mPaid);
+payer.charge(gjToolbox.Phase.Corrector, report.Evals - attempted, mPaid);
 if refused
     error('gjToolbox:native:accel', ...
         ['The native model refused the evaluation at t = %.17g, node %d, ' ...

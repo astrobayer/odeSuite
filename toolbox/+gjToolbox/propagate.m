@@ -179,6 +179,9 @@ if opts.Variational ~= "none"
         ActiveParameters = map.ParameterId, ...
         Windows = iWindows(plan, map));
     dyn = dyn.prepare(struct('Span', tspan, 'StencilSpan', tspan));
+    % THE WRAPPER'S OWN TEARDOWN (D-238): the closer above holds the inner
+    % dynamics, and a native wrapper also owns an adapter (gj_variational.h).
+    vcloser = onCleanup(@() dyn.release());                       %#ok<NASGU>
     % WHICH PARAMETER EACH CARRIED COLUMN SERVES, for the first segment. It
     % is re-set at every boundary a window edge falls on (decision D-187).
     if ~isempty(map.Parameter)

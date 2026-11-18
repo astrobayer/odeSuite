@@ -83,7 +83,7 @@ static void seed(gj_state *st, int n, int m, int M, double h)
     int i;
     st->n = n; st->m = m; st->M = M; st->h = h;
     st->t0 = 0.0; st->node = 0; st->slot = 0; st->evals = 0;
-    for (i = 0; i < GJ_MAX_M * 3 * 16; ++i) {
+    for (i = 0; i < GJ_MAX_M * GJ_MAX_NM; ++i) {
         st->Aw[i] = 0.0;
     }
     for (i = 0; i < 3 * 16; ++i) {

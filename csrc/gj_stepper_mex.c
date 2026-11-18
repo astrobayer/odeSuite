@@ -53,6 +53,7 @@
 #include "gj_model.h"
 #include "gj_native.h"
 #include "gj_step.h"
+#include "gj_variational.h"
 
 #include <math.h>
 #include <stdint.h>   /* uintptr_t; mex.h promises uint64_T, not this */
@@ -99,6 +100,11 @@ static int windowed_j2(double t, const double *R, const double *V, double *A,
 
 static gj_native_entry g_windowed = {
     GJ_NATIVE_ABI_VERSION, 3, GJ_MAX_M, windowed_j2, &g_window
+};
+
+/* The J2 fixture's partials (D-238): what 'modelGradient' publishes. */
+static gj_native_gradient g_model_gradient = {
+    GJ_NATIVE_GRADIENT_ABI_VERSION, 3, 0, gj_model_j2_gradient, NULL
 };
 
 /* -------------------------------------------------------------- marshalling */
@@ -162,9 +168,9 @@ static void load_state(const mxArray *s, const mxArray *c, gj_state *st)
             "(M at most %d).", st->n, st->m, st->M, GJ_MAX_M);
     }
     nm = st->n * st->m;
-    if (nm > 3 * 16) {
+    if (nm > GJ_MAX_NM) {
         mexErrMsgIdAndTxt("gjToolbox:native:shape",
-            "n * m is %d and the kernel's buffers hold %d.", nm, 3 * 16);
+            "n * m is %d and the kernel's buffers hold %d.", nm, GJ_MAX_NM);
     }
     if (st->slot < 0 || st->slot >= st->M) {
         mexErrMsgIdAndTxt("gjToolbox:native:shape",
@@ -388,6 +394,181 @@ static void do_run(int nlhs, mxArray *plhs[], int nrhs,
     plhs[0] = out;
 }
 
+/* ------------------------------------------------------------- variational */
+/* THE VARIATIONAL ADAPTERS (D-238), held in a registry so a handle this gateway did not issue
+ * is refused rather than dereferenced, and freed when the MEX file is cleared. */
+#define GJ_MAX_ADAPTERS 64
+static gj_variational *g_adapters[GJ_MAX_ADAPTERS];
+static int g_adaptersRegistered = 0;
+
+static void free_adapters(void)
+{
+    int k;
+    for (k = 0; k < GJ_MAX_ADAPTERS; ++k) {
+        gj_variational_destroy(g_adapters[k]);
+        g_adapters[k] = NULL;
+    }
+}
+
+static gj_variational *adapter_from(const mxArray *h)
+{
+    uint64_T v;
+    int k;
+    if (mxGetClassID(h) != mxUINT64_CLASS || mxGetNumberOfElements(h) != 1) {
+        mexErrMsgIdAndTxt("gjToolbox:native:adapter",
+            "An adapter handle is the uint64 'varCreate' returned.");
+    }
+    v = *(const uint64_T *)mxGetData(h);
+    for (k = 0; k < GJ_MAX_ADAPTERS; ++k) {
+        if (g_adapters[k] && (uint64_T)(uintptr_t)g_adapters[k] == v) {
+            return g_adapters[k];
+        }
+    }
+    mexErrMsgIdAndTxt("gjToolbox:native:adapter",
+        "The handle names no live variational adapter (freed, or from another session).");
+    return NULL;
+}
+
+static int *int_list(const mxArray *a, int *count, int offset, const char *what)
+{
+    int k, n;
+    int *out;
+    const double *d;
+    if (!mxIsDouble(a) || mxIsComplex(a)) {
+        mexErrMsgIdAndTxt("gjToolbox:native:usage", "%s must be a real double vector.", what);
+    }
+    n = (int)mxGetNumberOfElements(a);
+    if (n > GJ_VARIATIONAL_MAX_COLUMNS) {
+        mexErrMsgIdAndTxt("gjToolbox:native:usage", "%s has %d entries, at most %d.", what, n,
+                          GJ_VARIATIONAL_MAX_COLUMNS);
+    }
+    out = (int *)mxMalloc((size_t)(n > 0 ? n : 1) * sizeof(int));
+    d = (const double *)mxGetData(a);
+    for (k = 0; k < n; ++k) out[k] = (int)d[k] - offset;
+    *count = n;
+    return out;
+}
+
+static void do_var_create(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
+{
+    /* gj_stepper('varCreate', entry, gradient, columns, phiR, phiV, param, paramId, windows):
+     * column numbers 1-based as VariationalSource's ColumnMap; windows nParam x 2. */
+    const gj_native_entry *inner;
+    const gj_native_gradient *grad;
+    const mxArray *g, *gp;
+    int columns, nR, nV, nP, nId, k, n;
+    int *phiR, *phiV, *param, *pid;
+    double *wFrom, *wTo;
+    const double *w;
+    gj_variational *v;
+    char err[200];
+    const char *fields[] = {"Handle", "Entry"};
+    const char *entryFields[] = {"AbiVersion", "EntryPtr", "StateSize", "MaxColumns"};
+    mxArray *out, *e, *p;
+    (void)nlhs;
+    if (nrhs != 9) {
+        mexErrMsgIdAndTxt("gjToolbox:native:usage",
+            "gj_stepper('varCreate', entry, gradient, columns, phiR, phiV, param, paramId, "
+            "windows) takes nine arguments; got %d.", nrhs);
+    }
+    columns = (int)mxGetScalar(prhs[3]);
+    n = (int)field_scalar(prhs[1], "StateSize");
+    inner = load_entry(prhs[1], n, 1);
+    g = prhs[2];
+    if (!mxIsStruct(g) || mxGetNumberOfElements(g) != 1) {
+        mexErrMsgIdAndTxt("gjToolbox:native:gradient", "The gradient must be a 1-by-1 struct.");
+    }
+    if ((int)field_scalar(g, "AbiVersion") != GJ_NATIVE_GRADIENT_ABI_VERSION) {
+        mexErrMsgIdAndTxt("gjToolbox:native:gradient",
+            "The gradient declares version %d and this stepper was built against %d.",
+            (int)field_scalar(g, "AbiVersion"), GJ_NATIVE_GRADIENT_ABI_VERSION);
+    }
+    gp = mxGetField(g, 0, "GradientPtr");
+    if (gp == NULL || mxGetClassID(gp) != mxUINT64_CLASS || mxGetNumberOfElements(gp) != 1) {
+        mexErrMsgIdAndTxt("gjToolbox:native:gradient", "GradientPtr must be a uint64 scalar.");
+    }
+    grad = (const gj_native_gradient *)(uintptr_t)(*(const uint64_T *)mxGetData(gp));
+    if (gj_native_gradient_check(grad, n) != GJ_NATIVE_OK) {
+        mexErrMsgIdAndTxt("gjToolbox:native:gradient",
+            "The gradient is not usable for n = %d: %s.", n,
+            gj_native_status(gj_native_gradient_check(grad, n)));
+    }
+    phiR = int_list(prhs[4], &nR, 1, "phiR");
+    phiV = int_list(prhs[5], &nV, 1, "phiV");
+    param = int_list(prhs[6], &nP, 1, "param");
+    pid = int_list(prhs[7], &nId, 0, "paramId");
+    if (nId != nP || (int)mxGetM(prhs[8]) != nP || (nP > 0 && mxGetN(prhs[8]) != 2)) {
+        mexErrMsgIdAndTxt("gjToolbox:native:usage",
+            "paramId and the windows (nParam x 2) must pair with param.");
+    }
+    wFrom = (double *)mxMalloc((size_t)(nP > 0 ? nP : 1) * sizeof(double));
+    wTo = (double *)mxMalloc((size_t)(nP > 0 ? nP : 1) * sizeof(double));
+    w = (const double *)mxGetData(prhs[8]);
+    for (k = 0; k < nP; ++k) { wFrom[k] = w[k]; wTo[k] = w[nP + k]; }
+    v = gj_variational_create(inner, grad, n, columns, phiR, nR, phiV, nV, param, pid, nP,
+                              wFrom, wTo, err, sizeof(err));
+    mxFree(phiR); mxFree(phiV); mxFree(param); mxFree(pid); mxFree(wFrom); mxFree(wTo);
+    if (v == NULL) {
+        mexErrMsgIdAndTxt("gjToolbox:native:adapter", "The variational adapter: %s.", err);
+    }
+    for (k = 0; k < GJ_MAX_ADAPTERS && g_adapters[k]; ++k) {}
+    if (k == GJ_MAX_ADAPTERS) {
+        gj_variational_destroy(v);
+        mexErrMsgIdAndTxt("gjToolbox:native:adapter", "%d adapters are live.", GJ_MAX_ADAPTERS);
+    }
+    g_adapters[k] = v;
+    if (!g_adaptersRegistered) {
+        mexAtExit(free_adapters);
+        g_adaptersRegistered = 1;
+    }
+    e = mxCreateStructMatrix(1, 1, 4, entryFields);
+    p = mxCreateNumericMatrix(1, 1, mxUINT64_CLASS, mxREAL);
+    *(uint64_T *)mxGetData(p) = (uint64_T)(uintptr_t)gj_variational_entry(v);
+    mxSetField(e, 0, "AbiVersion", mxCreateDoubleScalar((double)GJ_NATIVE_ABI_VERSION));
+    mxSetField(e, 0, "EntryPtr", p);
+    mxSetField(e, 0, "StateSize", mxCreateDoubleScalar((double)n));
+    mxSetField(e, 0, "MaxColumns", mxCreateDoubleScalar((double)columns));
+    out = mxCreateStructMatrix(1, 1, 2, fields);
+    p = mxCreateNumericMatrix(1, 1, mxUINT64_CLASS, mxREAL);
+    *(uint64_T *)mxGetData(p) = (uint64_T)(uintptr_t)v;
+    mxSetField(out, 0, "Handle", p);
+    mxSetField(out, 0, "Entry", e);
+    plhs[0] = out;
+}
+
+static void do_var_active(int nrhs, const mxArray *prhs[])
+{
+    gj_variational *v;
+    int n, *a;
+    if (nrhs != 3) {
+        mexErrMsgIdAndTxt("gjToolbox:native:usage", "gj_stepper('varActive', h, active).");
+    }
+    v = adapter_from(prhs[1]);
+    a = int_list(prhs[2], &n, 0, "active");
+    if (gj_variational_set_active(v, a, n) != GJ_NATIVE_OK) {
+        mxFree(a);
+        mexErrMsgIdAndTxt("gjToolbox:native:adapter",
+            "active must hold one declared parameter (0 = none) per carried column.");
+    }
+    mxFree(a);
+}
+
+static void do_var_free(int nrhs, const mxArray *prhs[])
+{
+    gj_variational *v;
+    int k;
+    if (nrhs != 2) {
+        mexErrMsgIdAndTxt("gjToolbox:native:usage", "gj_stepper('varFree', h).");
+    }
+    v = adapter_from(prhs[1]);
+    for (k = 0; k < GJ_MAX_ADAPTERS; ++k) {
+        if (g_adapters[k] == v) {
+            gj_variational_destroy(v);
+            g_adapters[k] = NULL;
+        }
+    }
+}
+
 void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 {
     char command[16];
@@ -450,7 +631,72 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         do_run(nlhs, plhs, nrhs, prhs);
         return;
     }
+    if (strcmp(command, "modelGradient") == 0) {
+        /* The J2 fixture's NativeGradient struct, the four fields checkNativeGradient
+         * demands, every value read back out of the C struct. */
+        const char *gf[] = {"AbiVersion", "GradientPtr", "StateSize", "Parameters"};
+        mxArray *g = mxCreateStructMatrix(1, 1, 4, gf), *p;
+        p = mxCreateNumericMatrix(1, 1, mxUINT64_CLASS, mxREAL);
+        *(uint64_T *)mxGetData(p) = (uint64_T)(uintptr_t)&g_model_gradient;
+        mxSetField(g, 0, "AbiVersion",
+                   mxCreateDoubleScalar((double)g_model_gradient.abi_version));
+        mxSetField(g, 0, "GradientPtr", p);
+        mxSetField(g, 0, "StateSize", mxCreateDoubleScalar((double)g_model_gradient.n));
+        mxSetField(g, 0, "Parameters", mxCreateDoubleScalar((double)g_model_gradient.p));
+        plhs[0] = g;
+        return;
+    }
+    if (strcmp(command, "gradient") == 0) {
+        /* gj_stepper('gradient', g, t, r, v): one call of a NativeGradient, for the
+         * source's MATLAB gradient() and the tests. */
+        const mxArray *gp;
+        const gj_native_gradient *g;
+        int status, np;
+        if (nrhs != 5) {
+            mexErrMsgIdAndTxt("gjToolbox:native:usage",
+                "gj_stepper('gradient', g, t, r, v) takes five arguments.");
+        }
+        gp = mxGetField(prhs[1], 0, "GradientPtr");
+        if (gp == NULL || mxGetClassID(gp) != mxUINT64_CLASS) {
+            mexErrMsgIdAndTxt("gjToolbox:native:gradient", "GradientPtr must be a uint64.");
+        }
+        g = (const gj_native_gradient *)(uintptr_t)(*(const uint64_T *)mxGetData(gp));
+        if (gj_native_gradient_check(g, (int)mxGetNumberOfElements(prhs[3])) != GJ_NATIVE_OK) {
+            mexErrMsgIdAndTxt("gjToolbox:native:gradient", "The gradient is not usable.");
+        }
+        np = g->p;
+        plhs[0] = mxCreateDoubleMatrix((mwSize)g->n, (mwSize)g->n, mxREAL);
+        plhs[1] = mxCreateDoubleMatrix((mwSize)g->n, (mwSize)g->n, mxREAL);
+        plhs[2] = mxCreateDoubleMatrix((mwSize)g->n, (mwSize)np, mxREAL);
+        status = g->gradient(mxGetScalar(prhs[2]), (const double *)mxGetData(prhs[3]),
+                             (const double *)mxGetData(prhs[4]),
+                             (double *)mxGetData(plhs[0]), (double *)mxGetData(plhs[1]),
+                             (double *)mxGetData(plhs[2]), np, g->user);
+        if (status != GJ_NATIVE_OK) {
+            mexErrMsgIdAndTxt("gjToolbox:native:accel", "The gradient refused (%s).",
+                              gj_native_status(status));
+        }
+        return;
+    }
+    if (strcmp(command, "varCreate") == 0) {
+        do_var_create(nlhs, plhs, nrhs, prhs);
+        return;
+    }
+    if (strcmp(command, "varActive") == 0) {
+        do_var_active(nrhs, prhs);
+        return;
+    }
+    if (strcmp(command, "varFree") == 0) {
+        do_var_free(nrhs, prhs);
+        return;
+    }
+    if (strcmp(command, "varCount") == 0) {
+        int k, c = 0;
+        for (k = 0; k < GJ_MAX_ADAPTERS; ++k) c += g_adapters[k] != NULL;
+        plhs[0] = mxCreateDoubleScalar((double)c);
+        return;
+    }
     mexErrMsgIdAndTxt("gjToolbox:native:usage",
-        "Unknown command '%s'; this gateway knows 'model', 'accel' and "
-        "'run'.", command);
+        "Unknown command '%s'; this gateway knows 'model', 'accel', 'run', "
+        "'varCreate', 'varActive', 'varFree' and 'varCount'.", command);
 }

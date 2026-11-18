@@ -52,12 +52,12 @@ int gj_step(gj_state *st, gj_accel_fn accel, void *user, int iters)
     /* Zeroed because the compiler cannot prove nm covers them, and a
      * maybe-uninitialized warning that is a false positive is still a
      * warning the next reader has to re-derive. */
-    double Rp[3 * 16] = {0}, Vp[3 * 16] = {0}, A1[3 * 16] = {0};
-    double sHalfVal[3 * 16] = {0}, SVal[3 * 16] = {0};
-    double sHalfNew[3 * 16] = {0}, sHalfCompNew[3 * 16] = {0};
-    double SNew[3 * 16] = {0}, SCompNew[3 * 16] = {0};
-    double savedOldest[3 * 16] = {0};
-    double Rpred[3 * 16] = {0}, Rlast[3 * 16] = {0};
+    double Rp[GJ_MAX_NM] = {0}, Vp[GJ_MAX_NM] = {0}, A1[GJ_MAX_NM] = {0};
+    double sHalfVal[GJ_MAX_NM] = {0}, SVal[GJ_MAX_NM] = {0};
+    double sHalfNew[GJ_MAX_NM] = {0}, sHalfCompNew[GJ_MAX_NM] = {0};
+    double SNew[GJ_MAX_NM] = {0}, SCompNew[GJ_MAX_NM] = {0};
+    double savedOldest[GJ_MAX_NM] = {0};
+    double Rpred[GJ_MAX_NM] = {0}, Rlast[GJ_MAX_NM] = {0};
     double gap = 0.0, theta = 0.0, prev = 0.0;
     int i, it, charged = 0;
 

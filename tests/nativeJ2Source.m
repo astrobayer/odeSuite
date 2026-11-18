@@ -19,6 +19,7 @@ classdef nativeJ2Source < gjToolbox.DynamicsSource
 %   SYNTAX
 %     src = nativeJ2Source()
 %     src = nativeJ2Source(ServedUntil = tEnd)
+%     src = nativeJ2Source(Gradient = true)    % publishes a NativeGradient (D-238)
 %
 %   PROPERTIES
 %     StateSize      double  [1 x 1]  n, always 3.
@@ -74,14 +75,19 @@ classdef nativeJ2Source < gjToolbox.DynamicsSource
     properties (SetAccess = private)
         Vectorized = true
         ServedUntil = Inf
+        % Publish the fixture's NativeGradient too (D-238): its analytic
+        % partials, csrc/gj_model.h's gj_model_j2_gradient.
+        WithGradient (1, 1) logical = false
     end
 
     methods
         function obj = nativeJ2Source(opt)
             arguments
                 opt.ServedUntil (1, 1) double {mustBeNonNan} = Inf
+                opt.Gradient (1, 1) logical = false
             end
             obj.ServedUntil = opt.ServedUntil;
+            obj.WithGradient = opt.Gradient;
         end
 
         function obj = prepare(obj, context)                      %#ok<INUSD>
@@ -94,6 +100,9 @@ classdef nativeJ2Source < gjToolbox.DynamicsSource
                     obj.ServedUntil);
             else
                 obj.NativeEntry = gjToolbox.nativeStepper("model");
+            end
+            if obj.WithGradient
+                obj.NativeGradient = gjToolbox.nativeStepper("modelGradient");
             end
             obj.ParameterSpec = gjToolbox.DynamicsSource.emptySpec();
             obj.IsPrepared = true;

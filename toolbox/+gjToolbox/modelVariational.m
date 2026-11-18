@@ -166,7 +166,14 @@ end
 
 map = iColumnMap(n, mode, active);
 src = gjToolbox.VariationalSource(dyn, mode, map, windows);
-vdyn = gjToolbox.Dynamics(src, Binding = "vectorized", ...
+% A NATIVE INNER DYNAMICS STAYS NATIVE (D-238): the adapter of
+% csrc/gj_variational.h forms the columns in C from its entry and its
+% NativeGradient, built at prepare; any other binding is integrated in MATLAB.
+binding = "vectorized";
+if dyn.Binding == "native"
+    binding = "native";
+end
+vdyn = gjToolbox.Dynamics(src, Binding = binding, ...
     Budget = dyn.Budget, CountMode = "none", ...
     ValidateGradient = false, FiniteDifferenceFallback = false, ...
     Phase = dyn.Phase);

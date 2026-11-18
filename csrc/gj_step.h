@@ -24,6 +24,11 @@
 
 #define GJ_MAX_M 16 /* order 14 needs M = 15 */
 
+/* THE WIDEST n-BY-m BLOCK THE KERNEL HOLDS: 3 x 64, a 3-D state with 63 carried columns - the
+ * transition matrix (6) and up to 57 sensitivities. It was 3 x 16 until D-238, which a fit with
+ * a full accelerometer scale (1 + 6 + 12 columns) already exceeds. */
+#define GJ_MAX_NM (3 * 64)
+
 /* The force model, exactly as the frozen interface shapes it: an n-by-m
  * block in, an n-by-m block out, column-major as MATLAB stores it.
  *
@@ -50,14 +55,14 @@ typedef struct {
 
     /* The acceleration window as a ring, oldest reachable through slot.
      * n*m doubles per node, column-major, exactly the MATLAB layout. */
-    double Aw[GJ_MAX_M * 3 * 16];
+    double Aw[GJ_MAX_M * GJ_MAX_NM];
     int slot;
 
     /* The two summed accumulators and their Neumaier compensations. */
-    double sHalf[3 * 16], sHalfComp[3 * 16];
-    double S[3 * 16], SComp[3 * 16];
+    double sHalf[GJ_MAX_NM], sHalfComp[GJ_MAX_NM];
+    double S[GJ_MAX_NM], SComp[GJ_MAX_NM];
 
-    double R[3 * 16], V[3 * 16];
+    double R[GJ_MAX_NM], V[GJ_MAX_NM];
 
     /* Coefficient rows, supplied by the caller; this file never derives
      * them. The exact-rational generator is the one authority for those. */

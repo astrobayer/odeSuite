@@ -242,8 +242,10 @@ classdef tGjDynamics < matlab.unittest.TestCase
         function tProbeStateOfTheWrongSizeIsRefused(tc)
             % [CONTRACT] D-237: ProbeState is [r; v], 2n x 1; anything
             %   else is refused at construction, not at the first prepare.
+            %   The source has a gradient, so no fdGradient warning fires.
             src = gjToolbox.FunctionHandleSource(@(t, R, V) -R, ...
-                Vectorized = "on");
+                Vectorized = "on", ...
+                Gradient = @(t, r, v) deal(-eye(3), zeros(3)));
             tc.verifyError(@() gjToolbox.Dynamics(src, ...
                 ProbeState = [1; 2; 3]), 'gjToolbox:dynamics:probeState');
             tc.verifyEmpty(gjToolbox.Dynamics(src).ProbeState);

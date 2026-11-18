@@ -84,7 +84,7 @@ e198a1032990  61851-1389358615     129  tests/tContents.m
 94b268364ebc  17897-1628853328     242  tests/tFixtures.m
 bc0eee557726  52007-0293356742     190  tests/tFrames.m
 d519b245ef0b  65001-1455822553     259  tests/tGjCompare.m
-2bb8afeed4dd  27346-1525565565     866  tests/tGjDynamics.m
+2eff348c0d35  37324-1947866920     868  tests/tGjDynamics.m
 2e05718f108d  38099-0690345648     201  tests/tGjOptions.m
 bd39a1b59982  30966-1137229847     586  tests/tGjPropagate.m
 38ceda6ac6e3  05783-2133051088     222  tests/tGjSelectStep.m

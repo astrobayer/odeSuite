@@ -550,10 +550,10 @@ classdef tNative < matlab.unittest.TestCase
             solN = gjToolbox.propagate(dynN, [0 3600], tNative.R0, tNative.V0, opts);
             solM = gjToolbox.propagate(dynM, [0 3600], tNative.R0, tNative.V0, opts);
             tc.verifyEqual(solN.Plan.Engine, "native");
-            PhiN = solN.stm(3600);
-            PhiM = solM.stm(3600);
+            PhiN = solN.stm(0, 3600);
+            PhiM = solM.stm(0, 3600);
             rel = norm(PhiN - PhiM) / norm(PhiM);
-            dr = norm(solN.Y(:, 1, end) - solM.Y(:, 1, end));
+            dr = norm(solN.R(end, :) - solM.R(end, :));
             fprintf(['  D-238 native Phi vs MATLAB over 3600 s: %.3e ' ...
                 'relative, orbit %.3e m\n'], rel, dr);
             tc.verifyLessThanOrEqual(rel, 1e-12);

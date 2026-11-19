@@ -85,6 +85,9 @@ classdef VariationalSource < gjToolbox.DynamicsSource
 %                                       parameter a carried column must be
 %                                       forced by. Gp is full width over
 %                                       every declared parameter.
+%     gjToolbox:variational:nativeGradient  The inner dynamics is bound
+%                                       natively and its source published no
+%                                       NativeGradient at prepare (D-238).
 %
 %   ALGORITHM
 %     Column 1 is a(t, r, v). Every state-transition column j obeys
@@ -128,6 +131,10 @@ classdef VariationalSource < gjToolbox.DynamicsSource
         ColumnMap
         Windows = zeros(0, 2)
         Active = zeros(1, 0)
+        % The native adapter's handle (csrc/gj_variational.h, D-238), or
+        % empty: built at prepare when the inner dynamics is bound natively,
+        % freed at release.
+        Adapter = []
     end
 
     methods
@@ -172,6 +179,9 @@ classdef VariationalSource < gjToolbox.DynamicsSource
             obj.ParameterSpec = obj.Inner.Source.ParameterSpec;
             obj.Breakpoints = obj.Inner.Source.Breakpoints;
             obj.BreakpointKinds = obj.Inner.Source.BreakpointKinds;
+            if obj.Inner.Binding == "native"
+                obj = obj.nativeAdapter();
+            end
             obj.IsPrepared = true;
         end
 
@@ -260,16 +270,61 @@ classdef VariationalSource < gjToolbox.DynamicsSource
                 active (1, :) double
             end
             obj.Active = active;
+            if ~isempty(obj.Adapter)
+                gjToolbox.nativeStepper("varActive", obj.Adapter, active);
+            end
         end
 
         function obj = release(obj)
-            %RELEASE Tear down the inner dynamics too.
+            %RELEASE Tear down the inner dynamics too, and the native adapter.
+            obj = obj.freeAdapter();
             obj.Inner = obj.Inner.release();
             obj.IsPrepared = false;
         end
     end
 
     methods (Access = private)
+        function obj = nativeAdapter(obj)
+            %NATIVEADAPTER The variational block in C (D-238).
+            src = obj.Inner.Source;
+            g = src.NativeGradient;
+            if isempty(g)
+                error('gjToolbox:variational:nativeGradient', ...
+                    ['The inner dynamics is bound natively and %s published ' ...
+                     'no NativeGradient, so the variational columns cannot ' ...
+                     'be advanced natively. Bind it "auto" to integrate ' ...
+                     'them in MATLAB.'], class(src));
+            end
+            gjToolbox.DynamicsSource.checkNativeGradient(g, obj.StateSize);
+            map = obj.ColumnMap;
+            windows = obj.Windows;
+            if isempty(windows)
+                windows = repmat([-Inf Inf], numel(map.Parameter), 1);
+            end
+            obj = obj.freeAdapter();
+            ad = gjToolbox.nativeStepper("varCreate", src.NativeEntry, g, ...
+                map.Columns, double(map.PhiR), double(map.PhiV), ...
+                double(map.Parameter), double(map.ParameterId), double(windows));
+            obj.Adapter = ad.Handle;
+            obj.NativeEntry = ad.Entry;
+            if ~isempty(obj.Active)
+                gjToolbox.nativeStepper("varActive", obj.Adapter, obj.Active);
+            end
+        end
+
+        function obj = freeAdapter(obj)
+            %FREEADAPTER Free the native adapter, once (release runs under onCleanup).
+            if ~isempty(obj.Adapter)
+                try
+                    gjToolbox.nativeStepper("varFree", obj.Adapter);
+                catch
+                    % already freed by an earlier copy's release
+                end
+                obj.Adapter = [];
+                obj.NativeEntry = [];
+            end
+        end
+
         function tf = isOpen(obj, k, t)
             %ISOPEN Is carried sensitivity column K forced at time T.
             if isempty(obj.Windows)

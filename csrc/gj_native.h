@@ -162,4 +162,42 @@ static inline const char *gj_native_status(int status)
     }
 }
 
+/* THE GRADIENT, AN ADDITION TO VERSION 1 RATHER THAN A VERSION 2 (decision D-238).
+ * A native model that can also give its partials publishes this second struct beside its
+ * entry; one that cannot publishes nothing, and every entry built against version 1 stays
+ * valid unchanged - which is why it is a separate struct with its own version instead of new
+ * fields in gj_native_entry, whose layout a model compiled last month already fixed.
+ * The stepper uses it to advance the variational columns natively (gj_variational.h):
+ *   Gr = da/dr and Gv = da/dv, n-by-n, column-major;
+ *   Gp = da/dp, n-by-p, full width over every declared parameter (odeSuite rule 2);
+ * evaluated at ONE state (r, v), the trajectory column. The same rules as accel: called
+ * non-monotonically and repeatedly at the same t, free of allocation, a status returned. */
+#define GJ_NATIVE_GRADIENT_ABI_VERSION 1
+
+typedef int (*gj_native_gradient_fn)(double t, const double *r, const double *v,
+                                     double *Gr, double *Gv, double *Gp, int p,
+                                     void *user);
+
+typedef struct {
+    int abi_version;                 /* GJ_NATIVE_GRADIENT_ABI_VERSION at the model's build */
+    int n;                           /* state size, as the entry's */
+    int p;                           /* Gp columns, the declared parameters; >= 0 */
+    gj_native_gradient_fn gradient;  /* never NULL */
+    void *user;                      /* the model's prepared context */
+} gj_native_gradient;
+
+static inline int gj_native_gradient_check(const gj_native_gradient *g, int n)
+{
+    if (g == NULL || g->gradient == NULL) {
+        return GJ_NATIVE_EFAIL;
+    }
+    if (g->abi_version != GJ_NATIVE_GRADIENT_ABI_VERSION) {
+        return GJ_NATIVE_EVERSION;
+    }
+    if (g->n < 1 || g->p < 0 || (n != 0 && g->n != n)) {
+        return GJ_NATIVE_ESHAPE;
+    }
+    return GJ_NATIVE_OK;
+}
+
 #endif /* GJ_NATIVE_H */

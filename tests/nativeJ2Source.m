@@ -19,6 +19,7 @@ classdef nativeJ2Source < gjToolbox.DynamicsSource
 %   SYNTAX
 %     src = nativeJ2Source()
 %     src = nativeJ2Source(ServedUntil = tEnd)
+%     src = nativeJ2Source(Gradient = true)    % publishes a NativeGradient (D-238)
 %
 %   PROPERTIES
 %     StateSize      double  [1 x 1]  n, always 3.
@@ -39,7 +40,13 @@ classdef nativeJ2Source < gjToolbox.DynamicsSource
 %                     unread. OUTPUT obj, prepared, with NativeEntry set.
 %     accel           Evaluate the published entry. INPUTS t double [1x1],
 %                     R, V double [3 x m]. OUTPUT A double [3 x m].
-%     hasGradient     false: csrc/gj_native.h has no gradient.
+%     hasGradient     OUTPUT tf: true with Gradient = true, else false.
+%     declaresNativeGradient  OUTPUT tf: as hasGradient (D-238).
+%     gradient        The C model's analytic partials through
+%                     gjToolbox.nativeStepper("gradient"). INPUTS t double
+%                     [1x1], r, v double [3x1]. OUTPUTS Gr, Gv double [3x3],
+%                     Gp double [3x0]. Without Gradient = true the base
+%                     class's refusal.
 %     release         Let go of the entry. OUTPUT obj, unprepared.
 %
 %   ERRORS
@@ -47,7 +54,9 @@ classdef nativeJ2Source < gjToolbox.DynamicsSource
 %                                     raised through gjToolbox.nativeStepper.
 %     gjToolbox:native:accel          accel() past ServedUntil, raised by the
 %                                     gateway.
-%     gjToolbox:dynamics:notPrepared  accel() before prepare().
+%     gjToolbox:dynamics:notPrepared  accel() or gradient() before
+%                                     prepare().
+%     gjToolbox:dynamics:noGradient   gradient() without Gradient = true.
 %
 %   ALGORITHM
 %     None. This is a fixture.
@@ -74,14 +83,19 @@ classdef nativeJ2Source < gjToolbox.DynamicsSource
     properties (SetAccess = private)
         Vectorized = true
         ServedUntil = Inf
+        % Publish the fixture's NativeGradient too (D-238): its analytic
+        % partials, csrc/gj_model.h's gj_model_j2_gradient.
+        WithGradient (1, 1) logical = false
     end
 
     methods
         function obj = nativeJ2Source(opt)
             arguments
                 opt.ServedUntil (1, 1) double {mustBeNonNan} = Inf
+                opt.Gradient (1, 1) logical = false
             end
             obj.ServedUntil = opt.ServedUntil;
+            obj.WithGradient = opt.Gradient;
         end
 
         function obj = prepare(obj, context)                      %#ok<INUSD>
@@ -95,6 +109,9 @@ classdef nativeJ2Source < gjToolbox.DynamicsSource
             else
                 obj.NativeEntry = gjToolbox.nativeStepper("model");
             end
+            if obj.WithGradient
+                obj.NativeGradient = gjToolbox.nativeStepper("modelGradient");
+            end
             obj.ParameterSpec = gjToolbox.DynamicsSource.emptySpec();
             obj.IsPrepared = true;
         end
@@ -104,8 +121,25 @@ classdef nativeJ2Source < gjToolbox.DynamicsSource
             A = gjToolbox.nativeStepper("accel", obj.NativeEntry, t, R, V);
         end
 
-        function tf = hasGradient(~)
-            tf = false;
+        function tf = hasGradient(obj)
+            % With Gradient = true the fixture has the C model's analytic
+            % partials, so a MATLAB-stepped variational run compares
+            % against the native one on the same gradient (D-238).
+            tf = obj.WithGradient;
+        end
+
+        function tf = declaresNativeGradient(obj)
+            tf = obj.WithGradient;
+        end
+
+        function [Gr, Gv, Gp] = gradient(obj, t, r, v)
+            obj.requirePrepared();
+            if ~obj.WithGradient
+                [Gr, Gv, Gp] = gradient@gjToolbox.DynamicsSource(obj, t, r, v);
+                return
+            end
+            [Gr, Gv, Gp] = gjToolbox.nativeStepper("gradient", ...
+                obj.NativeGradient, t, r, v);
         end
 
         function obj = release(obj)

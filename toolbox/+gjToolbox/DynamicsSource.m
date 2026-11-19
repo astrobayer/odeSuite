@@ -183,6 +183,11 @@ classdef (Abstract) DynamicsSource
 %                                     source gets for free. Only the
 %                                     source knows which it is, which is
 %                                     why the integrator refuses to guess.
+%     NativeGradient struct  [1 x 1] | []  The partials of a compiled model,
+%                                     beside NativeEntry: .AbiVersion,
+%                                     .GradientPtr (uint64 address of a
+%                                     gj_native_gradient), .StateSize,
+%                                     .Parameters (D-238).
 %     NativeEntry    struct  [1 x 1] | []  A COMPILED force model's entry
 %                                     point, for the native stepping kernel
 %                                     of decision D-74. Empty - the default
@@ -259,6 +264,10 @@ classdef (Abstract) DynamicsSource
 %                   parameters. INPUTS none. OUTPUT spec struct [1x1].
 %     checkSpec     (Static) Validate a ParameterSpec. INPUT spec struct
 %                   [1x1]. OUTPUT none; errors on a malformed spec.
+%     checkNativeGradient (Static) Validate a NativeGradient (D-238).
+%                   INPUTS g struct [1x1]; n double [1x1] (optional).
+%     declaresNativeGradient  OUTPUT tf: will prepare() publish a
+%                   NativeGradient? false in the base class (D-238).
 %     checkNativeEntry  (Static) Validate a NativeEntry. INPUTS entry
 %                   struct [1x1]; n double [1x1] the state size the run
 %                   needs (optional). OUTPUT none; errors on a malformed
@@ -274,6 +283,8 @@ classdef (Abstract) DynamicsSource
 %                                     fields, a version skew, an EntryPtr
 %                                     that is not a nonzero uint64, or a
 %                                     StateSize the run cannot use.
+%     gjToolbox:dynamics:nativeGradient  A NativeGradient is malformed, in
+%                                     the same ways (D-238).
 %     gjToolbox:dynamics:notPrepared      accel() was called on a source
 %                                         that prepare() has not seen.
 %     gjToolbox:dynamics:noGradient       gradient() was called on a source
@@ -340,6 +351,10 @@ classdef (Abstract) DynamicsSource
         % bumped while this promise was not - produces a stepper that
         % refuses every conforming model (rule R1).
         NativeAbiVersion = 1
+        % The gradient struct's version (csrc/gj_native.h,
+        % GJ_NATIVE_GRADIENT_ABI_VERSION), separate from the entry's so
+        % that adding it changed no existing entry (D-238).
+        NativeGradientAbiVersion = 1
     end
 
     properties (SetAccess = protected)
@@ -350,6 +365,15 @@ classdef (Abstract) DynamicsSource
         % only when the force model itself is compiled, which decision D-74
         % established is the only case where a native stepper pays at all.
         NativeEntry = []
+        % THE NATIVE GRADIENT, or empty (D-238): a compiled model that can
+        % also give its partials publishes, beside its entry, a struct with
+        % EXACTLY .AbiVersion (NativeGradientAbiVersion), .GradientPtr
+        % (uint64, the address of a gj_native_gradient), .StateSize and
+        % .Parameters (the width of its Gp). With it the variational
+        % columns are advanced natively (csrc/gj_variational.h); without it
+        % a variational run on the native binding is refused. Same lifetime
+        % rule as NativeEntry.
+        NativeGradient = []
         % EMPTY IS NOT "restart", IT IS "I DID NOT SAY" (rule R5). The
         % planner reads an empty kind list as every model breakpoint
         % restarting, which is what every source got before this property
@@ -403,6 +427,15 @@ classdef (Abstract) DynamicsSource
 
         function tf = isFused(~)
             %ISFUSED Whether evaluate() is cheaper than two separate calls.
+            tf = false;
+        end
+
+        function tf = declaresNativeGradient(~)
+            %DECLARESNATIVEGRADIENT Whether prepare() will publish a NativeGradient.
+            %   Asked by the planner BEFORE prepare (D-238): a variational
+            %   run on the native binding needs the gradient natively, and
+            %   is refused before anything is spent when the source will
+            %   not publish one. The base class answers false.
             tf = false;
         end
 
@@ -496,6 +529,43 @@ classdef (Abstract) DynamicsSource
                      'stepper writes n-by-m blocks into memory it ' ...
                      'declared, so a disagreement here is an overrun ' ...
                      'rather than a resizing.'], entry.StateSize, n);
+            end
+        end
+
+        function checkNativeGradient(g, n)
+            %CHECKNATIVEGRADIENT Is this a usable NativeGradient (D-238)?
+            %   INPUTS   g struct [1x1]; n double [1x1] the state size
+            %            (optional). OUTPUTS (none). It raises or returns.
+            want = ["AbiVersion", "GradientPtr", "StateSize", "Parameters"];
+            if ~isstruct(g) || ~isscalar(g) || ...
+                    ~isempty(setxor(want, string(fieldnames(g)).'))
+                error('gjToolbox:dynamics:nativeGradient', ...
+                    ['NativeGradient must be a 1-by-1 struct with EXACTLY ' ...
+                     'the fields %s; got %s.'], strjoin(want, ", "), ...
+                    gjToolbox.valueSummary(g));
+            end
+            if ~isequal(g.AbiVersion, ...
+                    gjToolbox.DynamicsSource.NativeGradientAbiVersion)
+                error('gjToolbox:dynamics:nativeGradient', ...
+                    ['NativeGradient.AbiVersion is %s and this toolbox ' ...
+                     'speaks version %d.'], gjToolbox.valueSummary(g.AbiVersion), ...
+                    gjToolbox.DynamicsSource.NativeGradientAbiVersion);
+            end
+            if ~(isa(g.GradientPtr, 'uint64') && isscalar(g.GradientPtr) && ...
+                    g.GradientPtr ~= 0)
+                error('gjToolbox:dynamics:nativeGradient', ...
+                    'NativeGradient.GradientPtr must be a nonzero uint64 scalar.');
+            end
+            iPositiveInteger(g.StateSize, "StateSize");
+            if ~(isnumeric(g.Parameters) && isscalar(g.Parameters) && ...
+                    g.Parameters >= 0 && g.Parameters == fix(g.Parameters))
+                error('gjToolbox:dynamics:nativeGradient', ...
+                    'NativeGradient.Parameters must be a non-negative integer.');
+            end
+            if nargin > 1 && ~isempty(n) && g.StateSize ~= n
+                error('gjToolbox:dynamics:nativeGradient', ...
+                    'NativeGradient.StateSize is %d but the run needs %d.', ...
+                    g.StateSize, n);
             end
         end
 

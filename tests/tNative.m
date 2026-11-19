@@ -530,6 +530,94 @@ classdef tNative < matlab.unittest.TestCase
             end
         end
 
+        function tNativeVariationalEqualsTheMatlabColumns(tc)
+            % [PRECISION] D-238: with a NativeGradient the transition matrix
+            %   is advanced in C (csrc/gj_variational.h) and equals the
+            %   MATLAB variational run of the SAME C model and gradient to a
+            %   stated band: the two differ only in the kernels' summation
+            %   order and the Gr * R products' association.
+            if ~gjToolbox.nativeStepper("available")
+                tc.verifyError(@() tNative.nativeDynamics(), ...
+                    'gjToolbox:native:notBuilt');
+                return
+            end
+            opts = gjToolbox.Options(Order = tNative.Order, ...
+                Step = tNative.StepSeconds, Variational = "stm");
+            dynN = gjToolbox.Dynamics(nativeJ2Source(Gradient = true), ...
+                Binding = "native", FiniteDifferenceFallback = false);
+            dynM = gjToolbox.Dynamics(nativeJ2Source(Gradient = true), ...
+                FiniteDifferenceFallback = false);
+            solN = gjToolbox.propagate(dynN, [0 3600], tNative.R0, tNative.V0, opts);
+            solM = gjToolbox.propagate(dynM, [0 3600], tNative.R0, tNative.V0, opts);
+            tc.verifyEqual(solN.Plan.Engine, "native");
+            PhiN = solN.stm(0, 3600);
+            PhiM = solM.stm(0, 3600);
+            rel = norm(PhiN - PhiM) / norm(PhiM);
+            dr = norm(solN.R(end, :) - solM.R(end, :));
+            fprintf(['  D-238 native Phi vs MATLAB over 3600 s: %.3e ' ...
+                'relative, orbit %.3e m\n'], rel, dr);
+            tc.verifyLessThanOrEqual(rel, 1e-12);
+            tc.verifyLessThanOrEqual(dr, 1e-6);
+            tc.verifyEqual(gjToolbox.nativeStepper("varCount"), 0, ...
+                'the run left a variational adapter behind');
+        end
+
+        function tNativeVariationalWithoutAGradientIsRefused(tc)
+            % [CONTRACT] D-238: a native source that declares no
+            %   NativeGradient is refused for Variational "stm" by the
+            %   planner, before anything is spent, naming the reason.
+            if ~gjToolbox.nativeStepper("available")
+                return
+            end
+            opts = gjToolbox.Options(Order = tNative.Order, ...
+                Step = tNative.StepSeconds, Variational = "stm");
+            budget = gjToolbox.Budget();
+            try
+                gjToolbox.propagate(tNative.nativeDynamics(Budget = budget), ...
+                    [0 600], tNative.R0, tNative.V0, opts);
+                tc.verifyFail(['a variational run without a ' ...
+                    'NativeGradient was accepted']);
+            catch err
+                tc.verifyEqual(string(err.identifier), "gjToolbox:plan:native");
+                tc.verifyTrue(contains(err.message, "NativeGradient"), err.message);
+            end
+            tc.verifyEqual(budget.total, 0);
+        end
+
+        function tTheAdapterRefusesWhatItCannotServe(tc)
+            % [CONTRACT] D-238: varCreate checks the gradient struct and
+            %   the column layout; a freed or foreign handle is refused by
+            %   name; NativeGradient is checked like NativeEntry.
+            if ~gjToolbox.nativeStepper("available")
+                return
+            end
+            e = gjToolbox.nativeStepper("model");
+            g = gjToolbox.nativeStepper("modelGradient");
+            gjToolbox.DynamicsSource.checkNativeGradient(g, 3);
+            bad = g; bad.AbiVersion = 99;
+            tc.verifyError(@() gjToolbox.DynamicsSource.checkNativeGradient(bad), ...
+                'gjToolbox:dynamics:nativeGradient');
+            tc.verifyError(@() gjToolbox.nativeStepper("varCreate", e, bad, 7, ...
+                2:4, 5:7, zeros(1, 0), zeros(1, 0), zeros(0, 2)), ...
+                'gjToolbox:native:gradient');
+            tc.verifyError(@() gjToolbox.nativeStepper("varCreate", e, g, 9, ...
+                2:4, 5:7, zeros(1, 0), zeros(1, 0), zeros(0, 2)), ...
+                'gjToolbox:native:adapter');                % 1 + 6 is not 9
+            ad = gjToolbox.nativeStepper("varCreate", e, g, 7, 2:4, 5:7, ...
+                zeros(1, 0), zeros(1, 0), zeros(0, 2));
+            tc.verifyEqual(ad.Entry.MaxColumns, 7);
+            gjToolbox.DynamicsSource.checkNativeEntry(ad.Entry, 3);
+            R = [tNative.R0, eye(3), zeros(3)];
+            V = [tNative.V0, zeros(3), eye(3)];
+            A = gjToolbox.nativeStepper("accel", ad.Entry, 0, R, V);
+            [Gr, Gv] = gjToolbox.nativeStepper("gradient", g, 0, ...
+                tNative.R0, tNative.V0);
+            tc.verifyEqual(A(:, 2:4), Gr * eye(3) + Gv * zeros(3), 'AbsTol', 1e-22);
+            gjToolbox.nativeStepper("varFree", ad.Handle);
+            tc.verifyError(@() gjToolbox.nativeStepper("varFree", ad.Handle), ...
+                'gjToolbox:native:adapter');
+        end
+
         function tAWrappingSourceIsRefusedWithTheNativeBinding(tc)
             % [CONTRACT] Encke and the variational wrapper, by name (D-138).
             %   Both form their acceleration in MATLAB around an inner model,

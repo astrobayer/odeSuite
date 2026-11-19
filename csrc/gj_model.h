@@ -78,4 +78,42 @@ static inline int gj_model_j2(double t, const double *R, const double *V,
     return 0;
 }
 
+/* The exact partials of gj_model_j2 at one state (D-238): the C twin of referenceJ2's
+ * iGradient, assembled from the same shared factors in the same order, so the native
+ * variational columns can be checked against the MATLAB ones. Gv is zero; the model has no
+ * parameters (p = 0, Gp untouched). */
+static inline int gj_model_j2_gradient(double t, const double *r, const double *v,
+                                       double *Gr, double *Gv, double *Gp, int p, void *user)
+{
+    const double mu = 3.986004418e14;
+    const double Re = 6378136.3;
+    const double J2 = 1.0826359e-3;
+    const double k = 1.5 * J2 * mu * Re * Re;
+    double rn, r2, z, f, c[3], dfdr[3], rn3, rn5, kk;
+    int i, j;
+    (void)t; (void)v; (void)Gp; (void)p; (void)user;
+    rn = sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
+    r2 = rn * rn;
+    z = r[2];
+    f = 5.0 * z * z / r2;
+    c[0] = f - 1.0; c[1] = f - 1.0; c[2] = f - 3.0;
+    rn3 = rn * rn * rn;
+    rn5 = rn3 * rn * rn;
+    for (i = 0; i < 3; ++i) {
+        dfdr[i] = -(10.0 * z * z / (r2 * r2)) * r[i];
+    }
+    dfdr[2] = (10.0 * z / r2) + dfdr[2];
+    kk = k / rn5;
+    for (j = 0; j < 3; ++j) {
+        for (i = 0; i < 3; ++i) {
+            const double tb = mu * (3.0 * (r[i] * r[j]) / rn5 - ((i == j) ? 1.0 : 0.0) / rn3);
+            const double j2 = ((i == j) ? c[i] : 0.0) + r[i] * dfdr[j] -
+                              5.0 * (r[i] * c[i]) * (r[j] / r2);
+            Gr[3 * j + i] = tb + kk * j2;
+            Gv[3 * j + i] = 0.0;
+        }
+    }
+    return 0;
+}
+
 #endif /* GJ_MODEL_H */

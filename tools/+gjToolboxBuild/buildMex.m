@@ -63,7 +63,8 @@ if ~isfolder(outDir)
 end
 
 sources = {fullfile(src, 'gj_stepper_mex.c'), ...
-    fullfile(src, 'gj_step.c'), fullfile(src, 'gj_arc.c')};
+    fullfile(src, 'gj_step.c'), fullfile(src, 'gj_arc.c'), ...
+    fullfile(src, 'gj_variational.c')};
 
 clear gj_stepper
 

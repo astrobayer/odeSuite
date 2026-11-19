@@ -117,7 +117,7 @@ function v = iBuildMetadata()
 
 v = struct();
 v.Name        = "Gauss-Jackson Toolbox";
-v.Version     = "0.3.0";              % THE version literal. Nowhere else.
+v.Version     = "0.4.0";              % THE version literal. Nowhere else.
 v.ReleaseDate = datetime(2026, 11, 18, "TimeZone", "UTC");
 v.BuildDate   = iReadBuildStamp();
 v.GeneratedBy = "Claude Opus 5 (Anthropic), 2026-07-31";

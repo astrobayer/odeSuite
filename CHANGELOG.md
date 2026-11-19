@@ -8,6 +8,20 @@ This file is the *only* narrative record of version history; the version
 number itself lives exclusively in `toolbox/+gjToolbox/versionInfo.m` (design decision
 D-10), and `buildtool check` fails if any source file hard-codes one.
 
+## [0.4.0] - 2026-11-18
+
+### Added
+- Native variational stepping (decision D-238): a native model may publish a
+  `NativeGradient` (a `gj_native_gradient`, its own version, beside the unchanged ABI 1
+  entry); `gjToolbox.VariationalSource` then forms the transition and sensitivity columns
+  in C (`csrc/gj_variational.{h,c}`) and a `Variational = "stm"` or `"stm+params"` run
+  steps natively. `DynamicsSource.NativeGradient`, `checkNativeGradient`,
+  `declaresNativeGradient`; `gj_stepper` commands `varCreate`, `varActive`, `varFree`,
+  `varCount`, `modelGradient`, `gradient`.
+
+### Changed
+- The native kernel holds blocks of up to 3 x 64 (was 3 x 16).
+
 ## [0.3.0] - 2026-11-18
 
 ### Added

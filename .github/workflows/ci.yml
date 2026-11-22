@@ -85,13 +85,9 @@ on:
         type: boolean
         default: false
 
-concurrency:
-  # Cancel superseded runs on a branch, never on main.
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
-
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
 
@@ -279,295 +275,70 @@ jobs:
   # MATLAB. Public repository, so setup-matlab licenses base MATLAB with
   # no token. Runs only after the static gates pass.
   # ------------------------------------------------------------------
-  matlab:
-    name: MATLAB gate
+  # THE MATLAB GATE on the local runner, through the organisation's shared
+  # workflow (CI_GUIDE stage 2, 2026-11-22): gate job, MATLAB probe, checkout,
+  # upload and the printing of tests/last_run.txt into the job log live
+  # there; the build, the gate, the reference pages and the opt-in dump are
+  # one MATLAB session. Check: "local / MATLAB local".
+  #
+  # if: always() - AND THE REASON IS NOT TOLERANCE FOR A RED STATIC JOB.
+  # The session regenerates toolbox/doc/html after the gate, also when the
+  # gate is red, and the artefact is the ONLY route by which a Tier-B session
+  # can repair a stale reference page (D-25). With a bare "needs: static", a
+  # static job that fails because a page is stale would skip the job that
+  # produces the fix. The ordering is kept; the escape hatch is not gated
+  # behind the check that reports the problem it exists to solve.
+  #
+  # GJT_FULL is ONE AUTHORITY for "is this a full run", set by the command
+  # from a string "true"/"false" written here; both spellings of the typed
+  # boolean input are read (a boolean in `inputs`, the STRING "true" in
+  # `github.event.inputs`). Likewise the opt-in dump of the pages as base64
+  # into the log, for a session that cannot download artefacts.
+  local:
     needs: static
-    # if: always() - AND THE REASON IS NOT TOLERANCE FOR A RED STATIC JOB.
-    #
-    # The last step of this job regenerates toolbox/doc/html and uploads it.
-    # That artefact is the ONLY route by which a Tier-B session - no MATLAB,
-    # so it cannot run the generator - can repair a stale reference page
-    # (decision D-25). With a bare "needs: static", a static job that FAILS
-    # because a page is stale skips the job that produces the fix, and the
-    # branch is unrecoverable by any session: WORKFLOW_GUIDE Part 6's
-    # "a gate can fail on an artefact nobody in the session can produce",
-    # built by hand into this file.
-    #
-    # So the ordering is kept - MATLAB still starts after the cheap gates, and
-    # a static failure is still red - but the escape hatch is not gated behind
-    # the check that reports the problem it exists to solve. The cost is a
-    # MATLAB provisioning on runs that were going to be red anyway; the
-    # alternative cost is a branch nobody can unblock.
     if: always()
-    runs-on: [self-hosted, Windows]
-    timeout-minutes: 20
-    env:
-      # ONE AUTHORITY for "is this a full run". The gate step and the log
-      # dump below both read this variable, so there is no way for the run to
-      # execute one tag set while the other half of the job assumes another.
-      #
-      # BOTH SPELLINGS, for the reason spelled out on dump_doc_html: a typed
-      # boolean workflow_dispatch input reaches "inputs" as a boolean and
-      # "github.event.inputs" as the STRING "true", and which one a given
-      # runner gives you is not something to discover by having a step
-      # silently skip.
-      #
-      # The value is the STRING "true" or "false" - a GitHub expression that
-      # yields a boolean is stringified on its way into the environment - so
-      # every consumer below compares against "true" and never against a
-      # truthiness.
-      GJT_FULL: >-
-        ${{ github.event_name == 'workflow_dispatch' &&
-            (inputs.full == true || github.event.inputs.full == 'true') }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      # The probe and the reasoning behind it live in
-      # astrobayer/ci-actions. Six repositories carried this step
-      # byte-for-byte identically, and a copied step is what let one
-      # editing mistake cost three repositories a checkout each.
-      #
-      # PINNED TO AN IMMUTABLE TAG, not @v1 and not @main: a moving tag
-      # would let a commit in ci-actions change this repository's CI with
-      # nothing in its diff to explain it.
-      #
-      # timeout-minutes sits here and not in the action: GitHub's
-      # composite-action schema rejects the key on a step.
-      - uses: astrobayer/ci-actions/matlab-probe@v1.0.0
-        timeout-minutes: 2
-
-      # THE NATIVE KERNEL, BUILT BEFORE THE GATE RUNS AND NOT AFTER.
-      #
-      # csrc/ is compiled two ways on every branch and neither is redundant.
-      # The static job builds the numerical half with plain gcc and checks it
-      # against the Python mirror; that catches the arithmetic. This builds
-      # the MEX gateway, which needs mex.h and therefore cannot be built
-      # there at all - and the authoring sessions are Tier B, so this job is
-      # the FIRST place the gateway is ever compiled. A marshalling layer
-      # nobody has compiled is exactly the code that does not compile.
-      #
-      # It runs before the gate so that a build failure is reported as a
-      # build failure. Behind the gate it would surface as a MATLAB test
-      # erroring about an undefined function, which names neither the
-      # compiler nor the file.
-      #
-      # buildtool mex also LOADS what it built, because a compile is not a
-      # load: a gateway can build cleanly and still fail to resolve a symbol
-      # the first time MATLAB opens it.
-      - name: Build the native stepping kernel
-        uses: matlab-actions/run-command@bfa857648f4895aa98a446fe41c85e0788421ed5 # v3
-        timeout-minutes: 10
-        with:
-          command: |
-            buildtool mex
-
-      - name: Run the gate
-        uses: matlab-actions/run-command@bfa857648f4895aa98a446fe41c85e0788421ed5 # v3
-        with:
-          # RegisterDocs is off: builddocsearchdb is the slowest part of the
-          # setup and nothing except the Help browser depends on it, which no
-          # runner has.
-          #
-          # The layout assertions come before the suite so that a wrong
-          # working directory fails by name instead of running nothing and
-          # reporting green over zero tests.
-          command: |
-            fprintf('pwd: %s\n', pwd);
-            assert(isfolder('toolbox'), 'repo layout: toolbox missing in %s', pwd);
-            assert(isfolder('tests'),   'repo layout: tests missing in %s', pwd);
-            assert(isfolder('tools'),   'repo layout: tools missing in %s', pwd);
-            n = numel(dir(fullfile('tests', 't*.m')));
-            fprintf('test classes on disk: %d\n', n);
-            assert(n >= 5, 'repo layout: only %d test classes in tests/', n);
-            % THE RAW VALUE, not the interpreted one. An empty string here
-            % means the environment never reached this step - a plumbing
-            % fault - and that reads identically to "false" once it has been
-            % turned into a logical. Which tags actually RAN is the log's
-            % own "tags" line and is not restated here.
-            fprintf('GJT_FULL from the environment: "%s"\n', getenv('GJT_FULL'));
-            full = strcmp(getenv('GJT_FULL'), 'true');
-            gjToolboxSetup(RegisterDocs = false);
+    uses: astrobayer/ci-actions/.github/workflows/matlab-local.yml@v1.5.0
+    with:
+      timeout-minutes: 20
+      artifact-name: last_run-and-doc-html
+      artifacts: |
+        tests/last_run.txt
+        toolbox/doc/html/
+      log-file: tests/last_run.txt
+      command: |
+        setenv('GJT_FULL', '${{ (github.event_name == 'workflow_dispatch' && (inputs.full == true || github.event.inputs.full == 'true')) && 'true' || 'false' }}');
+        dumpPages = strcmp('${{ (github.event_name == 'workflow_dispatch' && (inputs.dump_doc_html == true || github.event.inputs.dump_doc_html == 'true')) && 'true' || 'false' }}', 'true');
+        buildtool mex
+        fprintf('pwd: %s\n', pwd);
+        assert(isfolder('toolbox'), 'repo layout: toolbox missing in %s', pwd);
+        assert(isfolder('tests'),   'repo layout: tests missing in %s', pwd);
+        assert(isfolder('tools'),   'repo layout: tools missing in %s', pwd);
+        n = numel(dir(fullfile('tests', 't*.m')));
+        fprintf('test classes on disk: %d\n', n);
+        assert(n >= 5, 'repo layout: only %d test classes in tests/', n);
+        % THE RAW VALUE, not the interpreted one: empty means the plumbing failed.
+        fprintf('GJT_FULL from the environment: "%s"\n', getenv('GJT_FULL'));
+        full = strcmp(getenv('GJT_FULL'), 'true');
+        gjToolboxSetup(RegisterDocs = false);
+        gateError = [];
+        try
             run_gjToolbox("Strict", true, "Label", "CI", "Full", full);
-
-      - name: Print the run log
-        # THE ARTEFACT IS NOT ALWAYS REACHABLE, AND THE VERDICT ALWAYS MUST BE.
-        # tests/last_run.txt is the only artefact a review reads (rule S1), and
-        # until now the only way to read it was to download it. Artefacts are
-        # served from a blob host that is NOT github.com, and a session behind
-        # an egress policy that allows the GitHub API can still be refused that
-        # host - which leaves a red run whose per-test diagnostics nobody in
-        # the session can see. The console summary names WHICH classes failed;
-        # only this file says WHY.
-        #
-        # So the same bytes go out through the channel that is reachable
-        # wherever the API is. The artefact upload below is unchanged and is
-        # still the primary route: this is a second transport of one file, not
-        # a second log (rule S1 is about which file is authoritative, and there
-        # is still exactly one).
-        #
-        # if: always() - it is wanted only when the run is red.
-        if: always()
-        # SHELL: POWERSHELL, NOT PWSH. The MATLAB runner is self-hosted
-        # Windows and carries Windows PowerShell 5.1 only; "shell: pwsh"
-        # fails there with "command not found", which is a red step that
-        # says nothing about the gate.
-        shell: powershell
-        run: |
-          if (Test-Path tests/last_run.txt) {
-            # A DIGEST, NOT THE WHOLE FILE, AND NOT A SECOND LOG. The
-            # verdict, the per-class table and the warning inventory are
-            # already in this job log, printed by the gate step above; the
-            # artefact carries the complete tests/last_run.txt. What is in
-            # neither place, for anyone whose network cannot reach the
-            # artefact store, is WHICH assertion failed and what it saw -
-            # perhaps forty lines out of two and a half thousand. Printing
-            # all of it once cost more than it was worth, and printing it
-            # compressed made it unreadable to a human reading CI.
-            # THE VERDICT TOO, AT THE END. It is printed by the gate step
-            # near the top of this job, and a reader coming to a red run
-            # wants it next to the digest rather than a thousand lines
-            # above it - not least because a run can be red with an EMPTY
-            # digest, which is what a leaked warning identifier looks
-            # like and which says nothing at all on its own.
-            Write-Host "===== VERDICT ====="
-            # THE LOG FILE'S OWN LABELS, which are not the console's: the
-            # summary printed to the terminal says "GRAND TOTAL" and
-            # "GATE", the file says "result" and "gate". Matching the
-            # console's wording against the file quietly printed neither.
-            $verdict = '^(result|gate|wall|invoked|tags|suite) +:|UNEXPECTED WARNING|^\s+\d+ x '
-            Get-Content tests/last_run.txt | Where-Object { $_ -match $verdict } | ForEach-Object { Write-Host ($_ -replace '<[^>]*>', '') }
-            Write-Host "===== FAILURE DIGEST (full file is the last_run artefact) ====="
-            # A HEADER OPENS A WINDOW. The numbers that say what went
-            # wrong are in the failure TABLE under each header, several
-            # lines down and in no fixed shape, so matching line patterns
-            # one at a time loses exactly the rows worth reading.
-            $head = 'Verification failed in|Error occurred in|' +
-                    'CLASSES WITH FAILURES'
-            $drop = '^\s*$|^\s*-+\s*$|^\s*_+\s*$|helpPopup|' +
-                    'errorDocCallback|opentoline|Stack Information'
-            $left = 0
-            Get-Content tests/last_run.txt | ForEach-Object {
-              $line = $_ -replace '<[^>]*>', ''
-              if ($line -match $head) { $left = 18; Write-Host $line; return }
-              if ($left -le 0) { return }
-              if ($line -match $drop) { return }
-              Write-Host $line
-              $left = $left - 1
-            }
-            Write-Host "===== END FAILURE DIGEST ====="
-          } else {
-            Write-Host "tests/last_run.txt was not written - the gate died before the log."
-          }
-
-      - name: Print the whole gate log (full runs only)
-        # THE DIGEST ABOVE IS SHAPED FOR A RED RUN, AND A FULL RUN IS ASKED
-        # FOR WHEN IT IS GREEN. The perf tests print their measurements -
-        # microseconds per step, the interpreter's share of a step, the cost
-        # per Budget.count call - and run_gjToolbox captures each class's
-        # console text with EVALC and writes it into tests/last_run.txt. None
-        # of those lines matches the digest's verdict or failure patterns, so
-        # on a full run the numbers the dispatch was fired FOR would exist in
-        # the artefact and nowhere a session behind an egress policy can read
-        # them. That is the unreachable-artefact problem of the step above,
-        # arriving through the one door it does not cover.
-        #
-        # A FILTER WAS THE OBVIOUS ANSWER AND IS THE WRONG ONE. The measured
-        # lines have no common marker - they are whatever each perf test
-        # chose to print - so any pattern narrow enough to be a digest would
-        # silently drop the line somebody added last week. The whole file is
-        # about two and a half thousand lines; on an opt-in dispatch that is
-        # cheap, and it is the SAME bytes as the artefact, not a second log.
-        #
-        # if: always() AND the flag: a full run that went red on a timing
-        # assertion is exactly the one whose numbers are wanted.
-        if: always() && env.GJT_FULL == 'true'
-        # SHELL: POWERSHELL, NOT PWSH - the self-hosted Windows runner
-        # carries Windows PowerShell 5.1 only.
-        shell: powershell
-        run: |
-          if (Test-Path tests/last_run.txt) {
-            Write-Host "===== BEGIN tests/last_run.txt (full run) ====="
-            Get-Content tests/last_run.txt | ForEach-Object { Write-Host ($_ -replace '<[^>]*>', '') }
-            Write-Host "===== END tests/last_run.txt ====="
-          } else {
-            Write-Host "tests/last_run.txt was not written - the gate died before the log."
-          }
-
-      - name: Upload the run log
-        # if: always() because the log is wanted MOST when the run is red.
-        # This is the same tests/last_run.txt a local run produces, so a CI
-        # verdict and an MCP verdict are read the same way.
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: last_run
-          path: tests/last_run.txt
-          if-no-files-found: error
-
-      # THE REFERENCE PAGES ARE GENERATED, AND THE GENERATOR NEEDS MATLAB.
-      # WORKFLOW_GUIDE Part 6: a gate whose subject is a generated artefact
-      # needs a Tier-B route, or the first tier outage turns a recorded debt
-      # into a blocked branch. The route is: CI runs the generator, uploads
-      # the output as an artefact, and a session commits it. CI never commits.
-      #
-      # IT RUNS AFTER THE GATE, NEVER BEFORE. Building first and auditing
-      # second would make the checks read CI's own fresh output instead of the
-      # pages the repository ships - a gate grading its own homework.
-      #
-      # if: always() because it is wanted most on the run that just went red
-      # on a stale page: that is the run whose artefact unblocks the branch.
-      - name: Regenerate the reference pages (artefact only - CI never commits)
-        if: always()
-        uses: matlab-actions/run-command@bfa857648f4895aa98a446fe41c85e0788421ed5 # v3
-        with:
-          command: |
-            gjToolboxSetup(RegisterDocs = false);
+        catch gateError
+        end
+        try
             pages = gjToolboxBuild.exportHelpHtml();
             fprintf('regenerated %d reference page(s)\n', numel(pages));
-
-      - name: Upload the regenerated reference pages
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: doc-html
-          path: toolbox/doc/html/
-          if-no-files-found: error
-
-      - name: Print the regenerated reference pages (opt-in, workflow_dispatch)
-        # THE SAME UNREACHABLE-ARTEFACT PROBLEM, ONE STEP WORSE. The pages are
-        # generated and CI never commits them (decision D-25), so the artefact
-        # is the ONLY route by which a Tier-B session can repair a stale or
-        # missing reference page. When the artefact host is refused by an
-        # egress policy, that route is closed and the branch cannot be
-        # unblocked by anybody in the session - exactly the failure the
-        # "if: always()" comment on this job was written to prevent, arriving
-        # through a door that comment did not cover.
-        #
-        # These are the generator's own bytes, tarred and base64'd. It is a
-        # transport, not a second renderer: gjToolboxBuild.exportHelpHtml
-        # remains the only thing in this repository that WRITES a page, which
-        # is the part D-25 actually protects.
-        #
-        # OPT-IN, and deliberately not "if: always()". It costs about 140 kB of
-        # log, which is noise on every run that does not need it. A session
-        # that needs the pages dispatches the workflow with dump_doc_html.
-        # BOTH SPELLINGS. A typed boolean workflow_dispatch input reaches
-        # "inputs" as a boolean and "github.event.inputs" as the STRING
-        # "true", and which one a given runner gives you is not something
-        # to find out by having the step silently skip - which is what it
-        # did on the first dispatch that needed it.
-        if: >-
-          github.event_name == 'workflow_dispatch' &&
-          (inputs.dump_doc_html == true ||
-           github.event.inputs.dump_doc_html == 'true')
-        # SHELL: POWERSHELL, NOT PWSH. The MATLAB runner is self-hosted
-        # Windows and carries Windows PowerShell 5.1 only; "shell: pwsh"
-        # fails there with "command not found", which is a red step that
-        # says nothing about the gate.
-        shell: powershell
-        run: |
-          tar -czf doc-html.tgz -C toolbox/doc/html .
-          Write-Host "===== BEGIN doc-html.tgz base64 ====="
-          [Convert]::ToBase64String([IO.File]::ReadAllBytes("doc-html.tgz")) -split '(.{120})' |
-            Where-Object { $_ } | ForEach-Object { Write-Host $_ }
-          Write-Host "===== END doc-html.tgz base64 ====="
-          Remove-Item doc-html.tgz
+            if dumpPages
+                tgz = fullfile(tempdir, 'doc-html.tgz');
+                tar(tgz, '.', fullfile('toolbox', 'doc', 'html'));
+                fid = fopen(tgz, 'r'); bytes = fread(fid, Inf, '*uint8')'; fclose(fid);
+                b64 = char(matlab.net.base64encode(bytes));
+                disp('===== BEGIN doc-html.tgz base64 =====');
+                for k = 1:120:numel(b64), disp(b64(k:min(k+119, end))); end
+                disp('===== END doc-html.tgz base64 =====');
+                delete(tgz);
+            end
+        catch pageError
+            fprintf(2, 'reference pages: %s\n', pageError.message);
+        end
+        if ~isempty(gateError), rethrow(gateError); end

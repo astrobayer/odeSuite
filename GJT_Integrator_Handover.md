@@ -13641,6 +13641,16 @@ modelled on `matweigelt/geomapper` (14-Aug-2026), which follows the shAnalysis C
 before any runtime provisioning, a tight step-level cap on the MATLAB setup step, and repo-layout
 assertions before the suite so a wrong working directory fails loudly instead of running nothing.
 
+
+**Since 2026-11-22 (D-239): the MATLAB job is the organisation's shared local workflow.**
+`ci.yml`'s `matlab` job became a call of `astrobayer/ci-actions/.github/workflows/matlab-local.yml@v1.5.0`
+(ci-admin `docs/CI_GUIDE.md`, stage 2): the gate job, the MATLAB probe, the checkout, the upload and
+the printing of `tests/last_run.txt` into the job log live there, and the kernel build, the gate, the
+reference pages and the opt-in base64 dump are ONE MATLAB session in the order they had as steps.
+The required check `MATLAB gate` became **`local / MATLAB local`**. `if: always()` after `static`
+stays (D-25's escape hatch); the gate's error is rethrown after the pages are regenerated, so a red
+gate still regenerates them. The full-log print replaces the PowerShell failure digest (the shared
+workflow prints the whole file). The table below describes the jobs before that change.
 ### 12.1 Shape
 
 | job | needs | licence | what it judges |

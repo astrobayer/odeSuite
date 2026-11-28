@@ -4,9 +4,10 @@ function mexFile = buildMex()
 %   asks the built gateway for its test model, checks the entry with the rule
 %   a force model is held to, and evaluates it once. This is the ONE
 %   definition of the native build: "buildtool mex" calls it, and so does
-%   toolboxInstaller after an install or update, because a git pull brings the
-%   C sources but not the binary, and the native binding then refuses with
-%   gjToolbox:native:notBuilt (decision D-236).
+%   gjToolboxSetup when the kernel is missing or stale (Build = "auto",
+%   decision D-241), because a git pull brings the C sources but not the
+%   binary, and the native binding then refuses with gjToolbox:native:notBuilt
+%   (decision D-236).
 %
 %   THE OUTPUT IS PRIVATE, so only the gjToolbox namespace can reach it and
 %   gjToolbox.nativeStepper is the reachable name. A MEX on the bare path
@@ -50,7 +51,8 @@ function mexFile = buildMex()
 %     gjToolboxBuild.buildMex();
 %     entry = gjToolbox.nativeStepper("model");
 %
-%   See also GJTOOLBOX.NATIVESTEPPER, GJTOOLBOX.DYNAMICSSOURCE, MEX, BUILDTOOL.
+%   See also GJTOOLBOX.NATIVESTEPPER, GJTOOLBOX.DYNAMICSSOURCE,
+%   GJTOOLBOXBUILD.MEXSTATE, GJTOOLBOXSETUP, MEX, BUILDTOOL.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build provenance.
 %   Generated 2026-11-08 11:30 UTC by Claude Opus 5.5 (Anthropic).

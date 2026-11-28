@@ -244,10 +244,10 @@ end
 function mexTask(~)
 %Build the native stepping kernel into toolbox/+gjToolbox/private.
 %   THE BUILD LIVES IN gjToolboxBuild.buildMex, not here (D-236).
-%   toolboxInstaller has to build the kernel after an install or update and
-%   can only call a function inside the repository, which a buildfile local
-%   function is not. One definition, two callers: this task and the
-%   installer cannot drift apart.
+%   gjToolboxSetup builds the kernel when it is missing or stale (D-241) and
+%   can only call a function on the path, which a buildfile local function
+%   is not. One definition, two callers: this task and the setup cannot
+%   drift apart.
 iAddPaths();
 gjToolboxBuild.buildMex();
 end

@@ -25,7 +25,7 @@ for *this* toolbox. Same precedence: handover wins.
 ## Commands
 
 ```matlab
-gjToolboxSetup();                 % path + Help-browser index; never savepath
+gjToolboxSetup(Save = false);     % path + Help-browser index; Save = true (default) also savepaths
 run_gjToolbox();                  % THE gate -> tests/last_run.txt
 run_gjToolbox("Full", true);      % adds precision, perf, regression
 run_gjToolbox("Suite", "tRat");   % narrow the SAME run

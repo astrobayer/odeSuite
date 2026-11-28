@@ -73,7 +73,7 @@ analytic reference problems used as test fixtures.
 
 ```matlab
 cd <the folder holding this README>
-gjToolboxSetup();      % path + Help-browser index; no savepath, nothing global
+gjToolboxSetup();      % path + Help-browser index + savepath (Save = false: session only)
 run_gjToolbox();        % the whole suite -> tests/last_run.txt
 ```
 
@@ -160,7 +160,7 @@ python3 tools/python/make_manifest.py
 
 ```
 buildfile.m          build tasks
-gjToolboxSetup.m     single point of access: path and Help-browser index
+gjToolboxSetup.m     single point of access: path, savepath, Help-browser index
 GJT_Integrator_Handover.md   the contract this toolbox is built from
 toolbox/             everything that ships (this folder alone is on the path)
   +gjToolbox/        THE namespace - one flat level, no sub-packages

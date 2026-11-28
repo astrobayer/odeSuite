@@ -46,7 +46,7 @@ function mexFile = buildMex()
 %     load is not a call, so the result is loaded, checked and evaluated.
 %
 %   EXAMPLE
-%     gjToolboxSetup(RegisterDocs = false);
+%     gjToolboxSetup(RegisterDocs = false, Save = false);
 %     gjToolboxBuild.buildMex();
 %     entry = gjToolbox.nativeStepper("model");
 %

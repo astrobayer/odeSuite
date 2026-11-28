@@ -8,6 +8,28 @@ This file is the *only* narrative record of version history; the version
 number itself lives exclusively in `toolbox/+gjToolbox/versionInfo.m` (design decision
 D-10), and `buildtool check` fails if any source file hard-codes one.
 
+## [0.6.0] - 2026-11-28
+
+### Added
+- `gjToolboxSetup` takes `Build` (`"auto"`, `"always"` or `"never"`, default
+  `"auto"`) and builds the native kernel itself: with `"auto"` only when
+  `gj_stepper` is missing or older than a file in `csrc/`. toolboxInstaller
+  used to run this build after the setup; it is deprecated, and the setup is
+  now the whole installation (decision D-241). Without a C compiler the setup
+  warns with `gjToolbox:setup:noCompiler` and continues; a build that fails
+  warns with `gjToolbox:setup:build`. The native binding then refuses with
+  `gjToolbox:native:notBuilt`, as before.
+- `gjToolboxSetup` returns a second output, `report`, and with `Verbose`
+  prints one line per step (path, saved, build, docs, data).
+- `gjToolboxBuild.mexState` (is the kernel missing or stale) and
+  `gjToolboxBuild.compilerName` (the C compiler MEX would use).
+- `docs/DATA_POOL.md`: the shared data-pool convention. This toolbox reads
+  and writes no data.
+
+### Changed
+- `gjToolboxSetup()` with no arguments now compiles the native kernel when
+  it is missing or stale. Pass `Build = "never"` to skip that.
+
 ## [0.5.0] - 2026-11-28
 
 ### Added

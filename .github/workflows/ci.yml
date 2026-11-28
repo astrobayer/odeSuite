@@ -319,7 +319,7 @@ jobs:
         % THE RAW VALUE, not the interpreted one: empty means the plumbing failed.
         fprintf('GJT_FULL from the environment: "%s"\n', getenv('GJT_FULL'));
         full = strcmp(getenv('GJT_FULL'), 'true');
-        gjToolboxSetup(RegisterDocs = false);
+        gjToolboxSetup(RegisterDocs = false, Save = false);
         gateError = [];
         try
             run_gjToolbox("Strict", true, "Label", "CI", "Full", full);

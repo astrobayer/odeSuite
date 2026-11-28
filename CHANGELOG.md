@@ -8,6 +8,20 @@ This file is the *only* narrative record of version history; the version
 number itself lives exclusively in `toolbox/+gjToolbox/versionInfo.m` (design decision
 D-10), and `buildtool check` fails if any source file hard-codes one.
 
+## [0.5.0] - 2026-11-28
+
+### Added
+- `gjToolboxSetup` takes `Save` (logical, default `true`): after the path is
+  set it calls `savepath`, so the path survives the next MATLAB start.
+  toolboxInstaller offers it as "Save path (savepath)", as it does for the
+  other packages. A `savepath` that fails warns with
+  `gjToolbox:setup:savepath` and does not error (decision D-240).
+
+### Changed
+- `gjToolboxSetup()` with no arguments now writes `pathdef.m`; until 0.4.0 it
+  never did. Pass `Save = false` to set the path for the current session
+  only. CI passes it.
+
 ## [0.4.0] - 2026-11-18
 
 ### Added

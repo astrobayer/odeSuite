@@ -10,12 +10,16 @@ function added = gjToolboxSetup(opt)
 %   tools/ and examples/ when they exist, and then asks MATLAB to rebuild the
 %   Help browser search index so that "doc gjToolbox.versionInfo" resolves.
 %
-%   It does NOT call SAVEPATH and writes nothing outside the repository. A
-%   setup script that edits pathdef.m makes a machine-global change on behalf
-%   of a user who only asked to try a toolbox, and on a shared or read-only
-%   installation it either fails confusingly or silently alters a file nobody
-%   expected to change. To make the path permanent, call gjToolboxSetup from your
-%   own startup.m - that is your decision, not the toolbox's.
+%   Then, unless Save = false, it calls SAVEPATH so that the path survives
+%   the next MATLAB start (decision D-240, ruled by the owner 2026-11-28 so
+%   that toolboxInstaller can offer "Save path (savepath)" for every package
+%   alike). Saving is the default because a user who installs a toolbox
+%   expects to find it again tomorrow. It writes pathdef.m, a machine-global
+%   file, so a session that only wants to try the toolbox, a CI job or a test
+%   passes Save = false. A SAVEPATH that fails - a shared or read-only
+%   installation, typically - is a WARNING, gjToolbox:setup:savepath, and
+%   never an error: the path is set for this session either way, and the
+%   user can still make it permanent from startup.m.
 %
 %   Only folders that EXIST are added: ADDPATH warns on a missing target, and
 %   a warning raised by the setup script would land in the very warning
@@ -26,6 +30,7 @@ function added = gjToolboxSetup(opt)
 %     added = gjToolboxSetup()
 %     added = gjToolboxSetup(RegisterDocs = false)
 %     added = gjToolboxSetup(RegisterDocs = false, Verbose = false)
+%     added = gjToolboxSetup(Save = false)
 %
 %   INPUTS
 %     RegisterDocs  logical [1 x 1]  Rebuild the Help browser search index.
@@ -35,6 +40,10 @@ function added = gjToolboxSetup(opt)
 %                                    turns it off.
 %     Verbose       logical [1 x 1]  Print what was added and the version
 %                                    banner. Default true.
+%     Save          logical [1 x 1]  Call SAVEPATH after the path is set, so
+%                                    it persists across MATLAB sessions.
+%                                    Default true. Pass false in CI, in tests
+%                                    and wherever pathdef.m must not change.
 %
 %   OUTPUTS
 %     added  string  [1 x k]  The folders actually added to the path, in the
@@ -46,11 +55,18 @@ function added = gjToolboxSetup(opt)
 %                          subfolder, so it is not a Gauss-Jackson
 %                          repository root.
 %
+%   WARNINGS
+%     gjToolbox:setup:savepath   Save is true and SAVEPATH returned nonzero
+%                          or raised an error. The path is still set for
+%                          the current session.
+%
 %   ALGORITHM
 %     The root is FILEPARTS of this file. Candidate folders are filtered
 %     against the disk, then against PATH so that a repeated call is a no-op
 %     and the returned list means what it says. Doc registration is
 %     BUILDDOCSEARCHDB over toolbox/doc/html, which is where info.xml points.
+%     SAVEPATH runs after the path is complete and before the doc index, so
+%     what it saves is exactly the path this call produced.
 %
 %   EXAMPLE
 %     gjToolboxSetup();
@@ -60,7 +76,8 @@ function added = gjToolboxSetup(opt)
 %     Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson
 %     integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
 %
-%   See also RUN_GJTOOLBOX, GJTOOLBOX.VERSIONINFO, BUILDTOOL, ADDPATH, BUILDDOCSEARCHDB.
+%   See also RUN_GJTOOLBOX, GJTOOLBOX.VERSIONINFO, BUILDTOOL, ADDPATH, SAVEPATH,
+%   BUILDDOCSEARCHDB.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build provenance.
 %   Generated 2026-07-31 22:12 UTC by Claude Opus 5 (Anthropic).
@@ -68,6 +85,7 @@ function added = gjToolboxSetup(opt)
 arguments
     opt.RegisterDocs (1, 1) logical = true
     opt.Verbose      (1, 1) logical = true
+    opt.Save         (1, 1) logical = true
 end
 
 root = fileparts(mfilename('fullpath'));
@@ -90,6 +108,11 @@ for k = 1:numel(candidates)
     end
     addpath(folder);
     added(end + 1) = string(folder);                             %#ok<AGROW>
+end
+
+saved = false;
+if opt.Save
+    saved = iSavePath();
 end
 
 if opt.RegisterDocs
@@ -121,12 +144,42 @@ if opt.Verbose
     else
         fprintf('  added  : %s\n', strjoin(added, ', '));
     end
+    if saved
+        fprintf('  saved  : path written by savepath\n');
+    elseif ~opt.Save
+        fprintf('  saved  : no (Save = false), this session only\n');
+    end
     fprintf('  tests  : run_gjToolbox()      writes tests/last_run.txt\n');
     fprintf('  build  : buildtool      check + test\n');
 end
 
 if nargout == 0
     clear added
+end
+end
+
+% =========================================================================
+function saved = iSavePath()
+%ISAVEPATH Call SAVEPATH; a failure is a warning, never an error.
+%   SAVEPATH reports failure by returning 1, and can also raise. Both become
+%   gjToolbox:setup:savepath, because the path is already set for this
+%   session and a refused pathdef.m must not stop anyone from computing.
+reason = '';
+try
+    status = savepath();
+    if status ~= 0
+        reason = sprintf('savepath returned %d', status);
+    end
+catch err
+    reason = err.message;
+end
+saved = isempty(reason);
+if ~saved
+    warning('gjToolbox:setup:savepath', ...
+        ['gjToolboxSetup: the path is set for this session but was not ' ...
+         'saved (%s). pathdef.m is probably not writable; call ' ...
+         'gjToolboxSetup from your startup.m instead, or pass ' ...
+         'Save = false.'], reason);
 end
 end
 

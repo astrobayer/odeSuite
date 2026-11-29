@@ -8,6 +8,19 @@ This file is the *only* narrative record of version history; the version
 number itself lives exclusively in `toolbox/+gjToolbox/versionInfo.m` (design decision
 D-10), and `buildtool check` fails if any source file hard-codes one.
 
+## [0.7.0] - 2026-11-29
+
+### Changed
+- The test tag `perf` is renamed `speed`, the name every toolbox of the suite
+  uses for its timing tier (decision D-242). `run_gjToolbox("Tag", "speed")`
+  selects it; `"perf"` is no longer a registered tag. The 27 test points in
+  16 classes are the same tests, and they still run only with `Full`.
+- CI: the dispatch input `full` is replaced by `tier` (`fast` or `speed`). A
+  pull request always runs `fast`, and the MATLAB job is stopped after
+  8 minutes (20 for a `speed` dispatch).
+- `docs/DATA_POOL.md` sections 4 and 5: no toolbox downloads data; a setup
+  prints where to get what is missing. odeSuite still reads no data.
+
 ## [0.6.0] - 2026-11-28
 
 ### Added

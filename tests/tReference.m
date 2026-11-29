@@ -5,7 +5,7 @@ classdef tReference < matlab.unittest.TestCase
 %     [PROPERTY]    an identity that must hold for all inputs in a set
 %     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
 %     [PRECISION]   roundoff, conditioning, scale and epoch invariance
-%     [PERF]        cost, in force evaluations first and seconds second
+%     [SPEED]       cost, in force evaluations first and seconds second
 %     [REGRESSION]  frozen fixture comparison
 %
 %   THE ORACLE IS THE SUBJECT, NOT THE INSTRUMENT. Every long-arc accuracy

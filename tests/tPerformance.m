@@ -1,7 +1,7 @@
 classdef tPerformance < matlab.unittest.TestCase
 %TPERFORMANCE The performance suite of component L9.5.
 %   Class map (every test declares its class in its own H1 comment):
-%     [PERF]  a cost, gated where it is deterministic and reported where it
+%     [SPEED]  a cost, gated where it is deterministic and reported where it
 %             is not
 %
 %   THE GATING RULE IS THE COMPONENT'S OWN, AND IT IS FOLLOWED LITERALLY.
@@ -47,7 +47,7 @@ classdef tPerformance < matlab.unittest.TestCase
 %     cannot disagree about what was spent.
 %
 %   EXAMPLE
-%     runtests('tPerformance', 'Tag', 'perf')
+%     runtests('tPerformance', 'Tag', 'speed')
 %
 %   See also TSTEP, TRESEED, TEVENTS, TWORKPRECISION.
 
@@ -94,10 +94,10 @@ classdef tPerformance < matlab.unittest.TestCase
     end
 
     % =====================================================================
-    methods (Test, TestTags = {'perf'})
+    methods (Test, TestTags = {'speed'})
 
         function tTheStartupCostsExactlyWhatItsStencilAndIterationsCost(tc)
-            % [PERF] L9.5 ITEM 1's ONE MISSING COUNT. PECE, PECEC and the
+            % [SPEED] L9.5 ITEM 1's ONE MISSING COUNT. PECE, PECEC and the
             % reseed are already asserted exactly elsewhere; the startup was
             % only ever bounded - tStartup asserts "> 60" and a ratio.
             %
@@ -136,7 +136,7 @@ classdef tPerformance < matlab.unittest.TestCase
         end
 
         function tSteppingCostsExactlyTwoEvaluationsPerStep(tc)
-            % [PERF] L9.5 ITEM 3's FIRST HALF, and O(N) as an IDENTITY rather
+            % [SPEED] L9.5 ITEM 3's FIRST HALF, and O(N) as an IDENTITY rather
             % than an asymptotic claim. The total is the startup plus two
             % evaluations for every step the stepper takes, so doubling the
             % arc adds exactly 2 per extra step and nothing else.
@@ -174,7 +174,7 @@ classdef tPerformance < matlab.unittest.TestCase
         end
 
         function tTheMemoryEstimateIsTheArithmeticItClaims(tc)
-            % [PERF] L9.5 ITEM 7's GATEABLE HALF. The measured PEAK is not
+            % [SPEED] L9.5 ITEM 7's GATEABLE HALF. The measured PEAK is not
             % assertable here and the record says why: D-178 records that
             % Plan.summary prints MemoryEstimate as "peak memory" while
             % counting only the stored history and the stencil, so a run's
@@ -219,7 +219,7 @@ classdef tPerformance < matlab.unittest.TestCase
         end
 
         function tTheInterpreterOverheadIsReportedAgainstItsBaseline(tc)
-            % [PERF] L9.5 ITEM 2, AND IT IS REPORTED RATHER THAN GATED. This
+            % [SPEED] L9.5 ITEM 2, AND IT IS REPORTED RATHER THAN GATED. This
             % is the number that decides whether a MEX kernel is worth
             % writing, and it is pure wall-clock.
             %
@@ -258,7 +258,7 @@ classdef tPerformance < matlab.unittest.TestCase
         end
 
         function tDenseOutputIsReportedAgainstItsBaseline(tc)
-            % [PERF] L9.5 ITEM 5. The component asks for 2e5 queries under
+            % [SPEED] L9.5 ITEM 5. The component asks for 2e5 queries under
             % 50 ms. THEY ARE NOT, and the record says so with a measurement
             % rather than leaving it to be found: 270 ms after decision
             % D-221 removed the part of the cost that scaled with the arc,
@@ -293,7 +293,7 @@ classdef tPerformance < matlab.unittest.TestCase
         end
 
         function tThePerformancePointersStillLand(tc)
-            % [PERF] The counts this class points at rather than repeating.
+            % [SPEED] The counts this class points at rather than repeating.
             % A POINTER THAT ROTS IS WORSE THAN NO POINTER, and the event
             % one matters most: tEvents asserts that locating an event costs
             % ZERO extra force evaluations, which is strictly stronger than

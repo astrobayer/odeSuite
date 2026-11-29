@@ -27,7 +27,7 @@ for *this* toolbox. Same precedence: handover wins.
 ```matlab
 gjToolboxSetup(Save = false);     % path + kernel build if stale + Help index; Save = true (default) also savepaths
 run_gjToolbox();                  % THE gate -> tests/last_run.txt
-run_gjToolbox("Full", true);      % adds precision, perf, regression
+run_gjToolbox("Full", true);      % adds the speed tier (timings)
 run_gjToolbox("Suite", "tRat");   % narrow the SAME run
 buildtool                         % check + test; test delegates to run_gjToolbox
 buildtool doc                     % regenerate toolbox/doc/html from the help

@@ -5,7 +5,7 @@ classdef tIrkGauss < matlab.unittest.TestCase
 %     [PROPERTY]    an identity that must hold for all inputs in a set
 %     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
 %     [PRECISION]   roundoff, conditioning, scale and epoch invariance
-%     [PERF]        cost, in force evaluations first and seconds second
+%     [SPEED]       cost, in force evaluations first and seconds second
 %     [REGRESSION]  frozen fixture comparison
 %
 %   WHAT THIS FILE IS FOR. gjToolbox.altIrkGauss is the toolbox's SYMPLECTIC
@@ -784,10 +784,10 @@ classdef tIrkGauss < matlab.unittest.TestCase
     end
 
     % =====================================================================
-    methods (Test, TestTags = {'perf'})
+    methods (Test, TestTags = {'speed'})
 
         function tItCostsTheDocumentedMultipleOfTheSummedKernel(tc)
-            % [PERF] IN FORCE EVALUATIONS, NOT SECONDS, because this ratio
+            % [SPEED] IN FORCE EVALUATIONS, NOT SECONDS, because this ratio
             % is deterministic and a wall-clock one on a shared runner is
             % not - and force evaluations are the currency a precise-orbit
             % user pays in anyway. D-97 measured 31 per step at s = 6

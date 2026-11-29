@@ -28,11 +28,12 @@
 # here, between static and matlab, building the numerical core with plain gcc
 # and no mex.h. Recorded so it is added deliberately rather than remembered.
 #
-# WHY perf IS NOT GATED HERE. VALIDATION_GUIDE Part 4 withdraws absolute
+# WHY speed IS NOT GATED HERE. VALIDATION_GUIDE Part 4 withdraws absolute
 # budgets: a budget is a ratio against a recorded baseline ON THE SAME
 # MACHINE. A hosted runner is a different machine every run, so an absolute
 # timing assertion here would be exactly the instrument that document
-# retires. The perf tag runs on the MCP tier, where the machine is known.
+# retires. The speed tag (called perf before D-242) runs on the MCP
+# tier, where the machine is known, or here when somebody dispatches it.
 #
 # WHAT BLOCKS IS THE DEFAULT TAG SET, and that set is no longer the three this
 # comment used to name. It is now unit, property, contract, precision,
@@ -41,11 +42,17 @@
 # This line is a description of that registry and not a second copy of it: if
 # the two ever disagree, the registry is right and this comment is stale.
 #
-# AND "NOT GATED" IS NOT "NOT RUN". The full set, perf included, is available
-# on this workflow as the "full" dispatch input, so the machine-dependent tag
-# can be executed deliberately on a hosted runner without a timing flake
-# blocking a merge. Dispatched on 2026-09-17: 961 of 961, green, no warnings
-# (decision D-224).
+# AND "NOT GATED" IS NOT "NOT RUN". The full set, speed included, is available
+# on this workflow as the dispatch input tier = speed, so the machine-dependent
+# tag can be executed deliberately on the runner without a timing flake
+# blocking a merge. Dispatched on 2026-09-17 (then the "full" input): 961 of
+# 961, green, no warnings (decision D-224).
+#
+# TWO TIERS, ONE WORKFLOW (D-242, PLAN_USER_DATA_LEAN_CI D5/D6). A pull
+# request always runs tier "fast", the default tag set, and the MATLAB job is
+# stopped after 8 minutes: the fast tier's budget is 5. tier "speed" runs only
+# on workflow_dispatch and gets 20, because it adds the timings. odeSuite reads
+# no data, so it has no "realdata" tier.
 #
 # gjToolbox | 2026-08-23 | Claude Opus 5 (Anthropic)
 
@@ -74,16 +81,20 @@ on:
           store is out of reach - see the step's own comment.
         type: boolean
         default: false
-      full:
+      tier:
         description: >-
-          Run the FULL tag set - the deterministic tags plus "perf" - and
-          print the whole gate log afterwards. Off by default: the perf tag
-          is the only machine-dependent one, and a desktop that is busy for
-          reasons unrelated to this repository would turn a pull request red
-          for something that is not the code. A dispatch is the opposite
+          "fast" is the default tag set, what every pull request runs.
+          "speed" runs the FULL tag set - the deterministic tags plus "speed"
+          (the timings, called "perf" before D-242). The speed tag is the only
+          machine-dependent one, and a runner that is busy for reasons
+          unrelated to this repository would turn a pull request red for
+          something that is not the code. A dispatch is the opposite
           situation: somebody asked for the numbers and is watching.
-        type: boolean
-        default: false
+        type: choice
+        options:
+          - fast
+          - speed
+        default: fast
 
 permissions:
   contents: read
@@ -290,23 +301,24 @@ jobs:
   # behind the check that reports the problem it exists to solve.
   #
   # GJT_FULL is ONE AUTHORITY for "is this a full run", set by the command
-  # from a string "true"/"false" written here; both spellings of the typed
-  # boolean input are read (a boolean in `inputs`, the STRING "true" in
-  # `github.event.inputs`). Likewise the opt-in dump of the pages as base64
+  # from a string "true"/"false" written here: true exactly when a dispatch
+  # asked for tier "speed", read from both `inputs` and `github.event.inputs`.
+  # The job's timeout reads the same condition: 8 minutes, 20 for speed.
+  # Likewise the opt-in dump of the pages as base64
   # into the log, for a session that cannot download artefacts.
   local:
     needs: static
     if: always()
     uses: astrobayer/ci-actions/.github/workflows/matlab-local.yml@v1.5.0
     with:
-      timeout-minutes: 20
+      timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && (inputs.tier == 'speed' || github.event.inputs.tier == 'speed')) && 20 || 8 }}
       artifact-name: last_run-and-doc-html
       artifacts: |
         tests/last_run.txt
         toolbox/doc/html/
       log-file: tests/last_run.txt
       command: |
-        setenv('GJT_FULL', '${{ (github.event_name == 'workflow_dispatch' && (inputs.full == true || github.event.inputs.full == 'true')) && 'true' || 'false' }}');
+        setenv('GJT_FULL', '${{ (github.event_name == 'workflow_dispatch' && (inputs.tier == 'speed' || github.event.inputs.tier == 'speed')) && 'true' || 'false' }}');
         dumpPages = strcmp('${{ (github.event_name == 'workflow_dispatch' && (inputs.dump_doc_html == true || github.event.inputs.dump_doc_html == 'true')) && 'true' || 'false' }}', 'true');
         buildtool mex
         fprintf('pwd: %s\n', pwd);

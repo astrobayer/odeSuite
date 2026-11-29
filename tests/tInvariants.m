@@ -5,7 +5,7 @@ classdef tInvariants < matlab.unittest.TestCase
 %     [PROPERTY]    an identity that must hold for all inputs in a set
 %     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
 %     [PRECISION]   roundoff, conditioning, scale and epoch invariance
-%     [PERF]        cost, in force evaluations first and seconds second
+%     [SPEED]       cost, in force evaluations first and seconds second
 %     [REGRESSION]  frozen fixture comparison
 %
 %   THE T-DISTRIBUTION IS TESTED THROUGH A HAND-COMPUTED CASE, because there
@@ -237,10 +237,10 @@ classdef tInvariants < matlab.unittest.TestCase
     end
 
     % =====================================================================
-    methods (Test, TestTags = {'perf'})
+    methods (Test, TestTags = {'speed'})
 
         function tAMillionNodesIsUnderASecond(tc)
-            % [PERF] P-27 asks for 1e6 nodes in under 1 s.
+            % [SPEED] P-27 asks for 1e6 nodes in under 1 s.
             n = 1e6;
             t = (0:n - 1).' * 60;
             c = 1 + 1e-13 * sin(t / 5676);

@@ -5,7 +5,7 @@ classdef tLte < matlab.unittest.TestCase
 %     [PROPERTY]    an identity that must hold for all inputs in a set
 %     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
 %     [PRECISION]   roundoff, conditioning, scale and epoch invariance
-%     [PERF]        cost, in force evaluations first and seconds second
+%     [SPEED]       cost, in force evaluations first and seconds second
 %     [REGRESSION]  frozen fixture comparison
 %
 %   THE COEFFICIENT IS THE POINT. The textbook Milne device uses
@@ -151,7 +151,7 @@ classdef tLte < matlab.unittest.TestCase
         end
 
         function tNoForceEvaluations(tc)
-            % [PERF] The estimator is free: it evaluates nothing.
+            % [SPEED] The estimator is free: it evaluates nothing.
             dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody(tLte.Mu));
             dyn = dyn.prepare(struct());
             before = dyn.Budget.total;

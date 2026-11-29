@@ -5,7 +5,7 @@ classdef tRunner < matlab.unittest.TestCase
 %     [PROPERTY]    an identity that must hold for all inputs in a set
 %     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
 %     [PRECISION]   roundoff, conditioning, scale and epoch invariance
-%     [PERF]        cost, in force evaluations first and seconds second
+%     [SPEED]       cost, in force evaluations first and seconds second
 %     [REGRESSION]  frozen fixture comparison
 %
 %   WHY THIS CLASS NEVER CALLS RUN_GJTOOLBOX
@@ -109,7 +109,7 @@ classdef tRunner < matlab.unittest.TestCase
                 struct('Tag', string.empty(1, 0), 'Full', false));
             full = run_gjToolbox('testHook', 'resolveTags', ...
                 struct('Tag', string.empty(1, 0), 'Full', true));
-            tc.verifyEqual(setdiff(full, base), "perf");
+            tc.verifyEqual(setdiff(full, base), "speed");
             tc.verifyEmpty(setdiff(base, full));
         end
 
@@ -145,8 +145,8 @@ classdef tRunner < matlab.unittest.TestCase
 
         function tExplicitTagWinsOverFull(tc)
             % [UNIT] A caller who names tags has already made the decision.
-            opt = struct('Tag', "perf", 'Full', true);
-            tc.verifyEqual(run_gjToolbox('testHook', 'resolveTags', opt), "perf");
+            opt = struct('Tag', "speed", 'Full', true);
+            tc.verifyEqual(run_gjToolbox('testHook', 'resolveTags', opt), "speed");
         end
 
         function tRunDepthCountsUpAndDown(tc)
@@ -406,7 +406,7 @@ classdef tRunner < matlab.unittest.TestCase
 
         function tADeliberateExclusionIsReportedNotJudged(tc)
             % [CONTRACT] The other half, and the one a reader needs in order
-            % to reconcile a predicted count: leaving "perf" out of the
+            % to reconcile a predicted count: leaving "speed" out of the
             % default tier is a decision, not a defect, so it must be COUNTED
             % and REPORTED while the gate stays green.
             here = fileparts(mfilename('fullpath'));
@@ -419,8 +419,8 @@ classdef tRunner < matlab.unittest.TestCase
             tc.verifyGreaterThan(audit.excluded, 0, ...
                 'and the points it leaves out are counted');
             left = audit.counts.Tag(~audit.counts.Selected);
-            tc.verifyEqual(sort(left(:).'), "perf", ...
-                'and perf is the only thing the default leaves out');
+            tc.verifyEqual(sort(left(:).'), "speed", ...
+                'and speed is the only thing the default leaves out');
         end
 
         function tUnknownHookNameIsRejected(tc)

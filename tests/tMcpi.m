@@ -5,7 +5,7 @@ classdef tMcpi < matlab.unittest.TestCase
 %     [PROPERTY]    an identity that must hold for all inputs in a set
 %     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
 %     [PRECISION]   roundoff, conditioning, scale and epoch invariance
-%     [PERF]        cost, in force evaluations first and seconds second
+%     [SPEED]       cost, in force evaluations first and seconds second
 %
 %   WHAT THIS FILE IS FOR. gjToolbox.altMcpi is the only formulation here
 %   whose force evaluations inside one arc are independent, and it pays
@@ -151,8 +151,8 @@ classdef tMcpi < matlab.unittest.TestCase
             % integrates the stale velocity.
             %
             % IT TOOK A FAULT INJECTION TO PUT THIS TEST IN THE DEFAULT
-            % TIER. The mutation was caught only by the [PERF] test, and
-            % perf is the one tag the default tier does not run - so on a
+            % TIER. The mutation was caught only by the [SPEED] test, and
+            % speed is the one tag the default tier does not run - so on a
             % pull request the ordering was unguarded. The band is 15, above
             % the measured 12 and below the broken 20.
             sol = tMcpi.arc([0 5400], 1350, 32);
@@ -306,10 +306,10 @@ classdef tMcpi < matlab.unittest.TestCase
     end
 
     % =====================================================================
-    methods (Test, TestTags = {'perf'})
+    methods (Test, TestTags = {'speed'})
 
         function tTheSerialCostIsWhatTheHelpSays(tc)
-            % [PERF] THE CLAIM THIS COMPONENT MUST NOT OVERSELL. The
+            % [SPEED] THE CLAIM THIS COMPONENT MUST NOT OVERSELL. The
             % component text says MCPI costs 5-15x MORE force evaluations
             % than Gauss-Jackson in serial, and that is a FIXED-SETTING
             % claim. Measured over one day: 25409 against 2958, which is

@@ -16,7 +16,7 @@ function summary = run_gjToolbox(varargin)
 %     summary = run_gjToolbox("Suite", "tBudget")
 %     summary = run_gjToolbox("Name", "*Exceeded*")
 %     summary = run_gjToolbox("Full", true)
-%     summary = run_gjToolbox("Tag", ["unit" "perf"])
+%     summary = run_gjToolbox("Tag", ["unit" "speed"])
 %     summary = run_gjToolbox("LogFile", "C:\temp\gjt.txt")
 %     summary = run_gjToolbox("Strict", true)
 %
@@ -30,9 +30,9 @@ function summary = run_gjToolbox(varargin)
 %     Tag              string  [1 x t]  Explicit tag selection, overriding the
 %                                       default. Default: every DETERMINISTIC
 %                                       tag - unit, property, contract,
-%                                       precision and regression. Full adds
-%                                       "perf", the only machine-dependent
-%                                       one.
+%                                       precision, regression, reference and
+%                                       external. Full adds "speed", the only
+%                                       machine-dependent one.
 %     Full             logical [1 x 1]  Shorthand for the testFull tag set.
 %                                       Ignored when Tag is given.
 %                                       Default false.
@@ -477,7 +477,7 @@ function tags = iResolveTags(opt)
 %IRESOLVETAGS The tag selection this run hands to RUNTESTS.
 %   THE SPLIT IS DETERMINISM, AND IT USED TO BE HABIT. The default runs every
 %   tag whose verdict does not depend on the machine; Full adds the one that
-%   does. Only "perf" is machine-dependent, for a measured reason: a budget is
+%   does. Only "speed" is machine-dependent, for a measured reason: a budget is
 %   a ratio against a recorded baseline ON THE SAME MACHINE, and a hosted
 %   runner is a different machine every run.
 %
@@ -532,10 +532,15 @@ function reg = iKnownTags()
 %
 %   FULLONLY IS A CLAIM ABOUT DETERMINISM, not about cost. A tag is Full-only
 %   when its verdict depends on the machine, because the default tier is what
-%   a hosted runner is allowed to judge. "perf" is the only one: a budget is a
+%   a hosted runner is allowed to judge. "speed" is the only one: a budget is a
 %   ratio against a baseline recorded ON THE SAME MACHINE, and a hosted runner
 %   is a different machine every run. A slow-but-deterministic tag does NOT
 %   belong here - it belongs in the default tier, slow.
+%
+%   "speed" WAS CALLED "perf" BEFORE D-242. Every toolbox of the suite names its
+%   user-started timing tier "speed", so the tag was renamed rather than given
+%   a second name: two names for one tier would be two rows to keep in step
+%   (decision D-242).
 %
 %   AND "external" IS NOT FULL-ONLY EITHER, for the same reason read the other
 %   way. It marks a test that needs a resource which may be absent - the
@@ -556,7 +561,7 @@ function reg = iKnownTags()
 %   INPUTS   (none)
 %   OUTPUTS  reg  table [n x 3]  .Tag string, .FullOnly logical, .Why string
 tag = ["unit"; "property"; "contract"; "precision"; "regression"; ...
-       "reference"; "external"; "perf"];
+       "reference"; "external"; "speed"];
 fullOnly = [false; false; false; false; false; false; false; true];
 why = [ ...
     "one function, one behaviour, in isolation"
@@ -588,7 +593,7 @@ function audit = iScanTags(files, tags)
 %   points, 1.3 s - against a gate that runs for minutes.
 %
 %   AN EXCLUDED POINT IS NOT A DEFECT; AN UNREGISTERED ONE IS. Running the
-%   default tier legitimately leaves "perf" behind, so .excluded is REPORTED
+%   default tier legitimately leaves "speed" behind, so .excluded is REPORTED
 %   rather than judged, and it is the count the next reader needs in order to
 %   reconcile a prediction. A tag absent from IKNOWNTAGS is different: nothing
 %   decided to leave it out, so .ok is false and the gate is red.
@@ -652,7 +657,7 @@ end
 function iPrintTagAudit(audit)
 %IPRINTTAGAUDIT Say what this tier leaves out, every run, before it runs.
 %   PRINTED WHETHER OR NOT ANYTHING IS WRONG. The point is not the error
-%   case - it is that "879 of 899, the 20 perf points are not in this tier"
+%   case - it is that "879 of 899, the 20 speed points are not in this tier"
 %   appears in front of whoever reads the verdict, so a prediction can be
 %   reconciled without re-deriving where the difference came from.
 %   INPUTS   audit  struct [1x1]  from ISCANTAGS
@@ -1096,7 +1101,7 @@ for k = 1:numel(files)
 
     tSuite = tic;
     try
-        % EVALC keeps warnings, measured PERF numbers and failure diagnostics
+        % EVALC keeps warnings, measured SPEED numbers and failure diagnostics
         % in the log instead of scrolling past.
         text = evalc('r = runtests(args{:});');
         suite(k).secs       = toc(tSuite);
@@ -1574,7 +1579,7 @@ function iWriteLog(summary, capture, opt)
 %   The user returns this ONE file, so everything needed to judge the round
 %   has to be in it: environment, manifest, static checks, totals, which files
 %   loaded, per-class seconds, the warning inventory, and the raw console text
-%   with the failure diagnostics and the measured PERF numbers.
+%   with the failure diagnostics and the measured SPEED numbers.
 fid = fopen(summary.logFile, 'w');
 if fid < 0
     warning('gjToolbox:runTests:noLog', ...
@@ -1787,7 +1792,7 @@ if ~isempty(failed)
 end
 
 fprintf(fid, ['\n--- CONSOLE OUTPUT (warnings, diagnostics and measured ' ...
-    'PERF numbers) ---\n']);
+    'SPEED numbers) ---\n']);
 for k = 1:numel(capture)
     fprintf(fid, '%s', capture{k});
 end

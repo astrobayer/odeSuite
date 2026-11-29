@@ -5,7 +5,7 @@ classdef tIrkTables < matlab.unittest.TestCase
 %     [PROPERTY]    an identity that must hold for all inputs in a set
 %     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
 %     [PRECISION]   roundoff, conditioning, scale and epoch invariance
-%     [PERF]        cost, in force evaluations first and seconds second
+%     [SPEED]       cost, in force evaluations first and seconds second
 %     [REGRESSION]  frozen fixture comparison
 %
 %   WHAT THIS FILE IS FOR, AND WHY IT CARRIES MORE WEIGHT THAN THE GJ
@@ -45,7 +45,7 @@ classdef tIrkTables < matlab.unittest.TestCase
 %   s = 8. Design rule R6 - a tolerance is a claim about which error
 %   dominates, and here that error is relative.
 %
-%   NO [PERF] ROW, DELIBERATELY. The accessor's memoisation is asserted
+%   NO [SPEED] ROW, DELIBERATELY. The accessor's memoisation is asserted
 %   functionally below, bitwise, which is the contract. Its SPEED is the same
 %   containers.Map pattern tCoeffTables already measures, and a second budget
 %   on an already-measured mechanism would be a number to maintain rather

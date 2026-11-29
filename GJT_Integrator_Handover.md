@@ -12988,6 +12988,48 @@ scalar.
 **51** classes. Released as 0.6.0 (MINOR: a new option, a new output, and a
 changed default behaviour of the bare call).
 
+## 5a.3bi THE TIMING TIER IS CALLED "speed", AND A PULL REQUEST GETS 8 MINUTES, D-242
+## *(2026-11-29)*
+
+*The owner approved toolboxInstaller's `PLAN_USER_DATA_LEAN_CI.md` on
+2026-11-29: no toolbox downloads data, pull-request tests use committed data
+only, every CI job takes 5 minutes or less, and the timing and full-data tiers
+run only when started by hand, under the tag names `speed` and `realdata` in
+every repository. odeSuite reads no data and has no download code, and its
+timing tag already ran only on dispatch (D-224), so what changes here is the
+name, the dispatch input and a hard stop.*
+
+**D-242 THE TAG `perf` IS RENAMED `speed`; THE CI DISPATCH INPUT `full` BECOMES
+`tier` (`fast` | `speed`); THE MATLAB JOB HAS `timeout-minutes` 8 FOR `fast`.**
+Renamed, not aliased: the registry in `iKnownTags` is the single authority on
+tags (D-212), and a second name for one tier would be a second row to keep in
+step with the first. `speed` stays the one Full-only row, for the reason
+D-212 gives. The 16 classes that carried `perf` (tAlternatives, tBatch,
+tBudget, tCoeffTables, tInvariants, tIrkGauss, tJ2ReferenceArc, tMcpi,
+tPerformance, tRat, tReseed, tRkn, tStep, tStormerCowell, tValidators,
+tWorkPrecision; 27 points) carry `speed`, and the `[PERF]` markers in their
+comments read `[SPEED]`. The `perf` mentions above this section are history
+and keep the old name. The file `resources/perfBaseline.json` keeps its name:
+it is read by path.
+
+The fast tier is unchanged at 989 points: the last CI run before this change
+(PR #94, run 46191956223) took 3.5 minutes for the MATLAB job and 162 s for
+the gate, so no test leaves it. A pull request runs tier `fast`; a dispatch
+with `tier = speed` sets `GJT_FULL` and runs the full set, with 20 minutes,
+because the shared `matlab-local` workflow applies one timeout to the whole
+job. odeSuite has no `realdata` tier: it reads no data (`DATA_POOL.md`
+section 6). `DATA_POOL.md` sections 4 and 5 take the plan's text; section 3
+is the convention's table and is updated in toolboxInstaller, not here.
+`gjToolboxSetup` is unchanged and keeps the kernel build (D-241).
+
+`tRunner` [UNIT, CONTRACT] asserts `speed` where it asserted `perf`: Full adds
+exactly `speed`, an explicit `Tag = "speed"` wins over Full, and `speed` is
+the only thing the default tier leaves out.
+
+*Count predicted before the run:* default **989** (unchanged), **51** classes;
+Full 989 + 27 = **1016**. Released as 0.7.0 (MINOR: no public function or
+setup option is removed; `run_gjToolbox` lives in `tests/` and does not ship).
+
 ---
 
 ## 5a.4 Errata found while building L0
@@ -13094,6 +13136,7 @@ changed default behaviour of the bare call).
 | **0.4.0** | The variational columns natively, from a native gradient, D-238 | - | ☑ **GREEN on CI 2026-11-18, run 44308180741 on `4bcb012` (MATLAB gate 972 / 972 as predicted, static gates, theory), merged as `d575b0b` (PR #90, 2026-11-19)**; built on Tier B; consumed by orbitIntegration's P17 (its engine "native" with Phi, release 0.6.0) · predicted 972 default, 49 classes |
 | **0.5.0** | The setup saves the path, unless told not to, D-240 | - | ◐ **LOCAL TIER GREEN 2026-11-28, CI verdict pending** · `run_gjToolbox` 976 / 976, 0 failed, 0 incomplete, 50 of 50 classes, manifest OK, static OK, warnings none, GATE GREEN, as predicted (R2026a, Windows, after `buildtool mex`); Python mirror 169 run, OK, 12 skipped · `gjToolboxSetup(..., Save = true)` (default) calls `savepath`; a failure warns `gjToolbox:setup:savepath` · `tSetup` 4 tests, no test writes `pathdef.m` · CI passes `Save = false` · `versionInfo` 0.4.0 -> 0.5.0, ReleaseDate 2026-11-28 · predicted 976 default, 50 classes |
 | **0.6.0** | The setup is the installation, and it builds the kernel, D-241 | - | ◐ **LOCAL TIER GREEN 2026-11-28, CI verdict pending** · `run_gjToolbox` 989 / 989, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK, static OK, warnings none, GATE GREEN, as predicted (R2026a, Windows; the gate session's own `gjToolboxSetup(RegisterDocs = false, Save = false)` found the kernel current, a fresh worktree's first setup built it with MinGW64 and the second reported it current); Python mirror 169 run, OK, 12 skipped; doc_sync OK · the first gate run was 987 / 989: two `tMexState` tests had joined the scratch root to an already absolute gateway path (test defect, fixed); the mirror's lint then caught the setup's H1 at 89 > 88 · without `MW_MINGW64_LOC` this machine's MEX has no compiler, so the bare setup warns `gjToolbox:setup:noCompiler` there, as designed · `versionInfo` 0.5.0 -> 0.6.0, ReleaseDate 2026-11-28 · predicted 989 default, 51 classes |
+| **0.7.0** | The timing tier is called "speed", and a pull request gets 8 minutes, D-242 | - | ◐ **LOCAL TIER GREEN 2026-11-29, CI verdict pending** · `run_gjToolbox` 989 / 989, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK, static OK, warnings none, GATE GREEN, as predicted, gate wall 117 s (R2026a, Windows); `run_gjToolbox("Full", true)` 1016 / 1016, GREEN, as predicted, `speed` 27 points judged · the first run stopped on the version scan: a "0.7.0" in a runner comment (D-10), replaced by "D-242" · Python mirror OK, doc_sync OK · `perf` -> `speed` in 16 classes, the registry and tRunner; CI input `full` -> `tier`; `timeout-minutes` 8 (20 for `speed`) · `versionInfo` 0.6.0 -> 0.7.0, ReleaseDate 2026-11-29 · predicted 989 default, 51 classes, 1016 Full |
 | **0.3.0** | The gradient check probes the caller's state, D-237 | - | ☑ **GREEN on CI 2026-11-18, run 44231062245 on `e761a4f` (MATLAB gate, static gates, theory), merged as `67c3488` (PR #89)**; first CI run 969/969 but NOT GREEN on 2 x `fdGradient` from the new size test's gradient-less source, fixed · `gjToolbox.Dynamics(..., ProbeState = [r; v])` · `versionInfo` 0.2.1 -> 0.3.0, ReleaseDate 2026-11-18 · predicted 969 default, 996 `Full`, 49 classes |
 | **#31.4** | The native binding | - | ☑ **GREEN on BOTH CI tiers AND BOTH LOCAL TIERS 2026-09-14 on `371b0ac`, D-145 and D-147**: CI default `787 / 787` (run 34895623820) and `Full` `803 / 803` (run 34895661530); local default `787 / 787` and `Full` `803 / 803`; all four `gate : GREEN` and all four predicted exactly (D-144); 35 of 35 classes, 226 files · decisions D-132 to D-147 (§5a.3i) · `Binding = "native"` steps every span of a run in C, per run and never per span (D-134); the C step reports the predictor-corrector gap and the contraction factor (D-135); the budget is charged with what the kernel spent (D-136); `Plan.Engine` (D-137); Encke, variational, `OutputFcn`, `"auto"` and a finite `Budget` ceiling refused by name · `gjToolbox.coreStepNative`, `tests/nativeJ2Source.m`, `tNative` 9 -> 22 · every new check fault-injected, and the unbuilt branches run for the first time anywhere (D-143) · **the first local verdict since `c339f50`, on `main` `ec3b112` before the round: `773 / 773` and `789 / 789` (D-132)** · the ulp band from 8 to 2 on an association experiment, holding at 1.00 on both machines (D-141, D-147) · **`doc/theory.pdf` built through `buildtool doc` with a real `pdflatex` for the first time, D-105 discharged (D-146)** · **findings, not fixed here: `propagate` locates events only in the last step of each segment (D-142); `.gitignore` trailing comments disable six patterns (D-147); the mirror's Kepler round trip fails under Windows Python (D-144)** · still owed: the `tStep` MEX-ceiling column (D-109, five observations), the D-100 lint rule |
 | **D-142** | Events over the whole arc | - | ☑ **GREEN on BOTH CI tiers AND BOTH LOCAL TIERS 2026-09-15 on `ddca67c`, D-156**: CI default `792 / 792` (run 34939669030) and `Full` `808 / 808` (run 34939727368); local default `792 / 792` and `Full` `808 / 808`; all four `gate : GREEN` and all four predicted exactly (D-155); 35 of 35 classes, 226 files · decisions D-152 to D-156 (§5a.3k), PR #39, **not yet merged** · `propagate` examines every interval of the reported arc - startup, stepped spans, restart stencils - once per node and identically for both engines (D-153); a terminal event ends the run at the node closing its step, the span stepped again and charged (D-154) · `coreEvents` scan form, `tEvents` 7 -> 12 · every new test fails on `main`, and eight planted defects each fire, one of them only after its test was strengthened (D-155) · events cost x1.03 on the MATLAB engine and x1.63 on the native one, one day at 60 s (D-155) |

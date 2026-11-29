@@ -5,7 +5,7 @@ classdef tVersionInfo < matlab.unittest.TestCase
 %     [PROPERTY]    a mathematical identity that must hold for all inputs
 %     [CONTRACT]    the documented interface: shapes, identifiers, counts
 %     [PRECISION]   roundoff, conditioning, scale and epoch invariance
-%     [PERF]        cost, in force evaluations first and seconds second
+%     [SPEED]       cost, in force evaluations first and seconds second
 %     [REGRESSION]  frozen fixture comparison
 %
 %   The last [CONTRACT] test is the mechanism that prevents the v1.8

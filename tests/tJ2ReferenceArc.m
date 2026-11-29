@@ -413,10 +413,10 @@ classdef tJ2ReferenceArc < matlab.unittest.TestCase
     end
 
     % =====================================================================
-    methods (Test, TestTags = {'perf'})
+    methods (Test, TestTags = {'speed'})
 
         function tStep9SevenColumnsCostTheSameForceEvaluationsAsOne(tc)
-            % [PERF] STEP 9. L10.3 asks that m = 7 cost under twice m = 1.
+            % [SPEED] STEP 9. L10.3 asks that m = 7 cost under twice m = 1.
             %
             % WHAT IS ASSERTED IS THE FORCE-EVALUATION RATIO, NOT THE WALL
             % CLOCK, and the difference is the whole finding. The gradient

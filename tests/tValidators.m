@@ -5,7 +5,7 @@ classdef tValidators < matlab.unittest.TestCase
 %     [PROPERTY]    a mathematical identity that must hold for all inputs
 %     [CONTRACT]    the documented interface: shapes, identifiers, counts
 %     [PRECISION]   roundoff, conditioning, scale and epoch invariance
-%     [PERF]        cost, in force evaluations first and seconds second
+%     [SPEED]       cost, in force evaluations first and seconds second
 %     [REGRESSION]  frozen fixture comparison
 %
 %   Every validator gets: one accepted case, at least three rejected cases,
@@ -250,10 +250,10 @@ classdef tValidators < matlab.unittest.TestCase
 
     end
 
-    methods (Test, TestTags = {'perf'})
+    methods (Test, TestTags = {'speed'})
 
         function tValidatingASixElementVectorIsFast(tc)
-            % [PERF] Requirement from the L0 specification: a 6-element state
+            % [SPEED] Requirement from the L0 specification: a 6-element state
             % must validate in under 5 microseconds. Tolerance origin: the
             % component specification, not a measurement.
             %
@@ -262,7 +262,7 @@ classdef tValidators < matlab.unittest.TestCase
             % real overhead at this scale - but it is EXPECTED here, and the
             % project rule is that a test which raises a warning on purpose
             % turns it off for its own duration and restores the caller's
-            % state with ONCLEANUP. Leaving it armed made the whole perf run
+            % state with ONCLEANUP. Leaving it armed made the whole speed run
             % report NOT GREEN for a warning nobody needed to act on, which
             % is how a warning inventory stops being read.
             state = warning('off', 'MATLAB:timeit:HighOverhead');
@@ -277,7 +277,7 @@ classdef tValidators < matlab.unittest.TestCase
         end
 
         function tValidatorsAreNotOnAPerStepPath(tc)
-            % [PERF] Confirms the claim in the specification: validators run
+            % [SPEED] Confirms the claim in the specification: validators run
             % per construction, never per step. gjToolbox.Budget - the object
             % that IS on the per-step path - must not call any of them.
             root = fileparts(fileparts(mfilename('fullpath')));

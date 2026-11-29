@@ -5,7 +5,7 @@ classdef tStep < matlab.unittest.TestCase
 %     [PROPERTY]    an identity that must hold for all inputs in a set
 %     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
 %     [PRECISION]   roundoff, conditioning, scale and epoch invariance
-%     [PERF]        cost, in force evaluations first and seconds second
+%     [SPEED]       cost, in force evaluations first and seconds second
 %     [REGRESSION]  frozen fixture comparison
 %
 %   THE NUMBERS HERE ARE THE ONES THE PYTHON MIRROR MEASURED FIRST. Every
@@ -317,10 +317,10 @@ classdef tStep < matlab.unittest.TestCase
 
     % =====================================================================
     % =====================================================================
-    methods (Test, TestTags = {'perf'})
+    methods (Test, TestTags = {'speed'})
 
         function tInterpreterOverheadPerStep(tc)
-            % [PERF] THE NUMBER THAT DECIDES WHETHER A MEX KERNEL IS WORTH
+            % [SPEED] THE NUMBER THAT DECIDES WHETHER A MEX KERNEL IS WORTH
             %   WRITING, asked for by section 5 since the beginning and never
             %   measured until now (decision D-68). With a zero-cost force
             %   model the only thing left is the stepper itself, so this is
@@ -339,7 +339,7 @@ classdef tStep < matlab.unittest.TestCase
         end
 
         function tMexCeilingAgainstForceModelCost(tc)
-            % [PERF] How much of a step is overhead, at three force-model
+            % [SPEED] How much of a step is overhead, at three force-model
             %   costs. The kernel's share is the MOST a MEX port can remove;
             %   what is left is the physics, which a port does not touch.
             %
@@ -385,7 +385,7 @@ classdef tStep < matlab.unittest.TestCase
             % gjToolbox:dynamics:fdGradient once. The warning baseline is
             % empty, so that single leak turned the whole gate red on the
             % first run that ever executed this tag - and it was invisible
-            % until then because perf is outside the default tag set. The
+            % until then because speed is outside the default tag set. The
             % model's acceleration IS point-mass gravity (the harmonic sum
             % is multiplied by zero), so the exact Jacobian applies.
             src = gjToolbox.FunctionHandleSource( ...

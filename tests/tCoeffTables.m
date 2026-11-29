@@ -5,7 +5,7 @@ classdef tCoeffTables < matlab.unittest.TestCase
 %     [PROPERTY]    an identity that must hold for all inputs in a set
 %     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
 %     [PRECISION]   roundoff, conditioning, scale and epoch invariance
-%     [PERF]        cost, in force evaluations first and seconds second
+%     [SPEED]       cost, in force evaluations first and seconds second
 %     [REGRESSION]  frozen fixture comparison
 %
 %   THE TEST THAT MATTERS MOST IS THE CACHE ONE. A memoised accessor that
@@ -41,7 +41,7 @@ classdef tCoeffTables < matlab.unittest.TestCase
 %     sampled.
 %
 %   EXAMPLE
-%     runtests('tCoeffTables', 'Tag', 'perf')
+%     runtests('tCoeffTables', 'Tag', 'speed')
 %
 %   See also GJTOOLBOX.COEFFTABLES, GJTOOLBOX.COEFFDATA.
 
@@ -275,10 +275,10 @@ classdef tCoeffTables < matlab.unittest.TestCase
     end
 
     % =====================================================================
-    methods (Test, TestTags = {'perf'})
+    methods (Test, TestTags = {'speed'})
 
         function tTheCacheIsWorthHaving(tc)
-            % [PERF] A RATIO, AND THE REASON IT REPLACED A BUDGET.
+            % [SPEED] A RATIO, AND THE REASON IT REPLACED A BUDGET.
             %   This test used to assert an absolute 1 microsecond, from
             %   P-06. The first run that ever executed it - a Full dispatch
             %   on the self-hosted runner, 2026-09-11 - measured 10.462 us,
@@ -323,7 +323,7 @@ classdef tCoeffTables < matlab.unittest.TestCase
         end
 
         function tTheFirstCallReadsRatherThanDerives(tc)
-            % [PERF] THE CEILING IS A SANITY CHECK, NOT A BUDGET. The old
+            % [SPEED] THE CEILING IS A SANITY CHECK, NOT A BUDGET. The old
             %   assertion here was 1 ms, and the first run that executed it
             %   measured 1.880 ms. Moving 1 ms to 2 ms would be a tolerance
             %   widened to pass, which rule R6 calls a finding rather than a

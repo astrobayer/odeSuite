@@ -5,7 +5,7 @@ classdef tRkn < matlab.unittest.TestCase
 %     [PROPERTY]    an identity that must hold for all inputs in a set
 %     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
 %     [PRECISION]   roundoff, conditioning, scale and epoch invariance
-%     [PERF]        cost, in force evaluations first and seconds second
+%     [SPEED]       cost, in force evaluations first and seconds second
 %
 %   WHAT THIS FILE IS FOR. gjToolbox.altRkn1210 is the toolbox's ONE-STEP
 %   witness. It shares no startup, no difference table, no reseed and no
@@ -176,10 +176,10 @@ classdef tRkn < matlab.unittest.TestCase
             %
             % THIS TEST EXISTS BECAUSE THE SWEEP D-205 PROMPTED FOUND THE
             % CLAIM UNGUARDED HERE. tTheCostPerAcceptedStepIsSeventeen
-            % asserts the same arithmetic, but it is tagged [PERF] and perf
+            % asserts the same arithmetic, but it is tagged [SPEED] and speed
             % is the one tag the default tier does not run - so the mutation
             % that stops re-using the cached stage failed 0 of the 20
-            % default-tier tests and only 1 of the 22 with perf included.
+            % default-tier tests and only 1 of the 22 with speed included.
             % A pull request could not have seen it (decision D-206).
             sol = tRkn.circular([0 5400], 60, RelTol = 1e-11);
             d = sol.Diagnostics;
@@ -578,10 +578,10 @@ classdef tRkn < matlab.unittest.TestCase
     end
 
     % =====================================================================
-    methods (Test, TestTags = {'perf'})
+    methods (Test, TestTags = {'speed'})
 
         function tTheCrossoverAgainstTheSummedKernelIsWhereItIsClaimed(tc)
-            % [PERF] IN FORCE EVALUATIONS, BOTH SIDES MEASURED IN THIS RUN,
+            % [SPEED] IN FORCE EVALUATIONS, BOTH SIDES MEASURED IN THIS RUN,
             % and the claim is a RATIO and a direction rather than a time.
             % L8's crossover: the summed kernel wins on a circular orbit,
             % this method wins on an eccentric one.
@@ -627,7 +627,7 @@ classdef tRkn < matlab.unittest.TestCase
         end
 
         function tTheCostPerAcceptedStepIsSeventeen(tc)
-            % [PERF] THE STAGE COUNT, MEASURED RATHER THAN DECLARED. 17 per
+            % [SPEED] THE STAGE COUNT, MEASURED RATHER THAN DECLARED. 17 per
             % accepted step - 16 stages plus the acceleration at the node
             % reached, which is the next step's first stage and the row this
             % integrator reports - and 16 per rejected one. A method that

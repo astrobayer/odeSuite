@@ -86,7 +86,7 @@ console output with every failure diagnostic and every measured PERF number.
 could disagree with it about what "the suite" means:
 
 ```matlab
-run_gjToolbox("Full", true)              % adds precision, perf and regression tags
+run_gjToolbox("Full", true)              % adds the speed tag (timings)
 run_gjToolbox("Suite", "tBudget")        % narrow the SAME run
 run_gjToolbox("Name", "*Exceeded*")      % narrow by test name
 run_gjToolbox("Strict", true)            % throw when the gate is not green
@@ -116,7 +116,7 @@ gjToolbox.versionInfo("string")
 ```matlab
 buildtool            % check + test
 buildtool check      % code analyzer, version-literal scan, help conformance
-buildtool testFull   % adds precision, perf and regression tests
+buildtool testFull   % adds the speed tests (timings)
 buildtool doc        % regenerate toolbox/doc/html from the help blocks
 buildtool package    % build the .mltbx
 ```

@@ -5,7 +5,7 @@ classdef tBudget < matlab.unittest.TestCase
 %     [PROPERTY]    a mathematical identity that must hold for all inputs
 %     [CONTRACT]    the documented interface: shapes, identifiers, counts
 %     [PRECISION]   roundoff, conditioning, scale and epoch invariance
-%     [PERF]        cost, in force evaluations first and seconds second
+%     [SPEED]       cost, in force evaluations first and seconds second
 %     [REGRESSION]  frozen fixture comparison
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build provenance.
@@ -229,10 +229,10 @@ classdef tBudget < matlab.unittest.TestCase
 
     end
 
-    methods (Test, TestTags = {'perf'})
+    methods (Test, TestTags = {'speed'})
 
         function tAmortisedCountingIsCheap(tc)
-            % [PERF] Specification gate: 1e7 counted evaluations must cost
+            % [SPEED] Specification gate: 1e7 counted evaluations must cost
             % under 1 s, so that counting is never the bottleneck next to a
             % 30 microsecond force model. Counted the way the kernel counts
             % them - one call per vectorised evaluation, m columns at a time.
@@ -253,7 +253,7 @@ classdef tBudget < matlab.unittest.TestCase
         end
 
         function tPerCallCostIsBoundedAndReported(tc)
-            % [PERF] The per-call cost of the handle method itself, and the
+            % [SPEED] The per-call cost of the handle method itself, and the
             % number that decides whether counting can be done per column or
             % must be amortised.
             %

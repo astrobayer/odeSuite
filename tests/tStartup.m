@@ -5,7 +5,7 @@ classdef tStartup < matlab.unittest.TestCase
 %     [PROPERTY]    an identity that must hold for all inputs in a set
 %     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
 %     [PRECISION]   roundoff, conditioning, scale and epoch invariance
-%     [PERF]        cost, in force evaluations first and seconds second
+%     [SPEED]       cost, in force evaluations first and seconds second
 %     [REGRESSION]  frozen fixture comparison
 %
 %   WHY THE STARTUP GETS ITS OWN CLASS. Gauss-Jackson is not self-starting,
@@ -293,7 +293,7 @@ classdef tStartup < matlab.unittest.TestCase
         end
 
         function tBudgetCountsEveryEvaluation(tc)
-            % [PERF] Including all four of every RK4 step (rule R6).
+            % [SPEED] Including all four of every RK4 step (rule R6).
             %   The Python mirror's first version counted only the
             %   iteration and reported 54 where the truth is 86. The
             %   assertion is a ratio to the stencil size, which is what

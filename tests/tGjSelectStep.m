@@ -5,7 +5,7 @@ classdef tGjSelectStep < matlab.unittest.TestCase
 %     [PROPERTY]    an identity that must hold for all inputs in a set
 %     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
 %     [PRECISION]   roundoff, conditioning, scale and epoch invariance
-%     [PERF]        cost, in force evaluations first and seconds second
+%     [SPEED]       cost, in force evaluations first and seconds second
 %     [REGRESSION]  frozen fixture comparison
 %
 %   THE TEST THAT MATTERS RUNS THE RECOMMENDATION. A selector that returns a
@@ -97,7 +97,7 @@ classdef tGjSelectStep < matlab.unittest.TestCase
         end
 
         function tProbeCostIsBoundedAndReported(tc)
-            % [PERF] A pre-flight tool that costs a tenth of the run is not
+            % [SPEED] A pre-flight tool that costs a tenth of the run is not
             %   a pre-flight tool. The measured share is reported.
             rec = gjToolbox.selectStep(gjToolbox.referenceTwoBody(), ...
                 [0 86400], tGjSelectStep.R0, tGjSelectStep.velocity(), ...

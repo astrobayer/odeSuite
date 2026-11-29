@@ -74,32 +74,27 @@ Changes this makes to today's folders:
 Each toolbox reads the old folder for one release as a fallback, and a setup offers to
 move the files (`MovePool=true`, never by default).
 
-## 4. One owner per product
+## 4. One documenting toolbox per product
 
-Each product has exactly one owner, the toolbox whose function fetches it. A toolbox
-that needs another toolbox's product calls the owner's fetch function, and only when it
-already depends on the owner. It never has a second download of its own. NonGravForces'
-own finals2000A download (from datacenter.iers.org) goes, for example, and it calls
-`referenceSystem.downloadEop`.
+Each product is documented by exactly one toolbox, its owner: section 6 of that toolbox
+names the source, the files and the folder. A toolbox that reads another's product
+points to the owner's section 6. No toolbox downloads anything.
 
-## 5. What a setup does by default
+## 5. What a setup does
 
 With no arguments, every setup:
 
 1. puts the toolbox on the path and saves it (`Save=true`);
 2. builds everything it compiles (MEX gateways) and registers its documentation;
-3. fetches every model source it compiles;
-4. downloads its **test data** into the product folders, from its
-   `tests/data/SOURCES.json` (URL, files, size, SHA-256, licence), skipping files
-   already there with the recorded digest;
-5. downloads its **bulk data**: every product it owns, at the extent its catalogue
-   declares as its default (for an open-ended series, the reference days or months the
-   catalogue names, not the whole mission);
-6. prints what it did and what it skipped.
+3. checks the pool. For every product the toolbox reads, it prints whether it is there,
+   and for each missing one where to download it, which files, and the folder below the
+   pool where they go (and whether to unpack them). Without a pool it prints how to set
+   `DATAPOOL`. Missing data never make the setup fail.
 
-Every step has an option to turn it off (`Fetch="none"`, `TestData=false`,
-`Build="never"`, ...). A step that downloads asks nothing, but it states the size
-before it starts and refuses when the pool is not set.
+The tests that run on every change use only small excerpts committed to the
+repository. The tests that read the full data in the pool (tag `realdata`) and the
+speed tests (tag `speed`) run only when you start them, and a realdata test skips
+when its data are absent.
 
 ## 6. This toolbox's products
 

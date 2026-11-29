@@ -127,7 +127,7 @@ end
 
 % =========================================================================
 function testFullTask(~)
-%Run every tag, including precision, perf, regression and external.
+%Run every tag: the default tier plus the speed tier.
 iAddPaths();
 run_gjToolbox("Full", true, "Strict", true, ...
     "Label", "buildtool testFull");

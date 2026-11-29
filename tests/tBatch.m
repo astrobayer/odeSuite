@@ -5,7 +5,7 @@ classdef tBatch < matlab.unittest.TestCase
 %     [PROPERTY]    an identity that must hold for all inputs in a set
 %     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
 %     [PRECISION]   roundoff, conditioning, scale and epoch invariance
-%     [PERF]        cost, in force evaluations first and seconds second
+%     [SPEED]       cost, in force evaluations first and seconds second
 %     [REGRESSION]  frozen fixture comparison
 %
 %   WHAT THIS FILE IS REALLY CHECKING. A batch runner is easy to write and
@@ -371,10 +371,10 @@ classdef tBatch < matlab.unittest.TestCase
     end
 
     % =====================================================================
-    methods (Test, TestTags = {'perf'})
+    methods (Test, TestTags = {'speed'})
 
         function tTheBatchCostsLittleMoreThanTheMembersDo(tc)
-            % [PERF] A RATIO, both sides timed inside one repeat. The
+            % [SPEED] A RATIO, both sides timed inside one repeat. The
             % component prompt asks for > 3x with four workers, which
             % neither CI nor a pool-less machine can supply, so what is
             % asserted here is the half that IS machine-independent: the

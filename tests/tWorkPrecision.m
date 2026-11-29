@@ -5,7 +5,7 @@ classdef tWorkPrecision < matlab.unittest.TestCase
 %     [PROPERTY]    an identity that must hold for all inputs in a set
 %     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
 %     [PRECISION]   roundoff, conditioning, order of convergence
-%     [PERF]        cost, in force evaluations first and seconds second
+%     [SPEED]       cost, in force evaluations first and seconds second
 %
 %   THE ANALYSIS IS TESTED WITHOUT INTEGRATING ANYTHING. The part of
 %   gjToolbox.workPrecision that can be silently wrong is not the
@@ -443,14 +443,14 @@ classdef tWorkPrecision < matlab.unittest.TestCase
     end
 
     % =====================================================================
-    methods (Test, TestTags = {'perf'})
+    methods (Test, TestTags = {'speed'})
 
         function tTheDefaultStudyIsTheDeliverable(tc)
-            % [PERF] THE NUMBERS COMPONENT L9.5 ASKS FOR, printed rather than
+            % [SPEED] THE NUMBERS COMPONENT L9.5 ASKS FOR, printed rather than
             %   asserted: force evaluations to reach 1e-3, 1e-6 and 1e-9 m
             %   of final position error, for Gauss-Jackson orders 8, 10 and
             %   12 and for ode113. This is the data behind the Alternatives
-            %   documentation page, and it is tagged perf because it costs
+            %   documentation page, and it is tagged speed because it costs
             %   about thirty thousand force evaluations, not because it is
             %   machine-dependent - the counts are not.
             study = gjToolbox.workPrecision();

@@ -5,7 +5,7 @@ classdef tRat < matlab.unittest.TestCase
 %     [PROPERTY]    an identity that must hold for all inputs in a set
 %     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
 %     [PRECISION]   roundoff, conditioning, scale and epoch invariance
-%     [PERF]        cost, in force evaluations first and seconds second
+%     [SPEED]       cost, in force evaluations first and seconds second
 %     [REGRESSION]  frozen fixture comparison
 %
 %   WHAT THESE TESTS ARE ACTUALLY DEFENDING
@@ -311,10 +311,10 @@ classdef tRat < matlab.unittest.TestCase
     end
 
     % =====================================================================
-    methods (Test, TestTags = {'perf'})
+    methods (Test, TestTags = {'speed'})
 
         function tArithmeticCostIsReported(tc)
-            % [PERF] Rat is OFFLINE code: it runs in the generator and never
+            % [SPEED] Rat is OFFLINE code: it runs in the generator and never
             % in a propagation, so there is no hot-path budget to meet. The
             % cost is measured and printed anyway, because a generator that
             % silently became a hundred times slower would be worth knowing

@@ -5,7 +5,7 @@ classdef tStormerCowell < matlab.unittest.TestCase
 %     [PROPERTY]    an identity that must hold for all inputs in a set
 %     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
 %     [PRECISION]   roundoff, conditioning, scale and epoch invariance
-%     [PERF]        cost, in force evaluations first and seconds second
+%     [SPEED]       cost, in force evaluations first and seconds second
 %     [REGRESSION]  frozen fixture comparison
 %
 %   WHAT THIS FILE IS FOR. gjToolbox.altStormerCowell is not a propagator
@@ -534,10 +534,10 @@ classdef tStormerCowell < matlab.unittest.TestCase
     end
 
     % =====================================================================
-    methods (Test, TestTags = {'perf'})
+    methods (Test, TestTags = {'speed'})
 
         function tItIsNoSlowerThanTheSummedKernel(tc)
-            % [PERF] A RATIO, both sides timed inside one repeat on one
+            % [SPEED] A RATIO, both sides timed inside one repeat on one
             % machine (the project's rule: an absolute budget on a
             % sub-millisecond row swung 6.8x on untouched code). The
             % ordinate form carries no compensated accumulator, so it

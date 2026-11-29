@@ -315,6 +315,28 @@ classdef tStep < matlab.unittest.TestCase
         end
     end
 
+    methods (Test, TestTags = {'unit'})
+
+        function tMexCeilingIsUnboundedBelowResolution(tc)
+            % [UNIT] The speed tier's ceiling column, on numbers chosen here,
+            %   so its arithmetic is checked on every pull request while the
+            %   timings stay in the speed tier (decision D-243). A remainder
+            %   inside the resolution - zero, negative, or as small as the
+            %   noise - is "unbounded"; one outside it is the quotient.
+            tc.verifyEqual(tStep.mexCeiling(200, 100, 1), 2);
+            tc.verifyEqual(tStep.mexCeiling(169.99, 155, 0.5), ...
+                169.99 / (169.99 - 155));
+            tc.verifyEqual(tStep.mexCeiling(12.57, 12.57, 0), Inf, ...
+                'zero remainder: the old column printed 5.7e16 here');
+            tc.verifyEqual(tStep.mexCeiling(12.20, 12.57, 0.3), Inf, ...
+                'a negative remainder is not a cost');
+            tc.verifyEqual(tStep.mexCeiling(12.60, 12.57, 0.1), Inf, ...
+                'a remainder inside the resolution is noise');
+            tc.verifyEqual(tStep.ceilingText(Inf), 'unbounded');
+            tc.verifyEqual(tStep.ceilingText(1.1), '1.10x');
+        end
+    end
+
     % =====================================================================
     % =====================================================================
     methods (Test, TestTags = {'speed'})
@@ -349,19 +371,38 @@ classdef tStep < matlab.unittest.TestCase
             %   overhead it saved. A port pays only when the force model is
             %   ALSO native - which is exactly what the MexEntry of decision
             %   Q1 exists for.
-            bare = tStep.microsecondsPerStep(tStep.zeroModel(3), 8, 3);
+            %
+            %   THE CEILING IS PRINTED ONLY WHERE IT IS MEASURED (D-243). It
+            %   is us / (us - bare), and when the force model costs less than
+            %   the timer can resolve, the denominator is noise: the column
+            %   read 1.4e17, 7.5e16 and, for the same two-body row 45 minutes
+            %   apart, both 7.6e16 and 2541 (D-109, D-132). The resolution is
+            %   MEASURED, not assumed: the zero row is a second measurement of
+            %   the bare loop, so |zero - bare| is how far two runs of the
+            %   same thing disagree, and each row's median absolute deviation
+            %   is its own scatter. A remainder inside that sum prints
+            %   "unbounded" - no measurable force-model cost - rather than a
+            %   floor, which would print a number nothing measured.
+            [bare, bareMad] = tStep.microsecondsPerStep(tStep.zeroModel(3), 8, 3);
             models = {'zero', tStep.zeroModel(3); ...
                 'two-body', gjToolbox.referenceTwoBody(tStep.Mu); ...
                 'synthetic 100 us', tStep.costlyModel(100)};
             fprintf('    %-18s %10s %10s %12s\n', ...
                 'force model', 'us/step', 'overhead', 'MEX ceiling');
+            drift = NaN;
             for k = 1:size(models, 1)
-                us = tStep.microsecondsPerStep(models{k, 2}, 8, 3);
+                [us, usMad] = tStep.microsecondsPerStep(models{k, 2}, 8, 3);
+                if k == 1
+                    drift = abs(us - bare);
+                end
                 share = min(bare / us, 1);
-                fprintf('    %-18s %10.2f %9.1f%% %11.2fx\n', ...
-                    models{k, 1}, us, 100 * share, us / max(us - bare, eps));
+                ceiling = tStep.mexCeiling(us, bare, drift + bareMad + usMad);
+                fprintf('    %-18s %10.2f %9.1f%% %12s\n', ...
+                    models{k, 1}, us, 100 * share, tStep.ceilingText(ceiling));
                 tc.verifyGreaterThan(us, 0);
             end
+            fprintf('    resolution: drift %.2f us, scatter %.2f us (bare)\n', ...
+                drift, bareMad);
         end
     end
 
@@ -404,9 +445,10 @@ classdef tStep < matlab.unittest.TestCase
             Gv = zeros(3);
         end
 
-        function us = microsecondsPerStep(src, order, n)
+        function [us, spread] = microsecondsPerStep(src, order, n)
             %MICROSECONDSPERSTEP Median over repeats, so one descheduled run
-            %   does not become the answer.
+            %   does not become the answer, and the median absolute deviation
+            %   of the same repeats, in the same unit, as its scatter.
             h = 60;
             steps = 200;
             repeats = 7;
@@ -428,6 +470,30 @@ classdef tStep < matlab.unittest.TestCase
                 times(k) = toc(t0);
             end
             us = median(times) / steps * 1e6;
+            spread = median(abs(times - median(times))) / steps * 1e6;
+        end
+
+        function ceiling = mexCeiling(us, bare, resolution)
+            %MEXCEILING The most a MEX port could speed a step up, or Inf.
+            %   US / (US - BARE): what is left once the stepper's own cost
+            %   BARE is removed. When the remainder is not larger than
+            %   RESOLUTION it is not measured, and the ceiling is Inf
+            %   ("unbounded"), never a quotient of noise (decision D-243).
+            remainder = us - bare;
+            if remainder > resolution
+                ceiling = us / remainder;
+            else
+                ceiling = Inf;
+            end
+        end
+
+        function txt = ceilingText(ceiling)
+            %CEILINGTEXT The ceiling column: "1.10x", or "unbounded".
+            if isinf(ceiling)
+                txt = 'unbounded';
+            else
+                txt = sprintf('%.2fx', ceiling);
+            end
         end
 
         function v0 = velocity()

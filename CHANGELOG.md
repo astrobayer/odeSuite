@@ -8,6 +8,15 @@ This file is the *only* narrative record of version history; the version
 number itself lives exclusively in `toolbox/+gjToolbox/versionInfo.m` (design decision
 D-10), and `buildtool check` fails if any source file hard-codes one.
 
+## [0.7.1] - 2026-11-29
+
+### Fixed
+- The speed-tier table of `tStep` no longer prints a "MEX ceiling" of
+  ~1e17 for a force model that costs nothing measurable: the column reads
+  `unbounded` when the force model's remainder is inside the measured timing
+  resolution (decision D-243). A new default-tier unit test checks the
+  arithmetic.
+
 ## [0.7.0] - 2026-11-29
 
 ### Changed

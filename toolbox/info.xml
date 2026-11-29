@@ -8,7 +8,7 @@
     <name>Gauss-Jackson Toolbox</name>
     <type>toolbox</type>
     <icon></icon>
-    <version>0.7.0</version>
+    <version>0.7.1</version>
     <help_location>doc/html</help_location>
     <help_contents_icon>$toolbox/matlab/icons/bookicon.gif</help_contents_icon>
 </productinfo>

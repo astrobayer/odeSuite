@@ -1,13 +1,13 @@
 # The data pool: how and where every toolbox stores its data
 
-This is the shared convention of the astrobayer toolboxes, approved 2026-11-28.
-Sections 1 to 5 are the same in every repository, copied from
-`toolboxInstaller/DATA_POOL_CONVENTION.md`; section 6 is this toolbox's own.
+This is the shared convention of the astrobayer toolboxes, approved 2026-11-28 and
+revised 2026-11-30. Sections 1 to 5 are the same in every repository, copied from
+`toolboxInstaller/docs/rollout/DATA_POOL_CONVENTION.md`; section 6 is this toolbox's own.
 
 ## 1. One root
 
 All data of all toolboxes live below one folder, the **pool**. Each product is stored
-once, in one folder, whichever toolbox fetched it or reads it.
+once, in one folder, whichever toolbox documents it or reads it.
 
 Every toolbox resolves the pool the same way, in this order:
 
@@ -38,27 +38,27 @@ of their day or product, and the archive is not kept.
 
 ## 3. The product folders
 
-| Folder below the pool | Content | Owner (fetches it) | Also read by |
+| Folder below the pool | Content | Owner (documents it) | Also read by |
 |---|---|---|---|
-| `EOP/` | IERS EOP 20 C04, finals2000A | referenceSystem (`downloadEop`) | NonGravForces, orbitintegration |
-| `SPICE/` | NAIF kernels: de440s, de440, pck, moon, sb441, **gm_de440.tpc, de421.bsp** | referenceSystem (`downloadKernels`) | NonGravForces, orbitintegration |
+| `EOP/` | IERS EOP 20 C04, finals2000A | referenceSystem (`downloadData`) | NonGravForces, orbitintegration |
+| `SPICE/` | NAIF kernels: de440s, de440, pck, moon, sb441, **gm_de440.tpc, de421.bsp** | referenceSystem (`downloadData`) | NonGravForces, orbitintegration |
 | `SpaceWeather/` | SW-All.csv, `Dst/`, `F30/` | NonGravForces | orbitintegration |
 | `IGRF/` | IGRF-14 coefficients | NonGravForces | |
 | `CERES/EBAF/` | CERES EBAF fluxes | NonGravForces | |
 | `EarthRadiationPressure/` | GROOPS Earth-radiation grids | NonGravForces | |
-| `GRACEFO/L1B/RL04/<yyyy>/<yyyy-mm-dd>/` | GRACE-FO Level-1B, one folder per day | gracefoReading (`fetchL1b`, new) | timeSeriesPreparation, lgdToolbox, NonGravForces, orbitintegration |
+| `GRACEFO/L1B/RL04/<yyyy>/<yyyy-mm-dd>/` | GRACE-FO Level-1B, one folder per day | gracefoReading | timeSeriesPreparation, lgdToolbox, NonGravForces, orbitintegration |
 | `GRACEFO/L1A/RL04/<yyyy>/<yyyy-mm-dd>/` | GRACE-FO Level-1A | gracefoReading | timeSeriesPreparation |
 | `GRACEFO/LRI1B/AEI_v52/<yyyy-mm>/` | AEI LRI1B | gracefoReading | orbitintegration |
 | `GRACE/L1B/JPL/RL02/<yyyy>/<yyyy-mm-dd>/` | GRACE Level-1B (gets a day folder) | gracefoReading | timeSeriesPreparation |
 | `AOD1B/<RL06\|RL07>/<yyyy>/` and `AOD1B/RL06/tides/` | 6-hourly AOD1B and its tide set | orbitintegration | |
 | `ITSG/operational/<sat>/<product>/<yyyy>/` | TU Graz kinematic and reduced-dynamic orbits, attitude, non-conservative forces | NonGravForces | timeSeriesPreparation, gracefoReading, orbitintegration |
 | `Swarm/DNSxPOD/<yyyy>/`, `TOLEOS/<dataset>/<yyyy>/` | thermospheric densities | NonGravForces | orbitintegration |
-| `GravityField/` | everything gravity-field: `TN/`, `DDK/`, `static/` (all ICGEM static models), `series/<name>/` (ICGEM and ITSG series), `series/GAX/`, `loveNumbers/`, `mascon/`, `GravIS/` | shAnalysis (`fetch*`) | lgdToolbox, orbitintegration |
+| `GravityField/` | everything gravity-field: `TN/`, `DDK/`, `static/` (all ICGEM static models), `series/<name>/` (ICGEM and ITSG series), `series/GAX/`, `loveNumbers/`, `mascon/`, `GravIS/` | shAnalysis | lgdToolbox, orbitintegration |
 | `Tides/<model>/` | ocean and atmospheric tide models (`graz/<MODEL>`, `desai/`, FES2014b, EOT11a) | orbitintegration | lgdToolbox |
 | `ESAESM/` | ESA Earth System Model | by hand (no server) | lgdToolbox, orbitintegration |
 | `COSTG/softwareComparison/` | the COST-G benchmark | orbitintegration | |
 | `DEM/CopernicusGLO90/` | Copernicus GLO-90 tiles | lgdToolbox | |
-| `ETOPO/2022/`, `NaturalEarth/`, `GSHHG/2.3.7/` | relief and coastlines | geoMap (new fetch) | |
+| `ETOPO/2022/`, `NaturalEarth/`, `GSHHG/2.3.7/` | relief and coastlines | geoMap | |
 | `Fixtures/<toolbox>/` | test files that are not a public product (excerpts, a private repository's fixture tag) | that toolbox | |
 | `cache/<toolbox>/` | derived files, safe to delete | that toolbox | |
 
@@ -78,13 +78,15 @@ move the files (`MovePool=true`, never by default).
 
 Each product is documented by exactly one toolbox, its owner: section 6 of that toolbox
 names the source, the files and the folder. A toolbox that reads another's product
-points to the owner's section 6. No toolbox downloads anything.
+points to the owner's section 6. No setup downloads anything. The one download function
+is `referenceSystem.downloadData`, which you call yourself: with no arguments it
+downloads all of referenceSystem's products (EOP, SPICE), or only the products you name.
 
 ## 5. What a setup does
 
 With no arguments, every setup:
 
-1. puts the toolbox on the path and saves it (`Save=true`);
+1. puts the toolbox on the path and saves it (`Save=true`; CI passes `Save=false`);
 2. builds everything it compiles (MEX gateways) and registers its documentation;
 3. checks the pool. For every product the toolbox reads, it prints whether it is there,
    and for each missing one where to download it, which files, and the folder below the

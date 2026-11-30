@@ -64,7 +64,7 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.event.pull_request.merge_commit_sha }}
 
-      - uses: astrobayer/ci-actions/matlab-release@v1.3.1
+      - uses: astrobayer/ci-actions/matlab-release@v1.6.0
         with:
           mode: file
           version-file: toolbox/+gjToolbox/versionInfo.m

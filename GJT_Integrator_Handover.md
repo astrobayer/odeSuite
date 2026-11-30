@@ -13141,6 +13141,33 @@ function's arithmetic changes by ulps to keep its documented contract).
 
 ---
 
+## 5a.3bl AFTER THE DATA-POOL ROLLOUT: ci-actions v1.6.0, AND THE REVISED CONVENTION TEXT, D-245
+## *(2026-11-30)*
+
+*The organisation's user-provides-data rollout (toolboxInstaller
+`docs/rollout/`) is merged in all ten repositories. Its cleanup round pins
+every repository to `astrobayer/ci-actions` `v1.6.0`, which passes the
+organisation variable under its new name `DATAPOOL`, and brings sections 1
+to 5 of `docs/DATA_POOL.md` to the convention as revised on 2026-11-30.
+odeSuite reads and writes no data, so it has no pool fallback to remove and
+no workaround for the old variable name.*
+
+**D-245 BOTH WORKFLOWS PIN `astrobayer/ci-actions@v1.6.0`; `docs/DATA_POOL.md`
+SECTIONS 1 TO 5 ARE THE REVISED CONVENTION, WORD FOR WORD.** `ci.yml`'s `local`
+job calls `matlab-local.yml@v1.6.0` (was `v1.5.0`; the only change is that the
+MATLAB session also sees `DATAPOOL`). `release.yml` uses
+`matlab-release@v1.6.0` (was `v1.3.1`; that action's folder is identical in
+both tags). `docs/DATA_POOL.md` loses the removed download functions
+(`downloadEop`, `downloadKernels`, `fetchL1b`, `fetch*`): the owner column
+reads "documents it", and section 4 names `referenceSystem.downloadData` as the
+one download function. Its introduction points to the convention's new place.
+Section 6 is unchanged. No MATLAB file changes.
+
+*Count predicted before the run:* default **990** (unchanged), **51** classes.
+No version step: like D-239, a change to CI and documentation ships nothing.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a
@@ -13900,6 +13927,7 @@ The required check `MATLAB gate` became **`local / MATLAB local`**. `if: always(
 stays (D-25's escape hatch); the gate's error is rethrown after the pages are regenerated, so a red
 gate still regenerates them. The full-log print replaces the PowerShell failure digest (the shared
 workflow prints the whole file). The table below describes the jobs before that change.
+Since 2026-11-30 (D-245) the call is pinned to `v1.6.0`, which passes `DATAPOOL`.
 ### 12.1 Shape
 
 | job | needs | licence | what it judges |

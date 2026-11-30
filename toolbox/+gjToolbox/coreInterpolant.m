@@ -69,8 +69,11 @@ function [R, V, A] = coreInterpolant(state, C, sigma, opt)
 %
 %   ALGORITHM
 %     Queries are evaluated together: the two polynomial coefficient sets
-%     are contracted against the whole window in one matrix multiply per
-%     output, so K queries cost one multiply and not K.
+%     are contracted against the whole window once per output, so K
+%     queries cost one contraction and not K. The contraction is summed
+%     over the window in a fixed order rather than handed to BLAS, whose
+%     kernel and summation order depend on K and on the CPU, so a batched
+%     call equals K single calls bitwise on every machine.
 %
 %     NO TOLERANCE IS SCALED BY ABSOLUTE TIME ANYWHERE IN THIS FUNCTION.
 %     The range check is in STEPS, which is dimensionless. That is defect
@@ -145,19 +148,35 @@ Q1 = iPolyRows(C.interpA, x);
 rBase = state.R;
 vBase = state.V;
 
-% ONE MULTIPLY PER OUTPUT, not one per query.
+% ONE CONTRACTION PER OUTPUT, not one per query, and NOT A MATRIX MULTIPLY.
 dP = P1 - P0;                                     % M-by-K
 dQ = Q1 - Q0 - P0 .* sigma;                       % M-by-K
-Rflat = rBase(:) + h * sigma .* vBase(:) + h ^ 2 * (W * dQ);
+Rflat = rBase(:) + h * sigma .* vBase(:) + h ^ 2 * iContract(W, dQ);
 R = reshape(Rflat, n, m, K);
 
 if nargout >= 2
-    Vflat = vBase(:) + h * (W * dP);
+    Vflat = vBase(:) + h * iContract(W, dP);
     V = reshape(Vflat, n, m, K);
 end
 if nargout >= 3
     L = iLagrangeRows(C.nodes, x);
-    A = reshape(W * L, n, m, K);
+    A = reshape(iContract(W, L), n, m, K);
+end
+end
+
+% =========================================================================
+function Y = iContract(W, X)
+%ICONTRACT W * X, summed over the window in one fixed order for every K.
+%   W * X would be a BLAS gemv for one query and a gemm for several, and
+%   MKL picks the kernel - and with it the summation order - by CPU. On a
+%   machine where the two kernels round differently a batched call stopped
+%   equalling K single calls (tInterpolant/tManyQueriesAtOnce, measured
+%   1 ulp on a second Windows host). Elementwise operations are correctly
+%   rounded per element, so column k here depends on column k alone,
+%   whatever K is. The loop runs over the window, a handful of nodes.
+Y = zeros(size(W, 1), size(X, 2));
+for i = 1:size(W, 2)
+    Y = Y + W(:, i) .* X(i, :);
 end
 end
 

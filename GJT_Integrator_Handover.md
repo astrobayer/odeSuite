@@ -13067,6 +13067,77 @@ last row, and that row is unchanged in kind.
 Full 1016 + 1 = **1017**; `tStep` alone with Full 19 + 2 = 21 (measured 21).
 Released as 0.7.1 (PATCH: tests only, nothing that ships changes).
 
+## 5a.3bk A THIRD MACHINE, AND WHAT "BITWISE" WAS A CLAIM ABOUT, D-244
+## *(2026-11-30)*
+
+*`run_gjToolbox` on 0.7.1, on a third machine - Windows, R2026a Update 5, the
+same release as CI's runner `A8` - read `984 / 990`, `gate : NOT GREEN`: one
+`tInterpolant`, one `tPrecision` and four `tRegression` tests. The same tree is
+`990 / 990` GREEN on `A8` and on the development machine (Update 4, AMD Ryzen 9
+7950X). Same code, same release, different CPU: configuration first, as the
+diagnosis order says. This machine's `version('-blas')` reads MKL 2025.0.1
+"CNR branch auto" - MKL chooses its kernels, and with them the summation order,
+by CPU.*
+
+**D-244 A FROZEN ANSWER IS HELD TO A ROUNDOFF BAND WHOSE TWO EDGES ARE
+MEASURED; A BATCHED CALL IS MADE BITWISE BY CONSTRUCTION, NOT BY BLAS.** Three
+findings, three repairs, and one of them amends D-220.
+
+*`tInterpolant/tManyQueriesAtOnce` was a CODE defect.* `coreInterpolant`
+contracted the window with `W * dQ`: a BLAS gemv for one query, a gemm for 17,
+and on the third CPU the two kernels round differently (1 ulp, three of 17
+queries). The vectorisation contract is bitwise, and it was only true where
+both kernels happened to agree. The contraction is now an explicit loop over
+the window, `Y = Y + W(:, i) .* X(i, :)`: elementwise operations are correctly
+rounded per element, so column k depends on column k alone, whatever K is.
+The help's ALGORITHM says so. Dense-output values move by ulps; no test
+tolerance moved.
+
+*`tPrecision/tTheBoundaryIntervalsAreNoWorseThanTheInterior` was a CRITERION
+defect.* At order 10, h = 30 the interval errors are whole and half ulps of the
+orbit radius (measured here: 2, 1, 1, 2, 1, 1, 0.5, 1 ulp), so every ratio in
+the test is a ratio of small integers; the third machine measured the first
+interval at exactly 3 against an interior spread of exactly 3, and a strict
+`<` failed. "No worse than the interior" is `<=`. The budget did not move.
+
+*`tRegression`'s four fixtures were a CRITERION defect, and this amends
+D-220.* D-220 held the frozen answers bitwise "because that was measured" - but
+what was measured was ONE machine, twice in a session and across `clear
+classes`. It said nothing about a second CPU, and on one the answers moved:
+the one-day position by 1.35e-7 m, velocity 1.4e-10 m/s, the five-day worst
+energy drift by 1.03e-15, the one-orbit STM determinant by 8 eps, the
+`stm+params` position by 1.35e-8 m (its parameter block stayed bitwise).
+Making the arithmetic CPU-independent would mean taking every matrix product
+in the stepping path away from BLAS, or `MKL_CBWR`, which must be set before
+MATLAB starts and so cannot be the toolbox's to set. So each fixture is now
+held to a band, and BOTH edges of each band are measured rather than assumed:
+
+| Fixture | Band | Third CPU moved it | Smallest deliberate change moved it |
+|---|---|---|---|
+| one-day R | 1440 eps \|R\| = 2.2e-6 m | 1.35e-7 m (16 x inside) | Order 10: 1.9e-5 m (9 x outside) |
+| one-day V | 1440 eps \|V\| = 2.4e-9 m/s | 1.4e-10 (17 x inside) | Order 10: 2.2e-8 (9 x outside) |
+| five-day energy drift | 32 eps = 7.1e-15 | 1.03e-15 (7 x inside) | Startup onesided: 4.3e-14 (6 x outside) |
+| one-orbit det(Phi) | 64 eps = 1.4e-14 | 1.78e-15 (8 x inside) | Order 10: 7.4e-12 (500 x outside) |
+| stm+params R | 60 eps \|R\| = 9.2e-8 m | 1.35e-8 m (7 x inside) | Order 10: 7.6e-7 m (8 x outside) |
+| stm+params block | 60 eps \|b\| = 9.4e-9 | 0 | Order 10: 1.0e-5 (1000 x outside) |
+
+The trajectory bands are one eps per step relative to the frozen size; the two
+scalars that are themselves roundoff (the drift, det - 1) get a fixed count of
+eps in their own units, because a band relative to a roundoff quantity is a
+band on its last digits. A one-ulp nudge to R0 moves the one-day position by
+5.3e-7 m - inside its band, as roundoff should be. The fault injection is the
+table: the band was checked silent on all five third-machine values and firing
+on the Order 10 values. The procedure is unchanged: a fixture that leaves its
+band moves only with a CHANGELOG entry.
+
+*What this does not give:* the third machine has not run the repaired tree;
+its verdict is owed. The margins are 6 to 17 x on each side, measured on two
+CPUs; a fourth CPU that differs more is a finding, not a reason to widen.
+
+*Count predicted before the run:* default **990** (unchanged: no test added or
+removed), **51** classes; Full **1017**. Released as 0.7.2 (PATCH: a shipped
+function's arithmetic changes by ulps to keep its documented contract).
+
 ---
 
 ## 5a.4 Errata found while building L0
@@ -13175,6 +13246,7 @@ Released as 0.7.1 (PATCH: tests only, nothing that ships changes).
 | **0.6.0** | The setup is the installation, and it builds the kernel, D-241 | - | ☑ **GREEN on CI 2026-11-28, run 46191956223 on `9f49d41` (MATLAB gate 989 / 989 as predicted, 51 of 51 classes, warnings none, gate wall 161.8 s, job 3.5 min on A8; static gates, theory), merged as `c1418d1` (PR #94, 2026-11-28)** · local tier green 2026-11-28 · `run_gjToolbox` 989 / 989, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK, static OK, warnings none, GATE GREEN, as predicted (R2026a, Windows; the gate session's own `gjToolboxSetup(RegisterDocs = false, Save = false)` found the kernel current, a fresh worktree's first setup built it with MinGW64 and the second reported it current); Python mirror 169 run, OK, 12 skipped; doc_sync OK · the first gate run was 987 / 989: two `tMexState` tests had joined the scratch root to an already absolute gateway path (test defect, fixed); the mirror's lint then caught the setup's H1 at 89 > 88 · without `MW_MINGW64_LOC` this machine's MEX has no compiler, so the bare setup warns `gjToolbox:setup:noCompiler` there, as designed · `versionInfo` 0.5.0 -> 0.6.0, ReleaseDate 2026-11-28 · predicted 989 default, 51 classes |
 | **0.7.0** | The timing tier is called "speed", and a pull request gets 8 minutes, D-242 | - | ☑ **GREEN on CI 2026-11-29, run 46258662781 on `859fd9b` (MATLAB gate 989 / 989 as predicted, 51 of 51 classes, `speed` 27 points not in tier, warnings none, gate wall 182.5 s, job 4.1 min on A8, inside the 5-minute budget and the 8-minute stop; static gates, theory), merged as `a9431eb` (PR #95, 2026-11-29)** · local tier green 2026-11-29 · `run_gjToolbox` 989 / 989, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK, static OK, warnings none, GATE GREEN, as predicted, gate wall 117 s (R2026a, Windows); `run_gjToolbox("Full", true)` 1016 / 1016, GREEN, as predicted, `speed` 27 points judged · the first run stopped on the version scan: a "0.7.0" in a runner comment (D-10), replaced by "D-242" · Python mirror OK, doc_sync OK · `perf` -> `speed` in 16 classes, the registry and tRunner; CI input `full` -> `tier`; `timeout-minutes` 8 (20 for `speed`) · `versionInfo` 0.6.0 -> 0.7.0, ReleaseDate 2026-11-29 · predicted 989 default, 51 classes, 1016 Full |
 | **0.7.1** | The MEX ceiling is printed only where it is measured, D-243 | - | ☑ **GREEN on CI 2026-11-29, run 46261435241 on `ccb0923` (MATLAB gate 990 / 990 as predicted, 51 of 51 classes, `speed` 27 points not in tier, warnings none, gate wall 162.0 s, job 3.4 min on A8, inside the 5-minute budget and the 8-minute stop; static gates, theory), merged as `6b1fe5b` (PR #98, 2026-11-29)** · local tier green 2026-11-29 · `run_gjToolbox` 990 / 990, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK, static OK, warnings none, GATE GREEN, as predicted, 147.7 s; `run_gjToolbox("Full", true)` 1017 / 1017, GREEN, as predicted, 111.5 s (R2026a Update 4, Windows); Python mirror OK, doc_sync OK · the Full table read `zero 19.62 us unbounded`, `two-body 18.78 us unbounded`, `synthetic 100 us 138.33 us 1.17x`, resolution 0.25 us drift, 1.18 us scatter · `tStep` [UNIT] +1 (`tMexCeilingIsUnboundedBelowResolution`), the speed table prints `unbounded` when `us - bare` is inside the measured resolution · closes the D-109 / D-133 item · `versionInfo` 0.7.0 -> 0.7.1, ReleaseDate 2026-11-29 · predicted 990 default, 51 classes, 1017 Full |
+| **0.7.2** | A third machine: batched interpolation bitwise by construction, frozen answers held to measured roundoff bands, D-244 | - | ◐ **BUILT 2026-11-30** · local tier green 2026-11-30 · `run_gjToolbox` 990 / 990, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK, static OK, warnings none, GATE GREEN, as predicted, 183.5 s (R2026a Update 4, Windows); doc_sync OK · CI verdict owed · the third machine (Windows, R2026a Update 5) read 0.7.1 at `984 / 990` NOT GREEN, green on `A8` and locally: a different CPU, MKL kernels chosen per CPU · `coreInterpolant` contracts the window in a fixed elementwise order instead of `W * X` (tInterpolant/tManyQueriesAtOnce, 1 ulp) · `tPrecision` boundary test `<=` its budget, ulp-quantised ratios tie (exactly 3 vs 3) · `tRegression` six fixtures held to bands with both edges measured, amends D-220 · the third machine's verdict on 0.7.2 is owed · `versionInfo` 0.7.1 -> 0.7.2, ReleaseDate 2026-11-30 · predicted 990 default, 51 classes, 1017 Full |
 | **0.3.0** | The gradient check probes the caller's state, D-237 | - | ☑ **GREEN on CI 2026-11-18, run 44231062245 on `e761a4f` (MATLAB gate, static gates, theory), merged as `67c3488` (PR #89)**; first CI run 969/969 but NOT GREEN on 2 x `fdGradient` from the new size test's gradient-less source, fixed · `gjToolbox.Dynamics(..., ProbeState = [r; v])` · `versionInfo` 0.2.1 -> 0.3.0, ReleaseDate 2026-11-18 · predicted 969 default, 996 `Full`, 49 classes |
 | **#31.4** | The native binding | - | ☑ **GREEN on BOTH CI tiers AND BOTH LOCAL TIERS 2026-09-14 on `371b0ac`, D-145 and D-147**: CI default `787 / 787` (run 34895623820) and `Full` `803 / 803` (run 34895661530); local default `787 / 787` and `Full` `803 / 803`; all four `gate : GREEN` and all four predicted exactly (D-144); 35 of 35 classes, 226 files · decisions D-132 to D-147 (§5a.3i) · `Binding = "native"` steps every span of a run in C, per run and never per span (D-134); the C step reports the predictor-corrector gap and the contraction factor (D-135); the budget is charged with what the kernel spent (D-136); `Plan.Engine` (D-137); Encke, variational, `OutputFcn`, `"auto"` and a finite `Budget` ceiling refused by name · `gjToolbox.coreStepNative`, `tests/nativeJ2Source.m`, `tNative` 9 -> 22 · every new check fault-injected, and the unbuilt branches run for the first time anywhere (D-143) · **the first local verdict since `c339f50`, on `main` `ec3b112` before the round: `773 / 773` and `789 / 789` (D-132)** · the ulp band from 8 to 2 on an association experiment, holding at 1.00 on both machines (D-141, D-147) · **`doc/theory.pdf` built through `buildtool doc` with a real `pdflatex` for the first time, D-105 discharged (D-146)** · **findings, not fixed here: `propagate` locates events only in the last step of each segment (D-142); `.gitignore` trailing comments disable six patterns (D-147); the mirror's Kepler round trip fails under Windows Python (D-144)** · still owed: the `tStep` MEX-ceiling column (D-109, five observations), the D-100 lint rule |
 | **D-142** | Events over the whole arc | - | ☑ **GREEN on BOTH CI tiers AND BOTH LOCAL TIERS 2026-09-15 on `ddca67c`, D-156**: CI default `792 / 792` (run 34939669030) and `Full` `808 / 808` (run 34939727368); local default `792 / 792` and `Full` `808 / 808`; all four `gate : GREEN` and all four predicted exactly (D-155); 35 of 35 classes, 226 files · decisions D-152 to D-156 (§5a.3k), PR #39, **not yet merged** · `propagate` examines every interval of the reported arc - startup, stepped spans, restart stencils - once per node and identically for both engines (D-153); a terminal event ends the run at the node closing its step, the span stepped again and charged (D-154) · `coreEvents` scan form, `tEvents` 7 -> 12 · every new test fails on `main`, and eight planted defects each fire, one of them only after its test was strengthened (D-155) · events cost x1.03 on the MATLAB engine and x1.63 on the native one, one day at 60 s (D-155) |

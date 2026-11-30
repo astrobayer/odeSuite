@@ -8,6 +8,27 @@ This file is the *only* narrative record of version history; the version
 number itself lives exclusively in `toolbox/+gjToolbox/versionInfo.m` (design decision
 D-10), and `buildtool check` fails if any source file hard-codes one.
 
+## [0.7.2] - 2026-11-30
+
+### Fixed
+- `gjToolbox.coreInterpolant` no longer contracts the window with a matrix
+  multiply, whose BLAS kernel - and summation order - MKL picks by CPU and
+  by the number of queries. On some CPUs a batched call differed by one ulp
+  from the same queries made one at a time. The contraction is now summed
+  in a fixed order, so the two agree bitwise on every machine; dense-output
+  values move by ulps (decision D-244).
+- `tPrecision`: the boundary-interval test accepts a ratio equal to the
+  interior spread. At order 10 the errors are whole and half ulps, so ties
+  are ordinary.
+
+### Changed
+- `tRegression`: the frozen answers are held to roundoff bands instead of
+  bitwise. Bitwise held on one machine but not across CPUs (the one-day
+  final position moved by 1.35e-7 m). Each band sits between what a second
+  CPU moves the answer and what the smallest deliberate change moves it
+  (another `Startup` or `Order`), and each test names both numbers
+  (decision D-244, amending D-220). No frozen value changed.
+
 ## [0.7.1] - 2026-11-29
 
 ### Fixed

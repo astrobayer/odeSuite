@@ -277,6 +277,15 @@ classdef tPrecision < matlab.unittest.TestCase
             % against 1.72 here - are what the boundary would look like if it
             % were genuinely ill-conditioned, and nothing near that survives
             % either form of the comparison.
+            %
+            % AT MOST THE BUDGET, NOT STRICTLY BELOW IT. At order 10 the
+            % interval errors are whole and half ulps of the orbit radius
+            % (measured 2, 1, 1, 2, 1, 1, 0.5, 1 ulp), so every ratio here is
+            % a ratio of small integers and a tie is an ordinary outcome: a
+            % second Windows host measured the first interval at exactly 3.000
+            % against an interior spread of exactly 3.000 and failed a strict
+            % comparison. A boundary no worse than the worst interior pair is
+            % what the item asks for.
             for cfg = [struct('o', 6, 'h', 120), struct('o', 8, 'h', 60), ...
                        struct('o', 10, 'h', 30)]
                 [sol, s] = tPrecision.leoArc(cfg.o, cfg.h, [0 3600]);
@@ -287,11 +296,11 @@ classdef tPrecision < matlab.unittest.TestCase
                 budget = max(2, interior);
                 first = e(1) / median(e(2:4));
                 last = e(end) / median(e(end - 3:end - 1));
-                tc.verifyLessThan(first, budget, sprintf( ...
+                tc.verifyLessThanOrEqual(first, budget, sprintf( ...
                     ['order %d, h %d: first interval %.3f x its ' ...
                      'neighbours, interior spread %.3f'], ...
                     cfg.o, cfg.h, first, interior));
-                tc.verifyLessThan(last, budget, sprintf( ...
+                tc.verifyLessThanOrEqual(last, budget, sprintf( ...
                     ['order %d, h %d: last interval %.3f x its ' ...
                      'neighbours, interior spread %.3f'], ...
                     cfg.o, cfg.h, last, interior));

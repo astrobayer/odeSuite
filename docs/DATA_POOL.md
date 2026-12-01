@@ -61,7 +61,6 @@ below `tempdir` instead. Nothing a reader extracts is ever written into a produc
 | `ModelSources/<model>/` | model source code (NRLMSISE-00, `nrlmsis2.1.tar.gz`, HWM14, DTM2020) | NonGravForces | |
 | `GRACEFO/L1B/RL04/<yyyy>/` | GRACE-FO Level-1B, `gracefo_1B_<yyyy-mm-dd>_RL04.ascii.<noLRI\|LRI\|ACX>.tgz` | gracefoReading | timeSeriesPreparation, lgdToolbox, NonGravForces, orbitintegration, lsqvce |
 | `GRACEFO/L1A/RL04/<yyyy>/` | GRACE-FO Level-1A, `gracefo_1A_<yyyy-mm-dd>_RL04.ascii.<noLRI\|LRI>.tgz` | gracefoReading | timeSeriesPreparation, lgdToolbox |
-| `GRACEFO/LRI1B/AEI_v52/` | AEI LRI1B v52, `AEI-LRI1B_v52_<yyyy>_q<n>.zip` | gracefoReading | orbitintegration |
 | `GRACEFO/LRI1B/AEI_v54/<yyyy>/` | AEI LRI1B v54, `<yyyy>-month<mm>_RL54_Level1B.tgz` | gracefoReading | orbitintegration |
 | `GRACE/L1B/JPL/RL02/<yyyy>/` | GRACE Level-1B, `grace_1B_<yyyy-mm-dd>_02.tar.gz` | gracefoReading | timeSeriesPreparation |
 | `AOD1B/<RL06\|RL07>/<yyyy>/` and `AOD1B/RL06/tides/` | 6-hourly AOD1B (`.asc.gz`) and its tide set | orbitintegration | |
@@ -81,10 +80,9 @@ copy is not read; download the product again or put the archive back):
 - `GRACEFO/L1B/RL04/<yyyy>/<yyyy-mm-dd>/` (unpacked day folders) becomes the `.tgz`
   archives in `GRACEFO/L1B/RL04/<yyyy>/`; the same for `GRACEFO/L1A/RL04/` and
   `GRACE/L1B/JPL/RL02/` (`.tar.gz`). The checksum file is no longer renamed.
-- `GRACEFO/LRI1B/AEI_v52/<yyyy-mm>/` becomes the quarterly `.zip` archives in
-  `GRACEFO/LRI1B/AEI_v52/`.
-  AEI release v54 is served per year: `GRACEFO/LRI1B/AEI_v54/<yyyy>/`, one
-  `<yyyy>-month<mm>_RL54_Level1B.tgz` per month.
+- AEI LRI1B release v52 (`GRACEFO/LRI1B/AEI_v52/`) is no longer read; release v54
+  replaces it: `GRACEFO/LRI1B/AEI_v54/<yyyy>/`, one `<yyyy>-month<mm>_RL54_Level1B.tgz`
+  per month, as AEI serves it.
 - `Tides/graz/<MODEL>/` becomes `Tides/graz/<MODEL>.zip`.
 - `NaturalEarth/ne_10m_coastline.*` and `GSHHG/2.3.7/gshhs_*.b` become the downloaded
   `.zip` archives in the same folders.

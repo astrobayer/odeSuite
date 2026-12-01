@@ -19,7 +19,7 @@ b7786a4c1759  39947-1044046920     356  .github/workflows/ci.yml
 f75bf482e63c  24579-0299883750      71  .github/workflows/release.yml
 dbec3b2d6020  00316-2026714892     329  CHANGELOG.md
 e5a46b9d539d  53061-0829561933      90  CLAUDE.md
-ab15ac647a1b  01266-1743193211   14019  GJT_Integrator_Handover.md
+577b32df4e74  14029-1384710373   14039  GJT_Integrator_Handover.md
 3ae1edc919d3  27536-1041530334     202  README.md
 ac83ff8b2635  28385-1561463734     353  buildfile.m
 ca17e5c4424a  10575-0797095978     123  csrc/gj_arc.c
@@ -35,7 +35,7 @@ f453e5010ba3  57563-0692728366     204  csrc/gj_step.c
 783154ba7b85  46988-1349302262     178  csrc/gj_variational.c
 0c9d29478330  46741-0196679778      43  csrc/gj_variational.h
 b0beb7e5729a  64721-0651199676     878  doc/theory.tex
-a2df8b3da832  59839-1916647858     108  docs/DATA_POOL.md
+179e1940f9fa  01310-0822168212     130  docs/DATA_POOL.md
 f4063cdb1437  64176-0223770662      51  examples/gjExample01QuickStart.m
 1e66f22c2450  43469-0187011067      53  examples/gjExample02Accuracy.m
 e3f27723d215  64221-0104878942      42  examples/gjExample03DenseOutput.m

@@ -13168,6 +13168,26 @@ No version step: like D-239, a change to CI and documentation ships nothing.
 
 ---
 
+## 5a.3bm THE CONVENTION TEXT OF 2026-12-01: FILES STAY AS DOWNLOADED, D-246
+## *(2026-12-01)*
+
+*The organisation revised the data-pool convention once more: every file in
+the pool stays exactly as it was downloaded (no unpacking, no renaming, no
+sorting into day or month folders), and the readers open archives themselves,
+extracting into `<pool>/cache/<toolbox>/`. odeSuite reads and writes no data,
+so only its copy of the text changes.*
+
+**D-246 `docs/DATA_POOL.md` SECTIONS 1 TO 5 ARE THE CONVENTION OF 2026-12-01,
+WORD FOR WORD.** Sections 1 to 5 are replaced byte for byte by the revised
+text; section 6 is unchanged (odeSuite owns and reads no product, so it has no
+reader, catalogue or test to move to the new layout). The manifest is
+regenerated. No MATLAB file changes.
+
+*Count predicted before the run:* default **990** (unchanged), **51** classes.
+No version step: like D-245, a change to documentation ships nothing.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

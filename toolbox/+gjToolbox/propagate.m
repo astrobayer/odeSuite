@@ -19,19 +19,16 @@ function sol = propagate(dyn, tspan, r0, v0, varargin)
 %     5 assemble and return a gjToolbox.Solution, storing the Plan inside it.
 %
 %   IT DOES NO ARITHMETIC OF ITS OWN. No coefficients, no summation
-%   recurrences, no interpolation formulae, no force evaluations. If this
-%   file grows past about 250 lines excluding help, something in it belongs
-%   in a kernel or in the planner.
+%   recurrences, no interpolation formulae, no force evaluations: what it
+%   holds is the order of the calls and the bookkeeping between them (the
+%   output times, the events, the history, the Encke conversion at each
+%   end). Arithmetic found here belongs in a kernel or in the planner.
 %
-%   WHAT IT GETS RIGHT THAT v1.8 DID NOT
+%   WHAT IT GUARANTEES
 %     An incommensurate span ERRORS at planning time, before any force
-%     evaluation. v1.8 silently truncated the arc and then threw from the
-%     dense-output routine after the whole integration had been paid for.
+%     evaluation.
 %     The first segment's startup mode is opts.Startup and every LATER
-%     segment uses gjToolbox.coreReseed, never a fresh startup - v1.8 ran a
-%     full ode113 startup at every boundary, 400 uncounted evaluations each.
-%     opts.Startup is honoured for every formulation; v1.8 ignored it in the
-%     summed path.
+%     segment uses gjToolbox.coreReseed, never a fresh startup.
 %     Backward propagation works throughout, as a NEGATIVE STEP.
 %     Warnings are collected into Diagnostics.Warnings AND issued, so a
 %     non-interactive run leaves a record.
@@ -62,6 +59,10 @@ function sol = propagate(dyn, tspan, r0, v0, varargin)
 %     sol  gjToolbox.Solution [1 x 1]
 %
 %   ERRORS
+%     gjToolbox:propagate:tspan         tspan is not two finite times. A
+%                                       longer vector is refused rather
+%                                       than read as output times, as ode113
+%                                       would; those are opts.OutputTimes.
 %     gjToolbox:propagate:state         r0 and v0 disagree in size.
 %     gjToolbox:grid:incommensurate     Raised by the planner, before any
 %                                       force evaluation.
@@ -165,6 +166,7 @@ function sol = propagate(dyn, tspan, r0, v0, varargin)
 
 wall = tic;
 [opts, resume] = iOptionsFrom(varargin);
+iSpan(tspan);
 [r0, v0, n] = iState(r0, v0);
 dyn = iDynamicsFrom(dyn);
 
@@ -244,6 +246,19 @@ while k <= numel(args)
         opts = gjToolbox.Options(opts, args{k:end});
         break
     end
+end
+end
+
+% =========================================================================
+function iSpan(tspan)
+%ISPAN Two finite times, and a sentence for the ode113 habit (D-254).
+if ~(isnumeric(tspan) && isreal(tspan) && numel(tspan) == 2 && ...
+        all(isfinite(tspan)))
+    error('gjToolbox:propagate:tspan', ...
+        ['tspan must be the two ends of the arc, [t0 t1] in seconds from ' ...
+         'opts.Epoch; got %s. Times to report the solution at are the ' ...
+         'option OutputTimes, or sol.eval(tq) afterwards.'], ...
+        gjToolbox.valueSummary(tspan));
 end
 end
 
@@ -407,11 +422,10 @@ lteMax = 0;
 lteSum = 0;
 lteCount = 0;
 
-% EACH BOUNDARY TAKES THE MODE OF THE BREAKPOINT AT ITS NODE. They used to be
-% paired by position, after the boundaries had been filtered and re-sorted by
-% node: a backward arc reversed them, and a breakpoint the startup had covered
-% shifted every later one - silently, once the mode it handed a restart
-% stopped crashing (decision D-163).
+% EACH BOUNDARY TAKES THE MODE OF THE BREAKPOINT AT ITS NODE, looked up by
+% node and never paired by position: the boundaries are filtered and sorted
+% by node, which reverses them on a backward arc and drops those the startup
+% covered (decision D-163).
 breakNodes = round(grid.indexOf(plan.Breakpoints.Time(:).'));
 breakModes = plan.Breakpoints.ReseedMode(:).';
 boundaries = unique([breakNodes(breakNodes > state.Node), grid.N]);
@@ -926,9 +940,9 @@ sol = gjToolbox.Solution(struct( ...
     'R', Rtraj, ...
     'V', Vtraj, ...
     'A', Atraj, ...
-    'Y', Y, ...
-    'Yv', Yv, ...
-    'Columns', map, ...
+    'RColumns', Y, ...
+    'VColumns', Yv, ...
+    'ColumnMap', map, ...
     'Sums', sums, ...
     'Coefficients', struct('Order', C.order, 'M', C.M, ...
         'Nodes', C.nodes, 'Source', "gjToolbox.coeffData"), ...
@@ -936,7 +950,7 @@ sol = gjToolbox.Solution(struct( ...
     'Plan', plan, ...
     'Dynamics', dyn.snapshot(), ...
     'Diagnostics', diag, ...
-    'Closed', closed, ...
+    'ClosedWindows', closed, ...
     'Output', struct('T', output.T(output.Done), ...
         'R', output.R(output.Done, :), 'V', output.V(output.Done, :), ...
         'A', output.A(output.Done, :)), ...

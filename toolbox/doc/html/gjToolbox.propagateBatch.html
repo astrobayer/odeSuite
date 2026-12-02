@@ -54,6 +54,7 @@
 <pre>    sols = gjToolbox.propagateBatch(dyn, tspan, R0, V0)
     sols = gjToolbox.propagateBatch(dyn, tspan, R0, V0, h)
     sols = gjToolbox.propagateBatch(dyn, tspan, R0, V0, opts)
+    sols = gjToolbox.propagateBatch(..., Verbose = true)
     [sols, summary] = gjToolbox.propagateBatch(...)
 </pre>
 <h2>INPUTS</h2>
@@ -66,6 +67,12 @@
     opts   gjToolbox.Options [1 x 1] or [1 x K]  One option set shared by
            every member, or one per member. A per-member array is what
            makes a constellation of different step sizes one call.
+</pre>
+<h2>OPTIONS</h2>
+<pre>    Verbose  logical [1 x 1]  Print one line per member as it finishes.
+             Default false. A batch option, not a gjToolbox.Options
+             property: it says how the BATCH reports, and a single arc
+             prints nothing (decision D-251).
 </pre>
 <h2>OUTPUTS</h2>
 <pre>    sols     cell [1 x K]  Member k holds a gjToolbox.Solution, or the
@@ -93,9 +100,9 @@
                                       size nor a gjToolbox.Options; an
                                       options array is neither scalar nor
                                       1-by-K; or the members disagree
-                                      about Parallel or Verbose, which
-                                      are batch-level and have no
-                                      per-member meaning.
+                                      about Parallel, which is
+                                      batch-level and has no per-member
+                                      meaning.
     A member's own error is NOT raised: it is caught and returned in that
     member's slot, because one bad initial state must not cost the other
     K-1 arcs. Every identifier gjToolbox.propagate documents can therefore
@@ -136,7 +143,7 @@
     4 Aggregate. Every number in the summary is read from what came back.
 </pre>
 <h2>LIMITATIONS</h2>
-<pre>    The progress report under opts.Verbose is one line per member, written
+<pre>    The progress report under Verbose is one line per member, written
     where the member ran. Under parfor that is a worker, and MATLAB
     relays worker output to the client as it arrives - so the lines come
     in COMPLETION order and not in member order. A DataQueue would order
@@ -144,9 +151,9 @@
     Toolbox class in its own source, which the rule that this toolbox
     runs without that toolbox forbids.
 
-    opts.Parallel and opts.Verbose are BATCH-LEVEL. With a per-member
-    options array they must agree across the members, because neither has
-    a per-member meaning; disagreement is refused rather than resolved.
+    opts.Parallel is BATCH-LEVEL. With a per-member options array it must
+    agree across the members, because it has no per-member meaning;
+    disagreement is refused rather than resolved.
 </pre>
 <h2>EXAMPLE</h2>
 <pre>    mu = 3.986004418e14;
@@ -161,7 +168,7 @@
 
   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.DYNAMICS, GJTOOLBOX.OPTIONS,
   GJTOOLBOX.COMPARE.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.7.2 (2026-11-30)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.8.0 (2026-12-02)</p>
 </div>
 </body>
 </html>

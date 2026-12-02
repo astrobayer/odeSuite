@@ -425,9 +425,8 @@ classdef EnckeSource < gjToolbox.DynamicsSource
             %   SHIFT IS FOR A CALLER WHO MOVES A CONIC BETWEEN AXES, and is
             %   0 otherwise. Every run's times are on the axis of opts.Epoch
             %   (D-159), so a conic carried into the continuation of its own
-            %   arc means the same thing there and restart() passes none. It
-            %   used to pass the length of the first arc, because each run
-            %   was re-based onto its own tspan(1) (D-65).
+            %   arc means the same thing there and restart() passes none
+            %   (D-65).
             arguments
                 obj (1, 1) gjToolbox.EnckeSource
                 other (1, 1) gjToolbox.EnckeSource

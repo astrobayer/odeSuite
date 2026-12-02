@@ -198,11 +198,10 @@ estimate = opt.EstimateError;
 collect = opt.Collect;
 % THE CONTROL FOR THE COMPENSATION CLAIM, AND IT HAS TO BE A REAL CONTROL.
 % "Compensated = false" throws the correction away on EVERY step, which is
-% what a naive accumulator does. The test used to build its control by
-% flushing the compensation terms every hundred steps, which leaves the
-% correction working inside each chunk and measures a hundredth of the
-% effect: it reported an advantage of 6.5 where the mirror, comparing
-% against a genuinely naive sum, measures 394. Decision D-61.
+% what a naive accumulator does. Flushing the terms only now and then would
+% leave the correction working between flushes and measure a fraction of the
+% effect: against a genuinely naive sum the mirror measures an advantage of
+% 394. Decision D-61.
 compensate = opt.Compensated;
 if ~compensate
     % Fold the correction the startup left in, once, and then carry none:

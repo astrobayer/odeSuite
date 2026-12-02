@@ -2,12 +2,14 @@ classdef Options
 %OPTIONS The validated, immutable option set. An odeset analogue, typed.
 %   Project decision Q9: a VALUE CLASS, not a struct, and the reasons in
 %   order of weight are
-%     1 TYPED VALIDATION AT THE BOUNDARY. An arguments block gives
-%       per-property validators and error identifiers for free; a struct
-%       needs fifty lines of isfield and error, which is exactly the v1.8
-%       pattern being removed.
+%     1 VALIDATION AT THE BOUNDARY. Every option is checked once, when the
+%       set is built, by one private method with documented identifiers;
+%       a struct would be checked by whoever happened to read it.
 %     2 TAB COMPLETION AND doc INTEGRATION. gjToolbox.Options( then Tab
-%       lists the options with their types. A struct offers nothing.
+%       lists the options, from toolbox/resources/functionSignatures.json,
+%       whose names tGjOptions compares with defaults() (decision D-247).
+%       Option names are matched without regard to case, as name-value
+%       arguments are everywhere else in MATLAB.
 %     3 ENFORCEABLE IMMUTABILITY. SetAccess = immutable makes "an option set
 %       cannot change under a running propagation" a language guarantee
 %       rather than a convention, which matters because gjToolbox.Solution
@@ -34,9 +36,11 @@ classdef Options
 %
 %   PROPERTIES
 %     Order              double  (8)   2..14, even or odd (decision Q6).
-%                                      NAMES THE DEGREE THE COEFFICIENTS ARE
-%                                      EXACT FOR; the global convergence
-%                                      order is Order+2. See
+%                                      THE GLOBAL CONVERGENCE ORDER IS
+%                                      Order+2: Order is the Gauss-Jackson
+%                                      order of the literature ("GJ8"), the
+%                                      degree the coefficients are exact
+%                                      for (decision D-248). See
 %                                      gjToolbox.coreStep.
 %     Step               double  (60)  h in seconds, ONE real, finite,
 %                                      nonzero number; negative for a
@@ -48,9 +52,10 @@ classdef Options
 %                                      two-part TAI MJD, or NaT for an arc
 %                                      with no absolute epoch.
 %     Startup            string  ("centred")  "centred" | "onesided" |
-%                                      "seeded". Onesided is the normal case
-%                                      in real processing and costs about
-%                                      one digit.
+%                                      "seeded". "centered" is accepted and
+%                                      stored as "centred". Onesided is the
+%                                      normal case in real processing and
+%                                      costs about one digit.
 %     CorrectorIters     (1)           1 = PECE, 2 = PECEC, or "auto".
 %                                      WITH ANALYTIC GRADIENTS THE
 %                                      CONTRACTION CAN BE PREDICTED rather
@@ -63,7 +68,10 @@ classdef Options
 %                                      safe with enormous margin for LEO,
 %                                      which is why 1 and not 3 is the
 %                                      default.
-%     MaxCorrectorIters  double  (4)
+%     MaxCorrectorIters  double  (4)   The cap on corrector passes under
+%                                      CorrectorIters = "auto"; a numeric
+%                                      CorrectorIters is the exact count and
+%                                      this cap is not read.
 %     CorrectorTol       double  (8*eps)  Relative.
 %     RelTol             double  (1e-10)  ADAPTIVE INTEGRATORS ONLY.
 %     AbsTol             double  (1e-9)   Per-step error tolerance, relative
@@ -123,7 +131,10 @@ classdef Options
 %                                      is the whole reason that component
 %                                      exists (decision D-204). Every other
 %                                      integrator ignores it.
-%     Verbose            logical (false)
+%
+%   An option set does not carry Verbose. Nothing that integrates one arc
+%   prints, so the switch belongs to gjToolbox.propagateBatch, which takes
+%   it as its own name-value argument (decision D-251).
 %
 %   METHODS
 %     Options           Constructor. INPUTS an optional gjToolbox.Options to
@@ -139,8 +150,10 @@ classdef Options
 %     gjToolbox:options:step       Step is not one real, finite, nonzero
 %                                  number: zero, NaN, Inf, empty, complex,
 %                                  or more than one element.
-%     gjToolbox:options:value      A string-valued option is not one of its
-%                                  documented values, or OutputSelection is
+%     gjToolbox:options:value      An option name is unknown (Verbose
+%                                  included, which the message redirects);
+%                                  a string-valued option is not one of its
+%                                  documented values; or OutputSelection is
 %                                  neither one of its names nor a vector of
 %                                  strictly increasing non-negative integers.
 %     gjToolbox:options:tolerance  RelTol or AbsTol is not one positive,
@@ -186,7 +199,6 @@ classdef Options
         OutputFcn
         MaxForceEvals
         Parallel
-        Verbose
     end
 
     methods
@@ -209,6 +221,12 @@ classdef Options
                 else
                     obj.(f) = defaults.(f);
                 end
+            end
+            % ONE SPELLING IS STORED, so that every reader compares against
+            % "centred" alone; the American spelling is accepted as input.
+            if (isstring(obj.Startup) || ischar(obj.Startup)) && ...
+                    strcmpi(obj.Startup, "centered")
+                obj.Startup = "centred";
             end
             obj.validate();
         end
@@ -297,8 +315,7 @@ classdef Options
                 'OutputSelection', "all", ...
                 'OutputFcn', [], ...
                 'MaxForceEvals', Inf, ...
-                'Parallel', "off", ...
-                'Verbose', false);
+                'Parallel', "off");
         end
     end
 
@@ -316,8 +333,8 @@ classdef Options
                     kMin, kMax, gjToolbox.valueSummary(obj.Order));
             end
 
-            % ONE STEP SIZE (decision D-175). An [h, segmentEndTime] schedule
-            % used to be accepted and then read for its first step alone.
+            % ONE STEP SIZE (decision D-175): a schedule of steps is refused,
+            % not read for its first entry.
             if ~(isnumeric(obj.Step) && isscalar(obj.Step) && ...
                     isreal(obj.Step) && isfinite(obj.Step) && obj.Step ~= 0)
                 error('gjToolbox:options:step', ...
@@ -375,10 +392,9 @@ classdef Options
             iHandle(obj.OutputFcn, 4, 'OutputFcn');
 
             % AN INDEX VECTOR LISTS GRID NODES (decision D-178): non-negative
-            % integers, strictly increasing, at least one. Any numeric array
-            % used to pass here and then crash the planner. Whether the
-            % nodes exist depends on the span, so gjToolbox.corePlanLayout
-            % checks that.
+            % integers, strictly increasing, at least one. Whether the nodes
+            % exist depends on the span, so gjToolbox.corePlanLayout checks
+            % that.
             sel = obj.OutputSelection;
             named = isstring(sel) && isscalar(sel) && ...
                 ismember(sel, ["all", "final", "nodes"]);
@@ -399,6 +415,8 @@ end
 % =========================================================================
 function s = iParse(args)
 %IPARSE Name-value pairs into a struct, with a readable refusal.
+%   NAMES ARE MATCHED WITHOUT REGARD TO CASE and stored under their
+%   canonical spelling, as an arguments block would match them (D-247).
 s = struct();
 if mod(numel(args), 2) ~= 0
     error('gjToolbox:options:value', ...
@@ -408,12 +426,19 @@ end
 known = string(fieldnames(gjToolbox.Options.defaults())).';
 for k = 1:2:numel(args)
     name = string(args{k});
-    if ~ismember(name, known)
+    hit = strcmpi(name, known);
+    if ~any(hit) && strcmpi(name, "Verbose")
+        error('gjToolbox:options:value', ...
+            ['Verbose is not an option of a single arc: nothing that ' ...
+             'integrates one arc prints. It is a name-value argument of ' ...
+             'gjToolbox.propagateBatch (decision D-251).']);
+    end
+    if ~any(hit)
         error('gjToolbox:options:value', ...
             'Unknown option "%s". Known options: %s.', name, ...
             strjoin(known, ", "));
     end
-    s.(name) = args{k + 1};
+    s.(known(hit)) = args{k + 1};
 end
 end
 

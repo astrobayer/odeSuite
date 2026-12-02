@@ -226,9 +226,9 @@ classdef VariationalSource < gjToolbox.DynamicsSource
                 if ~forced
                     continue
                 end
-                % FULL WIDTH, OR A REFUSAL. A narrower Gp used to skip the
-                % column in silence, and the sensitivity came back as a
-                % zero that looked like an answer (D-187).
+                % FULL WIDTH, OR A REFUSAL. Skipping the column would
+                % return a zero sensitivity that looks like an answer
+                % (D-187).
                 if pid > size(Gp, 2)
                     error('gjToolbox:variational:gpWidth', ...
                         ['%s returned Gp with %d column(s) and a carried ' ...

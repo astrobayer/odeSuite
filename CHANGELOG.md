@@ -8,6 +8,52 @@ This file is the *only* narrative record of version history; the version
 number itself lives exclusively in `toolbox/+gjToolbox/versionInfo.m` (design decision
 D-10), and `buildtool check` fails if any source file hard-codes one.
 
+## [0.8.0] - 2026-12-02
+
+The interface review of 2026-12-02 (decisions D-247 to D-256). This release
+renames public names and changes two signatures; every change below that
+breaks a caller says what to write instead.
+
+### Changed (breaking)
+- `gjToolbox.Solution`: `Y` is now `RColumns`, `Yv` is `VColumns`, `Columns`
+  is `ColumnMap` (the name `gjToolbox.Plan` already used), and `Closed` is
+  `ClosedWindows`. The values are unchanged. `R`/`V`/`A` stay the trajectory
+  (column 1); `RColumns`/`VColumns` hold every state column (D-250).
+- `gjToolbox.altIrkGauss(dyn, tspan, r0, v0, opts, Stages = s)` and
+  `gjToolbox.altMcpi(dyn, tspan, r0, v0, opts, Degree = N)`: the stage count
+  and the Chebyshev degree are name-value arguments, and the options come
+  fifth, as for every other integrator. A number in the fifth position is
+  refused with `:arguments` rather than read as a step size, so a call
+  written for the old signature cannot run with the wrong settings without
+  an error. The step-size shorthand is gone from these two; use
+  `gjToolbox.Options(Step = h)` (D-252).
+- `gjToolbox.Options` no longer has `Verbose`. Nothing that integrates one
+  arc printed anything; the switch is now `gjToolbox.propagateBatch(...,
+  Verbose = true)`. `Options(Verbose = ...)` is refused with a message
+  that names `propagateBatch` (D-251).
+- `gjToolbox.modelEncke(dyn, mu, ...)`: `mu` is required. It defaulted to
+  Earth's, which is wrong for any other central body and could not be
+  detected (D-253).
+
+### Changed
+- `gjToolbox.Options` matches option names without regard to case
+  (`Options(order = 10)` works), as name-value arguments do everywhere else
+  in MATLAB, and accepts `Startup = "centered"` (stored as `"centred"`).
+  Tab completion of the option names comes from
+  `toolbox/resources/functionSignatures.json`, which a test compares with
+  `Options.defaults()` (D-247, D-249).
+- `gjToolbox.selectStep`: `Mu` defaults to empty; omitting it uses Earth's
+  value and warns `gjToolbox:selectStep:assumedMu`, as
+  `gjToolbox.invariants` already does (D-253).
+- `gjToolbox.propagate` refuses a `tspan` that is not two finite times with
+  `gjToolbox:propagate:tspan`, and the message points to `OutputTimes`
+  (an `ode113` habit; D-254).
+- Help text: `Options.Order` states first that the convergence order is
+  `Order+2` (D-248); `MaxCorrectorIters` says it caps `"auto"` only; the
+  `Solution` property table has one line per property and a NOTES section;
+  comments in the shipped code describe what the code does now, and point
+  at decision numbers for its history (D-255).
+
 ## [0.7.2] - 2026-11-30
 
 ### Fixed

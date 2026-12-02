@@ -203,8 +203,8 @@ classdef tMcpi < matlab.unittest.TestCase
             % be the same numbers BITWISE, not merely close.
             tq = [137.5, 900, 2025.25, 4321];
             [~, dense] = gjToolbox.altMcpi(tMcpi.model(), [0 5400], ...
-                tMcpi.R0, tMcpi.velocity(), 32, ...
-                gjToolbox.Options('Step', 1350));
+                tMcpi.R0, tMcpi.velocity(), ...
+                gjToolbox.Options('Step', 1350), Degree = 32);
             [r, v, a] = dense(tq);
             n = sqrt(tMcpi.Mu / tMcpi.A ^ 3);
             for q = 1:numel(tq)
@@ -217,8 +217,8 @@ classdef tMcpi < matlab.unittest.TestCase
                     [cos(th); sin(th); 0]), 1e-11, 'dense acceleration');
             end
             withTimes = gjToolbox.altMcpi(tMcpi.model(), [0 5400], ...
-                tMcpi.R0, tMcpi.velocity(), 32, ...
-                gjToolbox.Options('Step', 1350, 'OutputTimes', tq));
+                tMcpi.R0, tMcpi.velocity(), ...
+                gjToolbox.Options('Step', 1350, 'OutputTimes', tq), Degree = 32);
             tc.verifyEqual(withTimes.Output.R, r, 'position, bitwise');
             tc.verifyEqual(withTimes.Output.V, v, 'velocity, bitwise');
             tc.verifyEqual(withTimes.Output.A, a, 'acceleration, bitwise');
@@ -239,16 +239,17 @@ classdef tMcpi < matlab.unittest.TestCase
                 gjToolbox.Options(base, 'Startup', "seeded"), id};
             for k = 1:size(cases, 1)
                 tc.verifyError(@() gjToolbox.altMcpi(model, [0 5400], ...
-                    tMcpi.R0, v0, 32, cases{k, 1}), cases{k, 2}, ...
+                    tMcpi.R0, v0, cases{k, 1}, Degree = 32), cases{k, 2}, ...
                     sprintf('case %d', k));
             end
-            % THE SWAPPED CALL, which is why the degree is an argument.
+            % A NUMBER IN THE OPTIONS POSITION is refused, not read as a
+            % step: the degree is the name-value argument Degree (D-252).
             tc.verifyError(@() gjToolbox.altMcpi(model, [0 5400], ...
-                tMcpi.R0, v0, base), 'gjToolbox:altMcpi:arguments');
+                tMcpi.R0, v0, 32), 'gjToolbox:altMcpi:arguments');
             tc.verifyError(@() gjToolbox.altMcpi(model, [0 5400], ...
-                tMcpi.R0, [0; 0], 32, base), 'gjToolbox:altMcpi:state');
+                tMcpi.R0, [0; 0], base, Degree = 32), 'gjToolbox:altMcpi:state');
             tc.verifyError(@() gjToolbox.altMcpi(model, [0 5400], ...
-                tMcpi.R0, v0, 32, "coarse"), 'gjToolbox:altMcpi:options');
+                tMcpi.R0, v0, "coarse", Degree = 32), 'gjToolbox:altMcpi:options');
             tc.verifyError(@() gjToolbox.mcpiTables(7), ...
                 'gjToolbox:mcpiTables:degree');
             tc.verifyError(@() gjToolbox.mcpiTables(200), ...
@@ -259,11 +260,11 @@ classdef tMcpi < matlab.unittest.TestCase
             withNodes = gjToolbox.Options(base, 'Parallel', "nodes");
             if isempty(ver('parallel')) || isempty(gcp('nocreate'))
                 tc.verifyError(@() gjToolbox.altMcpi(model, [0 2700], ...
-                    tMcpi.R0, v0, 16, withNodes), ...
+                    tMcpi.R0, v0, withNodes, Degree = 16), ...
                     'gjToolbox:altMcpi:noPool');
             else
                 sol = gjToolbox.altMcpi(model, [0 2700], tMcpi.R0, v0, ...
-                    16, withNodes);
+                    withNodes, Degree = 16);
                 tc.verifyTrue(sol.Diagnostics.Picard.Parallel, ...
                     'the run must record that it went parallel');
             end
@@ -361,7 +362,7 @@ classdef tMcpi < matlab.unittest.TestCase
         function sol = arc(span, segment, N)
             %ARC One Picard arc, segment length given as the Step.
             sol = gjToolbox.altMcpi(tMcpi.model(), span, tMcpi.R0, ...
-                tMcpi.velocity(), N, gjToolbox.Options('Step', segment));
+                tMcpi.velocity(), gjToolbox.Options('Step', segment), Degree = N);
         end
     end
 end

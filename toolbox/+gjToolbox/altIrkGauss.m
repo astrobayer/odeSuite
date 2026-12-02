@@ -1,4 +1,4 @@
-function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, stages, opt)
+function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %ALTIRKGAUSS s-stage Gauss-Legendre collocation. THE SYMPLECTIC CROSS-CHECK.
 %   The implicit Runge-Kutta collocation method on the s Gauss-Legendre
 %   nodes, order 2s, s = 2 to 8. It is here because it is SYMPLECTIC and
@@ -19,7 +19,7 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, stages, opt)
 %   INVARIANT, not the phase error, and a method chosen for the first
 %   should not be advertised for the second. Decision D-97.
 %
-%   WHY THE STAGE COUNT IS AN ARGUMENT AND opts.Order IS NOT READ. This
+%   WHY THE STAGE COUNT IS ITS OWN ARGUMENT AND opts.Order IS NOT READ. This
 %   method is keyed by STAGES and the Gauss-Jackson kernel by ORDER, and
 %   the two keys index different families: coeffTables(8) is a stencil of
 %   nine equally spaced integer nodes, irkTables(4) a tableau of four
@@ -33,9 +33,8 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, stages, opt)
 %
 %   SYNTAX
 %     sol = gjToolbox.altIrkGauss(dyn, tspan, r0, v0)
-%     sol = gjToolbox.altIrkGauss(dyn, tspan, r0, v0, stages)
-%     sol = gjToolbox.altIrkGauss(dyn, tspan, r0, v0, stages, h)
-%     sol = gjToolbox.altIrkGauss(dyn, tspan, r0, v0, stages, opts)
+%     sol = gjToolbox.altIrkGauss(dyn, tspan, r0, v0, opts)
+%     sol = gjToolbox.altIrkGauss(..., Stages = s)
 %     [sol, dense] = gjToolbox.altIrkGauss(...)
 %
 %   INPUTS
@@ -48,17 +47,19 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, stages, opt)
 %     tspan   double [1 x 2]  Offsets in seconds from opts.Epoch.
 %     r0      double [n x 1]  Initial position, m.
 %     v0      double [n x 1]  Initial velocity, m/s.
-%     stages  double [1 x 1]  Stage count, 2 to 8; the order is 2*stages.
+%     opts    gjToolbox.Options [1 x 1]  The full option set. Trailing
+%             option name-value pairs are NOT accepted: like
+%             gjToolbox.altStormerCowell this is a comparison harness, and
+%             a harness builds ONE option set for both integrators. A
+%             number is refused here rather than read as a step size
+%             (decision D-252).
+%
+%   NAME-VALUE ARGUMENTS
+%     Stages  double [1 x 1]  Stage count s, 2 to 8; the order is 2*s.
 %             Default 6, which is order 12: at s = 4 the method costs 21
 %             evaluations per step for the order the summed kernel reaches
 %             with 2, so the default sits where the extra cost buys the
 %             accuracy that justifies it (4.6e-07 m over a day).
-%     h       double [1 x 1]  Step size, s. Shorthand for
-%             gjToolbox.Options(Step = h).
-%     opts    gjToolbox.Options [1 x 1]  The full option set. Trailing
-%             name-value pairs are NOT accepted: like
-%             gjToolbox.altStormerCowell this is a comparison harness, and
-%             a harness builds ONE option set for both integrators.
 %
 %   OUTPUTS
 %     sol    gjToolbox.Solution [1 x 1]  The same type gjToolbox.propagate
@@ -84,14 +85,12 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, stages, opt)
 %               Startup = "seeded", an Encke reference, breakpoints, a
 %               dynamics bound natively. Each errors; none is ignored.
 %     NOT READ  Order, CorrectorIters, MaxCorrectorIters,
-%               SmoothnessMonitor, EstimateError, Parallel, Verbose. They
-%               have no counterpart here and the reasons are in ACCURACY
-%               and in the paragraph above; the first three would otherwise
-%               stop one option set from serving both integrators, Parallel
+%               SmoothnessMonitor, EstimateError, Parallel. They have no
+%               counterpart here and the reasons are in ACCURACY and in the
+%               paragraph above; the first three would otherwise stop one
+%               option set from serving both integrators, and Parallel
 %               belongs to gjToolbox.propagateBatch - which parallelises
-%               over ARCS and works on this integrator unchanged - and
-%               nothing in this toolbox prints from library code, so
-%               nothing reads Verbose, gjToolbox.propagate included.
+%               over ARCS and works on this integrator unchanged.
 %               OutputTimes is READ: each time is answered from the
 %               collocation polynomial of its step and kept in
 %               sol.Output, whatever OutputSelection keeps (decision
@@ -99,13 +98,12 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, stages, opt)
 %
 %   ERRORS
 %     gjToolbox:altIrkGauss:state       r0 and v0 disagree in size.
-%     gjToolbox:altIrkGauss:arguments   The fifth argument is a
-%                                       gjToolbox.Options. The stage count
-%                                       comes fifth here and the options
-%                                       sixth, because the stage count is
-%                                       not expressible as an option.
-%     gjToolbox:altIrkGauss:options     The sixth argument is neither a
-%                                       step size nor a gjToolbox.Options.
+%     gjToolbox:altIrkGauss:arguments   The fifth argument is a number.
+%                                       The options come fifth; the stage
+%                                       count is the name-value argument
+%                                       Stages.
+%     gjToolbox:altIrkGauss:options     The fifth argument is not a
+%                                       gjToolbox.Options.
 %     gjToolbox:altIrkGauss:unsupported An option or a model asked for a
 %                                       feature this method does not
 %                                       implement: events, the PARAMETER
@@ -289,7 +287,8 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, stages, opt)
 %     v0 = [0; sqrt(mu / 6878e3); 0];
 %     opts = gjToolbox.Options(Step = 60);
 %     [sol, dense] = gjToolbox.altIrkGauss( ...
-%         gjToolbox.referenceTwoBody(mu), [0 86400], r0, v0, 6, opts);
+%         gjToolbox.referenceTwoBody(mu), [0 86400], r0, v0, opts, ...
+%         Stages = 6);
 %     sol.Coefficients.Order                  % 12, from the tableau
 %     [r, v, a] = dense(1234.5);              % mid-step, all three
 %     sol.Diagnostics.ForceEvals.total        % 31 per step, plus one
@@ -317,12 +316,12 @@ arguments
     tspan (1, 2) double {mustBeFinite}
     r0 double
     v0 double
-    stages = 6
     opt = gjToolbox.Options()
+    nv.Stages (1, 1) double = 6
 end
 
 wall = tic;
-iRefuseSwappedArguments(stages);
+stages = nv.Stages;
 opts = iOptions(opt);
 [r0, v0, n] = iState(r0, v0);
 T = gjToolbox.irkTables(stages);
@@ -345,40 +344,30 @@ end
 end
 
 % =========================================================================
-function iRefuseSwappedArguments(stages)
-%IREFUSESWAPPEDARGUMENTS The one mistake this signature invites.
-%   gjToolbox.propagate and gjToolbox.altStormerCowell take the options
-%   fifth; this takes the stage count there. A caller who reaches for the
-%   familiar shape gets a sentence about the difference instead of "Stages
-%   must be an integer in [2, 8]" about an object that is not a number.
-if isa(stages, 'gjToolbox.Options')
-    error('gjToolbox:altIrkGauss:arguments', ...
-        ['The fifth argument is the STAGE COUNT here, not the options: ' ...
-         'call gjToolbox.altIrkGauss(dyn, tspan, r0, v0, stages, opts). ' ...
-         'The stage count keys a collocation tableau and has no ' ...
-         'gjToolbox.Options field, because opts.Order keys the ' ...
-         'Gauss-Jackson stencil and the two index different families ' ...
-         '(decision D-92).']);
-end
-end
-
-% =========================================================================
 function opts = iOptions(opt)
-%IOPTIONS The two accepted sixth arguments, and nothing else.
+%IOPTIONS The one accepted fifth argument, and a sentence for a number.
+%   A NUMBER IS NOT READ AS A STEP SIZE. It reads as a stage count written
+%   in the fifth position, and taking it as a step would run six stages on
+%   a step nobody chose, silently (rule R4, decision D-252).
 if isa(opt, 'gjToolbox.Options')
     opts = opt;
     return
 end
 if isnumeric(opt) && isscalar(opt)
-    opts = gjToolbox.Options(Step = opt);
-    return
+    error('gjToolbox:altIrkGauss:arguments', ...
+        ['The fifth argument is the option set, and got the number %s. ' ...
+         'The stage count is the name-value argument Stages: ' ...
+         'altIrkGauss(dyn, tspan, r0, v0, opts, Stages = s); a step size ' ...
+         'is gjToolbox.Options(Step = h). The stage count keys a ' ...
+         'collocation tableau and has no gjToolbox.Options field, because ' ...
+         'opts.Order keys the Gauss-Jackson stencil (decision D-92).'], ...
+        gjToolbox.valueSummary(opt));
 end
 error('gjToolbox:altIrkGauss:options', ...
-    ['The sixth argument must be a step size or a gjToolbox.Options; ' ...
-     'got %s. Trailing name-value pairs are gjToolbox.propagate''s ' ...
-     'interface, not this one: a comparison builds one option set and ' ...
-     'hands the same object to both integrators.'], ...
-    gjToolbox.valueSummary(opt));
+    ['The fifth argument must be a gjToolbox.Options; got %s. Trailing ' ...
+     'option name-value pairs are gjToolbox.propagate''s interface, not ' ...
+     'this one: a comparison builds one option set and hands the same ' ...
+     'object to both integrators.'], gjToolbox.valueSummary(opt));
 end
 
 % =========================================================================
@@ -906,9 +895,9 @@ sol = gjToolbox.Solution(struct( ...
     'R', Rtraj, ...
     'V', Vtraj, ...
     'A', Atraj, ...
-    'Y', Y, ...
-    'Yv', Yv, ...
-    'Columns', map, ...
+    'RColumns', Y, ...
+    'VColumns', Yv, ...
+    'ColumnMap', map, ...
     'Sums', sums, ...
     'Coefficients', struct('Order', T.order, 'M', T.stages, ...
         'Nodes', T.c, 'Source', "gjToolbox.irkData"), ...

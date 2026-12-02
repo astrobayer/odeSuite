@@ -30,10 +30,8 @@ classdef Grid
 %   ONE TIME AXIS, AND NODE 0 SITS ON IT AT Origin (decision D-159). Every
 %   time this class takes or returns is seconds from Epoch - the axis a
 %   caller writes tspan on - and node k is at Origin + k*Step. fromSpan keeps
-%   the caller's epoch and sets Origin = tspan(1). It used to re-base the grid
-%   onto epoch + tspan(1) instead, which put node 0 at 0 and handed every time
-%   back measured from the start of the arc, while the force-model contract
-%   and the next arc measured from the epoch.
+%   the caller's epoch and sets Origin = tspan(1), so the grid, the
+%   force-model contract and the next arc all measure from the same epoch.
 %
 %   ONE GRID IS ONE STEP SIZE, AND A RUN IS ONE STEP SIZE: gjToolbox.Options
 %   accepts Step only as a single number (decision D-175). The Segments
@@ -422,17 +420,14 @@ classdef Grid
 
         function g = fromSpan(epoch, h, tspan, opt)
             %FROMSPAN Derive N from a requested interval, or REFUSE.
-            %   v1.8 silently truncated the span to a whole number of steps
-            %   and then threw from the dense-output routine at the very end
-            %   of a run, having produced a solution over an interval the
-            %   caller did not ask for. This errors before anything is paid
-            %   for, and names two step sizes that would have worked.
+            %   A span that is not a whole number of steps is refused before
+            %   anything is paid for, and the message names two step sizes
+            %   that would work: truncating it would return a solution over
+            %   an interval the caller did not ask for.
             %
-            %   THE EPOCH IS THE CALLER'S AND THE SPAN'S START IS THE ORIGIN.
-            %   This used to build the grid at epoch + tspan(1), which put
-            %   node 0 at offset 0 and handed every time back measured from
-            %   the start of the arc - while the force-model contract, the
-            %   caller and the next arc all measured from the epoch (D-159).
+            %   THE EPOCH IS THE CALLER'S AND THE SPAN'S START IS THE ORIGIN,
+            %   so every time is measured from the epoch, as the force-model
+            %   contract, the caller and the next arc measure it (D-159).
             arguments
                 epoch (1, 1) datetime
                 h (1, 1) double

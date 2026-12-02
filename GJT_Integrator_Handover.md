@@ -13188,6 +13188,125 @@ No version step: like D-245, a change to documentation ships nothing.
 
 ---
 
+## 5a.3bn THE INTERFACE REVIEW: NAMES A USER CAN GUESS, D-247 TO D-256
+## *(2026-12-02)*
+
+*A review of variable names, comments and the user-facing interface, asked for
+by the owner on 2026-12-02, found the code readable and the `odeset`-style
+names intuitive, and six places where a user could not guess right: option
+names matched only in one capitalisation, an `Order` that is two less than the
+convergence order, two integrators whose method parameter sat where every other
+integrator takes its options, `Solution` fields named `Y` and `Yv`, a `Verbose`
+option that a single arc never read, and an Earth `mu` assumed where the
+dynamics may orbit something else. It also found comments that narrate this
+toolbox's own earlier defects ("this used to ...") where they should state what
+the code does now. The owner asked for the long-term answer: rename once, now,
+while the only consumers are orbitintegration and NonGravForces (about 35 call
+sites), rather than keep aliases. Consolidation stage (D-181): these are
+interface corrections of existing functionality, not new features.*
+
+**D-247 OPTION NAMES ARE MATCHED WITHOUT REGARD TO CASE, AND TAB COMPLETION IS
+REAL.** `gjToolbox.Options` parses its name-value pairs itself (it accepts a
+template object first, which an `arguments` block cannot), and matched them
+with an exact `ismember`, so `Options(order = 10)` was refused while every
+function with an `arguments` block accepts any case. `iParse` now matches with
+`strcmpi` and stores the canonical name. The help claimed "gjToolbox.Options(
+then Tab lists the options"; nothing provided it. `toolbox/resources/
+functionSignatures.json` now does, and because it is a second list of the
+option names, `tGjOptions/tTheSignatureFileNamesEveryOption` compares it with
+`Options.defaults()` in both directions and runs `validateFunctionSignaturesJSON`
+on it (rule R1).
+
+**D-248 `Order` KEEPS ITS NAME; ITS HELP LEADS WITH "CONVERGENCE ORDER
+Order+2".** `Order = 8` is "GJ8" in Berry and Healy and in orbitintegration's
+own `arc.order`, so a rename would leave the literature and ripple into user
+configuration files. The property text now opens with the convergence order;
+the error message already stated it.
+
+**D-249 `Startup = "centered"` IS ACCEPTED AND STORED AS `"centred"`.** One
+spelling is stored, so every reader compares against one string.
+
+**D-250 `Solution.Y`, `.Yv`, `.Columns`, `.Closed` ARE `RColumns`, `VColumns`,
+`ColumnMap`, `ClosedWindows`.** `Y` conventionally means the whole state
+vector; here it was the position of every state column beside `R`, the
+position of column 1. `Columns` was what `Plan` calls `ColumnMap` (so
+`sol.Columns.Columns` read as nonsense; it is now `sol.ColumnMap.Columns`).
+`Closed` said nothing about what closed. Values and shapes are unchanged; the
+`Solution` constructor's field names follow. No aliases: one name per fact.
+The `Solution` PROPERTIES table now has one line per property and a NOTES
+section for the detail that had made single entries 20 lines long.
+
+**D-251 `Verbose` IS AN ARGUMENT OF `gjToolbox.propagateBatch`, NOT AN OPTION.**
+`gjToolbox.propagate` and every alternative integrator ignored it (library code
+does not print), and orbitintegration passed it on its main path believing it
+did something. `Options(Verbose = ...)` is refused with `gjToolbox:options:value`
+and a message naming `propagateBatch`; `propagateBatch(..., Verbose = true)`
+prints one line per member. The batch-level agreement check now covers
+`Parallel` alone.
+
+**D-252 `altIrkGauss(dyn, tspan, r0, v0, opts, Stages = s)` AND `altMcpi(dyn,
+tspan, r0, v0, opts, Degree = N)`.** The method parameter took the fifth
+position, where every other integrator takes its options, and both functions
+needed an `iRefuseSwappedArguments` guard because callers swapped them. The
+options are now fifth and the parameter is a name-value argument. A NUMBER in
+the fifth position is refused with `:arguments`, not read as a step size: a
+call written for the old signature would otherwise run on a step nobody chose
+with the default stage count or degree, silently (rule R4). The step-size
+shorthand is gone from these two functions for that reason.
+
+**D-253 `mu` IS NEVER SILENTLY EARTH'S WHERE THE DYNAMICS IS ARBITRARY.** The
+rule: a function that IS an Earth model (`referenceTwoBody`, `referenceJ2`,
+`referenceJ2Secular`, `referenceKepler`, `referenceInvariants`) keeps its
+documented Earth constants as positional defaults - they are its definition. A
+function that wraps or analyses an arbitrary dynamics cannot read its central
+body and never assumes one: `modelEncke`'s positional `mu` is required (refused
+with `gjToolbox:encke:osculating`, like `R0` and `V0`); `selectStep`'s `Mu`
+defaults to empty, uses Earth's value and warns `gjToolbox:selectStep:assumedMu`,
+as `invariants` has done since D-70.
+
+**D-254 `propagate` REFUSES A `tspan` THAT IS NOT TWO FINITE TIMES**, with
+`gjToolbox:propagate:tspan` and a message pointing at `OutputTimes`. A longer
+vector is the `ode113` habit; it used to reach `corePlan`'s size validator and
+fail with MATLAB's generic message naming the planner.
+
+**D-255 A COMMENT STATES WHAT THE CODE DOES NOW AND WHY; ITS HISTORY IS HERE.**
+Twenty-five "used to / until now / previously" passages in the shipped code were
+rewritten to present tense with their decision numbers. Comparisons with the
+predecessor v1.8 that motivate a design rule (R2's exact coefficients, the
+relative startup test) stay. `propagate`'s "about 250 lines excluding help"
+limit, which the file exceeded twofold, is replaced by what the file holds.
+
+**D-256 THE PUBLIC/INTERNAL BOUNDARY IS RECORDED, NOT YET MOVED.** Every
+`core*` function is public in the flat namespace, and orbitintegration calls
+`corePlanGrid` (to build a `prepare` context outside `propagate`), `coreStep`
+and `nativeStepper`; NonGravForces calls `nativeStepper`. Moving the kernels to
+`private/` would break both, and odeSuite's own suite calls eleven kernels
+directly about 140 times, which a `private/` folder would forbid. OWED, as its
+own round: give the two needs a documented public form (a prepare context for
+a span; whether the native stepper is available), migrate the siblings to it,
+then decide how the kernel tests reach `private/` before anything moves.
+
+*Sibling migrations, in the same round, no compatibility shim:* each sibling
+gets one pull request. NonGravForces' (one test reads the final position
+through `sol.R`) works with every version. orbitintegration's stops passing
+`Verbose` and reads Phi through `RColumns`/`VColumns`/`ColumnMap`, so it needs
+0.8.0: MERGE ORDER odeSuite first, then orbitintegration, whose CI clones
+odeSuite `main`. Reading Phi through `Solution.stm` instead would have worked
+with both versions, at one node search per node - quadratic in the arc, too
+slow for a month at 5 s - so the clean rename and a stated merge order win.
+
+*Count predicted before the run:* default 990 + 7 = **997**, **51** classes:
+`tGjOptions` +4 (`tNamesMatchWithoutRegardToCase`,
+`tCenteredIsStoredAsCentred`, `tVerboseIsRefusedAndRedirected`,
+`tTheSignatureFileNamesEveryOption`), `tBatch` +1
+(`tVerboseIsTheBatchsOwnArgument`), `tGjSelectStep` +1
+(`tAnOmittedMuIsStatedNotAssumedSilently`), `tGjPropagate` +1
+(`tATspanOfOutputTimesIsRefusedAndRedirected`); two `tIrkGauss` tests renamed,
+none removed. Full 1017 + 7 = **1024**. Released as 0.8.0 (MINOR, pre-1.0:
+public names and two signatures change).
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a
@@ -13295,6 +13414,7 @@ No version step: like D-245, a change to documentation ships nothing.
 | **0.7.0** | The timing tier is called "speed", and a pull request gets 8 minutes, D-242 | - | ☑ **GREEN on CI 2026-11-29, run 46258662781 on `859fd9b` (MATLAB gate 989 / 989 as predicted, 51 of 51 classes, `speed` 27 points not in tier, warnings none, gate wall 182.5 s, job 4.1 min on A8, inside the 5-minute budget and the 8-minute stop; static gates, theory), merged as `a9431eb` (PR #95, 2026-11-29)** · local tier green 2026-11-29 · `run_gjToolbox` 989 / 989, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK, static OK, warnings none, GATE GREEN, as predicted, gate wall 117 s (R2026a, Windows); `run_gjToolbox("Full", true)` 1016 / 1016, GREEN, as predicted, `speed` 27 points judged · the first run stopped on the version scan: a "0.7.0" in a runner comment (D-10), replaced by "D-242" · Python mirror OK, doc_sync OK · `perf` -> `speed` in 16 classes, the registry and tRunner; CI input `full` -> `tier`; `timeout-minutes` 8 (20 for `speed`) · `versionInfo` 0.6.0 -> 0.7.0, ReleaseDate 2026-11-29 · predicted 989 default, 51 classes, 1016 Full |
 | **0.7.1** | The MEX ceiling is printed only where it is measured, D-243 | - | ☑ **GREEN on CI 2026-11-29, run 46261435241 on `ccb0923` (MATLAB gate 990 / 990 as predicted, 51 of 51 classes, `speed` 27 points not in tier, warnings none, gate wall 162.0 s, job 3.4 min on A8, inside the 5-minute budget and the 8-minute stop; static gates, theory), merged as `6b1fe5b` (PR #98, 2026-11-29)** · local tier green 2026-11-29 · `run_gjToolbox` 990 / 990, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK, static OK, warnings none, GATE GREEN, as predicted, 147.7 s; `run_gjToolbox("Full", true)` 1017 / 1017, GREEN, as predicted, 111.5 s (R2026a Update 4, Windows); Python mirror OK, doc_sync OK · the Full table read `zero 19.62 us unbounded`, `two-body 18.78 us unbounded`, `synthetic 100 us 138.33 us 1.17x`, resolution 0.25 us drift, 1.18 us scatter · `tStep` [UNIT] +1 (`tMexCeilingIsUnboundedBelowResolution`), the speed table prints `unbounded` when `us - bare` is inside the measured resolution · closes the D-109 / D-133 item · `versionInfo` 0.7.0 -> 0.7.1, ReleaseDate 2026-11-29 · predicted 990 default, 51 classes, 1017 Full |
 | **0.7.2** | A third machine: batched interpolation bitwise by construction, frozen answers held to measured roundoff bands, D-244 | - | ☑ **GREEN on CI 2026-11-30, run 46477222212 on `e1f5765` (MATLAB gate 990 / 990 as predicted, 51 of 51 classes, `speed` 27 points not in tier, warnings none, gate wall 163.3 s, job 3.6 min on A8; static gates, theory), merged as `a0513f6` (PR #100, 2026-11-30)** · **the third machine GREEN 2026-11-30: `run_gjToolbox` 990 / 990, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK (282 files), static OK, warnings none, GATE GREEN, 68.3 s (R2026a Update 5, Windows) - the verdict this row existed for; every D-244 band held there** · local tier green 2026-11-30 · `run_gjToolbox` 990 / 990, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK, static OK, warnings none, GATE GREEN, as predicted, 183.5 s (R2026a Update 4, Windows); doc_sync OK · the third machine (Windows, R2026a Update 5) read 0.7.1 at `984 / 990` NOT GREEN, green on `A8` and locally: a different CPU, MKL kernels chosen per CPU · `coreInterpolant` contracts the window in a fixed elementwise order instead of `W * X` (tInterpolant/tManyQueriesAtOnce, 1 ulp) · `tPrecision` boundary test `<=` its budget, ulp-quantised ratios tie (exactly 3 vs 3) · `tRegression` six fixtures held to bands with both edges measured, amends D-220 · `versionInfo` 0.7.1 -> 0.7.2, ReleaseDate 2026-11-30 · predicted 990 default, 51 classes, 1017 Full |
+| **0.8.0** | The interface review: names a user can guess, D-247..D-256 | - | ◐ **local tier GREEN 2026-12-02, CI pending** · `run_gjToolbox` 997 / 997, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK (283 files), static OK, warnings none, GATE GREEN, as predicted, 84.0 s; `run_gjToolbox("Full", true)` 1024 / 1024, GREEN, as predicted, 74.9 s (R2026a Update 4, Windows); Python mirror 169 OK, doc_sync OK, the MATLAB generator and `make_doc_html.py` agree on 69 pages · the first run read 995 / 997: `tToolboxMetadata` x2, `info.xml` not regenerated after the version step (`gjToolboxBuild.writeInfoXml`), fixed · `Solution` RColumns / VColumns / ColumnMap / ClosedWindows; `Options` case-insensitive names, signature file, `"centered"`, no `Verbose`; `propagateBatch(..., Verbose =)`; `altIrkGauss(..., opts, Stages =)`, `altMcpi(..., opts, Degree =)`; `modelEncke` mu required, `selectStep` Mu warns when omitted; `propagate:tspan`; comments in present tense · D-256 (core kernels to `private/`) OWED · siblings: orbitintegration D-90 (4.0.1, merge after this), NonGravForces test-only · `versionInfo` 0.7.2 -> 0.8.0, ReleaseDate 2026-12-02 · predicted 997 default, 51 classes, 1024 Full |
 | **0.3.0** | The gradient check probes the caller's state, D-237 | - | ☑ **GREEN on CI 2026-11-18, run 44231062245 on `e761a4f` (MATLAB gate, static gates, theory), merged as `67c3488` (PR #89)**; first CI run 969/969 but NOT GREEN on 2 x `fdGradient` from the new size test's gradient-less source, fixed · `gjToolbox.Dynamics(..., ProbeState = [r; v])` · `versionInfo` 0.2.1 -> 0.3.0, ReleaseDate 2026-11-18 · predicted 969 default, 996 `Full`, 49 classes |
 | **#31.4** | The native binding | - | ☑ **GREEN on BOTH CI tiers AND BOTH LOCAL TIERS 2026-09-14 on `371b0ac`, D-145 and D-147**: CI default `787 / 787` (run 34895623820) and `Full` `803 / 803` (run 34895661530); local default `787 / 787` and `Full` `803 / 803`; all four `gate : GREEN` and all four predicted exactly (D-144); 35 of 35 classes, 226 files · decisions D-132 to D-147 (§5a.3i) · `Binding = "native"` steps every span of a run in C, per run and never per span (D-134); the C step reports the predictor-corrector gap and the contraction factor (D-135); the budget is charged with what the kernel spent (D-136); `Plan.Engine` (D-137); Encke, variational, `OutputFcn`, `"auto"` and a finite `Budget` ceiling refused by name · `gjToolbox.coreStepNative`, `tests/nativeJ2Source.m`, `tNative` 9 -> 22 · every new check fault-injected, and the unbuilt branches run for the first time anywhere (D-143) · **the first local verdict since `c339f50`, on `main` `ec3b112` before the round: `773 / 773` and `789 / 789` (D-132)** · the ulp band from 8 to 2 on an association experiment, holding at 1.00 on both machines (D-141, D-147) · **`doc/theory.pdf` built through `buildtool doc` with a real `pdflatex` for the first time, D-105 discharged (D-146)** · **findings, not fixed here: `propagate` locates events only in the last step of each segment (D-142); `.gitignore` trailing comments disable six patterns (D-147); the mirror's Kepler round trip fails under Windows Python (D-144)** · still owed: the `tStep` MEX-ceiling column (D-109, five observations), the D-100 lint rule |
 | **D-142** | Events over the whole arc | - | ☑ **GREEN on BOTH CI tiers AND BOTH LOCAL TIERS 2026-09-15 on `ddca67c`, D-156**: CI default `792 / 792` (run 34939669030) and `Full` `808 / 808` (run 34939727368); local default `792 / 792` and `Full` `808 / 808`; all four `gate : GREEN` and all four predicted exactly (D-155); 35 of 35 classes, 226 files · decisions D-152 to D-156 (§5a.3k), PR #39, **not yet merged** · `propagate` examines every interval of the reported arc - startup, stepped spans, restart stencils - once per node and identically for both engines (D-153); a terminal event ends the run at the node closing its step, the span stepped again and charged (D-154) · `coreEvents` scan form, `tEvents` 7 -> 12 · every new test fails on `main`, and eight planted defects each fire, one of them only after its test was strengthened (D-155) · events cost x1.03 on the MATLAB engine and x1.63 on the native one, one day at 60 s (D-155) |

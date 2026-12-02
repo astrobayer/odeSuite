@@ -4,9 +4,9 @@ classdef Budget < handle
 %   a Budget. Force evaluations are the currency of this project - they are
 %   the cost function the integrator exists to minimise, and they are the only
 %   machine-independent performance metric, so they are counted exactly rather
-%   than timed. The limit is also the guard against a runaway iteration: v1.8
-%   shipped a startup loop that could take 50 corrector passes without anyone
-%   noticing, which is what MaxEvals now makes impossible.
+%   than timed. The limit is also the guard against a runaway iteration: an
+%   iteration that keeps evaluating without converging meets MaxEvals and is
+%   refused instead of going unnoticed.
 %
 %   A Budget is a HANDLE object so that the kernel, the planner and the
 %   diagnostics all see the same counter without passing it back out of every

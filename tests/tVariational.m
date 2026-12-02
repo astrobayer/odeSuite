@@ -342,7 +342,7 @@ classdef tVariational < matlab.unittest.TestCase
                 slots = ref.Plan.ActivationSchedule.Column.';
                 for t = times
                     k = find(ref.T == t);
-                    carried = [ref.Y(:, slots, k); ref.Yv(:, slots, k)];
+                    carried = [ref.RColumns(:, slots, k); ref.VColumns(:, slots, k)];
                     S = windowed.sensitivity(t);
                     % 1e-10 RELATIVE, L3.3's figure for this comparison: both
                     % runs integrate the same linear column equation with the
@@ -396,8 +396,8 @@ classdef tVariational < matlab.unittest.TestCase
                 sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(mu), ...
                     [0 ends(k)], r0, v0, gjToolbox.Options(Order = 8, ...
                     Step = 60, Variational = "stm"));
-                cols = [sol.Columns.PhiR, sol.Columns.PhiV];
-                last = [sol.Y(:, cols, end); sol.Yv(:, cols, end)];
+                cols = [sol.ColumnMap.PhiR, sol.ColumnMap.PhiV];
+                last = [sol.RColumns(:, cols, end); sol.VColumns(:, cols, end)];
                 reported(k) = sol.Diagnostics.CondPhi.Final;
                 tc.verifyEqual(reported(k), cond(last), 'AbsTol', 0, ...
                     'CondPhi.Final is not the condition of the last Phi');

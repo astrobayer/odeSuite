@@ -827,9 +827,9 @@ classdef Dynamics
             Ap = obj.BoundAccel(ts, Rp, Vc);
             Am = obj.BoundAccel(ts, Rm, Vc);
             % THROUGH countCall, NOT Budget.count. Counting in two places
-            % is counting by two rules: this one used to charge the budget
-            % directly and so billed 4n evaluations under CountMode
-            % "none", which promises to charge nothing (rule R1).
+            % is counting by two rules: charging the budget directly would
+            % bill 4n evaluations under CountMode "none", which promises
+            % to charge nothing (rule R1).
             if bill
                 obj.countCall(n, 1);
                 obj.countCall(n, 1);

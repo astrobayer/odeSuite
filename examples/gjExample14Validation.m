@@ -82,7 +82,7 @@ fprintf('   itself the answer to "is the step small enough".\n');
 % with the first, so a disagreement is real. It costs a whole extra
 % integration, which is why it is the check you run once rather than
 % always.
-irk = gjToolbox.altIrkGauss(src, shortSpan, r0, v0, 6, opts);
+irk = gjToolbox.altIrkGauss(src, shortSpan, r0, v0, opts, Stages = 6);
 gjShort = gjToolbox.propagate(src, shortSpan, r0, v0, opts);
 cmp = gjToolbox.compare(gjShort, irk);
 fprintf('\n4. A WITNESS FROM ANOTHER FAMILY\n');

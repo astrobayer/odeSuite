@@ -1,4 +1,4 @@
-function [sols, summary] = propagateBatch(dyn, tspan, R0, V0, opts)
+function [sols, summary] = propagateBatch(dyn, tspan, R0, V0, opts, nv)
 %PROPAGATEBATCH K independent arcs from one model, in parallel where a pool exists.
 %   THE ONE PLACE IN THIS TOOLBOX WHERE PARALLELISM PAYS. A Gauss-Jackson
 %   arc is sequential by construction - every step needs the sums the
@@ -43,6 +43,7 @@ function [sols, summary] = propagateBatch(dyn, tspan, R0, V0, opts)
 %     sols = gjToolbox.propagateBatch(dyn, tspan, R0, V0)
 %     sols = gjToolbox.propagateBatch(dyn, tspan, R0, V0, h)
 %     sols = gjToolbox.propagateBatch(dyn, tspan, R0, V0, opts)
+%     sols = gjToolbox.propagateBatch(..., Verbose = true)
 %     [sols, summary] = gjToolbox.propagateBatch(...)
 %
 %   INPUTS
@@ -55,6 +56,12 @@ function [sols, summary] = propagateBatch(dyn, tspan, R0, V0, opts)
 %     opts   gjToolbox.Options [1 x 1] or [1 x K]  One option set shared by
 %            every member, or one per member. A per-member array is what
 %            makes a constellation of different step sizes one call.
+%
+%   OPTIONS
+%     Verbose  logical [1 x 1]  Print one line per member as it finishes.
+%              Default false. A batch option, not a gjToolbox.Options
+%              property: it says how the BATCH reports, and a single arc
+%              prints nothing (decision D-251).
 %
 %   OUTPUTS
 %     sols     cell [1 x K]  Member k holds a gjToolbox.Solution, or the
@@ -82,9 +89,9 @@ function [sols, summary] = propagateBatch(dyn, tspan, R0, V0, opts)
 %                                       size nor a gjToolbox.Options; an
 %                                       options array is neither scalar nor
 %                                       1-by-K; or the members disagree
-%                                       about Parallel or Verbose, which
-%                                       are batch-level and have no
-%                                       per-member meaning.
+%                                       about Parallel, which is
+%                                       batch-level and has no per-member
+%                                       meaning.
 %     A member's own error is NOT raised: it is caught and returned in that
 %     member's slot, because one bad initial state must not cost the other
 %     K-1 arcs. Every identifier gjToolbox.propagate documents can therefore
@@ -125,7 +132,7 @@ function [sols, summary] = propagateBatch(dyn, tspan, R0, V0, opts)
 %     4 Aggregate. Every number in the summary is read from what came back.
 %
 %   LIMITATIONS
-%     The progress report under opts.Verbose is one line per member, written
+%     The progress report under Verbose is one line per member, written
 %     where the member ran. Under parfor that is a worker, and MATLAB
 %     relays worker output to the client as it arrives - so the lines come
 %     in COMPLETION order and not in member order. A DataQueue would order
@@ -133,9 +140,9 @@ function [sols, summary] = propagateBatch(dyn, tspan, R0, V0, opts)
 %     Toolbox class in its own source, which the rule that this toolbox
 %     runs without that toolbox forbids.
 %
-%     opts.Parallel and opts.Verbose are BATCH-LEVEL. With a per-member
-%     options array they must agree across the members, because neither has
-%     a per-member meaning; disagreement is refused rather than resolved.
+%     opts.Parallel is BATCH-LEVEL. With a per-member options array it must
+%     agree across the members, because it has no per-member meaning;
+%     disagreement is refused rather than resolved.
 %
 %   EXAMPLE
 %     mu = 3.986004418e14;
@@ -161,6 +168,7 @@ arguments
     R0 double
     V0 double
     opts = gjToolbox.Options()
+    nv.Verbose (1, 1) logical = false
 end
 
 wall = tic;
@@ -172,7 +180,8 @@ else
     model = gjToolbox.Dynamics(dyn);
 end
 
-[parallel, verbose] = iBatchLevel(each);
+parallel = iBatchLevel(each);
+verbose = nv.Verbose;
 [useParallel, workers] = iPool(parallel);
 
 % THE TWO LOOPS DIFFER IN ONE KEYWORD AND IN NOTHING ELSE. The body is a
@@ -238,25 +247,22 @@ each = reshape(opts, 1, K);
 end
 
 % =========================================================================
-function [parallel, verbose] = iBatchLevel(each)
-%IBATCHLEVEL The two settings that belong to the BATCH, not to a member.
-%   Parallel and Verbose describe how the K arcs are dispatched and
-%   reported; a member cannot have its own answer to either. With a
-%   per-member options array a caller CAN set them differently, and there
-%   is no reading of that under which every member gets what it asked for -
-%   so it is refused rather than resolved by taking the first member's and
-%   ignoring the rest (rule R4).
+function parallel = iBatchLevel(each)
+%IBATCHLEVEL The option setting that belongs to the BATCH, not to a member.
+%   Parallel describes how the K arcs are dispatched; a member cannot have
+%   its own answer. With a per-member options array a caller CAN set it
+%   differently, and there is no reading of that under which every member
+%   gets what it asked for - so it is refused rather than resolved by taking
+%   the first member's and ignoring the rest (rule R4).
 parallel = each(1).Parallel;
-verbose = each(1).Verbose;
 for k = 2:numel(each)
-    if each(k).Parallel ~= parallel || each(k).Verbose ~= verbose
+    if each(k).Parallel ~= parallel
         error('gjToolbox:propagateBatch:options', ...
-            ['Member %d asks for Parallel = "%s", Verbose = %d and ' ...
-             'member 1 asks for "%s", %d. These describe how the BATCH ' ...
-             'is dispatched and reported, not how one arc integrates, so ' ...
-             'there is no reading under which both are honoured. Set them ' ...
-             'the same on every member.'], k, each(k).Parallel, ...
-            each(k).Verbose, parallel, each(1).Verbose);
+            ['Member %d asks for Parallel = "%s" and member 1 asks for ' ...
+             '"%s". Parallel describes how the BATCH is dispatched, not ' ...
+             'how one arc integrates, so there is no reading under which ' ...
+             'both are honoured. Set it the same on every member.'], k, ...
+            each(k).Parallel, parallel);
     end
 end
 end
@@ -302,11 +308,10 @@ function out = iMember(model, tspan, r0, v0, opts, k, verbose)
 %   report correctly, which is worse: the defect would only appear where it
 %   could not be debugged.
 %
-%   AND IT CARRIES THE CALLER'S CEILING. The counter used to be a fresh
-%   gjToolbox.Budget() with no ceiling at all, so a dynamics limited to 150
-%   evaluations refused a single propagate and let every member of a batch
-%   spend 198, silently. A member is one arc, and one arc of that dynamics is
-%   held to its ceiling (decision D-169).
+%   AND IT CARRIES THE CALLER'S CEILING. A member is one arc, and one arc
+%   of that dynamics is held to its ceiling: a fresh, unlimited budget per
+%   member would let a batch spend past a limit that refuses the same arc
+%   run alone (decision D-169).
 %
 %   A MEMBER RUNS WITH Parallel = "off". It is one arc, and the arc is
 %   sequential; leaving "batch" set would make gjToolbox.propagate warn,

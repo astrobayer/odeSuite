@@ -41,10 +41,8 @@
   ONE TIME AXIS, AND NODE 0 SITS ON IT AT Origin (decision D-159). Every
   time this class takes or returns is seconds from Epoch - the axis a
   caller writes tspan on - and node k is at Origin + k*Step. fromSpan keeps
-  the caller's epoch and sets Origin = tspan(1). It used to re-base the grid
-  onto epoch + tspan(1) instead, which put node 0 at 0 and handed every time
-  back measured from the start of the arc, while the force-model contract
-  and the next arc measured from the epoch.
+  the caller's epoch and sets Origin = tspan(1), so the grid, the
+  force-model contract and the next arc all measure from the same epoch.
 
   ONE GRID IS ONE STEP SIZE, AND A RUN IS ONE STEP SIZE: gjToolbox.Options
   accepts Step only as a single number (decision D-175). The Segments
@@ -214,7 +212,7 @@
     Technical Note 36, chapter 10, for TAI and the time scales.
 
   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.COREPLAN, GJTOOLBOX.OPTIONS.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.7.2 (2026-11-30)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.8.0 (2026-12-02)</p>
 </div>
 </body>
 </html>

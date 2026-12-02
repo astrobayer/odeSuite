@@ -61,7 +61,10 @@
 <pre>    dyn   gjToolbox.Dynamics | gjToolbox.DynamicsSource | function_handle
           The model. A bare @(t, r, v) is wrapped with no ceremony.
     mu    double [1 x 1]  Gravitational parameter of the reference conic,
-                          m^3/s^2. Default 3.986004418e14.
+                          m^3/s^2. REQUIRED, like R0 and V0: the conic
+                          must be the central body's of DYN, which this
+                          function cannot read, so it is never assumed
+                          to be Earth's (decision D-253).
     R0    double [3 x 1]  Position the conic osculates, m. REQUIRED; it
                           defaults to empty rather than to r0 so that
                           omitting it is refused instead of guessed.
@@ -87,8 +90,9 @@
           gjToolbox.propagate exactly as the original.
 </pre>
 <h2>ERRORS</h2>
-<pre>    gjToolbox:encke:osculating  R0 or V0 was omitted, or is not a
-                                3-vector. There is no sensible default:
+<pre>    gjToolbox:encke:osculating  MU, R0 or V0 was omitted, or R0 or V0
+                                is not a 3-vector. There is no sensible
+                                default for any of the three:
                                 a conic through a guessed state is a
                                 conic the deviation is large against, and
                                 the method would silently lose the
@@ -128,7 +132,7 @@
 
   See also GJTOOLBOX.ENCKESOURCE, GJTOOLBOX.PROPAGATE,
   GJTOOLBOX.MODELVARIATIONAL, GJTOOLBOX.REFERENCEKEPLER.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.7.2 (2026-11-30)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.8.0 (2026-12-02)</p>
 </div>
 </body>
 </html>

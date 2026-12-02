@@ -110,10 +110,10 @@ classdef tSolution < matlab.unittest.TestCase
             %   node - or a node time one ulp off, which is roundoff and not
             %   another time - the answer is what it always was, to the bit.
             sol = tSolution.withStm();
-            cols = [sol.Columns.PhiR, sol.Columns.PhiV];
+            cols = [sol.ColumnMap.PhiR, sol.ColumnMap.PhiV];
             k = find(sol.T == 1800);
-            atNode = [sol.Y(:, cols, k); sol.Yv(:, cols, k)] / ...
-                [sol.Y(:, cols, 1); sol.Yv(:, cols, 1)];
+            atNode = [sol.RColumns(:, cols, k); sol.VColumns(:, cols, k)] / ...
+                [sol.RColumns(:, cols, 1); sol.VColumns(:, cols, 1)];
             tc.verifyEqual(sol.stm(0, 1800), atNode, 'AbsTol', 0);
             tc.verifyEqual(sol.stm(0, 1800 + eps(1800)), atNode, ...
                 'AbsTol', 0);
@@ -141,14 +141,14 @@ classdef tSolution < matlab.unittest.TestCase
             tc.verifySize(S, [6 12]);
             sched = sol.Plan.ActivationSchedule;
             cols = sched.Column(4:6).';
-            tc.verifyEqual(S(:, 4:6), [sol.Y(:, cols, k); ...
-                sol.Yv(:, cols, k)], 'AbsTol', 0);
-            phiCols = [sol.Columns.PhiR, sol.Columns.PhiV];
-            Phi = [sol.Y(:, phiCols, k); sol.Yv(:, phiCols, k)];
-            first = sol.Closed.Parameter <= 3;
-            tc.verifyEqual(S(:, sol.Closed.Parameter(first)), ...
-                Phi * (sol.Closed.Phi(:, :, find(first, 1)) \ ...
-                sol.Closed.S(:, first)), 'AbsTol', 0);
+            tc.verifyEqual(S(:, 4:6), [sol.RColumns(:, cols, k); ...
+                sol.VColumns(:, cols, k)], 'AbsTol', 0);
+            phiCols = [sol.ColumnMap.PhiR, sol.ColumnMap.PhiV];
+            Phi = [sol.RColumns(:, phiCols, k); sol.VColumns(:, phiCols, k)];
+            first = sol.ClosedWindows.Parameter <= 3;
+            tc.verifyEqual(S(:, sol.ClosedWindows.Parameter(first)), ...
+                Phi * (sol.ClosedWindows.Phi(:, :, find(first, 1)) \ ...
+                sol.ClosedWindows.S(:, first)), 'AbsTol', 0);
             tc.verifyEqual(S(:, 7:12), zeros(6, 6), 'AbsTol', 0);
             tc.verifyEqual(sol.sensitivity(1800 + eps(1800)), S, 'AbsTol', 0);
             tc.verifyError(@() sol.sensitivity(1829), ...
@@ -185,8 +185,8 @@ classdef tSolution < matlab.unittest.TestCase
             tc.verifyEqual(nodes.Nodes.', 0:60);
             tc.verifyEqual([nodes.R, nodes.V, nodes.A], ...
                 [full.R, full.V, full.A], 'AbsTol', 0);
-            tc.verifyEmpty(nodes.Y, '"nodes" kept the column history');
-            tc.verifyEmpty(nodes.Yv, '"nodes" kept the column history');
+            tc.verifyEmpty(nodes.RColumns, '"nodes" kept the column history');
+            tc.verifyEmpty(nodes.VColumns, '"nodes" kept the column history');
             tc.verifyEqual(nodes.eval(1830), full.eval(1830), 'AbsTol', 0);
             tc.verifyError(@() nodes.stm(0, 1800), ...
                 'gjToolbox:solution:noHistory');
@@ -197,8 +197,8 @@ classdef tSolution < matlab.unittest.TestCase
             tc.verifyEqual([some.R, some.V, some.A], ...
                 [full.R(rows, :), full.V(rows, :), full.A(rows, :)], ...
                 'AbsTol', 0);
-            tc.verifyEqual(some.Y, full.Y(:, :, rows), 'AbsTol', 0);
-            tc.verifyEqual(some.Yv, full.Yv(:, :, rows), 'AbsTol', 0);
+            tc.verifyEqual(some.RColumns, full.RColumns(:, :, rows), 'AbsTol', 0);
+            tc.verifyEqual(some.VColumns, full.VColumns(:, :, rows), 'AbsTol', 0);
             tc.verifyEqual(some.stm(0, 1800), full.stm(0, 1800), 'AbsTol', 0);
             tc.verifyError(@() some.stm(0, 1200), ...
                 'gjToolbox:solution:offNode');
@@ -207,7 +207,7 @@ classdef tSolution < matlab.unittest.TestCase
 
             tc.verifyEqual(last.Nodes, 60);
             tc.verifyEqual(last.R, full.R(end, :), 'AbsTol', 0);
-            tc.verifyEmpty(last.Y);
+            tc.verifyEmpty(last.RColumns);
         end
 
         function tEveryIntegratorKeepsTheSameSelection(tc)
@@ -233,10 +233,11 @@ classdef tSolution < matlab.unittest.TestCase
                     OutputSelection = "nodes"));
                 tc.verifyEqual(some.Nodes.', [0 5 10], what);
                 tc.verifyEqual(some.R, full.R([1 6 11], :), 'AbsTol', 0, what);
-                tc.verifyEqual(some.Y, full.Y(:, :, [1 6 11]), 'AbsTol', 0, ...
+                tc.verifyEqual(some.RColumns, ...
+                    full.RColumns(:, :, [1 6 11]), 'AbsTol', 0, ...
                     what);
                 tc.verifyEqual(nodes.R, full.R, 'AbsTol', 0, what);
-                tc.verifyEmpty(nodes.Y, what);
+                tc.verifyEmpty(nodes.RColumns, what);
             end
         end
 
@@ -408,8 +409,8 @@ classdef tSolution < matlab.unittest.TestCase
             fields.R = full.R(keep, :);
             fields.V = full.V(keep, :);
             fields.A = full.A(keep, :);
-            fields.Y = full.Y(:, :, keep);
-            fields.Yv = full.Yv(:, :, keep);
+            fields.RColumns = full.RColumns(:, :, keep);
+            fields.VColumns = full.VColumns(:, :, keep);
             part = gjToolbox.Solution(fields);
             M = gjToolbox.coeffTables(8).M;
             tq = [part.T(M:end - 1).', part.T(M:end - 1).' + 30];
@@ -451,11 +452,11 @@ classdef tSolution < matlab.unittest.TestCase
                 @(opts) gjToolbox.altStormerCowell(two, [0 600], ...
                     tSolution.R0, v0, opts)
                 @(opts) gjToolbox.altIrkGauss(two, [0 600], tSolution.R0, ...
-                    v0, 4, opts)
+                    v0, opts, Stages = 4)
                 @(opts) gjToolbox.altRkn1210(two, [0 600], tSolution.R0, ...
                     v0, opts)
                 @(opts) gjToolbox.altMcpi(two, [0 600], tSolution.R0, ...
-                    v0, 16, opts)
+                    v0, opts, Degree = 16)
                 };
         end
 

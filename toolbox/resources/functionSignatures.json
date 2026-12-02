@@ -1,0 +1,48 @@
+{
+  "_schemaVersion": "1.0.0",
+  "gjToolbox.Options": {
+    "inputs": [
+      {"name": "template", "kind": "ordered", "type": "gjToolbox.Options",
+       "purpose": "Option set to copy from"},
+      {"name": "Order", "kind": "namevalue", "type": ["numeric", "scalar", "integer", ">=2", "<=14"],
+       "purpose": "Gauss-Jackson order; convergence order Order+2"},
+      {"name": "Step", "kind": "namevalue", "type": ["numeric", "scalar"],
+       "purpose": "Step size, s; negative for a backward arc"},
+      {"name": "Epoch", "kind": "namevalue", "type": [["datetime"], ["numeric"]],
+       "purpose": "Unzoned TAI datetime, or TAI MJD"},
+      {"name": "Startup", "kind": "namevalue", "type": ["char", "choices={'centred','onesided','seeded'}"],
+       "purpose": "Startup mode"},
+      {"name": "CorrectorIters", "kind": "namevalue", "type": [["numeric", "scalar", "integer", "positive"], ["char", "choices={'auto'}"]],
+       "purpose": "1 = PECE, 2 = PECEC, or auto"},
+      {"name": "MaxCorrectorIters", "kind": "namevalue", "type": ["numeric", "scalar", "integer", "positive"],
+       "purpose": "Cap on corrector passes under auto"},
+      {"name": "CorrectorTol", "kind": "namevalue", "type": ["numeric", "scalar", "positive"],
+       "purpose": "Relative corrector tolerance"},
+      {"name": "RelTol", "kind": "namevalue", "type": ["numeric", "scalar", "positive"],
+       "purpose": "Adaptive integrators only"},
+      {"name": "AbsTol", "kind": "namevalue", "type": ["numeric", "scalar", "positive"],
+       "purpose": "Adaptive integrators only"},
+      {"name": "Variational", "kind": "namevalue", "type": ["char", "choices={'none','stm','params','stm+params'}"],
+       "purpose": "Variational columns to carry"},
+      {"name": "EstimateError", "kind": "namevalue", "type": ["logical", "scalar"],
+       "purpose": "Run the Milne device"},
+      {"name": "SmoothnessMonitor", "kind": "namevalue", "type": ["logical", "scalar"],
+       "purpose": "Watch for undeclared discontinuities"},
+      {"name": "Events", "kind": "namevalue", "type": "function_handle",
+       "purpose": "Event function, ODE convention"},
+      {"name": "OutputTimes", "kind": "namevalue", "type": ["numeric", "vector"],
+       "purpose": "Times, s, to evaluate the solution at"},
+      {"name": "OutputSelection", "kind": "namevalue", "type": [["char", "choices={'all','final','nodes'}"], ["numeric", "vector"]],
+       "purpose": "Memory policy, or grid node indices"},
+      {"name": "OutputFcn", "kind": "namevalue", "type": "function_handle",
+       "purpose": "stop = f(t, R, V, A), called per step"},
+      {"name": "MaxForceEvals", "kind": "namevalue", "type": ["numeric", "scalar", "positive"],
+       "purpose": "Ceiling on force evaluations"},
+      {"name": "Parallel", "kind": "namevalue", "type": ["char", "choices={'off','batch','nodes'}"],
+       "purpose": "Batch or Picard-node parallelism"}
+    ],
+    "outputs": [
+      {"name": "opt", "type": "gjToolbox.Options"}
+    ]
+  }
+}

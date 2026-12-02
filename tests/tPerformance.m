@@ -190,7 +190,7 @@ classdef tPerformance < matlab.unittest.TestCase
             % AND THE MEASURED FOOTPRINT IS PRINTED BESIDE IT, because it
             % does not match: the same arc leaves 71.2 MB resident against an
             % estimate of 35.6 MB. The estimate counts R, V and A and not T,
-            % Nodes, Y or Yv, so it understates what a user's workspace
+            % Nodes, RColumns or VColumns, so it understates what a user's workspace
             % actually holds by about a factor of two. That is a second gap
             % beyond D-178's, recorded rather than asserted.
             src = mockDynamicsSource( ...

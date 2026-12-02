@@ -17,7 +17,7 @@ function plan = corePlanLayout(dyn, grid, opts)
 %   and three components that is 1 + 6 + 3 = 10 columns instead of 295.
 %
 %   SYNTAX
-%     plan = gjToolbox.corePlanLayout(dyn, grid, opts)
+%     plan = gjToolbox.internal.corePlanLayout(dyn, grid, opts)
 %
 %   INPUTS
 %     dyn   gjToolbox.Dynamics [1 x 1]  PREPARED.
@@ -66,7 +66,7 @@ function plan = corePlanLayout(dyn, grid, opts)
 %     with a continuous model gets "interpolate"; a label change gets
 %     "carry"; a model-declared boundary gets whatever the source's
 %     BreakpointKinds says it is, defaulting to "restart" when the source
-%     says nothing. gjToolbox.coreReseed must never guess, because guessing
+%     says nothing. gjToolbox.internal.coreReseed must never guess, because guessing
 %     means guessing whether the force model is continuous, which only the
 %     model knows - and that is also why an unstated kind reads as the
 %     conservative one rather than the cheap one.
@@ -101,13 +101,13 @@ function plan = corePlanLayout(dyn, grid, opts)
 %     it would be the thing a Plan exists to prevent (decision D-134).
 %
 %   EXAMPLE
-%     plan = gjToolbox.corePlanLayout(dyn, grid, opts);
+%     plan = gjToolbox.internal.corePlanLayout(dyn, grid, opts);
 %     plan.BudgetEstimate.Total
 %
 %   REFERENCES
 %     (none) This function implements no published algorithm.
 %
-%   See also GJTOOLBOX.COREPLAN, GJTOOLBOX.PLAN, GJTOOLBOX.CORERESEED.
+%   See also GJTOOLBOX.INTERNAL.COREPLAN, GJTOOLBOX.PLAN, GJTOOLBOX.INTERNAL.CORERESEED.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.
@@ -277,7 +277,7 @@ origin = [repmat("segment", 1, numel(gridBreaks)), ...
 % de-duplication and the sort (rule R2). Deciding it afterwards from the
 % ORIGIN alone was right while every model breakpoint meant the same thing;
 % it stopped being right when a source gained the vocabulary to say that a
-% boundary of its own is continuous. gjToolbox.coreReseed must still never
+% boundary of its own is continuous. gjToolbox.internal.coreReseed must still never
 % guess: guessing means guessing whether the force model is continuous,
 % which only the model knows.
 mode = [repmat("interpolate", 1, numel(gridBreaks)), modelKinds];

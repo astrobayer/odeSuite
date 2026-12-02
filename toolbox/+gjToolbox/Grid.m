@@ -200,7 +200,7 @@ classdef Grid
 %     Petit, G. and Luzum, B., eds. (2010). IERS Conventions (2010), IERS
 %     Technical Note 36, chapter 10, for TAI and the time scales.
 %
-%   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.COREPLAN, GJTOOLBOX.OPTIONS.
+%   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.INTERNAL.COREPLAN, GJTOOLBOX.OPTIONS.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.

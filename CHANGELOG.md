@@ -8,6 +8,25 @@ This file is the *only* narrative record of version history; the version
 number itself lives exclusively in `toolbox/+gjToolbox/versionInfo.m` (design decision
 D-10), and `buildtool check` fails if any source file hard-codes one.
 
+## [0.9.0] - 2026-12-02
+
+The public/internal boundary (decisions D-257, D-258).
+
+### Changed (breaking)
+- The eleven kernels `coreEvents`, `coreInterpolant`, `coreLte`, `corePlan`,
+  `corePlanGrid`, `corePlanLayout`, `coreReseed`, `coreSmoothness`,
+  `coreStartup`, `coreStep` and `coreStepNative` moved from `gjToolbox.*` to
+  `gjToolbox.internal.*`. They are still callable and tested, but carry no
+  compatibility promise. `help gjToolbox.internal` lists them.
+
+### Added
+- `gjToolbox.Plan.preview(dyn, tspan, opts)`: the plan `propagate` would make,
+  with no integration. It replaces calling `gjToolbox.corePlan` directly. The
+  model is prepared and released, never evaluated.
+- `gjToolbox.Plan.context(tspan, opts, n)`: the struct `prepare()` receives,
+  as a run builds it. It replaces calling `gjToolbox.corePlanGrid` to prepare
+  a model outside a run.
+
 ## [0.8.0] - 2026-12-02
 
 The interface review of 2026-12-02 (decisions D-247 to D-256). This release

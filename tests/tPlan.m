@@ -34,7 +34,7 @@ classdef tPlan < matlab.unittest.TestCase
 %   EXAMPLE
 %     runtests('tPlan', 'Tag', 'contract')
 %
-%   See also GJTOOLBOX.COREPLAN, GJTOOLBOX.PLAN, MOCKDYNAMICSSOURCE.
+%   See also GJTOOLBOX.INTERNAL.COREPLAN, GJTOOLBOX.PLAN, MOCKDYNAMICSSOURCE.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.
@@ -60,7 +60,7 @@ classdef tPlan < matlab.unittest.TestCase
             %   paid for.
             [dyn, log] = tPlan.mockDynamics();
             opts = gjToolbox.Options(Order = 8, Step = 7);
-            tc.verifyError(@() gjToolbox.corePlan(dyn, [0 86400], opts), ...
+            tc.verifyError(@() gjToolbox.internal.corePlan(dyn, [0 86400], opts), ...
                 'gjToolbox:grid:incommensurate');
             tc.verifyEqual(log.Accels, 0, ...
                 'the force model was called before the span was checked');
@@ -73,7 +73,7 @@ classdef tPlan < matlab.unittest.TestCase
             [dyn, log] = tPlan.mockDynamics();
             opts = gjToolbox.Options(Order = 8, Step = 60, ...
                 OutputSelection = [0 30 61]);
-            tc.verifyError(@() gjToolbox.corePlan(dyn, [0 3600], opts), ...
+            tc.verifyError(@() gjToolbox.internal.corePlan(dyn, [0 3600], opts), ...
                 'gjToolbox:plan:outputSelection');
             tc.verifyEqual(log.Accels, 0, ...
                 'the force model was called before the selection was checked');
@@ -83,19 +83,54 @@ classdef tPlan < matlab.unittest.TestCase
             % [CONTRACT] A VALID plan costs nothing either.
             [dyn, log] = tPlan.mockDynamics();
             opts = gjToolbox.Options(Order = 8, Step = 60);
-            plan = gjToolbox.corePlan(dyn, [0 3600], opts);
+            plan = gjToolbox.internal.corePlan(dyn, [0 3600], opts);
             tc.verifyEqual(log.Accels, 0);
             tc.verifyEqual(log.Prepares, 1, ...
                 'prepare must run exactly once');
             tc.verifyClass(plan, 'gjToolbox.Plan');
         end
 
+        function tPreviewIsThePlanARunMakesAndCostsNothing(tc)
+            % [CONTRACT] Plan.preview is the public form of the planner
+            %   (decision D-257): the plan it returns is the one the run
+            %   stores, the model is prepared once and released once, and it
+            %   is never evaluated.
+            % THE MOCK IS AN OSCILLATOR AT 1 rad/s (a = -r), so the step is
+            % 0.1 s: h*omega = 0.1 sits well inside the startup's
+            % contraction region, which a 60 s step does not.
+            [dyn, log] = tPlan.mockDynamics();
+            opts = gjToolbox.Options(Order = 8, Step = 0.1);
+            plan = gjToolbox.Plan.preview(dyn, [0 10], opts);
+            tc.verifyEqual(log.Accels, 0, 'preview evaluated the model');
+            tc.verifyEqual([log.Prepares, log.Releases], [1 1], ...
+                'preview must prepare once and release what it prepared');
+            sol = gjToolbox.propagate(dyn, [0 10], [1; 0; 0], [0; 1; 0], opts);
+            tc.verifyEqual(plan.summary(), sol.Plan.summary());
+            tc.verifyError(@() gjToolbox.Plan.preview(dyn, [0 10.05], opts), ...
+                'gjToolbox:grid:incommensurate');
+        end
+
+        function tContextIsWhatARunHandsPrepare(tc)
+            % [CONTRACT] Plan.context shows a source prepared outside a run
+            %   the context a run would show it (decision D-257): the same
+            %   struct as the planner's first stage, the stencil span
+            %   included, and the same refusal of an incommensurate span.
+            opts = gjToolbox.Options(Order = 8, Step = 60);
+            ctx = gjToolbox.Plan.context([0 3600], opts, 3);
+            [~, staged] = gjToolbox.internal.corePlanGrid([0 3600], opts, 3);
+            tc.verifyEqual(ctx, staged);
+            tc.verifyEqual(ctx.StencilSpan, [-240 3840], ...
+                'a centred order-8 stencil reaches four steps past each end');
+            tc.verifyError(@() gjToolbox.Plan.context([0 3601], opts), ...
+                'gjToolbox:grid:incommensurate');
+        end
+
         function tStageTwoRefusesAnUnpreparedSource(tc)
             % [CONTRACT] The check that makes the lifecycle unskippable.
             [dyn, ~] = tPlan.mockDynamics();
             opts = gjToolbox.Options(Order = 8, Step = 60);
-            g = gjToolbox.corePlanGrid([0 3600], opts, 3);
-            tc.verifyError(@() gjToolbox.corePlanLayout(dyn, g, opts), ...
+            g = gjToolbox.internal.corePlanGrid([0 3600], opts, 3);
+            tc.verifyError(@() gjToolbox.internal.corePlanLayout(dyn, g, opts), ...
                 'gjToolbox:plan:sourceNotPrepared');
         end
 
@@ -116,7 +151,7 @@ classdef tPlan < matlab.unittest.TestCase
             [dyn, log] = tPlan.mockDynamics();
             span = [0 5];
             opts = gjToolbox.Options(Order = 8, Step = 0.05);
-            [~, ctx] = gjToolbox.corePlanGrid(span, opts, 3);
+            [~, ctx] = gjToolbox.internal.corePlanGrid(span, opts, 3);
             declared = ctx.StencilSpan;
             log.reset();
             sol = gjToolbox.propagate(dyn, span, [1; 0; 0], ...
@@ -132,7 +167,7 @@ classdef tPlan < matlab.unittest.TestCase
                 FiniteDifferenceFallback = false);
             opts = gjToolbox.Options(Order = 8, Step = 60, ...
                 Variational = "stm");
-            tc.verifyError(@() gjToolbox.corePlan(dyn, [0 600], opts), ...
+            tc.verifyError(@() gjToolbox.internal.corePlan(dyn, [0 600], opts), ...
                 'gjToolbox:plan:gradient');
         end
 
@@ -143,7 +178,7 @@ classdef tPlan < matlab.unittest.TestCase
             dyn = gjToolbox.Dynamics(src, ...
                 FiniteDifferenceFallback = false);
             opts = gjToolbox.Options(Order = 8, Step = 60);
-            tc.verifyError(@() gjToolbox.corePlan(dyn, [0 3600], opts), ...
+            tc.verifyError(@() gjToolbox.internal.corePlan(dyn, [0 3600], opts), ...
                 'gjToolbox:plan:breakpointOffNode');
         end
 
@@ -192,7 +227,7 @@ classdef tPlan < matlab.unittest.TestCase
                 BreakpointKinds = "interpolate", ...
                 Gradient = @(t, r, v) deal(zeros(3), zeros(3)));
             dyn = gjToolbox.Dynamics(src, ValidateGradient = false);
-            plan = gjToolbox.corePlan(dyn, [0 3600], gjToolbox.Options( ...
+            plan = gjToolbox.internal.corePlan(dyn, [0 3600], gjToolbox.Options( ...
                 Order = 8, Step = 60, Variational = "stm+params"));
             tc.verifyEqual(plan.Breakpoints.Time.', [900 1800 2700]);
             tc.verifyEqual(plan.Breakpoints.Origin.', ...
@@ -200,7 +235,7 @@ classdef tPlan < matlab.unittest.TestCase
             tc.verifyEqual(plan.Breakpoints.ReseedMode.', ...
                 ["restart" "restart" "restart"], ...
                 'a window edge was not a restart');
-            stmOnly = gjToolbox.corePlan(dyn, [0 3600], gjToolbox.Options( ...
+            stmOnly = gjToolbox.internal.corePlan(dyn, [0 3600], gjToolbox.Options( ...
                 Order = 8, Step = 60, Variational = "stm"));
             tc.verifyEqual(stmOnly.Breakpoints.Time.', 1800);
             tc.verifyEqual(stmOnly.Breakpoints.ReseedMode.', "interpolate");
@@ -211,7 +246,7 @@ classdef tPlan < matlab.unittest.TestCase
                 ParametersPerBucket = 1, BucketSeconds = 120, ...
                 Gradient = @(t, r, v) deal(zeros(3), zeros(3))), ...
                 ValidateGradient = false);
-            tc.verifyError(@() gjToolbox.corePlan(early, [0 3600], ...
+            tc.verifyError(@() gjToolbox.internal.corePlan(early, [0 3600], ...
                 gjToolbox.Options(Order = 8, Step = 60, ...
                 Startup = "onesided", Variational = "stm+params")), ...
                 'gjToolbox:plan:windowEdge');
@@ -230,7 +265,7 @@ classdef tPlan < matlab.unittest.TestCase
             %
             %   THE VARIATIONAL WRAPPER IS NOT TESTED HERE and cannot be:
             %   gjToolbox.propagate plans FIRST and wraps afterwards, so
-            %   gjToolbox.corePlan never sees a VariationalSource at all.
+            %   gjToolbox.internal.corePlan never sees a VariationalSource at all.
             %   Its copy is asserted directly, in tVariational.
             mu = 3.986004418e14;
             src = gjToolbox.FunctionHandleSource( ...
@@ -248,7 +283,7 @@ classdef tPlan < matlab.unittest.TestCase
             edyn = gjToolbox.modelEncke(dyn, mu, ...
                 R0 = [6.878e6; 0; 0], V0 = [0; sqrt(mu / 6.878e6); 0]);
             opts = gjToolbox.Options(Order = 8, Step = 60);
-            plan = gjToolbox.corePlan(edyn, [0 3600], opts);
+            plan = gjToolbox.internal.corePlan(edyn, [0 3600], opts);
             tc.verifyEqual(plan.Breakpoints.Origin, "model");
             tc.verifyEqual(plan.Breakpoints.ReseedMode, "interpolate", ...
                 'the wrapper dropped the kind and kept the time');
@@ -259,7 +294,7 @@ classdef tPlan < matlab.unittest.TestCase
             [dyn, ~] = tPlan.mockDynamics();
             opts = gjToolbox.Options(Order = 8, Step = 60, ...
                 MaxForceEvals = 10);
-            f = @() gjToolbox.corePlan(dyn, [0 86400], opts);
+            f = @() gjToolbox.internal.corePlan(dyn, [0 86400], opts);
             tc.verifyError(f, 'gjToolbox:plan:budget');
             try
                 f();
@@ -274,7 +309,7 @@ classdef tPlan < matlab.unittest.TestCase
             [dyn, ~] = tPlan.mockDynamics();
             opts = gjToolbox.Options(Order = 8, Step = 60, ...
                 OutputTimes = [0 4000]);
-            tc.verifyError(@() gjToolbox.corePlan(dyn, [0 3600], opts), ...
+            tc.verifyError(@() gjToolbox.internal.corePlan(dyn, [0 3600], opts), ...
                 'gjToolbox:plan:outputTimes');
         end
     end
@@ -314,8 +349,8 @@ classdef tPlan < matlab.unittest.TestCase
             opts = gjToolbox.Options(Order = 8, Step = 60, ...
                 Variational = "stm+params");
 
-            day = gjToolbox.corePlan(dyn, [0 86400], opts);
-            month = gjToolbox.corePlan(dyn, [0 30 * 86400], opts);
+            day = gjToolbox.internal.corePlan(dyn, [0 86400], opts);
+            month = gjToolbox.internal.corePlan(dyn, [0 30 * 86400], opts);
 
             tc.verifyEqual(max(day.ActivationSchedule.Parameter), 288);
             tc.verifyEqual(max(month.ActivationSchedule.Parameter), 8640);
@@ -335,7 +370,7 @@ classdef tPlan < matlab.unittest.TestCase
             dyn = gjToolbox.Dynamics(src, ValidateGradient = false);
             opts = gjToolbox.Options(Order = 8, Step = 60, ...
                 Variational = "stm+params");
-            plan = gjToolbox.corePlan(dyn, [0 3600], opts);
+            plan = gjToolbox.internal.corePlan(dyn, [0 3600], opts);
             sched = plan.ActivationSchedule;
             tc.verifyEqual(height(sched), 6);
             % No two parameters sharing a column may overlap in time.
@@ -355,7 +390,7 @@ classdef tPlan < matlab.unittest.TestCase
             % [PROPERTY] P-46's criterion, against the MEASURED count.
             dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
             opts = gjToolbox.Options(Order = 8, Step = 60);
-            plan = gjToolbox.corePlan(dyn, [0 3600], opts);
+            plan = gjToolbox.internal.corePlan(dyn, [0 3600], opts);
             sol = gjToolbox.propagate( ...
                 gjToolbox.Dynamics(gjToolbox.referenceTwoBody()), ...
                 [0 3600], [6.878e6; 0; 0], [0; 7.613e3; 0], opts);
@@ -373,9 +408,9 @@ classdef tPlan < matlab.unittest.TestCase
             % [UNIT] Three arrays of n doubles per output time, counted in
             %   the total (D-190).
             [dyn, ~] = tPlan.mockDynamics();
-            none = gjToolbox.corePlan(dyn, [0 3600], ...
+            none = gjToolbox.internal.corePlan(dyn, [0 3600], ...
                 gjToolbox.Options(Order = 8, Step = 60));
-            some = gjToolbox.corePlan(dyn, [0 3600], ...
+            some = gjToolbox.internal.corePlan(dyn, [0 3600], ...
                 gjToolbox.Options(Order = 8, Step = 60, ...
                 OutputTimes = [10 20 30 40 50]));
             tc.verifyEqual(none.MemoryEstimate.OutputBytes, 0);
@@ -396,7 +431,7 @@ classdef tPlan < matlab.unittest.TestCase
             for c = 1:numel(selections)
                 opts = gjToolbox.Options(Order = 8, Step = 60, ...
                     Variational = "stm", OutputSelection = selections{c});
-                plan = gjToolbox.corePlan(dyn, [0 3600], opts);
+                plan = gjToolbox.internal.corePlan(dyn, [0 3600], opts);
                 m = plan.ColumnMap.Columns;
                 if isstring(selections{c}) && ...
                         ismember(selections{c}, ["nodes", "final"])
@@ -411,7 +446,7 @@ classdef tPlan < matlab.unittest.TestCase
             % [UNIT] The report a user reads before a thirty-day run.
             dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
             opts = gjToolbox.Options(Order = 8, Step = 60);
-            plan = gjToolbox.corePlan(dyn, [0 3600], opts);
+            plan = gjToolbox.internal.corePlan(dyn, [0 3600], opts);
             text = plan.summary();
             for token = ["order", "step", "nodes", "segments", ...
                     "columns carried", "force evals", "peak memory", ...
@@ -429,7 +464,7 @@ classdef tPlan < matlab.unittest.TestCase
             % [CONTRACT] A Solution stores it; it may not change afterwards.
             dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
             opts = gjToolbox.Options(Order = 8, Step = 60);
-            plan = gjToolbox.corePlan(dyn, [0 3600], opts);
+            plan = gjToolbox.internal.corePlan(dyn, [0 3600], opts);
             tc.verifyError(@() setOrder(plan), ...
                 'MATLAB:class:SetProhibited');
 
@@ -464,5 +499,5 @@ function plan = iPlanWithBreak(breaks, kinds)
 src = mockDynamicsSource(Breakpoints = breaks, BreakpointKinds = kinds);
 dyn = gjToolbox.Dynamics(src, FiniteDifferenceFallback = false);
 opts = gjToolbox.Options(Order = 8, Step = 60);
-plan = gjToolbox.corePlan(dyn, [0 3600], opts);
+plan = gjToolbox.internal.corePlan(dyn, [0 3600], opts);
 end

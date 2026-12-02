@@ -31,9 +31,9 @@ function [te, ye, ie, stop, evals, scan] = coreEvents(eventFcn, state, C, grid, 
 %     is examined once - never by both of its steps, and never by neither.
 %
 %   SYNTAX
-%     [te, ye, ie, stop] = gjToolbox.coreEvents(eventFcn, state, C, grid)
-%     [te, ye, ie, stop, evals] = gjToolbox.coreEvents(..., Tol = 4*eps)
-%     [te, ye, ie, stop, evals, scan] = gjToolbox.coreEvents(eventFcn, ...
+%     [te, ye, ie, stop] = gjToolbox.internal.coreEvents(eventFcn, state, C, grid)
+%     [te, ye, ie, stop, evals] = gjToolbox.internal.coreEvents(..., Tol = 4*eps)
+%     [te, ye, ie, stop, evals, scan] = gjToolbox.internal.coreEvents(eventFcn, ...
 %         state, C, grid, Span = span, Scan = scan)
 %
 %   INPUTS
@@ -63,9 +63,9 @@ function [te, ye, ie, stop, evals, scan] = coreEvents(eventFcn, state, C, grid, 
 %                 .A      double [n x m x K]  the acceleration at each node;
 %                                             read only for nodes after
 %                                             state.Node
-%                 The out struct of gjToolbox.coreStep and
-%                 gjToolbox.coreStepNative is such a struct, and so is the
-%                 Stencil of gjToolbox.coreStartup's report.
+%                 The out struct of gjToolbox.internal.coreStep and
+%                 gjToolbox.internal.coreStepNative is such a struct, and so is the
+%                 Stencil of gjToolbox.internal.coreStartup's report.
 %     Scan      struct [1 x 1]   The SCAN output of the previous call, or []
 %                                for the first: then SPAN's first node only
 %                                starts the sequence and no step closes on
@@ -120,13 +120,13 @@ function [te, ye, ie, stop, evals, scan] = coreEvents(eventFcn, state, C, grid, 
 %
 %   EXAMPLE
 %     apogee = @(t, r, v) deal(dot(r, v), 0, -1);
-%     [te, ye, ie] = gjToolbox.coreEvents(apogee, state, C, grid);
+%     [te, ye, ie] = gjToolbox.internal.coreEvents(apogee, state, C, grid);
 %
 %     % Every step of a span, the sequence carried from call to call:
-%     [s1, out] = gjToolbox.coreStep(dyn, grid, s0, C, LastNode = 100);
-%     [te, ye, ie, stop, ~, scan] = gjToolbox.coreEvents(apogee, s0, C, ...
+%     [s1, out] = gjToolbox.internal.coreStep(dyn, grid, s0, C, LastNode = 100);
+%     [te, ye, ie, stop, ~, scan] = gjToolbox.internal.coreEvents(apogee, s0, C, ...
 %         grid, Span = struct('Nodes', s0.Node, 'R', s0.R, 'V', s0.V));
-%     [te, ye, ie, stop, ~, scan] = gjToolbox.coreEvents(apogee, s0, C, ...
+%     [te, ye, ie, stop, ~, scan] = gjToolbox.internal.coreEvents(apogee, s0, C, ...
 %         grid, Span = out, Scan = scan);
 %
 %   LIMITATIONS
@@ -140,7 +140,7 @@ function [te, ye, ie, stop, evals, scan] = coreEvents(eventFcn, state, C, grid, 
 %     Shampine, L. F., Gladwell, I. and Thompson, S. (2003). Solving ODEs
 %     with MATLAB, section 4.4, for the event convention.
 %
-%   See also GJTOOLBOX.COREINTERPOLANT, GJTOOLBOX.CORESTEP,
+%   See also GJTOOLBOX.INTERNAL.COREINTERPOLANT, GJTOOLBOX.INTERNAL.CORESTEP,
 %   GJTOOLBOX.PROPAGATE.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
@@ -176,7 +176,7 @@ node = state.Node;
 evals = evals + 1;
 scan = struct('Node', node, 'Time', grid.offset(node), 'Value', valueRight);
 
-[Rleft, Vleft] = gjToolbox.coreInterpolant(state, C, -1);
+[Rleft, Vleft] = gjToolbox.internal.coreInterpolant(state, C, -1);
 valueLeft = iCall(eventFcn, grid.offset(node - 1), Rleft(:, :, 1), ...
     Vleft(:, :, 1));
 evals = evals + 1;
@@ -317,7 +317,7 @@ mCols = state.m;
 E = numel(found);
 ye = struct('R', zeros(n, mCols, E), 'V', zeros(n, mCols, E));
 for e = 1:E
-    [Re, Ve] = gjToolbox.coreInterpolant(state, C, found(e).sigma, ...
+    [Re, Ve] = gjToolbox.internal.coreInterpolant(state, C, found(e).sigma, ...
         Base = base);
     ye.R(:, :, e) = Re(:, :, 1);
     ye.V(:, :, e) = Ve(:, :, 1);
@@ -447,7 +447,7 @@ end
 % =========================================================================
 function v = iScalarAt(fcn, state, C, grid, sigma, k, base)
 %ISCALARAT Component K of the event function at fractional step SIGMA.
-[R, V] = gjToolbox.coreInterpolant(state, C, sigma, Base = base);
+[R, V] = gjToolbox.internal.coreInterpolant(state, C, sigma, Base = base);
 t = grid.offset(state.Node) + sigma * state.h;
 value = iCall(fcn, t, R(:, :, 1), V(:, :, 1));
 v = value(k);

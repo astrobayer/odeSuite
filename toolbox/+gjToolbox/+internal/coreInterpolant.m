@@ -37,12 +37,12 @@ function [R, V, A] = coreInterpolant(state, C, sigma, opt)
 %     interpolated values, which is the direct regression for defect F-01.
 %
 %   SYNTAX
-%     [R, V, A] = gjToolbox.coreInterpolant(state, C, sigma)
-%     [R, V, A] = gjToolbox.coreInterpolant(state, C, sigma, Base = j)
+%     [R, V, A] = gjToolbox.internal.coreInterpolant(state, C, sigma)
+%     [R, V, A] = gjToolbox.internal.coreInterpolant(state, C, sigma, Base = j)
 %
 %   INPUTS
-%     state  struct [1 x 1]  A kernel state from gjToolbox.coreStartup or
-%                            gjToolbox.coreStep.
+%     state  struct [1 x 1]  A kernel state from gjToolbox.internal.coreStartup or
+%                            gjToolbox.internal.coreStep.
 %     C      struct [1 x 1]  Coefficient tables from gjToolbox.coeffTables.
 %     sigma  double [1 x K]  Query offsets in STEPS from the base node.
 %                            Negative reaches back into the window; 0 is
@@ -82,16 +82,16 @@ function [R, V, A] = coreInterpolant(state, C, sigma, opt)
 %     node - up to 375 m.
 %
 %   EXAMPLE
-%     [R, V] = gjToolbox.coreInterpolant(state, C, -0.5);   % mid-interval
-%     [R, V] = gjToolbox.coreInterpolant(state, C, [0 -0.25 -0.5 -1]);
+%     [R, V] = gjToolbox.internal.coreInterpolant(state, C, -0.5);   % mid-interval
+%     [R, V] = gjToolbox.internal.coreInterpolant(state, C, [0 -0.25 -0.5 -1]);
 %
 %   REFERENCES
 %     Hairer, E., Norsett, S. P. and Wanner, G. (1993). Solving Ordinary
 %     Differential Equations I, 2nd ed., III.6, for dense output of
 %     multistep methods.
 %
-%   See also GJTOOLBOX.CORESTEP, GJTOOLBOX.COEFFTABLES,
-%   GJTOOLBOX.COREEVENTS.
+%   See also GJTOOLBOX.INTERNAL.CORESTEP, GJTOOLBOX.COEFFTABLES,
+%   GJTOOLBOX.INTERNAL.COREEVENTS.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.

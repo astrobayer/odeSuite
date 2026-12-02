@@ -99,7 +99,7 @@
     4 PREDICTOR AND CORRECTOR, ONE STEP. On every monomial of degree
       0..order the predicted and corrected values must BOTH be exact,
       which ties bPredictStep, aPredict, bCorrect and aCorrect and the two
-      recursions together in the arrangement gjToolbox.coreStep uses. This
+      recursions together in the arrangement gjToolbox.internal.coreStep uses. This
       is the row that would fail if the stepping formulas and the tables
       ever disagreed about where the a_(n+1)/2 in s_(n+1) lives.
 
@@ -129,7 +129,7 @@
       Adams-Moulton oracle: an exact identity at every order, in place of
       an approximate measurement at some of them.
 
-    6 THE MILNE DEVICE, in the form gjToolbox.coreLte uses it:
+    6 THE MILNE DEVICE, in the form gjToolbox.internal.coreLte uses it:
         lte = vCorrect / (rPredict - rCorrect) * (r_corr - r_pred)
       must reproduce r_corr - r_exact. On a degree-(order+1) acceleration
       the identity is EXACT, so the residual is roundoff and the check has
@@ -183,7 +183,7 @@
     equations. Amer. Math. Monthly 33(9), 455-460, for the device in 6.
 
   See also GJTOOLBOX.COEFFDATA, GJTOOLBOX.COEFFTABLES, GJTOOLBOX.COEFFGENERATE.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.8.0 (2026-12-02)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.9.0 (2026-12-02)</p>
 </div>
 </body>
 </html>

@@ -152,7 +152,7 @@
     gjToolbox:irk:stages              STAGES is not an integer in [2, 8];
                                       raised by gjToolbox.irkTables,
                                       which owns that bound.
-    Every identifier gjToolbox.corePlan and gjToolbox.Dynamics document
+    Every identifier gjToolbox.internal.corePlan and gjToolbox.Dynamics document
     is reachable through this function and is not restated here.
 </pre>
 <h2>ACCURACY</h2>
@@ -181,7 +181,7 @@
     says, and the step is fixed. Decision D-96.
 
     Diagnostics.DiscontinuitiesFlagged is NaN for the same kind of
-    reason: gjToolbox.coreSmoothness reads a multistep acceleration
+    reason: gjToolbox.internal.coreSmoothness reads a multistep acceleration
     WINDOW and there is no window here. NaN means not measured; zero
     would be a claim.
 
@@ -317,7 +317,7 @@
 
   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.IRKTABLES,
   GJTOOLBOX.ALTSTORMERCOWELL, GJTOOLBOX.COMPARE.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.8.0 (2026-12-02)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.9.0 (2026-12-02)</p>
 </div>
 </body>
 </html>

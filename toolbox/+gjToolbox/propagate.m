@@ -8,7 +8,7 @@ function sol = propagate(dyn, tspan, r0, v0, varargin)
 %   FIVE RESPONSIBILITIES, because planning is a level of its own:
 %     1 normalise the inputs - wrap a bare handle, build the options, coerce
 %       r0 and v0 to columns;
-%     2 call gjToolbox.corePlan, which builds the grid, PREPARES the force
+%     2 call gjToolbox.internal.corePlan, which builds the grid, PREPARES the force
 %       model and returns the Plan; register release() with onCleanup at
 %       once, so a throw mid-arc still tears the model down;
 %     3 assemble the initial n-by-m state from the plan's column map,
@@ -28,7 +28,7 @@ function sol = propagate(dyn, tspan, r0, v0, varargin)
 %     An incommensurate span ERRORS at planning time, before any force
 %     evaluation.
 %     The first segment's startup mode is opts.Startup and every LATER
-%     segment uses gjToolbox.coreReseed, never a fresh startup.
+%     segment uses gjToolbox.internal.coreReseed, never a fresh startup.
 %     Backward propagation works throughout, as a NEGATIVE STEP.
 %     Warnings are collected into Diagnostics.Warnings AND issued, so a
 %     non-interactive run leaves a record.
@@ -77,10 +77,9 @@ function sol = propagate(dyn, tspan, r0, v0, varargin)
 %     gjToolbox:native:accel            A native model refused an
 %                                       evaluation inside a span. The
 %                                       evaluations spent are charged.
-%     Every identifier gjToolbox.corePlan, gjToolbox.coreStartup,
-%     gjToolbox.coreStep, gjToolbox.coreStepNative, gjToolbox.coreEvents
-%     and gjToolbox.coreReseed document is reachable through this function
-%     and is not restated here.
+%     Every identifier the kernels gjToolbox.internal.corePlan, .coreStartup,
+%     .coreStep, .coreStepNative, .coreEvents and .coreReseed document is
+%     reachable through this function and is not restated here.
 %
 %   WARNINGS
 %     gjToolbox:propagate:parallelIgnored  opts.Parallel is not "off" and
@@ -111,14 +110,14 @@ function sol = propagate(dyn, tspan, r0, v0, varargin)
 %
 %   ALGORITHM
 %     The arc is walked segment by segment. The first segment starts with
-%     gjToolbox.coreStartup in opts.Startup mode; every later one reseeds in
+%     gjToolbox.internal.coreStartup in opts.Startup mode; every later one reseeds in
 %     the mode the plan chose from the breakpoint's origin. Within a segment
-%     the stepper runs to the next boundary, gjToolbox.coreEvents examines
+%     the stepper runs to the next boundary, gjToolbox.internal.coreEvents examines
 %     every step it took when events are asked for, and the history is
 %     collected according to the plan's output policy.
 %
-%     THE STEPPER IS THE PLAN'S. gjToolbox.coreStep when Plan.Engine is
-%     "matlab", gjToolbox.coreStepNative when it is "native", chosen once
+%     THE STEPPER IS THE PLAN'S. gjToolbox.internal.coreStep when Plan.Engine is
+%     "matlab", gjToolbox.internal.coreStepNative when it is "native", chosen once
 %     before the loop - the two take the same arguments and return the same
 %     struct, so nothing else in this file knows which ran. Startup, reseeds
 %     and event location stay in MATLAB for both (decisions D-134, D-137).
@@ -157,7 +156,7 @@ function sol = propagate(dyn, tspan, r0, v0, varargin)
 %     integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
 %     Montenbruck, O. and Gill, E. (2000). Satellite Orbits.
 %
-%   See also GJTOOLBOX.OPTIONS, GJTOOLBOX.SOLUTION, GJTOOLBOX.COREPLAN,
+%   See also GJTOOLBOX.OPTIONS, GJTOOLBOX.SOLUTION, GJTOOLBOX.INTERNAL.COREPLAN,
 %   GJTOOLBOX.SELECTSTEP.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
@@ -171,7 +170,7 @@ iSpan(tspan);
 dyn = iDynamicsFrom(dyn);
 
 % ---- 2. plan, and register the teardown at once -------------------------
-[plan, dyn] = gjToolbox.corePlan(dyn, tspan, opts);
+[plan, dyn] = gjToolbox.internal.corePlan(dyn, tspan, opts);
 closer = onCleanup(@() dyn.release());                            %#ok<NASGU>
 
 % ---- 3. the initial n-by-m state ----------------------------------------
@@ -353,7 +352,7 @@ if ~isempty(encke)
     reseedFloor = encke.roundoffFloor();
     startupOpts = [startupOpts, {'Floor', reseedFloor}];
 end
-[state, startupReport] = gjToolbox.coreStartup(dyn, grid, R0, V0, C, ...
+[state, startupReport] = gjToolbox.internal.coreStartup(dyn, grid, R0, V0, C, ...
     startupOpts{:});
 
 % NODES IS THE RECORD OF WHICH GRID NODE EACH ROW IS, taken from the kernel's
@@ -436,9 +435,9 @@ boundaries = unique([breakNodes(breakNodes > state.Node), grid.N]);
 % record the thing that runs (decision D-137), and choosing before the loop
 % keeps decision Q1's rule that the stepping loop never branches on a mode.
 if plan.Engine == "native"
-    stepper = @gjToolbox.coreStepNative;
+    stepper = @gjToolbox.internal.coreStepNative;
 else
-    stepper = @gjToolbox.coreStep;
+    stepper = @gjToolbox.internal.coreStep;
 end
 stepArgs = {'CorrectorIters', opts.CorrectorIters, ...
     'MaxCorrectorIters', opts.MaxCorrectorIters, ...
@@ -544,7 +543,7 @@ for b = 1:numel(boundaries)
         % asking on the next segment's side of this breakpoint.
         dyn = iSideBind(dyn, grid, boundaries(b), ...
             iNextBoundary(boundaries, b), breakNodes, breakModes);
-        [state, reseedReport] = gjToolbox.coreReseed(dyn, grid, ...
+        [state, reseedReport] = gjToolbox.internal.coreReseed(dyn, grid, ...
             state, C, mode, Floor = reseedFloor);
         if mode == "restart"
             monitor = iMonitorRestart(monitor);
@@ -746,7 +745,7 @@ rows = [reshape(monitor.Rows, n, []), A];
 times = [monitor.RowTimes, T];
 M = C.M;
 if ~isempty(T) && size(rows, 2) >= M
-    flag = gjToolbox.coreSmoothness(rows, C, monitor.History);
+    flag = gjToolbox.internal.coreSmoothness(rows, C, monitor.History);
     suspect = flag.SuspectDiscontinuity;
     onset = suspect & ~[monitor.InRun, suspect(1:end - 1)];
     ends = times(M:end);
@@ -861,7 +860,7 @@ function [evt, scan, stop] = iLocate(evt, scan, userFcn, encke, state, span, ...
 %   SPAN is read against STATE - stepped from it, or inside its stencil -
 %   and SCAN carries the event values of the last node examined, so the
 %   sequence runs unbroken across spans, reseeds and rectifications.
-[te, ye, ie, stop, ~, scan] = gjToolbox.coreEvents( ...
+[te, ye, ie, stop, ~, scan] = gjToolbox.internal.coreEvents( ...
     gjToolbox.EnckeSource.eventHook(encke, userFcn), state, C, grid, ...
     Span = span, Scan = scan);
 if ~isempty(encke) && ~isempty(te)

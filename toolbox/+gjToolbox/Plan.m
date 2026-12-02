@@ -13,6 +13,8 @@ classdef Plan
 %   record a description of something else.
 %
 %   SYNTAX
+%     plan = gjToolbox.Plan.preview(dyn, tspan, opts)
+%     ctx  = gjToolbox.Plan.context(tspan, opts, n)
 %     plan = gjToolbox.Plan(fields)
 %     plan.summary()
 %     t = plan.summary()
@@ -56,7 +58,7 @@ classdef Plan
 %     Engine        string [1 x 1]  "matlab" | "native": what steps the
 %                                   arc. "native" means every stepping span
 %                                   runs in C, through
-%                                   gjToolbox.coreStepNative; the startup,
+%                                   gjToolbox.internal.coreStepNative; the startup,
 %                                   the reseeds and event location stay in
 %                                   MATLAB either way. It is DECIDED here
 %                                   and READ by gjToolbox.propagate, so the
@@ -64,10 +66,24 @@ classdef Plan
 %                                   it is paid for (decision D-137).
 %
 %   METHODS
+%     preview  (Static) The plan gjToolbox.propagate would make, without
+%              integrating: what a run will cost, decided before it is paid
+%              for. INPUTS dyn gjToolbox.Dynamics | gjToolbox.DynamicsSource |
+%              function_handle, tspan double [1x2] in s from opts.Epoch, opts
+%              gjToolbox.Options [1x1] (default options). OUTPUT plan. The
+%              model is prepared, planned against and released; it is never
+%              evaluated (decision D-257).
+%     context  (Static) The struct a gjToolbox.DynamicsSource's prepare()
+%              receives, exactly as gjToolbox.propagate builds it, for a
+%              model prepared outside a run. INPUTS tspan double [1x2], opts
+%              gjToolbox.Options [1x1], n double [1x1] the state size
+%              (default 3). OUTPUT ctx struct [1x1] with .Grid, .Epoch,
+%              .Span, .StencilSpan, .MaxColumns, .WantGradient,
+%              .WantParamPartials, .CorrectorIters (decision D-257).
 %     Plan     Constructor. INPUT fields struct [1x1] carrying every
-%              property above. OUTPUT plan. Built by gjToolbox.corePlan;
-%              constructing one by hand is possible and is how the tests
-%              exercise the printer.
+%              property above. OUTPUT plan. Built by the planner
+%              (gjToolbox.internal.corePlan); constructing one by hand is
+%              possible and is how the tests exercise the printer.
 %     summary  The whole plan as a readable report. INPUTS none. OUTPUT t
 %              string [1x1] when an output is requested, otherwise printed.
 %     stored   Which rows of a history the output policy keeps - THE rule,
@@ -86,18 +102,24 @@ classdef Plan
 %
 %   ERRORS
 %     gjToolbox:plan:fields  A required field is missing from the struct.
+%     preview raises every identifier the planner documents
+%     (gjToolbox.internal.corePlan), the incommensurate span
+%     gjToolbox:grid:incommensurate first among them; context raises those of
+%     the grid (gjToolbox.internal.corePlanGrid).
 %
 %   ALGORITHM
-%     None. A Plan is a record; the deciding is done in gjToolbox.corePlan.
+%     None. A Plan is a record; the deciding is done in gjToolbox.internal.corePlan.
 %
 %   EXAMPLE
-%     plan = gjToolbox.corePlan(dyn, [0 86400], opts);
+%     opts = gjToolbox.Options(Order = 8, Step = 60);
+%     plan = gjToolbox.Plan.preview(gjToolbox.referenceJ2(), [0 86400], opts);
 %     plan.summary();
 %
 %   REFERENCES
 %     (none) This class implements no algorithm.
 %
-%   See also GJTOOLBOX.COREPLAN, GJTOOLBOX.PROPAGATE, GJTOOLBOX.SOLUTION.
+%   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.SOLUTION,
+%   GJTOOLBOX.INTERNAL.COREPLAN.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.
@@ -133,7 +155,7 @@ classdef Plan
             if ~isempty(missing)
                 error('gjToolbox:plan:fields', ...
                     ['A Plan needs every field; missing %s. It is built ' ...
-                     'by gjToolbox.corePlan, which fills all of them.'], ...
+                     'by gjToolbox.internal.corePlan, which fills all of them.'], ...
                     strjoin(missing, ", "));
             end
             for f = required
@@ -255,10 +277,45 @@ classdef Plan
         end
     end
 
+    methods (Static)
+        function plan = preview(dyn, tspan, opts)
+            %PREVIEW The plan gjToolbox.propagate would make, without integrating.
+            %   The public form of the planner (decision D-257): the kernels
+            %   are gjToolbox.internal, and seeing the cost of a run before
+            %   paying for it is a user's question, not an internal one.
+            %   PREPARED AND RELEASED HERE, because planning needs a prepared
+            %   model and a caller who only looks at the plan must not be
+            %   left holding one.
+            arguments
+                dyn
+                tspan (1, 2) double
+                opts (1, 1) gjToolbox.Options = gjToolbox.Options()
+            end
+            if ~isa(dyn, 'gjToolbox.Dynamics')
+                dyn = gjToolbox.Dynamics(dyn);
+            end
+            [plan, prepared] = gjToolbox.internal.corePlan(dyn, tspan, opts);
+            prepared.release();
+        end
+
+        function ctx = context(tspan, opts, n)
+            %CONTEXT What prepare() receives, as gjToolbox.propagate builds it.
+            %   For a source prepared outside a run - a test, or a caller that
+            %   tabulates its own inputs - so that it is shown the grid and
+            %   the stencil span a run would show it (decision D-257).
+            arguments
+                tspan (1, 2) double
+                opts (1, 1) gjToolbox.Options
+                n (1, 1) double {mustBeInteger, mustBePositive} = 3
+            end
+            [~, ctx] = gjToolbox.internal.corePlanGrid(tspan, opts, n);
+        end
+    end
+
     methods (Static, Hidden)
         function [rows, columns] = storedBy(policy, nodes)
             %STOREDBY The rule behind stored(), for a policy with no Plan yet.
-            %   gjToolbox.corePlanLayout prices the stored history before the
+            %   gjToolbox.internal.corePlanLayout prices the stored history before the
             %   Plan exists, and it prices it by this rule rather than by a
             %   copy of it.
             rows = true(size(nodes));

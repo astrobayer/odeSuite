@@ -54,9 +54,10 @@ classdef tNative < matlab.unittest.TestCase
 %
 %   ALGORITHM
 %     One arc of 200 steps at order 8 and h = 60 s from a common
-%     gjToolbox.coreStartup state, taken twice: once by gjToolbox.coreStep and
-%     once by csrc/gj_arc.c through the gateway. The force-evaluation count is
-%     compared as an integer and the trajectory in ulp (decision D-127). The
+%     gjToolbox.internal.coreStartup state, taken twice: once by
+%     gjToolbox.internal.coreStep and once by csrc/gj_arc.c through the
+%     gateway. The force-evaluation count is compared as an integer and the
+%     trajectory in ulp (decision D-127). The
 %     propagate-level tests run the same initial state over the same 200
 %     steps, plus the stencil the startup keeps.
 %
@@ -64,7 +65,7 @@ classdef tNative < matlab.unittest.TestCase
 %     runtests('tNative')
 %
 %   See also GJTOOLBOX.NATIVESTEPPER, GJTOOLBOX.NATIVESTATE,
-%   GJTOOLBOX.DYNAMICSSOURCE, GJTOOLBOX.CORESTEP.
+%   GJTOOLBOX.DYNAMICSSOURCE, GJTOOLBOX.INTERNAL.CORESTEP.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.
@@ -86,7 +87,7 @@ classdef tNative < matlab.unittest.TestCase
         % never leave zero. 0.9 rad is the mirror's own fixture inclination.
         V0 = 7613 * [0; cos(0.9); sin(0.9)]
 
-        % THE BAND, AND WHAT IT BOUNDS. gjToolbox.coreStep contracts the
+        % THE BAND, AND WHAT IT BOUNDS. gjToolbox.internal.coreStep contracts the
         % stencil with a matrix product; csrc/gj_step.c contracts it with a
         % Neumaier-compensated loop. With the force model identical bitwise,
         % THE SUMMATION ORDER IS THE ONLY DIFFERENCE LEFT, and that is what
@@ -165,7 +166,7 @@ classdef tNative < matlab.unittest.TestCase
             %   What has to be true is that the column C calls newest -
             %   (slot + M - 1) mod M, because its corrector writes into the
             %   OLDEST slot and that write is the window's shift - is the
-            %   column gjToolbox.coreStep reads as Aw(:, Slot). A rotation
+            %   column gjToolbox.internal.coreStep reads as Aw(:, Slot). A rotation
             %   error of one slot integrates an entirely plausible
             %   trajectory of the wrong order, so it is worth pinning from
             %   the meaning rather than from the arithmetic (D-126).
@@ -364,12 +365,12 @@ classdef tNative < matlab.unittest.TestCase
             end
             opts = gjToolbox.Options(Order = tNative.Order, ...
                 Step = tNative.StepSeconds);
-            plan = gjToolbox.corePlan(tNative.nativeDynamics(), [0 3600], ...
+            plan = gjToolbox.internal.corePlan(tNative.nativeDynamics(), [0 3600], ...
                 opts);
             tc.verifyEqual(plan.Engine, "native");
             tc.verifyTrue(contains(plan.summary(), "engine           native"), ...
                 'the plan summary does not name the native engine');
-            planM = gjToolbox.corePlan(tNative.matlabDynamics(), [0 3600], ...
+            planM = gjToolbox.internal.corePlan(tNative.matlabDynamics(), [0 3600], ...
                 opts);
             tc.verifyEqual(planM.Engine, "matlab");
             sol = gjToolbox.propagate(tNative.nativeDynamics(), [0 600], ...
@@ -386,7 +387,7 @@ classdef tNative < matlab.unittest.TestCase
             %   MATLAB kernel agrees with itself. What cannot be faked is
             %   identity: from the same startup state, propagate's native
             %   history must be csrc/gj_arc.c's own output to the last bit,
-            %   and its MATLAB history gjToolbox.coreStep's. The two kernels
+            %   and its MATLAB history gjToolbox.internal.coreStep's. The two kernels
             %   themselves differ on this arc - the velocity by one ulp, as
             %   the precision tests report - which is what gives this test
             %   something to tell apart (D-137).
@@ -646,7 +647,7 @@ classdef tNative < matlab.unittest.TestCase
             %   (D-134). The binding check needs no kernel and holds in both
             %   worlds; the rest need a native dynamics to get past it.
             [dynM, grid, C, state] = tNative.fixture(gjToolbox.referenceJ2());
-            tc.verifyError(@() gjToolbox.coreStepNative(dynM, grid, state, ...
+            tc.verifyError(@() gjToolbox.internal.coreStepNative(dynM, grid, state, ...
                 C), 'gjToolbox:step:native', ['a MATLAB-bound dynamics was ' ...
                 'handed to the native kernel']);
             if ~gjToolbox.nativeStepper("available")
@@ -654,7 +655,7 @@ classdef tNative < matlab.unittest.TestCase
             end
             [dyn, grid, C, state] = tNative.fixture(nativeJ2Source(), ...
                 "native");
-            f = @(varargin) gjToolbox.coreStepNative(dyn, grid, state, C, ...
+            f = @(varargin) gjToolbox.internal.coreStepNative(dyn, grid, state, C, ...
                 varargin{:});
             tc.verifyError(@() f(OutputFcn = @(t, R, V, A) false), ...
                 'gjToolbox:step:native', 'an OutputFcn was accepted');
@@ -683,9 +684,9 @@ classdef tNative < matlab.unittest.TestCase
             dynM = tNative.fixture(nativeJ2Source());
             for steps = [0 7]
                 last = state.Node + steps;
-                [sN, outN] = gjToolbox.coreStepNative(dynN, grid, state, C, ...
+                [sN, outN] = gjToolbox.internal.coreStepNative(dynN, grid, state, C, ...
                     LastNode = last);
-                [sM, outM] = gjToolbox.coreStep(dynM, grid, state, C, ...
+                [sM, outM] = gjToolbox.internal.coreStep(dynM, grid, state, C, ...
                     LastNode = last);
                 tc.verifyEqual(fieldnames(outN), fieldnames(outM));
                 tc.verifyEqual(fieldnames(sN), fieldnames(sM));
@@ -771,7 +772,7 @@ classdef tNative < matlab.unittest.TestCase
                 % until the next machine with a MEX ran it.
                 [dyn, grid, C, state] = tNative.fixture( ...
                     gjToolbox.referenceJ2());
-                [~, outM] = gjToolbox.coreStep(dyn, grid, state, C, ...
+                [~, outM] = gjToolbox.internal.coreStep(dyn, grid, state, C, ...
                     LastNode = state.Node + tNative.Steps, ...
                     CorrectorIters = 1);
                 tc.verifySize(outM.R, [3 1 tNative.Steps]);
@@ -829,7 +830,7 @@ classdef tNative < matlab.unittest.TestCase
             % THE MILNE CONSTANT FROM ITS ONE AUTHORITY: coreLte applied to
             % a unit difference returns |vCorrect / (rPredict - rCorrect)|.
             C = gjToolbox.coeffTables(tNative.Order);
-            cP = gjToolbox.coreLte(0, 1, 0, 0, C, tNative.StepSeconds) ...
+            cP = gjToolbox.internal.coreLte(0, 1, 0, 0, C, tNative.StepSeconds) ...
                 .maxPosition;
             allowed = cP * 2 * tNative.UlpBand * ...
                 eps(max(abs(solM.R), [], 'all'));
@@ -948,7 +949,7 @@ classdef tNative < matlab.unittest.TestCase
             dyn = gjToolbox.Dynamics(src, Binding = binding, ...
                 FiniteDifferenceFallback = false);
             dyn = dyn.prepare(struct());
-            state = gjToolbox.coreStartup(dyn, grid, tNative.R0, ...
+            state = gjToolbox.internal.coreStartup(dyn, grid, tNative.R0, ...
                 tNative.V0, C);
         end
 
@@ -1006,7 +1007,7 @@ classdef tNative < matlab.unittest.TestCase
             %   OUTPUTS  state  struct [1x1]
             [dyn, grid, C, state] = tNative.fixture(gjToolbox.referenceJ2());
             if taken > 0
-                state = gjToolbox.coreStep(dyn, grid, state, C, ...
+                state = gjToolbox.internal.coreStep(dyn, grid, state, C, ...
                     LastNode = state.Node + taken, Collect = false);
             end
         end
@@ -1034,7 +1035,7 @@ classdef tNative < matlab.unittest.TestCase
             %   window is summed (D-125). The startup is shared: both arcs
             %   begin from the same bits.
             %   INPUTS   (none)
-            %   OUTPUTS  outM  struct [1x1]  from gjToolbox.coreStep
+            %   OUTPUTS  outM  struct [1x1]  from gjToolbox.internal.coreStep
             %            outN  struct [1x1]  from nativeStepper("run", ...)
             entry = gjToolbox.nativeStepper("model");
             call = @(t, R, V) gjToolbox.nativeStepper("accel", entry, ...
@@ -1042,7 +1043,7 @@ classdef tNative < matlab.unittest.TestCase
             src = gjToolbox.FunctionHandleSource(call, StateSize = 3, ...
                 Vectorized = "on");
             [dyn, grid, C, state] = tNative.fixture(src);
-            [~, outM] = gjToolbox.coreStep(dyn, grid, state, C, ...
+            [~, outM] = gjToolbox.internal.coreStep(dyn, grid, state, C, ...
                 LastNode = state.Node + tNative.Steps, CorrectorIters = 1);
             outN = gjToolbox.nativeStepper("run", ...
                 gjToolbox.nativeState("pack", state), C, entry, 1, ...

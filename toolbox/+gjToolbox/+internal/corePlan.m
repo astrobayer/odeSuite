@@ -12,21 +12,21 @@ function [plan, dyn] = corePlan(dyn, tspan, opts)
 %         model is 288 parameters over a day and 8640 over 30;
 %       the grid needs only tspan and the options.
 %   So the grid is built first, the model is prepared against it, and only
-%   then is the layout decided. gjToolbox.corePlanGrid and
-%   gjToolbox.corePlanLayout are the two stages and are callable separately,
+%   then is the layout decided. gjToolbox.internal.corePlanGrid and
+%   gjToolbox.internal.corePlanLayout are the two stages and are callable separately,
 %   because gjToolbox.propagateBatch prepares once per worker against a
 %   shared grid.
 %
 %   WHY THREE FUNCTIONS AND NOT ONE WITH TWO METHODS. P-46 writes them as
-%   gjToolbox.corePlan.grid and .layout. MATLAB has no such thing: a name
-%   with static methods is a classdef, and gjToolbox.corePlan(dyn, tspan,
+%   gjToolbox.internal.corePlan.grid and .layout. MATLAB has no such thing: a name
+%   with static methods is a classdef, and gjToolbox.internal.corePlan(dyn, tspan,
 %   opts) would then be a CONSTRUCTOR returning a corePlan rather than a
 %   Plan. Three functions in the flat namespace is the closest honest
 %   rendering, and it matches the project's one-function-one-job rule.
 %
 %   SYNTAX
-%     plan = gjToolbox.corePlan(dyn, tspan, opts)
-%     [plan, dyn] = gjToolbox.corePlan(dyn, tspan, opts)
+%     plan = gjToolbox.internal.corePlan(dyn, tspan, opts)
+%     [plan, dyn] = gjToolbox.internal.corePlan(dyn, tspan, opts)
 %
 %   INPUTS
 %     dyn    gjToolbox.Dynamics [1 x 1]  UNPREPARED. This function prepares
@@ -98,14 +98,14 @@ function [plan, dyn] = corePlan(dyn, tspan, opts)
 %   EXAMPLE
 %     opts = gjToolbox.Options(Order = 8, Step = 60);
 %     dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
-%     [plan, dyn] = gjToolbox.corePlan(dyn, [0 86400], opts);
+%     [plan, dyn] = gjToolbox.internal.corePlan(dyn, [0 86400], opts);
 %     plan.summary();
 %
 %   REFERENCES
 %     Jaggi, A., Hugentobler, U. and Beutler, G. (2006). Pseudo-stochastic
 %     orbit modeling techniques for low-Earth orbiters. J. Geod. 80, 47-60.
 %
-%   See also GJTOOLBOX.COREPLANGRID, GJTOOLBOX.COREPLANLAYOUT,
+%   See also GJTOOLBOX.INTERNAL.COREPLANGRID, GJTOOLBOX.INTERNAL.COREPLANLAYOUT,
 %   GJTOOLBOX.PLAN, GJTOOLBOX.PROPAGATE.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
@@ -118,7 +118,7 @@ arguments
     opts (1, 1) gjToolbox.Options
 end
 
-[grid, context] = gjToolbox.corePlanGrid(tspan, opts, dyn.StateSize);
+[grid, context] = gjToolbox.internal.corePlanGrid(tspan, opts, dyn.StateSize);
 dyn = dyn.prepare(context);
-plan = gjToolbox.corePlanLayout(dyn, grid, opts);
+plan = gjToolbox.internal.corePlanLayout(dyn, grid, opts);
 end

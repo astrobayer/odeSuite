@@ -35,7 +35,7 @@ classdef tReseed < matlab.unittest.TestCase
 %   EXAMPLE
 %     runtests('tReseed', 'Tag', 'property')
 %
-%   See also GJTOOLBOX.CORERESEED, GJTOOLBOX.CORESTARTUP.
+%   See also GJTOOLBOX.INTERNAL.CORERESEED, GJTOOLBOX.INTERNAL.CORESTARTUP.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.
@@ -109,7 +109,7 @@ classdef tReseed < matlab.unittest.TestCase
             order = 8;
             [dyn, g, C, state] = tReseed.setup(order, 5, 400);
             before = dyn.Budget.total;
-            [~, report] = gjToolbox.coreReseed(dyn, g, state, C, ...
+            [~, report] = gjToolbox.internal.coreReseed(dyn, g, state, C, ...
                 "restart");
             tc.verifyEqual(report.ForceEvals, dyn.Budget.total - before);
             overhead = 96 * report.ForceEvals / 34560;
@@ -128,7 +128,7 @@ classdef tReseed < matlab.unittest.TestCase
             % [CONTRACT] A label change costs nothing at all.
             [dyn, g, C, state] = tReseed.setup(8, 60, 100);
             before = dyn.Budget.total;
-            [after, report] = gjToolbox.coreReseed(dyn, g, state, C, ...
+            [after, report] = gjToolbox.internal.coreReseed(dyn, g, state, C, ...
                 "carry");
             tc.verifyEqual(dyn.Budget.total, before);
             tc.verifyEqual(report.ForceEvals, 0);
@@ -139,7 +139,7 @@ classdef tReseed < matlab.unittest.TestCase
         function tModeIsRequiredAndNeverGuessed(tc)
             % [CONTRACT] The DRIVER knows whether the model is continuous.
             [dyn, g, C, state] = tReseed.setup(8, 60, 100);
-            f = @() gjToolbox.coreReseed(dyn, g, state, C, "maybe");
+            f = @() gjToolbox.internal.coreReseed(dyn, g, state, C, "maybe");
             tc.verifyError(f, 'gjToolbox:reseed:modeRequired');
             try
                 f();
@@ -151,7 +151,7 @@ classdef tReseed < matlab.unittest.TestCase
         function tInterpolateNeedsANewGrid(tc)
             % [CONTRACT] There is nothing to infer a new step from.
             [dyn, g, C, state] = tReseed.setup(8, 60, 100);
-            tc.verifyError(@() gjToolbox.coreReseed(dyn, g, state, C, ...
+            tc.verifyError(@() gjToolbox.internal.coreReseed(dyn, g, state, C, ...
                 "interpolate"), 'gjToolbox:reseed:grid');
         end
 
@@ -164,11 +164,11 @@ classdef tReseed < matlab.unittest.TestCase
             %   wrong time, silently (D-163).
             [dyn, g, C, state] = tReseed.setup(8, 60, 100);
             wrong = gjToolbox.Grid.fromSeconds(30, 100);
-            tc.verifyError(@() gjToolbox.coreReseed(dyn, g, state, C, ...
+            tc.verifyError(@() gjToolbox.internal.coreReseed(dyn, g, state, C, ...
                 "interpolate", NewGrid = wrong), 'gjToolbox:reseed:grid');
             right = gjToolbox.Grid.fromSeconds(30, 100, ...
                 Origin = g.offset(state.Node));
-            tc.verifyWarningFree(@() gjToolbox.coreReseed(dyn, g, state, ...
+            tc.verifyWarningFree(@() gjToolbox.internal.coreReseed(dyn, g, state, ...
                 C, "interpolate", NewGrid = right));
         end
 
@@ -195,10 +195,10 @@ classdef tReseed < matlab.unittest.TestCase
             % this wrong is what resets Phi at every bucket boundary and
             % corrupts every later partial derivative.
             [dyn, g, C, state] = tReseed.setup(8, 60, 100);
-            after = gjToolbox.coreReseed(dyn, g, state, C, "restart");
+            after = gjToolbox.internal.coreReseed(dyn, g, state, C, "restart");
             tc.verifyEqual(after.Node, state.Node + C.M - 1, ...
                 'a forward restart must advance by the stencil width');
-            carried = gjToolbox.coreStep(dyn, g, state, C, ...
+            carried = gjToolbox.internal.coreStep(dyn, g, state, C, ...
                 LastNode = after.Node, Collect = false);
             tc.verifyEqual(after.R, carried.R, 'RelTol', 1e-10, ...
                 'the restart moved the trajectory');
@@ -223,9 +223,9 @@ classdef tReseed < matlab.unittest.TestCase
             dyn = dyn.prepare(struct());
             g = gjToolbox.Grid.fromSeconds(h, N);
             C = gjToolbox.coeffTables(order);
-            state = gjToolbox.coreStartup(dyn, g, tReseed.R0, ...
+            state = gjToolbox.internal.coreStartup(dyn, g, tReseed.R0, ...
                 tReseed.velocity(), C);
-            state = gjToolbox.coreStep(dyn, g, state, C, ...
+            state = gjToolbox.internal.coreStep(dyn, g, state, C, ...
                 LastNode = min(40, N), Collect = false);
         end
 
@@ -247,8 +247,8 @@ classdef tReseed < matlab.unittest.TestCase
             g = gjToolbox.Grid.fromSeconds(h, boundary + steps + 20);
             C = gjToolbox.coeffTables(order);
 
-            state = gjToolbox.coreStartup(dyn, g, 1, 0, C);
-            state = gjToolbox.coreStep(dyn, g, state, C, ...
+            state = gjToolbox.internal.coreStartup(dyn, g, 1, 0, C);
+            state = gjToolbox.internal.coreStep(dyn, g, state, C, ...
                 LastNode = boundary, Collect = false);
 
             r0 = state.R;
@@ -260,12 +260,12 @@ classdef tReseed < matlab.unittest.TestCase
             % boundary + M - 1, so stepping "steps" further from there
             % would land M - 1 nodes past the instant TRUTH is evaluated
             % at, and the comparison would be measuring a different time.
-            restarted = gjToolbox.coreReseed(dyn, g, state, C, "restart");
-            restarted = gjToolbox.coreStep(dyn, g, restarted, C, ...
+            restarted = gjToolbox.internal.coreReseed(dyn, g, state, C, "restart");
+            restarted = gjToolbox.internal.coreStep(dyn, g, restarted, C, ...
                 LastNode = boundary + steps, Collect = false);
             errRestart = abs(restarted.R - truth) / abs(truth);
 
-            carried = gjToolbox.coreStep(dyn, g, state, C, ...
+            carried = gjToolbox.internal.coreStep(dyn, g, state, C, ...
                 LastNode = boundary + steps, Collect = false);
             errInterp = abs(carried.R - truth) / abs(truth);
         end
@@ -289,16 +289,16 @@ classdef tReseed < matlab.unittest.TestCase
             C = gjToolbox.coeffTables(order);
 
             g1 = gjToolbox.Grid.fromSeconds(h1, 100);
-            state = gjToolbox.coreStartup(dyn, g1, 1, 0, C);
-            state = gjToolbox.coreStep(dyn, g1, state, C, ...
+            state = gjToolbox.internal.coreStartup(dyn, g1, 1, 0, C);
+            state = gjToolbox.internal.coreStep(dyn, g1, state, C, ...
                 LastNode = 50, Collect = false);
 
             % THE NEW GRID STARTS AT THE BOUNDARY, on the same axis: node 0
             % of g2 is node 50 of g1 (D-159, D-163).
             g2 = gjToolbox.Grid.fromSeconds(h2, 100, Origin = g1.offset(50));
-            [state2, report] = gjToolbox.coreReseed(dyn, g1, state, C, ...
+            [state2, report] = gjToolbox.internal.coreReseed(dyn, g1, state, C, ...
                 "interpolate", NewGrid = g2);
-            state2 = gjToolbox.coreStep(dyn, g2, state2, C, ...
+            state2 = gjToolbox.internal.coreStep(dyn, g2, state2, C, ...
                 LastNode = 40, Collect = false);
             viaReseed = state2.R;
 

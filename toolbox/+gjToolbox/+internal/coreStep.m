@@ -44,13 +44,13 @@ function [state, out] = coreStep(dyn, grid, state, C, opt)
 %   The two differ by two and always have.
 %
 %   SYNTAX
-%     [state, out] = gjToolbox.coreStep(dyn, grid, state, C)
-%     [state, out] = gjToolbox.coreStep(dyn, grid, state, C, opts)
+%     [state, out] = gjToolbox.internal.coreStep(dyn, grid, state, C)
+%     [state, out] = gjToolbox.internal.coreStep(dyn, grid, state, C, opts)
 %
 %   INPUTS
 %     dyn    gjToolbox.Dynamics [1 x 1]  Prepared dynamics.
 %     grid   gjToolbox.Grid     [1 x 1]  The time base.
-%     state  struct [1 x 1]  From gjToolbox.coreStartup or a previous call.
+%     state  struct [1 x 1]  From gjToolbox.internal.coreStartup or a previous call.
 %     C      struct [1 x 1]  Coefficient tables from gjToolbox.coeffTables.
 %     opts   struct [1 x 1]  Optional. Fields, with defaults:
 %              .LastNode          double  Stop here. Default grid.N.
@@ -124,16 +124,16 @@ function [state, out] = coreStep(dyn, grid, state, C, opt)
 %     g = gjToolbox.Grid.fromSeconds(60, 1440);
 %     dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
 %     dyn = dyn.prepare(struct());
-%     s0 = gjToolbox.coreStartup(dyn, g, [6878e3; 0; 0], [0; 7613; 0], C);
-%     [s1, out] = gjToolbox.coreStep(dyn, g, s0, C);
+%     s0 = gjToolbox.internal.coreStartup(dyn, g, [6878e3; 0; 0], [0; 7613; 0], C);
+%     [s1, out] = gjToolbox.internal.coreStep(dyn, g, s0, C);
 %     out.ForceEvals / out.Steps        % exactly 2 under PECE
 %
 %   REFERENCES
 %     Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson
 %     integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
 %
-%   See also GJTOOLBOX.CORESTARTUP, GJTOOLBOX.CORELTE,
-%   GJTOOLBOX.COREINTERPOLANT.
+%   See also GJTOOLBOX.INTERNAL.CORESTARTUP, GJTOOLBOX.INTERNAL.CORELTE,
+%   GJTOOLBOX.INTERNAL.COREINTERPOLANT.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.

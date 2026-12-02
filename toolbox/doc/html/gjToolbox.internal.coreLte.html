@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"/>
-<title>gjToolbox.coreLte</title>
+<title>gjToolbox.internal.coreLte</title>
 <link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
 </head>
 <body>
 <div class="content">
 <p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
-<h1>gjToolbox.coreLte</h1>
+<h1>gjToolbox.internal.coreLte</h1>
 <p class="lead">Local truncation error by the Milne device. Estimate, never adapt.</p>
 <pre>CORELTE Local truncation error by the Milne device. Estimate, never adapt.
   Design decision D-07: the step stays fixed (rule R5, because adapting it
@@ -47,7 +47,7 @@
   run, which is the safe direction but is still not true.
 </pre>
 <h2>SYNTAX</h2>
-<pre>    est = gjToolbox.coreLte(rPred, rCorr, vPred, vCorr, C, h)
+<pre>    est = gjToolbox.internal.coreLte(rPred, rCorr, vPred, vCorr, C, h)
 </pre>
 <h2>INPUTS</h2>
 <pre>    rPred  double [n x m]  Predicted position, m.
@@ -81,16 +81,16 @@
     otherwise report a meaningless relative error on its small components.
 </pre>
 <h2>EXAMPLE</h2>
-<pre>    est = gjToolbox.coreLte(rPred, rCorr, vPred, vCorr, C, 60);
+<pre>    est = gjToolbox.internal.coreLte(rPred, rCorr, vPred, vCorr, C, 60);
     fprintf('local error %.3g m\n', est.maxPosition);
 </pre>
 <h2>REFERENCES</h2>
 <pre>    Milne, W. E. (1926). Numerical integration of ordinary differential
     equations. Amer. Math. Monthly 33(9), 455-460.
 
-  See also GJTOOLBOX.CORESTEP, GJTOOLBOX.CORESMOOTHNESS,
+  See also GJTOOLBOX.INTERNAL.CORESTEP, GJTOOLBOX.INTERNAL.CORESMOOTHNESS,
   GJTOOLBOX.COEFFVERIFY.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.8.0 (2026-12-02)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.9.0 (2026-12-02)</p>
 </div>
 </body>
 </html>

@@ -24,7 +24,9 @@
   record a description of something else.
 </pre>
 <h2>SYNTAX</h2>
-<pre>    plan = gjToolbox.Plan(fields)
+<pre>    plan = gjToolbox.Plan.preview(dyn, tspan, opts)
+    ctx  = gjToolbox.Plan.context(tspan, opts, n)
+    plan = gjToolbox.Plan(fields)
     plan.summary()
     t = plan.summary()
 </pre>
@@ -67,7 +69,7 @@
     Engine        string [1 x 1]  "matlab" | "native": what steps the
                                   arc. "native" means every stepping span
                                   runs in C, through
-                                  gjToolbox.coreStepNative; the startup,
+                                  gjToolbox.internal.coreStepNative; the startup,
                                   the reseeds and event location stay in
                                   MATLAB either way. It is DECIDED here
                                   and READ by gjToolbox.propagate, so the
@@ -75,10 +77,24 @@
                                   it is paid for (decision D-137).
 </pre>
 <h2>METHODS</h2>
-<pre>    Plan     Constructor. INPUT fields struct [1x1] carrying every
-             property above. OUTPUT plan. Built by gjToolbox.corePlan;
-             constructing one by hand is possible and is how the tests
-             exercise the printer.
+<pre>    preview  (Static) The plan gjToolbox.propagate would make, without
+             integrating: what a run will cost, decided before it is paid
+             for. INPUTS dyn gjToolbox.Dynamics | gjToolbox.DynamicsSource |
+             function_handle, tspan double [1x2] in s from opts.Epoch, opts
+             gjToolbox.Options [1x1] (default options). OUTPUT plan. The
+             model is prepared, planned against and released; it is never
+             evaluated (decision D-257).
+    context  (Static) The struct a gjToolbox.DynamicsSource's prepare()
+             receives, exactly as gjToolbox.propagate builds it, for a
+             model prepared outside a run. INPUTS tspan double [1x2], opts
+             gjToolbox.Options [1x1], n double [1x1] the state size
+             (default 3). OUTPUT ctx struct [1x1] with .Grid, .Epoch,
+             .Span, .StencilSpan, .MaxColumns, .WantGradient,
+             .WantParamPartials, .CorrectorIters (decision D-257).
+    Plan     Constructor. INPUT fields struct [1x1] carrying every
+             property above. OUTPUT plan. Built by the planner
+             (gjToolbox.internal.corePlan); constructing one by hand is
+             possible and is how the tests exercise the printer.
     summary  The whole plan as a readable report. INPUTS none. OUTPUT t
              string [1x1] when an output is requested, otherwise printed.
     stored   Which rows of a history the output policy keeps - THE rule,
@@ -97,19 +113,25 @@
 </pre>
 <h2>ERRORS</h2>
 <pre>    gjToolbox:plan:fields  A required field is missing from the struct.
+    preview raises every identifier the planner documents
+    (gjToolbox.internal.corePlan), the incommensurate span
+    gjToolbox:grid:incommensurate first among them; context raises those of
+    the grid (gjToolbox.internal.corePlanGrid).
 </pre>
 <h2>ALGORITHM</h2>
-<pre>    None. A Plan is a record; the deciding is done in gjToolbox.corePlan.
+<pre>    None. A Plan is a record; the deciding is done in gjToolbox.internal.corePlan.
 </pre>
 <h2>EXAMPLE</h2>
-<pre>    plan = gjToolbox.corePlan(dyn, [0 86400], opts);
+<pre>    opts = gjToolbox.Options(Order = 8, Step = 60);
+    plan = gjToolbox.Plan.preview(gjToolbox.referenceJ2(), [0 86400], opts);
     plan.summary();
 </pre>
 <h2>REFERENCES</h2>
 <pre>    (none) This class implements no algorithm.
 
-  See also GJTOOLBOX.COREPLAN, GJTOOLBOX.PROPAGATE, GJTOOLBOX.SOLUTION.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.8.0 (2026-12-02)</p>
+  See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.SOLUTION,
+  GJTOOLBOX.INTERNAL.COREPLAN.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.9.0 (2026-12-02)</p>
 </div>
 </body>
 </html>

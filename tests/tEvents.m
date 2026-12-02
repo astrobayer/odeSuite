@@ -34,7 +34,7 @@ classdef tEvents < matlab.unittest.TestCase
 %   EXAMPLE
 %     runtests('tEvents', 'Tag', 'unit')
 %
-%   See also GJTOOLBOX.COREEVENTS, GJTOOLBOX.COREINTERPOLANT.
+%   See also GJTOOLBOX.INTERNAL.COREEVENTS, GJTOOLBOX.INTERNAL.COREINTERPOLANT.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.
@@ -193,7 +193,7 @@ classdef tEvents < matlab.unittest.TestCase
             %   cache from the grid alone, which is the reason the promise
             %   is worth writing down (I7 of issue #22).
             %
-            %   gjToolbox.coreEvents has no Dynamics argument, so at that
+            %   gjToolbox.internal.coreEvents has no Dynamics argument, so at that
             %   level the promise is structural. What a force model
             %   actually cares about is the WHOLE RUN, so it is measured
             %   there: the same arc, with and without an event function,
@@ -413,17 +413,17 @@ classdef tEvents < matlab.unittest.TestCase
             %   cause. A well-formed call is made first, so the refusals are
             %   refusals of the defect and not of the fixture.
             [dyn, g, C, s0] = tEvents.startedArc(60, 40);
-            [s1, out] = gjToolbox.coreStep(dyn, g, s0, C, ...
+            [s1, out] = gjToolbox.internal.coreStep(dyn, g, s0, C, ...
                 LastNode = s0.Node + 10);
             fcn = @(t, r, v) deal(1, 0, 0);
-            [~, ~, ~, ~, ~, seed] = gjToolbox.coreEvents(fcn, s0, C, g, ...
+            [~, ~, ~, ~, ~, seed] = gjToolbox.internal.coreEvents(fcn, s0, C, g, ...
                 Span = struct('Nodes', s0.Node, 'R', s0.R, 'V', s0.V));
-            [~, ~, ~, ~, evals, scan] = gjToolbox.coreEvents(fcn, s0, C, ...
+            [~, ~, ~, ~, evals, scan] = gjToolbox.internal.coreEvents(fcn, s0, C, ...
                 g, Span = out, Scan = seed);
             tc.verifyEqual(scan.Node, s1.Node);
             tc.verifyEqual(evals, 10, 'one call per node, and no more');
 
-            f = @(state, span, sc) gjToolbox.coreEvents(fcn, state, C, g, ...
+            f = @(state, span, sc) gjToolbox.internal.coreEvents(fcn, state, C, g, ...
                 Span = span, Scan = sc);
             late = seed;
             late.Node = seed.Node - 1;
@@ -458,11 +458,11 @@ classdef tEvents < matlab.unittest.TestCase
             N = ceil(tTarget / h) + 20;
             g = gjToolbox.Grid.fromSeconds(h, N);
             C = gjToolbox.coeffTables(8);
-            state = gjToolbox.coreStartup(dyn, g, r0, v0, C);
+            state = gjToolbox.internal.coreStartup(dyn, g, r0, v0, C);
             target = ceil(tTarget / h);
-            state = gjToolbox.coreStep(dyn, g, state, C, ...
+            state = gjToolbox.internal.coreStep(dyn, g, state, C, ...
                 LastNode = target, Collect = false);
-            [te, ye, ie, stop, evals] = gjToolbox.coreEvents(fcn, state, ...
+            [te, ye, ie, stop, evals] = gjToolbox.internal.coreEvents(fcn, state, ...
                 C, g);
         end
 
@@ -479,7 +479,7 @@ classdef tEvents < matlab.unittest.TestCase
             dyn = dyn.prepare(struct());
             g = gjToolbox.Grid.fromSeconds(h, N);
             C = gjToolbox.coeffTables(8);
-            state = gjToolbox.coreStartup(dyn, g, [tEvents.Rp; 0; 0], ...
+            state = gjToolbox.internal.coreStartup(dyn, g, [tEvents.Rp; 0; 0], ...
                 [0; sqrt(mu / tEvents.Rp * (1 + tEvents.Ecc)); 0], C);
         end
 

@@ -27,7 +27,7 @@ function [dyn, log] = mockDynamics(varargin)
 %
 %   OUTPUTS
 %     dyn  gjToolbox.Dynamics [1 x 1]  prepared is the CALLER's business:
-%          gjToolbox.corePlan prepares it, so a fixture that prepared it
+%          gjToolbox.internal.corePlan prepares it, so a fixture that prepared it
 %          would hide a lifecycle step the contract tests exist to check.
 %     log  mockDynamicsLog [1 x 1]  the recorder, a handle. .Prepares,
 %          .Accels, .Releases, .Times, .Columns.

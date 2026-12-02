@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"/>
-<title>gjToolbox.coreInterpolant</title>
+<title>gjToolbox.internal.coreInterpolant</title>
 <link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
 </head>
 <body>
 <div class="content">
 <p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
-<h1>gjToolbox.coreInterpolant</h1>
+<h1>gjToolbox.internal.coreInterpolant</h1>
 <p class="lead">Dense output from the integrator's OWN polynomial.</p>
 <pre>COREINTERPOLANT Dense output from the integrator's OWN polynomial.
   Design decision D-08, and the fix for two defects at once.
@@ -48,12 +48,12 @@
     interpolated values, which is the direct regression for defect F-01.
 </pre>
 <h2>SYNTAX</h2>
-<pre>    [R, V, A] = gjToolbox.coreInterpolant(state, C, sigma)
-    [R, V, A] = gjToolbox.coreInterpolant(state, C, sigma, Base = j)
+<pre>    [R, V, A] = gjToolbox.internal.coreInterpolant(state, C, sigma)
+    [R, V, A] = gjToolbox.internal.coreInterpolant(state, C, sigma, Base = j)
 </pre>
 <h2>INPUTS</h2>
-<pre>    state  struct [1 x 1]  A kernel state from gjToolbox.coreStartup or
-                           gjToolbox.coreStep.
+<pre>    state  struct [1 x 1]  A kernel state from gjToolbox.internal.coreStartup or
+                           gjToolbox.internal.coreStep.
     C      struct [1 x 1]  Coefficient tables from gjToolbox.coeffTables.
     sigma  double [1 x K]  Query offsets in STEPS from the base node.
                            Negative reaches back into the window; 0 is
@@ -93,17 +93,17 @@
     node - up to 375 m.
 </pre>
 <h2>EXAMPLE</h2>
-<pre>    [R, V] = gjToolbox.coreInterpolant(state, C, -0.5);   % mid-interval
-    [R, V] = gjToolbox.coreInterpolant(state, C, [0 -0.25 -0.5 -1]);
+<pre>    [R, V] = gjToolbox.internal.coreInterpolant(state, C, -0.5);   % mid-interval
+    [R, V] = gjToolbox.internal.coreInterpolant(state, C, [0 -0.25 -0.5 -1]);
 </pre>
 <h2>REFERENCES</h2>
 <pre>    Hairer, E., Norsett, S. P. and Wanner, G. (1993). Solving Ordinary
     Differential Equations I, 2nd ed., III.6, for dense output of
     multistep methods.
 
-  See also GJTOOLBOX.CORESTEP, GJTOOLBOX.COEFFTABLES,
-  GJTOOLBOX.COREEVENTS.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.8.0 (2026-12-02)</p>
+  See also GJTOOLBOX.INTERNAL.CORESTEP, GJTOOLBOX.COEFFTABLES,
+  GJTOOLBOX.INTERNAL.COREEVENTS.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.9.0 (2026-12-02)</p>
 </div>
 </body>
 </html>

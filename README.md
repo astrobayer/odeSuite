@@ -31,7 +31,7 @@ derivatives**, at the nodes and anywhere in between.
 |---|---|
 | an orbit | `gjToolbox.propagate` |
 | to choose the step first | `gjToolbox.selectStep` |
-| to see the cost before paying it | `gjToolbox.corePlan(...).summary()` |
+| to see the cost before paying it | `gjToolbox.Plan.preview(...).summary()` |
 | the state transition matrix | `Options(Variational = "stm")`, then `sol.stm(t1, t2)` |
 | to continue an arc exactly | `sol.restart(dyn, tspan)` |
 | to plug in your own forces | subclass `gjToolbox.DynamicsSource` |
@@ -163,10 +163,11 @@ buildfile.m          build tasks
 gjToolboxSetup.m     the installation: path, savepath, native kernel, Help-browser index
 GJT_Integrator_Handover.md   the contract this toolbox is built from
 toolbox/             everything that ships (this folder alone is on the path)
-  +gjToolbox/        THE namespace - one flat level, no sub-packages
+  +gjToolbox/        THE namespace - flat, plus one sub-namespace for the kernels
     versionInfo.m    the one place a version number exists
     Budget.m Phase.m validators, force-evaluation budget
-    private/         internals: reachable only from inside the package
+    +internal/       the core* kernels: callable, tested, no compatibility promise
+    private/         file-private helpers (the native MEX)
   doc/html/          reference pages that "doc" opens, generated from the help
   info.xml           declares doc/html to the Help browser
 tests/               one test class per source file

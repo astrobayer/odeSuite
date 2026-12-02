@@ -1,6 +1,6 @@
 function [state, out] = coreStepNative(dyn, grid, state, C, opt)
 %CORESTEPNATIVE The summed Gauss-Jackson stepping loop, taken in C.
-%   gjToolbox.coreStep's twin for a dynamics built with Binding = "native":
+%   gjToolbox.internal.coreStep's twin for a dynamics built with Binding = "native":
 %   the same inputs, the same state in and out, the same output struct field
 %   for field, and the steps themselves taken by csrc/gj_arc.c around
 %   csrc/gj_step.c through the native gateway. gjToolbox.propagate chooses
@@ -24,14 +24,15 @@ function [state, out] = coreStepNative(dyn, grid, state, C, opt)
 %   gap, so the two engines' estimates differ only by their trajectories.
 %
 %   SYNTAX
-%     [state, out] = gjToolbox.coreStepNative(dyn, grid, state, C)
-%     [state, out] = gjToolbox.coreStepNative(dyn, grid, state, C, opts)
+%     [state, out] = gjToolbox.internal.coreStepNative(dyn, grid, state, C)
+%     [state, out] = gjToolbox.internal.coreStepNative(dyn, grid, state, C, opts)
 %
 %   INPUTS
 %     dyn    gjToolbox.Dynamics [1 x 1]  Prepared, with Binding "native".
 %     grid   gjToolbox.Grid     [1 x 1]  The time base.
-%     state  struct [1 x 1]  From gjToolbox.coreStartup, gjToolbox.coreStep,
-%                            gjToolbox.coreReseed or a previous call.
+%     state  struct [1 x 1]  From gjToolbox.internal.coreStartup,
+%                            gjToolbox.internal.coreStep,
+%                            gjToolbox.internal.coreReseed or a previous call.
 %     C      struct [1 x 1]  Coefficient tables from gjToolbox.coeffTables.
 %     opts   name-value      Optional, the names coreStep takes, so one call
 %                            site serves both:
@@ -82,7 +83,7 @@ function [state, out] = coreStepNative(dyn, grid, state, C, opt)
 %     gjToolbox:step:weakContraction  The measured corrector contraction
 %                                     factor exceeded 0.5. The same
 %                                     identifier and the same sentence as
-%                                     gjToolbox.coreStep, which defines it.
+%                                     gjToolbox.internal.coreStep, which defines it.
 %
 %   ALGORITHM
 %     1 Pack the state (gjToolbox.nativeState), run the arc
@@ -94,7 +95,7 @@ function [state, out] = coreStepNative(dyn, grid, state, C, opt)
 %       predictor 4 and corrector 3, not zero (decision D-136).
 %     3 The local error. The kernel reports, per step, the GAP max|r_corr -
 %       r_pred| over the block and never applies the Milne constant, whose
-%       one authority is gjToolbox.coreLte. Applying coreLte to the gap
+%       one authority is gjToolbox.internal.coreLte. Applying coreLte to the gap
 %       gives coreStep's own number from the same iterates, not a close one:
 %       subtraction, abs and max are exact, rounding a product is symmetric
 %       about zero so |fl(c*d)| = fl(|c|*|d|), and it is monotone so the
@@ -111,13 +112,13 @@ function [state, out] = coreStepNative(dyn, grid, state, C, opt)
 %     dyn = gjToolbox.Dynamics(MyNativeSource(), Binding = "native", ...
 %         FiniteDifferenceFallback = false);
 %     dyn = dyn.prepare(struct());
-%     s0 = gjToolbox.coreStartup(dyn, g, [6878e3; 0; 0], [0; 7613; 0], C);
-%     [s1, out] = gjToolbox.coreStepNative(dyn, g, s0, C);
+%     s0 = gjToolbox.internal.coreStartup(dyn, g, [6878e3; 0; 0], [0; 7613; 0], C);
+%     [s1, out] = gjToolbox.internal.coreStepNative(dyn, g, s0, C);
 %     out.ForceEvals / out.Steps        % exactly 2 under PECE, as in MATLAB
 %
 %   LIMITATIONS
 %     No OutputFcn, no "auto" corrector, no state transition matrix: each is
-%     refused by name, by gjToolbox.corePlanLayout for a run and here for a
+%     refused by name, by gjToolbox.internal.corePlanLayout for a run and here for a
 %     direct caller. A Budget with a finite MaxEvals is charged when a span
 %     returns and so is checked after the span was spent; gjToolbox.propagate
 %     refuses that combination at planning, and a direct caller is told so
@@ -127,8 +128,8 @@ function [state, out] = coreStepNative(dyn, grid, state, C, opt)
 %     Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson
 %     integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
 %
-%   See also GJTOOLBOX.CORESTEP, GJTOOLBOX.NATIVESTEPPER,
-%   GJTOOLBOX.NATIVESTATE, GJTOOLBOX.CORELTE, GJTOOLBOX.PLAN.
+%   See also GJTOOLBOX.INTERNAL.CORESTEP, GJTOOLBOX.NATIVESTEPPER,
+%   GJTOOLBOX.NATIVESTATE, GJTOOLBOX.INTERNAL.CORELTE, GJTOOLBOX.PLAN.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.
@@ -150,9 +151,9 @@ end
 % ---- what the C arc cannot honour, refused before anything moves ------
 if dyn.Binding ~= "native"
     error('gjToolbox:step:native', ...
-        ['gjToolbox.coreStepNative steps a dynamics bound natively, and ' ...
+        ['gjToolbox.internal.coreStepNative steps a dynamics bound natively, and ' ...
          'this one is bound "%s": there is no compiled entry for the C arc ' ...
-         'to call. gjToolbox.coreStep steps it in MATLAB.'], dyn.Binding);
+         'to call. gjToolbox.internal.coreStep steps it in MATLAB.'], dyn.Binding);
 end
 if ~isempty(opt.OutputFcn)
     error('gjToolbox:step:native', ...
@@ -213,7 +214,7 @@ K = report.StepsDone;
 
 % ---- 3. the local error, through its one authority -----------------------
 if opt.EstimateError && K > 0
-    est = gjToolbox.coreLte(zeros(1, K), raw.Gap, zeros(1, K), ...
+    est = gjToolbox.internal.coreLte(zeros(1, K), raw.Gap, zeros(1, K), ...
         zeros(1, K), C, state.h);
     lteAll = abs(est.position);
 else

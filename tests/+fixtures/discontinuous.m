@@ -64,7 +64,7 @@ function s = discontinuous(opt)
 %     break is in the gradient rather than the acceleration, is a different
 %     fixture and does not exist yet.
 %
-%   See also FIXTURES.MOCKDYNAMICS, GJTOOLBOX.CORESMOOTHNESS,
+%   See also FIXTURES.MOCKDYNAMICS, GJTOOLBOX.INTERNAL.CORESMOOTHNESS,
 %   GJTOOLBOX.FUNCTIONHANDLESOURCE.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build

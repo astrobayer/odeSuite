@@ -204,7 +204,11 @@ def self_test() -> list[str]:
     if not sources:
         return ["self-test: no sources to plant a defect in"]
 
-    victim = sources[0]
+    # A FUNCTION OR CLASS, NOT AN INDEX. A Contents.m is help text with no
+    # code, and since D-257 the first source in sorted order is
+    # +internal/Contents.m; drift planted there must not be what the gate is
+    # judged on.
+    victim = next((f for f in sources if f.stem != "Contents"), sources[0])
     name = rc.qualified_name(victim)
     page = HTML_DIR / f"{name}.html"
     original_src = victim.read_text(encoding="utf-8")

@@ -21,7 +21,7 @@ classdef Dynamics
 %     evaluation this adapter makes goes through the source's compiled entry,
 %     csrc/gj_native.h, via gjToolbox.nativeStepper("accel"); and
 %     gjToolbox.propagate steps every span of the run in C, through
-%     gjToolbox.coreStepNative, charging this adapter's Budget with what the
+%     gjToolbox.internal.coreStepNative, charging this adapter's Budget with what the
 %     kernel spent. The ENTRY is bound at prepare() and not at construction,
 %     because the contract builds it there: construction checks the word,
 %     refuses a wrapping source the C arc cannot step, validates an entry that

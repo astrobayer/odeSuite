@@ -2713,7 +2713,7 @@ class TestNativeKernel(unittest.TestCase):
     def test_the_step_reports_the_gap_the_mirror_measures(self):
         """[REFERENCE] max |r_corr - r_pred|, against an independent kernel.
 
-        The gap is what gjToolbox.coreLte turns into the local error of a
+        The gap is what gjToolbox.internal.coreLte turns into the local error of a
         native run (D-135). The mirror forms it from its own predictor and
         corrector, summed with math.fsum, so agreement is bounded by the two
         trajectories' disagreement and not asked for bitwise: the existing
@@ -2772,14 +2772,14 @@ class TestNativeKernel(unittest.TestCase):
     def test_the_d58_floor_is_one_factor_on_both_sides(self):
         """[CONTRACT] The contraction floor is a cross-language literal.
 
-        gjToolbox.coreStep and csrc/gj_step.c both sample theta only while
+        gjToolbox.internal.coreStep and csrc/gj_step.c both sample theta only while
         the previous corrector delta exceeds k * eps * max|r|, and a k edited
         on one side would make the two engines report different
         contractions from the same iterates without either being wrong by
         its own lights (D-135). Compared here mechanically, as the ABI
         version is.
         """
-        m_src = (rc.REPO_ROOT / "toolbox" / "+gjToolbox" /
+        m_src = (rc.REPO_ROOT / "toolbox" / "+gjToolbox" / "+internal" /
                  "coreStep.m").read_text(encoding="utf-8")
         c_src = (self.CSRC / "gj_step.c").read_text(encoding="utf-8")
         m = re.search(r"floorR\s*=\s*(\d+)\s*\*\s*eps\s*\*", m_src)

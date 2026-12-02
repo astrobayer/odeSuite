@@ -3,7 +3,7 @@
 WHY THIS EXISTS
     L3.4 (P-24) asks for the Encke formulation and, in the same breath, for
     rectification to be reported to the driver as a BREAKPOINT requiring
-    gjToolbox.coreReseed("restart").  Those two asks fight each other: the
+    gjToolbox.internal.coreReseed("restart").  Those two asks fight each other: the
     spec's own selling point is "same force-eval count, 1-3 digits better",
     and a restart is a one-sided startup, which on the acceptance arc costs
     more force evaluations than the whole Cowell run it is meant to beat.

@@ -187,7 +187,7 @@
 </pre>
 <h2>ALGORITHM</h2>
 <pre>    eval() groups queries by their bracketing node and calls
-    gjToolbox.coreInterpolant once per group, which is one matrix multiply
+    gjToolbox.internal.coreInterpolant once per group, which is one matrix multiply
     per group rather than one per query. The same computation answers
     Options.OutputTimes inside gjToolbox.propagate, from the rows the run
     holds at the time, so Output equals eval at those times to the bit
@@ -211,8 +211,8 @@
 <h2>REFERENCES</h2>
 <pre>    Montenbruck, O. and Gill, E. (2000). Satellite Orbits, section 7.1.
 
-  See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.PLAN, GJTOOLBOX.COREINTERPOLANT.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.8.0 (2026-12-02)</p>
+  See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.PLAN, GJTOOLBOX.INTERNAL.COREINTERPOLANT.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.9.0 (2026-12-02)</p>
 </div>
 </body>
 </html>

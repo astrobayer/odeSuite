@@ -19,7 +19,7 @@
   FIVE RESPONSIBILITIES, because planning is a level of its own:
     1 normalise the inputs - wrap a bare handle, build the options, coerce
       r0 and v0 to columns;
-    2 call gjToolbox.corePlan, which builds the grid, PREPARES the force
+    2 call gjToolbox.internal.corePlan, which builds the grid, PREPARES the force
       model and returns the Plan; register release() with onCleanup at
       once, so a throw mid-arc still tears the model down;
     3 assemble the initial n-by-m state from the plan's column map,
@@ -39,7 +39,7 @@
 <pre>    An incommensurate span ERRORS at planning time, before any force
     evaluation.
     The first segment's startup mode is opts.Startup and every LATER
-    segment uses gjToolbox.coreReseed, never a fresh startup.
+    segment uses gjToolbox.internal.coreReseed, never a fresh startup.
     Backward propagation works throughout, as a NEGATIVE STEP.
     Warnings are collected into Diagnostics.Warnings AND issued, so a
     non-interactive run leaves a record.
@@ -88,10 +88,9 @@
     gjToolbox:native:accel            A native model refused an
                                       evaluation inside a span. The
                                       evaluations spent are charged.
-    Every identifier gjToolbox.corePlan, gjToolbox.coreStartup,
-    gjToolbox.coreStep, gjToolbox.coreStepNative, gjToolbox.coreEvents
-    and gjToolbox.coreReseed document is reachable through this function
-    and is not restated here.
+    Every identifier the kernels gjToolbox.internal.corePlan, .coreStartup,
+    .coreStep, .coreStepNative, .coreEvents and .coreReseed document is
+    reachable through this function and is not restated here.
 </pre>
 <h2>WARNINGS</h2>
 <pre>    gjToolbox:propagate:parallelIgnored  opts.Parallel is not "off" and
@@ -122,14 +121,14 @@
 </pre>
 <h2>ALGORITHM</h2>
 <pre>    The arc is walked segment by segment. The first segment starts with
-    gjToolbox.coreStartup in opts.Startup mode; every later one reseeds in
+    gjToolbox.internal.coreStartup in opts.Startup mode; every later one reseeds in
     the mode the plan chose from the breakpoint's origin. Within a segment
-    the stepper runs to the next boundary, gjToolbox.coreEvents examines
+    the stepper runs to the next boundary, gjToolbox.internal.coreEvents examines
     every step it took when events are asked for, and the history is
     collected according to the plan's output policy.
 
-    THE STEPPER IS THE PLAN'S. gjToolbox.coreStep when Plan.Engine is
-    "matlab", gjToolbox.coreStepNative when it is "native", chosen once
+    THE STEPPER IS THE PLAN'S. gjToolbox.internal.coreStep when Plan.Engine is
+    "matlab", gjToolbox.internal.coreStepNative when it is "native", chosen once
     before the loop - the two take the same arguments and return the same
     struct, so nothing else in this file knows which ran. Startup, reseeds
     and event location stay in MATLAB for both (decisions D-134, D-137).
@@ -168,9 +167,9 @@
     integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
     Montenbruck, O. and Gill, E. (2000). Satellite Orbits.
 
-  See also GJTOOLBOX.OPTIONS, GJTOOLBOX.SOLUTION, GJTOOLBOX.COREPLAN,
+  See also GJTOOLBOX.OPTIONS, GJTOOLBOX.SOLUTION, GJTOOLBOX.INTERNAL.COREPLAN,
   GJTOOLBOX.SELECTSTEP.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.8.0 (2026-12-02)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.9.0 (2026-12-02)</p>
 </div>
 </body>
 </html>

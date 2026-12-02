@@ -60,7 +60,7 @@ classdef tContracts < matlab.unittest.TestCase
 %   EXAMPLE
 %     runtests('tContracts', 'Tag', 'contract')
 %
-%   See also TALTERNATIVES, TSTARTUP, TSTEP, GJTOOLBOX.CORESTEP.
+%   See also TALTERNATIVES, TSTARTUP, TSTEP, GJTOOLBOX.INTERNAL.CORESTEP.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.
@@ -183,8 +183,8 @@ classdef tContracts < matlab.unittest.TestCase
             %ARC One startup and one stepping run, at a stated order and step.
             C = gjToolbox.coeffTables(order);
             g = gjToolbox.Grid.fromSeconds(h, C.M - 1 + nSteps);
-            st = gjToolbox.coreStartup(dyn, g, s.R0, s.V0, C);
-            [state, out] = gjToolbox.coreStep(dyn, g, st, C, ...
+            st = gjToolbox.internal.coreStartup(dyn, g, s.R0, s.V0, C);
+            [state, out] = gjToolbox.internal.coreStep(dyn, g, st, C, ...
                 CorrectorIters = iters);
         end
     end
@@ -197,7 +197,7 @@ classdef tContracts < matlab.unittest.TestCase
             % what makes PECE legitimate: one corrector pass is enough only
             % if the iteration it truncates was going to converge anyway.
             % 0.5 is the threshold gjToolbox.selectStep itself uses to mark a
-            % candidate unstable and gjToolbox.coreStep warns above, so this
+            % candidate unstable and gjToolbox.internal.coreStep warns above, so this
             % asserts the number the shipped code acts on rather than a
             % number invented here.
             %
@@ -346,7 +346,7 @@ classdef tContracts < matlab.unittest.TestCase
             for order = 4:14
                 C = gjToolbox.coeffTables(order);
                 g = gjToolbox.Grid.fromSeconds(tContracts.Step, C.M - 1 + 6);
-                [~, rep] = gjToolbox.coreStartup(dyn, g, s.R0, s.V0, C);
+                [~, rep] = gjToolbox.internal.coreStartup(dyn, g, s.R0, s.V0, C);
                 tc.verifyLessThanOrEqual(rep.Iterations, maxIter, sprintf( ...
                     'order %d took %d iterations', order, rep.Iterations));
                 tc.verifyLessThanOrEqual(rep.Iterations, maxIter - 1, ...

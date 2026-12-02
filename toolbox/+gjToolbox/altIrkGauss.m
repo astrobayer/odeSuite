@@ -141,7 +141,7 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %     gjToolbox:irk:stages              STAGES is not an integer in [2, 8];
 %                                       raised by gjToolbox.irkTables,
 %                                       which owns that bound.
-%     Every identifier gjToolbox.corePlan and gjToolbox.Dynamics document
+%     Every identifier gjToolbox.internal.corePlan and gjToolbox.Dynamics document
 %     is reachable through this function and is not restated here.
 %
 %   ACCURACY
@@ -170,7 +170,7 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %     says, and the step is fixed. Decision D-96.
 %
 %     Diagnostics.DiscontinuitiesFlagged is NaN for the same kind of
-%     reason: gjToolbox.coreSmoothness reads a multistep acceleration
+%     reason: gjToolbox.internal.coreSmoothness reads a multistep acceleration
 %     WINDOW and there is no window here. NaN means not measured; zero
 %     would be a claim.
 %
@@ -328,7 +328,7 @@ T = gjToolbox.irkTables(stages);
 dyn = iDynamicsFrom(dyn);
 iRefuseOptions(opts);
 
-[plan, dyn] = gjToolbox.corePlan(dyn, tspan, opts);
+[plan, dyn] = gjToolbox.internal.corePlan(dyn, tspan, opts);
 closer = onCleanup(@() dyn.release());                            %#ok<NASGU>
 iRefusePlan(plan, dyn);
 
@@ -429,7 +429,7 @@ if ~isempty(gjToolbox.EnckeSource.locate(dyn))
 end
 if height(plan.Breakpoints) > 0
     iUnsupported(sprintf("%d breakpoint(s)", height(plan.Breakpoints)), ...
-        "crossing one needs gjToolbox.coreReseed, which rebuilds sums");
+        "crossing one needs gjToolbox.internal.coreReseed, which rebuilds sums");
 end
 % THE PLAN SAYS WHAT STEPS THE ARC, and this file steps it in MATLAB
 % whatever the plan says. A stored Solution whose plan read "native" over a
@@ -519,7 +519,7 @@ tOut(1) = grid.offset(0);
 Rh(:, 1) = r;
 Vh(:, 1) = v;
 Ah(:, 1) = a;
-% NaN for "not measured", as gjToolbox.coreStep and every other
+% NaN for "not measured", as gjToolbox.internal.coreStep and every other
 % integrator here report it (decision D-233). max omits NaN, so the
 % conditional sample below still accumulates correctly.
 worstTheta = NaN;
@@ -594,7 +594,7 @@ for k = 1:N
         delta = max(abs(dZ));
         scale = max(max(abs(Z), [], 'all'), realmin);
         % THETA ONLY WHILE THE ITERATION IS STILL ABOVE ROUNDOFF, for the
-        % reason gjToolbox.coreStep records in decision D-58: once
+        % reason gjToolbox.internal.coreStep records in decision D-58: once
         % converged, successive deltas are differences of numbers agreeing
         % to the last bit and their ratio measures rounding, not
         % contraction.
@@ -782,7 +782,7 @@ function cap = iNewtonCap()
 %   MaxCorrectorIters = 1 to make gjToolbox.propagate run PECE would
 %   otherwise get a Newton refusal that has nothing to do with what they
 %   asked for. Twelve is generous for the same reason
-%   gjToolbox.coreStartup's cap is: simplified Newton on a well-resolved
+%   gjToolbox.internal.coreStartup's cap is: simplified Newton on a well-resolved
 %   step reaches roundoff in three or four passes, and a case needing
 %   twenty is a case whose step is wrong.
 cap = 12;

@@ -73,12 +73,12 @@ typedef struct {
 
     /* WHAT THE LAST COMMITTED STEP MEASURED, written at the commit and never
      * before it, so a step abandoned on a refusal leaves both as they were.
-     * They are the two diagnostics gjToolbox.coreStep forms from values that
+     * They are the two diagnostics gjToolbox.internal.coreStep forms from values that
      * exist only inside a step, and a native arc that could not report them
      * would hand back a Solution whose local error reads zero (D-135).
      *   gap    max |r_corr - r_pred| over the n*m position elements. The
      *          Milne constant that turns it into an error estimate is NOT
-     *          applied here: gjToolbox.coreLte is its one authority.
+     *          applied here: gjToolbox.internal.coreLte is its one authority.
      *   theta  the worst corrector contraction sample of the step under
      *          decision D-58's rule, or 0 when none was taken - which under
      *          PECE is every step, because there is no second iterate. */

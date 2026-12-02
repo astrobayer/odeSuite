@@ -56,7 +56,7 @@ fprintf('   single-double accumulation would cost ~0.9 mm along track\n');
 % corePlan answers "what will this cost" without integrating anything. A
 % prediction that is never compared with the outcome is decoration, so the
 % comparison is here.
-plan = gjToolbox.corePlan(gjToolbox.referenceJ2(), span, opts);
+plan = gjToolbox.Plan.preview(gjToolbox.referenceJ2(), span, opts);
 predicted = plan.BudgetEstimate.Total;
 measured = sol.Diagnostics.ForceEvals.total;
 fprintf('\n2. PLAN, THEN OUTCOME\n');

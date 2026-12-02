@@ -24,9 +24,9 @@
   strongest available statement that the stored sums are right, and
   tSolution asserts exactly that.
 
-  MEMORY IS A POLICY, NOT AN ACCIDENT. .Y may be empty because
+  MEMORY IS A POLICY, NOT AN ACCIDENT. .RColumns may be empty because
   OutputSelection said so - a 30-day 5 s arc with m = 13 is 174 MB - and
-  every method that needs it degrades with a clear error rather than an
+  every method that needs it fails with a clear error rather than an
   index failure.
 </pre>
 <h2>SYNTAX</h2>
@@ -36,122 +36,80 @@
     rep = sol.report()
 </pre>
 <h2>PROPERTIES</h2>
-<pre>    Grid          gjToolbox.Grid [1 x 1]
-    T             double [N x 1]      Node times, s, on the axis of
-                                      opts.Epoch - the axis tspan was
-                                      written on. A run over [3600 7200]
-                                      reports 3600 .. 7200, a restart
-                                      included (decisions D-159, D-160).
-    Nodes         double [N x 1]      The grid node of every row. Every
-                                      method reads rows through it; none
-                                      assumes row 1 is node 0. Recovered
-                                      from T on Grid when a Solution is
-                                      built without it.
-    R, V, A       double [N x n]      Trajectory history, column 1 of the
-                                      state.
-    Y             double [n x m x N]  POSITION for every column, or empty
-                                      when the output policy keeps no
-                                      column history: "nodes" and "final"
-                                      (decision D-178).
-    Yv            double [n x m x N]  VELOCITY for every column, likewise.
-                                      Two arrays and not one: the state
-                                      transition matrix needs both halves
-                                      and the kernel carries them
-                                      separately, so combining them here
-                                      would be a reshape at every use.
-    Columns       struct [1 x 1]      The ColumnMap, so Phi can be sliced
-                                      back out.
-    Sums          struct [1 x 1]      .Formulation, one of "summed",
-                                      "ordinate", "collocation", "rkn" or
-                                      "picard", says
-                                      WHICH KERNEL produced the rest of
-                                      this struct -
-                                      gjToolbox.altStormerCowell and
-                                      gjToolbox.altIrkGauss return the
-                                      same Solution type and store no
-                                      sums at all; the collocation form
-                                      stores its stage count instead, the
-                                      one number a continuation of it
-                                      would need. Then, for a summed run,
-                                      final sHalf and S with their
-                                      compensation terms, and the
-                                      acceleration window, and the final
-                                      state in the coordinates the kernel
-                                      carried it in - which for an Encke
-                                      run is the DEVIATION, so that
-                                      restart() does not have to recover
-                                      it from the total it was reported
-                                      as: everything restart() needs.
-    Coefficients  struct [1 x 1]      Order, stencil and provenance.
-    Options       gjToolbox.Options [1 x 1]
-    Plan          gjToolbox.Plan [1 x 1]
-    Dynamics      gjToolbox.Dynamics [1 x 1]  A snapshot with no live
-                                      budget.
-    Diagnostics   struct [1 x 1]      .ForceEvals (by phase), .LteMax,
-                                      .LteMean, .Contraction,
-                                      .StartupIterations, .StartupNodes,
-                                      .Rectifications, .WallTime,
-                                      .DiscontinuitiesFlagged,
-                                      .DiscontinuityTimes, .CondPhi,
-                                      .Warnings.
-                                      .Contraction is the worst corrector
-                                      contraction factor MEASURED, and
-                                      NaN when none could be: theta is
-                                      sampled only while the iteration is
-                                      still contracting above roundoff,
-                                      so one corrector iteration never
-                                      yields one and a well-resolved step
-                                      may not either. NaN is "not
-                                      measured", never "zero" (D-233).
-                                      .CondPhi is cond(Phi) where it is
-                                      inverted: .Final at the arc's last
-                                      node, .Closed at each window closing
-                                      (as Closed.Cond), and .Max; NaN for a
-                                      run without the transition columns.
-                                      .Rectifications is how many times an
-                                      Encke run re-osculated its conic; it
-                                      is zero for every other formulation
-                                      and costs no force evaluation when
-                                      it is not.
-                                      AN ADAPTIVE INTEGRATOR ADDS .Steps -
-                                      .Taken, .Rejected, .Min and .Max of
-                                      |h| - because a run whose step count
-                                      cannot be read is a run whose cost
-                                      cannot be explained. A fixed-step run
-                                      does not carry the field: its step
-                                      count is Options.Step and the arc
-                                      (decision D-200). A PICARD RUN ADDS
-                                      .Picard - .WorstIterations,
-                                      .TotalIterations, .Degree and
-                                      .Parallel - for the same reason: its
-                                      cost is the iteration count
-                                      (decision D-204).
-                                      .StartupNodes is how many leading
-                                      rows of T came from the startup
-                                      stencil - or, for a restart, the one
-                                      join node it reports - rather than
-                                      from a step, which is what separates
-                                      "nodes on the arc" from "steps
-                                      taken".
-    Events        struct [1 x 1]      .T, .R, .V, .Index.
-    Output        struct [1 x 1]      The trajectory at Options.OutputTimes,
-                                      evaluated as the run passed them and
-                                      kept whatever OutputSelection keeps:
-                                      .T [K x 1] the times reached, in the
-                                      caller's order; .R, .V, .A [K x n].
-                                      A time a terminal event kept the run
-                                      from reaching is not in it (decision
-                                      D-190).
-    Closed        struct [1 x 1]      Every carried sensitivity window
-                                      that closed during the arc, one entry
-                                      per parameter: .Parameter [1xB], the
-                                      declared index; .Node and .Time
-                                      [1xB], where it closed; .S [2n x B],
-                                      its d[r;v]/dp there; .Phi
-                                      [2n x 2n x B], Phi(t_j, t0) there;
-                                      .Cond [1xB], cond of that Phi. Empty
-                                      for a run carrying no sensitivities
-                                      (decision D-187).
+<pre>    Grid           gjToolbox.Grid [1 x 1]  The time grid of the run.
+    T              double [N x 1]  Node times, s, on the axis of opts.Epoch.
+    Nodes          double [N x 1]  The grid node of every row.
+    R, V, A        double [N x n]  Trajectory: column 1 of the state.
+    RColumns       double [n x m x N]  Position of EVERY state column (the
+                                   trajectory, then the variational
+                                   columns), or empty.
+    VColumns       double [n x m x N]  Velocity of every column, likewise.
+    ColumnMap      struct [1 x 1]  Which state column is which; the
+                                   plan's ColumnMap.
+    Sums           struct [1 x 1]  What restart() needs to continue.
+    Coefficients   struct [1 x 1]  Order, stencil and provenance.
+    Options        gjToolbox.Options [1 x 1]
+    Plan           gjToolbox.Plan [1 x 1]
+    Dynamics       gjToolbox.Dynamics [1 x 1]  A snapshot, no live budget.
+    Diagnostics    struct [1 x 1]  Cost, error and conditioning figures.
+    Events         struct [1 x 1]  .T, .R, .V, .Index.
+    Output         struct [1 x 1]  The trajectory at Options.OutputTimes.
+    ClosedWindows  struct [1 x 1]  The sensitivity windows that closed
+                                   during the arc.
+</pre>
+<h2>NOTES ON THE PROPERTIES</h2>
+<pre>    T is on the axis tspan was written on: a run over [3600 7200] reports
+    3600 .. 7200, a restart included (decisions D-159, D-160).
+
+    Nodes is the record every method reads rows through; none assumes
+    row 1 is node 0. It is recovered from T on Grid when a Solution is
+    built without it.
+
+    RColumns and VColumns are empty when the output policy keeps no column
+    history: "nodes" and "final" (decision D-178). They are two arrays and
+    not one because the kernel carries the halves separately and the
+    state transition matrix needs both: Phi(t_k, t0) is
+    [RColumns(:, c, k); VColumns(:, c, k)] with c = [ColumnMap.PhiR,
+    ColumnMap.PhiV] - which is what stm() returns.
+
+    Sums.Formulation, one of "summed", "ordinate", "collocation", "rkn" or
+    "picard", says which kernel produced the rest of the struct.
+    gjToolbox.altStormerCowell and gjToolbox.altIrkGauss store no sums;
+    the collocation form stores its stage count. A summed run stores the
+    final sHalf and S with their compensation terms, the acceleration
+    window, and the final state in the coordinates the kernel carried it
+    in - the DEVIATION for an Encke run, so that restart() does not
+    recover it from the total it was reported as.
+
+    Diagnostics holds .ForceEvals (by phase), .LteMax, .LteMean,
+    .Contraction, .StartupIterations, .StartupNodes, .Rectifications,
+    .WallTime, .DiscontinuitiesFlagged, .DiscontinuityTimes, .CondPhi and
+    .Warnings.
+      .Contraction is the worst corrector contraction factor MEASURED, and
+      NaN when none could be: theta is sampled only while the iteration is
+      still contracting above roundoff, so one corrector iteration never
+      yields one. NaN is "not measured", never "zero" (D-233).
+      .CondPhi is cond(Phi) where it is inverted: .Final at the last node,
+      .Closed at each window closing, and .Max; NaN without transition
+      columns.
+      .Rectifications counts how often an Encke run re-osculated its
+      conic; zero for every other formulation.
+      .StartupNodes is how many leading rows of T came from the startup
+      stencil (or, for a restart, the one join node) rather than a step.
+      An adaptive integrator adds .Steps (.Taken, .Rejected, .Min and .Max
+      of |h|, decision D-200); a Picard run adds .Picard
+      (.WorstIterations, .TotalIterations, .Degree, .Parallel, D-204).
+
+    Output is evaluated as the run passed the times and kept whatever
+    OutputSelection keeps: .T [K x 1] the times reached, in the caller's
+    order; .R, .V, .A [K x n]. A time a terminal event kept the run from
+    reaching is not in it (decision D-190).
+
+    ClosedWindows has one entry per parameter whose window closed:
+    .Parameter [1xB] the declared index; .Node and .Time [1xB] where it
+    closed; .S [2n x B] its d[r;v]/dp there; .Phi [2n x 2n x B]
+    Phi(t_j, t0) there; .Cond [1xB] cond of that Phi. Empty for a run
+    carrying no sensitivities (decision D-187).
 </pre>
 <h2>METHODS</h2>
 <pre>    Solution     Constructor. INPUT fields struct [1x1]. OUTPUT sol.
@@ -194,8 +152,8 @@
                                    without Nodes, a row of T is not a node
                                    of Grid.
     gjToolbox:solution:noStm       stm() on a run without Variational.
-    gjToolbox:solution:noHistory   A method needs .Y and the output
-                                   policy discarded it, or eval() needs a
+    gjToolbox:solution:noHistory   A method needs .RColumns and the
+                                   output policy dropped it, or eval() needs a
                                    contiguous node history and the rows
                                    skip nodes.
     gjToolbox:solution:outside     A query time is outside the arc.
@@ -254,7 +212,7 @@
 <pre>    Montenbruck, O. and Gill, E. (2000). Satellite Orbits, section 7.1.
 
   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.PLAN, GJTOOLBOX.COREINTERPOLANT.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.7.2 (2026-11-30)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.8.0 (2026-12-02)</p>
 </div>
 </body>
 </html>

@@ -80,7 +80,7 @@ fprintf('                     the double summation buys - section 3\n');
 % Differencing two trajectories in xyz says little. RTN says WHERE the
 % disagreement is, and along-track growth is the diagnostic that matters
 % for an orbit.
-irk = gjToolbox.altIrkGauss(src, [0 5400], r0, v0, 6, opts);
+irk = gjToolbox.altIrkGauss(src, [0 5400], r0, v0, opts, Stages = 6);
 gjOrbit = gjToolbox.propagate(src, [0 5400], r0, v0, opts);
 cmp = gjToolbox.compare(gjOrbit, irk);
 fprintf('\n5. TWO RUNS, ONE FRAME\n');
@@ -117,11 +117,11 @@ s = gjToolbox.propagate(src, tspan, r0, v0, opts);
 out = struct('name', 'gauss-jackson 8', ...
     'evals', s.Diagnostics.ForceEvals.total, 'err', err(s));
 
-s = gjToolbox.altIrkGauss(src, tspan, r0, v0, 6, opts);
+s = gjToolbox.altIrkGauss(src, tspan, r0, v0, opts, Stages = 6);
 out(end + 1) = struct('name', 'altIrkGauss s=6', ...
     'evals', s.Diagnostics.ForceEvals.total, 'err', err(s));
 
-s = gjToolbox.altMcpi(src, tspan, r0, v0, 40, opts);
+s = gjToolbox.altMcpi(src, tspan, r0, v0, opts, Degree = 40);
 out(end + 1) = struct('name', 'altMcpi N=40', ...
     'evals', s.Diagnostics.ForceEvals.total, 'err', err(s));
 

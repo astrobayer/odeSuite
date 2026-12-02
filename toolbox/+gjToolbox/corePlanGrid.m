@@ -45,8 +45,7 @@ function [grid, context] = corePlanGrid(tspan, opts, stateSize)
 %     ONE GRID IS ONE STEP SIZE AND A RUN IS ONE GRID: prepare() is shown
 %     one, and the Solution and the native kernel each hold one. The grid is
 %     built with opts.Step, which gjToolbox.Options accepts only as a single
-%     number (decision D-175). An [h, segmentEndTime] schedule used to be
-%     accepted there and read here for its first step alone.
+%     number (decision D-175).
 %
 %   EXAMPLE
 %     opts = gjToolbox.Options(Order = 8, Step = 60);

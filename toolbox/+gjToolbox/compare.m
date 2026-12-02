@@ -127,9 +127,8 @@ function iCheckEpoch(a, b)
 %   The epoch is what tells them apart, so when both arcs carry one and the
 %   two differ, this refuses. When either is NaT there is nothing to compare
 %   against and one shared axis is the caller's reading - which is why the
-%   help says the caller owns that choice. (This check used to exist because
-%   every run was re-based onto its tspan(1), D-76; that is gone, and arcs
-%   from one epoch now separate by their T alone.)
+%   help says the caller owns that choice. Arcs from one epoch separate by
+%   their T alone (D-76, D-159).
 if ~isa(b, 'gjToolbox.Solution')
     return
 end

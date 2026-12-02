@@ -50,7 +50,10 @@ function edyn = modelEncke(dyn, mu, opt)
 %     dyn   gjToolbox.Dynamics | gjToolbox.DynamicsSource | function_handle
 %           The model. A bare @(t, r, v) is wrapped with no ceremony.
 %     mu    double [1 x 1]  Gravitational parameter of the reference conic,
-%                           m^3/s^2. Default 3.986004418e14.
+%                           m^3/s^2. REQUIRED, like R0 and V0: the conic
+%                           must be the central body's of DYN, which this
+%                           function cannot read, so it is never assumed
+%                           to be Earth's (decision D-253).
 %     R0    double [3 x 1]  Position the conic osculates, m. REQUIRED; it
 %                           defaults to empty rather than to r0 so that
 %                           omitting it is refused instead of guessed.
@@ -76,8 +79,9 @@ function edyn = modelEncke(dyn, mu, opt)
 %           gjToolbox.propagate exactly as the original.
 %
 %   ERRORS
-%     gjToolbox:encke:osculating  R0 or V0 was omitted, or is not a
-%                                 3-vector. There is no sensible default:
+%     gjToolbox:encke:osculating  MU, R0 or V0 was omitted, or R0 or V0
+%                                 is not a 3-vector. There is no sensible
+%                                 default for any of the three:
 %                                 a conic through a guessed state is a
 %                                 conic the deviation is large against, and
 %                                 the method would silently lose the
@@ -124,7 +128,7 @@ function edyn = modelEncke(dyn, mu, opt)
 
 arguments
     dyn
-    mu (1, 1) double {mustBePositive, mustBeFinite} = 3.986004418e14
+    mu double {mustBeScalarOrEmpty, mustBePositive, mustBeFinite} = []
     opt.R0 (:, 1) double = []
     opt.V0 (:, 1) double = []
     opt.Epoch (1, 1) double {mustBeFinite} = 0
@@ -133,6 +137,13 @@ arguments
         ["derived", "direct"])} = "derived"
 end
 
+if isempty(mu)
+    error('gjToolbox:encke:osculating', ...
+        ['MU, the gravitational parameter of the reference conic, is ' ...
+         'required: modelEncke(dyn, mu, R0 = r0, V0 = v0). The conic must ' ...
+         'be the central body of the dynamics, which cannot be read from ' ...
+         'it, so it is not assumed to be Earth''s (decision D-253).']);
+end
 if numel(opt.R0) ~= 3 || numel(opt.V0) ~= 3
     error('gjToolbox:encke:osculating', ...
         ['R0 and V0 give the state the reference conic osculates and ' ...

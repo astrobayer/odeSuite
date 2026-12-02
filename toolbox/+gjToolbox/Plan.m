@@ -76,7 +76,7 @@ classdef Plan
 %              in order. OUTPUTS rows logical [1xK]: every row for "all" and
 %              "nodes", the listed nodes for "index", the LAST row for
 %              "final"; columns logical [1x1]: whether the column history
-%              (Solution.Y, .Yv) is kept, false for "nodes" and "final".
+%              (Solution.RColumns, .VColumns) is kept, false for "nodes" and "final".
 %     windowNodes  Every declared parameter's activation window as grid
 %              nodes - THE conversion, which the driver and the Solution both
 %              read (decision D-187). INPUTS none. OUTPUTS lo, hi double
@@ -211,10 +211,9 @@ classdef Plan
 
         function [rows, columns] = stored(obj, nodes)
             %STORED Which rows of a history the output policy keeps (D-178).
-            %   ONE RULE. gjToolbox.propagate, gjToolbox.altStormerCowell and
-            %   gjToolbox.altIrkGauss each used to handle "final" in a copy of
-            %   the same lines and nothing else, so "nodes" stored what "all"
-            %   did. "final" keeps the LAST of NODES, not node N: a terminal
+            %   ONE RULE, read by gjToolbox.propagate and by every
+            %   alternative integrator, so no copy can disagree with it.
+            %   "final" keeps the LAST of NODES, not node N: a terminal
             %   event can end the arc early, and the last node it reports is
             %   the final one. The comparison for "index" is exact, because
             %   nodes are integers.

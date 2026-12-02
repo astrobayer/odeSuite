@@ -13,9 +13,9 @@ classdef Solution
 %   strongest available statement that the stored sums are right, and
 %   tSolution asserts exactly that.
 %
-%   MEMORY IS A POLICY, NOT AN ACCIDENT. .Y may be empty because
+%   MEMORY IS A POLICY, NOT AN ACCIDENT. .RColumns may be empty because
 %   OutputSelection said so - a 30-day 5 s arc with m = 13 is 174 MB - and
-%   every method that needs it degrades with a clear error rather than an
+%   every method that needs it fails with a clear error rather than an
 %   index failure.
 %
 %   SYNTAX
@@ -25,122 +25,80 @@ classdef Solution
 %     rep = sol.report()
 %
 %   PROPERTIES
-%     Grid          gjToolbox.Grid [1 x 1]
-%     T             double [N x 1]      Node times, s, on the axis of
-%                                       opts.Epoch - the axis tspan was
-%                                       written on. A run over [3600 7200]
-%                                       reports 3600 .. 7200, a restart
-%                                       included (decisions D-159, D-160).
-%     Nodes         double [N x 1]      The grid node of every row. Every
-%                                       method reads rows through it; none
-%                                       assumes row 1 is node 0. Recovered
-%                                       from T on Grid when a Solution is
-%                                       built without it.
-%     R, V, A       double [N x n]      Trajectory history, column 1 of the
-%                                       state.
-%     Y             double [n x m x N]  POSITION for every column, or empty
-%                                       when the output policy keeps no
-%                                       column history: "nodes" and "final"
-%                                       (decision D-178).
-%     Yv            double [n x m x N]  VELOCITY for every column, likewise.
-%                                       Two arrays and not one: the state
-%                                       transition matrix needs both halves
-%                                       and the kernel carries them
-%                                       separately, so combining them here
-%                                       would be a reshape at every use.
-%     Columns       struct [1 x 1]      The ColumnMap, so Phi can be sliced
-%                                       back out.
-%     Sums          struct [1 x 1]      .Formulation, one of "summed",
-%                                       "ordinate", "collocation", "rkn" or
-%                                       "picard", says
-%                                       WHICH KERNEL produced the rest of
-%                                       this struct -
-%                                       gjToolbox.altStormerCowell and
-%                                       gjToolbox.altIrkGauss return the
-%                                       same Solution type and store no
-%                                       sums at all; the collocation form
-%                                       stores its stage count instead, the
-%                                       one number a continuation of it
-%                                       would need. Then, for a summed run,
-%                                       final sHalf and S with their
-%                                       compensation terms, and the
-%                                       acceleration window, and the final
-%                                       state in the coordinates the kernel
-%                                       carried it in - which for an Encke
-%                                       run is the DEVIATION, so that
-%                                       restart() does not have to recover
-%                                       it from the total it was reported
-%                                       as: everything restart() needs.
-%     Coefficients  struct [1 x 1]      Order, stencil and provenance.
-%     Options       gjToolbox.Options [1 x 1]
-%     Plan          gjToolbox.Plan [1 x 1]
-%     Dynamics      gjToolbox.Dynamics [1 x 1]  A snapshot with no live
-%                                       budget.
-%     Diagnostics   struct [1 x 1]      .ForceEvals (by phase), .LteMax,
-%                                       .LteMean, .Contraction,
-%                                       .StartupIterations, .StartupNodes,
-%                                       .Rectifications, .WallTime,
-%                                       .DiscontinuitiesFlagged,
-%                                       .DiscontinuityTimes, .CondPhi,
-%                                       .Warnings.
-%                                       .Contraction is the worst corrector
-%                                       contraction factor MEASURED, and
-%                                       NaN when none could be: theta is
-%                                       sampled only while the iteration is
-%                                       still contracting above roundoff,
-%                                       so one corrector iteration never
-%                                       yields one and a well-resolved step
-%                                       may not either. NaN is "not
-%                                       measured", never "zero" (D-233).
-%                                       .CondPhi is cond(Phi) where it is
-%                                       inverted: .Final at the arc's last
-%                                       node, .Closed at each window closing
-%                                       (as Closed.Cond), and .Max; NaN for a
-%                                       run without the transition columns.
-%                                       .Rectifications is how many times an
-%                                       Encke run re-osculated its conic; it
-%                                       is zero for every other formulation
-%                                       and costs no force evaluation when
-%                                       it is not.
-%                                       AN ADAPTIVE INTEGRATOR ADDS .Steps -
-%                                       .Taken, .Rejected, .Min and .Max of
-%                                       |h| - because a run whose step count
-%                                       cannot be read is a run whose cost
-%                                       cannot be explained. A fixed-step run
-%                                       does not carry the field: its step
-%                                       count is Options.Step and the arc
-%                                       (decision D-200). A PICARD RUN ADDS
-%                                       .Picard - .WorstIterations,
-%                                       .TotalIterations, .Degree and
-%                                       .Parallel - for the same reason: its
-%                                       cost is the iteration count
-%                                       (decision D-204).
-%                                       .StartupNodes is how many leading
-%                                       rows of T came from the startup
-%                                       stencil - or, for a restart, the one
-%                                       join node it reports - rather than
-%                                       from a step, which is what separates
-%                                       "nodes on the arc" from "steps
-%                                       taken".
-%     Events        struct [1 x 1]      .T, .R, .V, .Index.
-%     Output        struct [1 x 1]      The trajectory at Options.OutputTimes,
-%                                       evaluated as the run passed them and
-%                                       kept whatever OutputSelection keeps:
-%                                       .T [K x 1] the times reached, in the
-%                                       caller's order; .R, .V, .A [K x n].
-%                                       A time a terminal event kept the run
-%                                       from reaching is not in it (decision
-%                                       D-190).
-%     Closed        struct [1 x 1]      Every carried sensitivity window
-%                                       that closed during the arc, one entry
-%                                       per parameter: .Parameter [1xB], the
-%                                       declared index; .Node and .Time
-%                                       [1xB], where it closed; .S [2n x B],
-%                                       its d[r;v]/dp there; .Phi
-%                                       [2n x 2n x B], Phi(t_j, t0) there;
-%                                       .Cond [1xB], cond of that Phi. Empty
-%                                       for a run carrying no sensitivities
-%                                       (decision D-187).
+%     Grid           gjToolbox.Grid [1 x 1]  The time grid of the run.
+%     T              double [N x 1]  Node times, s, on the axis of opts.Epoch.
+%     Nodes          double [N x 1]  The grid node of every row.
+%     R, V, A        double [N x n]  Trajectory: column 1 of the state.
+%     RColumns       double [n x m x N]  Position of EVERY state column (the
+%                                    trajectory, then the variational
+%                                    columns), or empty.
+%     VColumns       double [n x m x N]  Velocity of every column, likewise.
+%     ColumnMap      struct [1 x 1]  Which state column is which; the
+%                                    plan's ColumnMap.
+%     Sums           struct [1 x 1]  What restart() needs to continue.
+%     Coefficients   struct [1 x 1]  Order, stencil and provenance.
+%     Options        gjToolbox.Options [1 x 1]
+%     Plan           gjToolbox.Plan [1 x 1]
+%     Dynamics       gjToolbox.Dynamics [1 x 1]  A snapshot, no live budget.
+%     Diagnostics    struct [1 x 1]  Cost, error and conditioning figures.
+%     Events         struct [1 x 1]  .T, .R, .V, .Index.
+%     Output         struct [1 x 1]  The trajectory at Options.OutputTimes.
+%     ClosedWindows  struct [1 x 1]  The sensitivity windows that closed
+%                                    during the arc.
+%
+%   NOTES ON THE PROPERTIES
+%     T is on the axis tspan was written on: a run over [3600 7200] reports
+%     3600 .. 7200, a restart included (decisions D-159, D-160).
+%
+%     Nodes is the record every method reads rows through; none assumes
+%     row 1 is node 0. It is recovered from T on Grid when a Solution is
+%     built without it.
+%
+%     RColumns and VColumns are empty when the output policy keeps no column
+%     history: "nodes" and "final" (decision D-178). They are two arrays and
+%     not one because the kernel carries the halves separately and the
+%     state transition matrix needs both: Phi(t_k, t0) is
+%     [RColumns(:, c, k); VColumns(:, c, k)] with c = [ColumnMap.PhiR,
+%     ColumnMap.PhiV] - which is what stm() returns.
+%
+%     Sums.Formulation, one of "summed", "ordinate", "collocation", "rkn" or
+%     "picard", says which kernel produced the rest of the struct.
+%     gjToolbox.altStormerCowell and gjToolbox.altIrkGauss store no sums;
+%     the collocation form stores its stage count. A summed run stores the
+%     final sHalf and S with their compensation terms, the acceleration
+%     window, and the final state in the coordinates the kernel carried it
+%     in - the DEVIATION for an Encke run, so that restart() does not
+%     recover it from the total it was reported as.
+%
+%     Diagnostics holds .ForceEvals (by phase), .LteMax, .LteMean,
+%     .Contraction, .StartupIterations, .StartupNodes, .Rectifications,
+%     .WallTime, .DiscontinuitiesFlagged, .DiscontinuityTimes, .CondPhi and
+%     .Warnings.
+%       .Contraction is the worst corrector contraction factor MEASURED, and
+%       NaN when none could be: theta is sampled only while the iteration is
+%       still contracting above roundoff, so one corrector iteration never
+%       yields one. NaN is "not measured", never "zero" (D-233).
+%       .CondPhi is cond(Phi) where it is inverted: .Final at the last node,
+%       .Closed at each window closing, and .Max; NaN without transition
+%       columns.
+%       .Rectifications counts how often an Encke run re-osculated its
+%       conic; zero for every other formulation.
+%       .StartupNodes is how many leading rows of T came from the startup
+%       stencil (or, for a restart, the one join node) rather than a step.
+%       An adaptive integrator adds .Steps (.Taken, .Rejected, .Min and .Max
+%       of |h|, decision D-200); a Picard run adds .Picard
+%       (.WorstIterations, .TotalIterations, .Degree, .Parallel, D-204).
+%
+%     Output is evaluated as the run passed the times and kept whatever
+%     OutputSelection keeps: .T [K x 1] the times reached, in the caller's
+%     order; .R, .V, .A [K x n]. A time a terminal event kept the run from
+%     reaching is not in it (decision D-190).
+%
+%     ClosedWindows has one entry per parameter whose window closed:
+%     .Parameter [1xB] the declared index; .Node and .Time [1xB] where it
+%     closed; .S [2n x B] its d[r;v]/dp there; .Phi [2n x 2n x B]
+%     Phi(t_j, t0) there; .Cond [1xB] cond of that Phi. Empty for a run
+%     carrying no sensitivities (decision D-187).
 %
 %   METHODS
 %     Solution     Constructor. INPUT fields struct [1x1]. OUTPUT sol.
@@ -183,8 +141,8 @@ classdef Solution
 %                                    without Nodes, a row of T is not a node
 %                                    of Grid.
 %     gjToolbox:solution:noStm       stm() on a run without Variational.
-%     gjToolbox:solution:noHistory   A method needs .Y and the output
-%                                    policy discarded it, or eval() needs a
+%     gjToolbox:solution:noHistory   A method needs .RColumns and the
+%                                    output policy dropped it, or eval() needs a
 %                                    contiguous node history and the rows
 %                                    skip nodes.
 %     gjToolbox:solution:outside     A query time is outside the arc.
@@ -255,9 +213,9 @@ classdef Solution
         R
         V
         A
-        Y
-        Yv
-        Columns
+        RColumns
+        VColumns
+        ColumnMap
         Sums
         Coefficients
         Options
@@ -265,7 +223,7 @@ classdef Solution
         Dynamics
         Diagnostics
         Events
-        Closed
+        ClosedWindows
         Output
     end
 
@@ -275,8 +233,8 @@ classdef Solution
             arguments
                 fields (1, 1) struct
             end
-            required = ["Grid", "T", "R", "V", "A", "Y", "Yv", ...
-                "Columns", "Sums", "Coefficients", "Options", "Plan", ...
+            required = ["Grid", "T", "R", "V", "A", "RColumns", ...
+                "VColumns", "ColumnMap", "Sums", "Coefficients", "Options", "Plan", ...
                 "Dynamics", "Diagnostics", "Events"];
             missing = setdiff(required, string(fieldnames(fields)).');
             if ~isempty(missing)
@@ -290,10 +248,10 @@ classdef Solution
             end
             % OPTIONAL, because only a run carrying sensitivities has any,
             % and a Solution built by hand or by another integrator has none.
-            if isfield(fields, 'Closed')
-                obj.Closed = fields.Closed;
+            if isfield(fields, 'ClosedWindows')
+                obj.ClosedWindows = fields.ClosedWindows;
             else
-                obj.Closed = iNoClosed();
+                obj.ClosedWindows = iNoClosed();
             end
             if isfield(fields, 'Output')
                 obj.Output = fields.Output;
@@ -323,13 +281,11 @@ classdef Solution
                 obj (1, 1) gjToolbox.Solution
                 tq (1, :) double
             end
-            % ENOUGH HISTORY TO INTERPOLATE, not merely some. The test
-            % used to be isempty(obj.A), and OutputSelection = "final"
-            % keeps exactly one row - so a user who asked for "final" and
-            % then called eval() was told their query time was outside the
-            % arc, the arc being one instant wide. That is a true statement
-            % and the wrong diagnosis: what they gave up is the history,
-            % and the error that names it is the one they can act on.
+            % ENOUGH HISTORY TO INTERPOLATE, not merely some.
+            % OutputSelection = "final" keeps exactly one row, and the
+            % useful diagnosis is that the history was given up - not that
+            % the query lies outside an arc one instant wide - so that is
+            % the error raised.
             % THE STENCIL THIS INTERPOLANT USES IS THE GAUSS-JACKSON ONE,
             % whatever ran. That is legitimate - it interpolates the stored
             % node history and does not care which integrator produced it -
@@ -378,7 +334,7 @@ classdef Solution
                 t1 (1, 1) double
                 t2 (1, 1) double
             end
-            map = obj.Columns;
+            map = obj.ColumnMap;
             if isempty(map.PhiR)
                 error('gjToolbox:solution:noStm', ...
                     ['This run carried no state transition columns: ' ...
@@ -396,21 +352,20 @@ classdef Solution
             %   parameter's column is zero until its window opens, is carried
             %   while it is open, and is not carried after it closes: it
             %   obeys the homogeneous equation from there, so it is Phi
-            %   applied to what was stored at the closing. This used to
-            %   return the carried columns themselves, three for twelve
-            %   declared parameters, and parameters beyond the first three
-            %   had never been forced at all.
+            %   applied to what was stored at the closing. The answer has
+            %   one column per DECLARED parameter, however few columns were
+            %   carried.
             arguments
                 obj (1, 1) gjToolbox.Solution
                 t (1, 1) double
             end
-            map = obj.Columns;
+            map = obj.ColumnMap;
             if isempty(map.Parameter)
                 error('gjToolbox:solution:noStm', ...
                     ['This run carried no sensitivity columns: ' ...
                      'Variational was "%s".'], obj.Options.Variational);
             end
-            if isempty(obj.Y)
+            if isempty(obj.RColumns)
                 error('gjToolbox:solution:noHistory', ...
                     ['The sensitivities need the full column history and ' ...
                      'the output policy %s discarded it.'], ...
@@ -423,19 +378,20 @@ classdef Solution
             S = zeros(2 * n, numel(lo));
             open = lo < node & node <= hi;
             cols = map.Parameter(slot(open));
-            S(:, open) = [reshape(obj.Y(:, cols, k), n, []); ...
-                reshape(obj.Yv(:, cols, k), n, [])];
-            after = find(hi < node & ismember(1:numel(lo), obj.Closed.Parameter));
+            S(:, open) = [reshape(obj.RColumns(:, cols, k), n, []); ...
+                reshape(obj.VColumns(:, cols, k), n, [])];
+            after = find(hi < node & ...
+                ismember(1:numel(lo), obj.ClosedWindows.Parameter));
             if isempty(after)
                 return
             end
             phiCols = [map.PhiR, map.PhiV];
-            Phi = [obj.Y(:, phiCols, k); obj.Yv(:, phiCols, k)];
-            done = ismember(obj.Closed.Parameter, after);
-            for c = unique(obj.Closed.Node(done))
-                at = find(done & obj.Closed.Node == c);
-                S(:, obj.Closed.Parameter(at)) = Phi * ...
-                    (obj.Closed.Phi(:, :, at(1)) \ obj.Closed.S(:, at));
+            Phi = [obj.RColumns(:, phiCols, k); obj.VColumns(:, phiCols, k)];
+            done = ismember(obj.ClosedWindows.Parameter, after);
+            for c = unique(obj.ClosedWindows.Node(done))
+                at = find(done & obj.ClosedWindows.Node == c);
+                S(:, obj.ClosedWindows.Parameter(at)) = Phi * ...
+                    (obj.ClosedWindows.Phi(:, :, at(1)) \ obj.ClosedWindows.S(:, at));
             end
         end
 
@@ -623,7 +579,7 @@ classdef Solution
                      'run computed.'], jump, jump / scale);
             end
             fields = struct();
-            for f = ["Grid", "Columns", "Coefficients", "Options", ...
+            for f = ["Grid", "ColumnMap", "Coefficients", "Options", ...
                     "Plan", "Dynamics"]
                 fields.(f) = obj.(f);
             end
@@ -635,29 +591,31 @@ classdef Solution
             fields.R = [obj.R; other.R(2:end, :)];
             fields.V = [obj.V; other.V(2:end, :)];
             fields.A = [obj.A; other.A(2:end, :)];
-            if isempty(obj.Y) || isempty(other.Y)
-                fields.Y = [];
-                fields.Yv = [];
+            if isempty(obj.RColumns) || isempty(other.RColumns)
+                fields.RColumns = [];
+                fields.VColumns = [];
             else
-                fields.Y = cat(3, obj.Y, other.Y(:, :, 2:end));
-                fields.Yv = cat(3, obj.Yv, other.Yv(:, :, 2:end));
+                fields.RColumns = cat(3, obj.RColumns, ...
+                    other.RColumns(:, :, 2:end));
+                fields.VColumns = cat(3, obj.VColumns, other.VColumns(:, :, 2:end));
             end
             fields.Sums = other.Sums;
-            fields.Closed = obj.Closed;
+            fields.ClosedWindows = obj.ClosedWindows;
             shift = obj.Nodes(end) - other.Nodes(1);
             for f = ["Parameter", "Node", "Time", "Cond"]
-                add = other.Closed.(f);
+                add = other.ClosedWindows.(f);
                 if f == "Node"
                     add = add + shift;
                 end
-                fields.Closed.(f) = [obj.Closed.(f), add];
+                fields.ClosedWindows.(f) = [obj.ClosedWindows.(f), add];
             end
-            fields.Closed.S = [obj.Closed.S, other.Closed.S];
+            fields.ClosedWindows.S = [obj.ClosedWindows.S, other.ClosedWindows.S];
             fields.Output = obj.Output;
             for f = ["T", "R", "V", "A"]
                 fields.Output.(f) = [obj.Output.(f); other.Output.(f)];
             end
-            fields.Closed.Phi = cat(3, obj.Closed.Phi, other.Closed.Phi);
+            fields.ClosedWindows.Phi = cat(3, obj.ClosedWindows.Phi, ...
+                other.ClosedWindows.Phi);
             fields.Events = iJoinEvents(obj.Events, other.Events);
             fields.Diagnostics = iJoinDiagnostics(obj.Diagnostics, ...
                 other.Diagnostics);
@@ -685,14 +643,14 @@ classdef Solution
             % THE WINDOWS ARE THIS RUN'S. A continuation plans its own over
             % its own span, and its carried columns would start from values
             % that belong to parameters it does not know (decision D-187).
-            if ~isempty(obj.Columns.Parameter)
+            if ~isempty(obj.ColumnMap.Parameter)
                 error('gjToolbox:solution:restartParams', ...
                     ['This run carried %d sensitivity column(s) for %d ' ...
                      'declared parameter(s). restart() would lay out the ' ...
                      'continuation''s windows over columns holding this ' ...
                      'run''s parameters. Propagate the next arc afresh from ' ...
                      'sol.R(end, :) and sol.V(end, :).'], ...
-                    numel(obj.Columns.Parameter), ...
+                    numel(obj.ColumnMap.Parameter), ...
                     height(obj.Plan.ActivationSchedule));
             end
             form = iFormulationOf(obj.Sums);
@@ -842,11 +800,11 @@ classdef Solution
     methods (Access = private)
         function k = storedRow(obj, t, what)
             %STOREDROW The row stored AT time T, or a refusal that says why.
-            %   IT USED TO BE THE NEAREST ROW, whatever the distance: 1829 s
-            %   answered with 1800 s's matrix and a time outside the arc with
-            %   the matrix of its end, silently (decision D-166). The
-            %   tolerance is eval's - the roundoff of a node time - so a node
-            %   time one ulp off is the node, and nothing further is.
+            %   NOT THE NEAREST ROW: a time between nodes or outside the arc
+            %   is refused, never answered with a neighbour's matrix
+            %   (decision D-166). The tolerance is eval's - the roundoff of a
+            %   node time - so a node time one ulp off is the node, and
+            %   nothing further is.
             ends = sort([obj.T(1), obj.T(end)]);
             tol = 4 * eps * max(abs(t), abs(obj.Grid.Step));
             if t < ends(1) - tol || t > ends(2) + tol
@@ -870,15 +828,15 @@ classdef Solution
 
         function P = phiAt(obj, t)
             %PHIAT Phi(t, t0) as a 2n-by-2n matrix, from the stored columns.
-            if isempty(obj.Y)
+            if isempty(obj.RColumns)
                 error('gjToolbox:solution:noHistory', ...
                     ['The state transition matrix needs the full column ' ...
                      'history and the output policy discarded it.']);
             end
-            map = obj.Columns;
+            map = obj.ColumnMap;
             k = obj.storedRow(t, 'stm');
             cols = [map.PhiR, map.PhiV];
-            P = [obj.Y(:, cols, k); obj.Yv(:, cols, k)];
+            P = [obj.RColumns(:, cols, k); obj.VColumns(:, cols, k)];
         end
     end
 end
@@ -887,11 +845,10 @@ end
 function [r, v, a] = iInterpolate(sol, tq)
 %IINTERPOLATE Dense output on this solution's own rows.
 % ROWS ARE READ THROUGH THE NODES THEY RECORD, and nothing assumes row 1 is
-% node 0 (D-159). Every history propagate stores today does begin at its own
-% grid's node 0 - a resumed arc included, since it reports its join node
-% (D-160), which is what removed the 456 677 m a continuation used to be out
-% by at its own nodes. A history that does not, tSolution builds one, is read
-% through its record here. The window is M consecutive ROWS, so it is M
+% node 0 (D-159). Every history propagate stores begins at its own grid's
+% node 0 - a resumed arc included, since it reports its join node (D-160). A
+% history that does not, tSolution builds one, is read through its record
+% here. The window is M consecutive ROWS, so it is M
 % consecutive NODES only when the rows are contiguous, and that is checked
 % rather than assumed.
 nodes = sol.Nodes;

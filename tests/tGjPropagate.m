@@ -388,6 +388,26 @@ classdef tGjPropagate < matlab.unittest.TestCase
                 [1; 2]), 'gjToolbox:propagate:state');
         end
 
+        function tATspanOfOutputTimesIsRefusedAndRedirected(tc)
+            % [CONTRACT] ode113 reads a longer tspan as output times; here
+            %   tspan is the arc's two ends and the output times are an
+            %   option. The refusal names this function and the option,
+            %   not the planner's size check (decision D-254).
+            two = gjToolbox.referenceTwoBody();
+            f = @() gjToolbox.propagate(two, 0:60:600, ...
+                tGjPropagate.R0, tGjPropagate.velocity());
+            tc.verifyError(f, 'gjToolbox:propagate:tspan');
+            try
+                f();
+            catch ME
+                tc.verifyTrue(contains(ME.message, 'OutputTimes'), ...
+                    ME.message);
+            end
+            tc.verifyError(@() gjToolbox.propagate(two, 600, ...
+                tGjPropagate.R0, tGjPropagate.velocity()), ...
+                'gjToolbox:propagate:tspan');
+        end
+
         function tReportNamesEveryDiagnostic(tc)
             % [CONTRACT] ONE call that tells a user whether to trust a run.
             sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...

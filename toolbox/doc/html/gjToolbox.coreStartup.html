@@ -130,18 +130,14 @@
 
     THE CONVERGENCE TEST IS RELATIVE AND DIMENSIONLESS:
          max|a_new - a_old| &lt;= Tol * max(|a|, Floor)
-    v1.8 used an absolute 1e-14*max(1, max|a|), which is scale-dependent -
-    it means something different for an acceleration in m/s^2 and the same
-    acceleration in km/s^2. NOT converging is an ERROR. v1.8 exited a
-    fifty-iteration loop silently and reported success.
+    An absolute test would mean something different for an acceleration
+    in m/s^2 and the same acceleration in km/s^2. NOT converging is an
+    ERROR, never a silent exit from the loop.
 
-    WHY MaxIter = 12 AND NOT MORE, AND THE MARGIN IS SMALLER THAN THIS
-    USED TO CLAIM. The residual falls by a factor of about 50 per
-    iteration and reaches roundoff in four to six AT h = 60 s - this text
-    previously gave that range without naming the step, and then called
-    twelve "generous for any step a POD run would use", which the
-    measurement does not support. Measured on fixtures.leoState, iterations
-    to convergence:
+    WHY MaxIter = 12 AND NOT MORE, AND THE MARGIN IS SMALL. The residual
+    falls by a factor of about 50 per iteration and reaches roundoff in
+    four to six AT h = 60 s; at larger steps it needs more. Measured on
+    fixtures.leoState, iterations to convergence:
 
         order        h=360   h=240   h=120    h=60
         4                9       7       5       4
@@ -177,7 +173,7 @@
 
   See also GJTOOLBOX.CORESTEP, GJTOOLBOX.CORERESEED,
   GJTOOLBOX.COEFFTABLES.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.7.2 (2026-11-30)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.8.0 (2026-12-02)</p>
 </div>
 </body>
 </html>

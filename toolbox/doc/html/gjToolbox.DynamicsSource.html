@@ -89,8 +89,8 @@
 
     WHERE accel() IS CALLED, in time and in state. A source that
     tabulates time-only quantities at the nodes has to know when it will
-    be asked for something else, and until now this list was only
-    discoverable by reading the kernel (I7 of issue #22).
+    be asked for something else, so the list is stated here rather than
+    left to a reading of the kernel (I7 of issue #22).
       IN TIME, off-node evaluations happen in exactly two places. The
       startup's Runge-Kutta first guess evaluates at HALF-nodes,
       t +/- h/2. And gjToolbox.altIrkGauss, being a collocation method,
@@ -345,7 +345,7 @@
 
   See also GJTOOLBOX.DYNAMICS, GJTOOLBOX.FUNCTIONHANDLESOURCE,
   GJTOOLBOX.MODELVARIATIONAL.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.7.2 (2026-11-30)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.8.0 (2026-12-02)</p>
 </div>
 </body>
 </html>

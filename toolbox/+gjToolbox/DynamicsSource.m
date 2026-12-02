@@ -78,8 +78,8 @@ classdef (Abstract) DynamicsSource
 %
 %     WHERE accel() IS CALLED, in time and in state. A source that
 %     tabulates time-only quantities at the nodes has to know when it will
-%     be asked for something else, and until now this list was only
-%     discoverable by reading the kernel (I7 of issue #22).
+%     be asked for something else, so the list is stated here rather than
+%     left to a reading of the kernel (I7 of issue #22).
 %       IN TIME, off-node evaluations happen in exactly two places. The
 %       startup's Runge-Kutta first guess evaluates at HALF-nodes,
 %       t +/- h/2. And gjToolbox.altIrkGauss, being a collocation method,

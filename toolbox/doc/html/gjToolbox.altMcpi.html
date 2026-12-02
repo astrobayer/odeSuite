@@ -48,8 +48,8 @@
 </pre>
 <h2>SYNTAX</h2>
 <pre>    sol = gjToolbox.altMcpi(dyn, tspan, r0, v0)
-    sol = gjToolbox.altMcpi(dyn, tspan, r0, v0, N)
-    sol = gjToolbox.altMcpi(dyn, tspan, r0, v0, N, opts)
+    sol = gjToolbox.altMcpi(dyn, tspan, r0, v0, opts)
+    sol = gjToolbox.altMcpi(..., Degree = N)
     [sol, dense] = gjToolbox.altMcpi(...)
 </pre>
 <h2>INPUTS</h2>
@@ -59,13 +59,15 @@
     tspan  double [1 x 2]  Offsets in seconds from opts.Epoch.
     r0     double [n x 1]  Initial position, m.
     v0     double [n x 1]  Initial velocity, m/s.
-    N      double [1 x 1]  Chebyshev degree per segment, 8 to 128.
-                           Default 32. THE FIFTH ARGUMENT, like
-                           gjToolbox.altIrkGauss's stage count and for the
-                           same reason (decision D-98 item 1): opts.Order
-                           indexes a stencil of integer nodes and cannot
-                           also index a Chebyshev degree.
-    opts   gjToolbox.Options [1 x 1]  The full option set, SIXTH.
+    opts   gjToolbox.Options [1 x 1]  The full option set. A number is
+           refused here rather than read as a step size (decision D-252).
+
+  NAME-VALUE ARGUMENTS
+    Degree  double [1 x 1]  Chebyshev degree N per segment, 8 to 128.
+            Default 32. An argument of its own and not an option, like
+            gjToolbox.altIrkGauss's Stages and for the same reason
+            (decision D-98 item 1): opts.Order indexes a stencil of
+            integer nodes and cannot also index a Chebyshev degree.
 </pre>
 <h2>OUTPUTS</h2>
 <pre>    sol    gjToolbox.Solution [1 x 1]  The same type gjToolbox.propagate
@@ -89,18 +91,16 @@
     REFUSED   Events, every Variational mode, Startup = "seeded", an Encke
               reference, a dynamics bound natively. Each errors.
     NOT READ  CorrectorIters, MaxCorrectorIters, EstimateError,
-              SmoothnessMonitor, RelTol, AbsTol, Verbose. A Picard
-              iteration has no predictor, no corrector count and no
-              embedded estimate, and nothing in this toolbox prints from
-              library code.
+              SmoothnessMonitor, RelTol, AbsTol. A Picard iteration has
+              no predictor, no corrector count and no embedded estimate.
 </pre>
 <h2>ERRORS</h2>
 <pre>    gjToolbox:altMcpi:state        r0 and v0 disagree in size.
-    gjToolbox:altMcpi:arguments    The fifth argument is a
-                                   gjToolbox.Options. The degree comes
-                                   fifth and the options sixth.
-    gjToolbox:altMcpi:options      The sixth argument is neither a step
-                                   size nor a gjToolbox.Options.
+    gjToolbox:altMcpi:arguments    The fifth argument is a number. The
+                                   options come fifth; the degree is the
+                                   name-value argument Degree.
+    gjToolbox:altMcpi:options      The fifth argument is not a
+                                   gjToolbox.Options.
     gjToolbox:altMcpi:unsupported  An option or a model asked for a
                                    feature this method does not implement:
                                    events, variational columns, an Encke
@@ -181,7 +181,7 @@
     v0 = [0; sqrt(mu / 6878e3); 0];
     opts = gjToolbox.Options(Step = 1350);        % a coarse SEGMENT
     sol = gjToolbox.altMcpi(gjToolbox.referenceTwoBody(mu), ...
-        [0 5400], r0, v0, 32, opts);
+        [0 5400], r0, v0, opts, Degree = 32);
     sol.Diagnostics.ForceEvals.total
 </pre>
 <h2>REFERENCES</h2>
@@ -190,7 +190,7 @@
 
   See also GJTOOLBOX.MCPITABLES, GJTOOLBOX.PROPAGATE,
   GJTOOLBOX.ALTIRKGAUSS, GJTOOLBOX.ALTRKN1210, GJTOOLBOX.PROPAGATEBATCH.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.7.2 (2026-11-30)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.8.0 (2026-12-02)</p>
 </div>
 </body>
 </html>

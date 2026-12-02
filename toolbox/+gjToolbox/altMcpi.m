@@ -1,4 +1,4 @@
-function [sol, dense] = altMcpi(dyn, tspan, r0, v0, N, opt)
+function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %ALTMCPI Modified Chebyshev-Picard iteration. THE PARALLELISABLE ONE.
 %   IT COSTS SEVERAL TIMES WHAT GAUSS-JACKSON COSTS, IN SERIAL, AND THAT IS
 %   SAID FIRST. Use gjToolbox.propagate unless you have many workers and an
@@ -37,8 +37,8 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, N, opt)
 %
 %   SYNTAX
 %     sol = gjToolbox.altMcpi(dyn, tspan, r0, v0)
-%     sol = gjToolbox.altMcpi(dyn, tspan, r0, v0, N)
-%     sol = gjToolbox.altMcpi(dyn, tspan, r0, v0, N, opts)
+%     sol = gjToolbox.altMcpi(dyn, tspan, r0, v0, opts)
+%     sol = gjToolbox.altMcpi(..., Degree = N)
 %     [sol, dense] = gjToolbox.altMcpi(...)
 %
 %   INPUTS
@@ -48,13 +48,15 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, N, opt)
 %     tspan  double [1 x 2]  Offsets in seconds from opts.Epoch.
 %     r0     double [n x 1]  Initial position, m.
 %     v0     double [n x 1]  Initial velocity, m/s.
-%     N      double [1 x 1]  Chebyshev degree per segment, 8 to 128.
-%                            Default 32. THE FIFTH ARGUMENT, like
-%                            gjToolbox.altIrkGauss's stage count and for the
-%                            same reason (decision D-98 item 1): opts.Order
-%                            indexes a stencil of integer nodes and cannot
-%                            also index a Chebyshev degree.
-%     opts   gjToolbox.Options [1 x 1]  The full option set, SIXTH.
+%     opts   gjToolbox.Options [1 x 1]  The full option set. A number is
+%            refused here rather than read as a step size (decision D-252).
+%
+%   NAME-VALUE ARGUMENTS
+%     Degree  double [1 x 1]  Chebyshev degree N per segment, 8 to 128.
+%             Default 32. An argument of its own and not an option, like
+%             gjToolbox.altIrkGauss's Stages and for the same reason
+%             (decision D-98 item 1): opts.Order indexes a stencil of
+%             integer nodes and cannot also index a Chebyshev degree.
 %
 %   OUTPUTS
 %     sol    gjToolbox.Solution [1 x 1]  The same type gjToolbox.propagate
@@ -78,18 +80,16 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, N, opt)
 %     REFUSED   Events, every Variational mode, Startup = "seeded", an Encke
 %               reference, a dynamics bound natively. Each errors.
 %     NOT READ  CorrectorIters, MaxCorrectorIters, EstimateError,
-%               SmoothnessMonitor, RelTol, AbsTol, Verbose. A Picard
-%               iteration has no predictor, no corrector count and no
-%               embedded estimate, and nothing in this toolbox prints from
-%               library code.
+%               SmoothnessMonitor, RelTol, AbsTol. A Picard iteration has
+%               no predictor, no corrector count and no embedded estimate.
 %
 %   ERRORS
 %     gjToolbox:altMcpi:state        r0 and v0 disagree in size.
-%     gjToolbox:altMcpi:arguments    The fifth argument is a
-%                                    gjToolbox.Options. The degree comes
-%                                    fifth and the options sixth.
-%     gjToolbox:altMcpi:options      The sixth argument is neither a step
-%                                    size nor a gjToolbox.Options.
+%     gjToolbox:altMcpi:arguments    The fifth argument is a number. The
+%                                    options come fifth; the degree is the
+%                                    name-value argument Degree.
+%     gjToolbox:altMcpi:options      The fifth argument is not a
+%                                    gjToolbox.Options.
 %     gjToolbox:altMcpi:unsupported  An option or a model asked for a
 %                                    feature this method does not implement:
 %                                    events, variational columns, an Encke
@@ -170,7 +170,7 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, N, opt)
 %     v0 = [0; sqrt(mu / 6878e3); 0];
 %     opts = gjToolbox.Options(Step = 1350);        % a coarse SEGMENT
 %     sol = gjToolbox.altMcpi(gjToolbox.referenceTwoBody(mu), ...
-%         [0 5400], r0, v0, 32, opts);
+%         [0 5400], r0, v0, opts, Degree = 32);
 %     sol.Diagnostics.ForceEvals.total
 %
 %   REFERENCES
@@ -189,12 +189,12 @@ arguments
     tspan (1, 2) double {mustBeFinite}
     r0 double
     v0 double
-    N = 32
     opt = gjToolbox.Options()
+    nv.Degree (1, 1) double = 32
 end
 
 wall = tic;
-iRefuseSwappedArguments(N);
+N = nv.Degree;
 opts = iOptions(opt);
 [r0, v0, n] = iState(r0, v0);
 T = gjToolbox.mcpiTables(N);
@@ -215,32 +215,25 @@ end
 end
 
 % =========================================================================
-function iRefuseSwappedArguments(N)
-%IREFUSESWAPPEDARGUMENTS The degree fifth, the options sixth.
-if isa(N, 'gjToolbox.Options')
-    error('gjToolbox:altMcpi:arguments', ...
-        ['The fifth argument is a gjToolbox.Options, but this function ' ...
-         'takes the Chebyshev DEGREE there and the options sixth: ' ...
-         'altMcpi(dyn, tspan, r0, v0, N, opts). The degree is not ' ...
-         'expressible as an option, for the reason opts.Order cannot ' ...
-         'index it: Order names a stencil of integer nodes.']);
-end
-end
-
-% =========================================================================
 function opts = iOptions(opt)
-%IOPTIONS The two accepted sixth arguments, and nothing else.
+%IOPTIONS The one accepted fifth argument, and a sentence for a number.
+%   A NUMBER IS NOT READ AS A STEP SIZE. It reads as a degree written in
+%   the fifth position, and taking it as a step would run a default-degree
+%   arc on a step nobody chose, silently (rule R4, decision D-252).
 if isa(opt, 'gjToolbox.Options')
     opts = opt;
     return
 end
 if isnumeric(opt) && isscalar(opt)
-    opts = gjToolbox.Options(Step = opt);
-    return
+    error('gjToolbox:altMcpi:arguments', ...
+        ['The fifth argument is the option set, and got the number %s. ' ...
+         'The Chebyshev degree is the name-value argument Degree: ' ...
+         'altMcpi(dyn, tspan, r0, v0, opts, Degree = N); a step size is ' ...
+         'gjToolbox.Options(Step = h).'], gjToolbox.valueSummary(opt));
 end
 error('gjToolbox:altMcpi:options', ...
-    ['The sixth argument must be a step size or a gjToolbox.Options; got ' ...
-     '%s.'], gjToolbox.valueSummary(opt));
+    'The fifth argument must be a gjToolbox.Options; got %s.', ...
+    gjToolbox.valueSummary(opt));
 end
 
 % =========================================================================
@@ -629,9 +622,9 @@ sol = gjToolbox.Solution(struct( ...
     'R', Rtraj, ...
     'V', Vtraj, ...
     'A', Atraj, ...
-    'Y', Y, ...
-    'Yv', Yv, ...
-    'Columns', map, ...
+    'RColumns', Y, ...
+    'VColumns', Yv, ...
+    'ColumnMap', map, ...
     'Sums', sums, ...
     'Coefficients', iStencil(opts), ...
     'Options', opts, ...

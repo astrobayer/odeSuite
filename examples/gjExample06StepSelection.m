@@ -13,7 +13,7 @@ v0 = [0; sqrt(mu / 6878e3 * 1.1); 0];
 
 %% Ask for one centimetre over a day
 rec = gjToolbox.selectStep(gjToolbox.referenceTwoBody(mu), [0 86400], ...
-    r0, v0, 1e-2, Orders = [6 8 10 12]);
+    r0, v0, 1e-2, Mu = mu, Orders = [6 8 10 12]);
 disp(rec(1:min(8, height(rec)), :));
 
 chosen = rec(rec.Recommended, :);

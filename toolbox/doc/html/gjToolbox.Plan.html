@@ -87,7 +87,7 @@
              in order. OUTPUTS rows logical [1xK]: every row for "all" and
              "nodes", the listed nodes for "index", the LAST row for
              "final"; columns logical [1x1]: whether the column history
-             (Solution.Y, .Yv) is kept, false for "nodes" and "final".
+             (Solution.RColumns, .VColumns) is kept, false for "nodes" and "final".
     windowNodes  Every declared parameter's activation window as grid
              nodes - THE conversion, which the driver and the Solution both
              read (decision D-187). INPUTS none. OUTPUTS lo, hi double
@@ -109,7 +109,7 @@
 <pre>    (none) This class implements no algorithm.
 
   See also GJTOOLBOX.COREPLAN, GJTOOLBOX.PROPAGATE, GJTOOLBOX.SOLUTION.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.7.2 (2026-11-30)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.8.0 (2026-12-02)</p>
 </div>
 </body>
 </html>

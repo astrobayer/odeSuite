@@ -287,20 +287,35 @@ classdef tBatch < matlab.unittest.TestCase
             two = [gjToolbox.Options(Step = 60), gjToolbox.Options(Step = 60)];
             tc.verifyError(@() gjToolbox.propagateBatch(tBatch.model(), ...
                 tBatch.Span, R0, V0, two), id, 'length');
-            % AND THE BATCH-LEVEL SETTINGS MUST AGREE. Parallel and Verbose
-            % describe how the K arcs are dispatched and reported; taking
-            % member 1's and ignoring the rest is the silent resolution
-            % this identifier exists to refuse.
+            % AND THE BATCH-LEVEL SETTING MUST AGREE. Parallel describes how
+            % the K arcs are dispatched; taking member 1's and ignoring the
+            % rest is the silent resolution this identifier exists to refuse.
             mixed = [gjToolbox.Options(Step = 60, Parallel = "off"), ...
                      gjToolbox.Options(Step = 60, Parallel = "batch"), ...
                      gjToolbox.Options(Step = 60, Parallel = "off")];
             tc.verifyError(@() gjToolbox.propagateBatch(tBatch.model(), ...
                 tBatch.Span, R0, V0, mixed), id, 'mixed Parallel');
-            mixedV = [gjToolbox.Options(Step = 60, Verbose = false), ...
-                      gjToolbox.Options(Step = 60, Verbose = true), ...
-                      gjToolbox.Options(Step = 60, Verbose = false)];
-            tc.verifyError(@() gjToolbox.propagateBatch(tBatch.model(), ...
-                tBatch.Span, R0, V0, mixedV), id, 'mixed Verbose');
+        end
+
+        function tVerboseIsTheBatchsOwnArgument(tc)
+            % [CONTRACT] Verbose is a name-value argument of the batch, not
+            %   an option of an arc (decision D-251): one line per member
+            %   when asked for, nothing otherwise, and the same Solutions
+            %   either way.
+            [R0, V0] = tBatch.members(3);
+            opts = gjToolbox.Options(Step = 60);
+            sols = {};
+            said = {};
+            quiet = evalc(['sols = gjToolbox.propagateBatch(' ...
+                'tBatch.model(), tBatch.Span, R0, V0, opts);']);
+            loud = evalc(['said = gjToolbox.propagateBatch(' ...
+                'tBatch.model(), tBatch.Span, R0, V0, opts, ' ...
+                'Verbose = true);']);
+            tc.verifyEmpty(quiet, 'the default batch printed');
+            tc.verifyEqual(count(string(loud), "member "), 3, loud);
+            for k = 1:3
+                tc.verifyEqual(said{k}.R, sols{k}.R, 'AbsTol', 0);
+            end
         end
 
         function tAnAbsentPoolIsSaidOutLoudAndNeverStarted(tc)

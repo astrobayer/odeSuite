@@ -119,18 +119,14 @@ function [state, report] = coreStartup(dyn, grid, R0, V0, C, opt)
 %
 %     THE CONVERGENCE TEST IS RELATIVE AND DIMENSIONLESS:
 %          max|a_new - a_old| <= Tol * max(|a|, Floor)
-%     v1.8 used an absolute 1e-14*max(1, max|a|), which is scale-dependent -
-%     it means something different for an acceleration in m/s^2 and the same
-%     acceleration in km/s^2. NOT converging is an ERROR. v1.8 exited a
-%     fifty-iteration loop silently and reported success.
+%     An absolute test would mean something different for an acceleration
+%     in m/s^2 and the same acceleration in km/s^2. NOT converging is an
+%     ERROR, never a silent exit from the loop.
 %
-%     WHY MaxIter = 12 AND NOT MORE, AND THE MARGIN IS SMALLER THAN THIS
-%     USED TO CLAIM. The residual falls by a factor of about 50 per
-%     iteration and reaches roundoff in four to six AT h = 60 s - this text
-%     previously gave that range without naming the step, and then called
-%     twelve "generous for any step a POD run would use", which the
-%     measurement does not support. Measured on fixtures.leoState, iterations
-%     to convergence:
+%     WHY MaxIter = 12 AND NOT MORE, AND THE MARGIN IS SMALL. The residual
+%     falls by a factor of about 50 per iteration and reaches roundoff in
+%     four to six AT h = 60 s; at larger steps it needs more. Measured on
+%     fixtures.leoState, iterations to convergence:
 %
 %         order        h=360   h=240   h=120    h=60
 %         4                9       7       5       4
@@ -473,12 +469,10 @@ function [state, stencil] = iAssemble(A, R0, V0, C, offsets, n, m, h, ...
     grid, base, seed)
 %IASSEMBLE Pack the converged stencil into the kernel's working state.
 %   IT ALSO RETURNS THE STENCIL AS A TRAJECTORY, which is not bookkeeping:
-%   the startup CONVERGES the state at every one of its nodes, and dropping
-%   all but the newest used to leave the arc starting at the top of the
-%   stencil. A caller who asked for [t0 t1] then got a solution whose first
-%   node was t0 + 4h, could not eval() anywhere before it, and was told the
-%   arc was [t0+4h, t1] - which is not a tolerance question, it is the
-%   method's own output being thrown away. Decision D-56.
+%   the startup CONVERGES the state at every one of its nodes, and those
+%   nodes are where the arc begins: without them a solution for [t0 t1]
+%   would start at t0 + 4h and eval() could not answer before it. They are
+%   the method's own output, not a guess. Decision D-56.
 %
 %   ONLY THE NODES AT OR AFTER t0 ARE RETURNED. iSums fills s and S from
 %   idx0 upwards, so the states below it are not available here - and they

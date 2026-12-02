@@ -98,8 +98,31 @@ classdef tGjOptions < matlab.unittest.TestCase
             tc.verifyTrue(contains(text, 'all defaults'));
             text = evalc('disp(gjToolbox.Options(Order = 12))');
             tc.verifyTrue(contains(text, 'Order'));
-            tc.verifyFalse(contains(text, 'Verbose'), ...
+            tc.verifyFalse(contains(text, 'Step'), ...
                 'a default value was printed');
+        end
+
+        function tNamesMatchWithoutRegardToCase(tc)
+            % [UNIT] Name-value names are case-insensitive everywhere else
+            %   in MATLAB, so they are here too, and the canonical spelling
+            %   is what is stored (decision D-247).
+            typed = gjToolbox.Options(order = 10, step = 5, STARTUP = "onesided");
+            canonical = gjToolbox.Options(Order = 10, Step = 5, ...
+                Startup = "onesided");
+            tc.verifyEqual(typed, canonical);
+            tc.verifyEqual(gjToolbox.Options(typed, outputselection = "final"), ...
+                gjToolbox.Options(canonical, OutputSelection = "final"));
+        end
+
+        function tCenteredIsStoredAsCentred(tc)
+            % [UNIT] Both spellings are accepted; one is stored, so every
+            %   reader compares against "centred" alone (decision D-249).
+            tc.verifyEqual(gjToolbox.Options(Startup = "centered").Startup, ...
+                "centred");
+            tc.verifyEqual(gjToolbox.Options(Startup = 'Centered').Startup, ...
+                "centred");
+            tc.verifyEqual(gjToolbox.Options(Startup = "centered"), ...
+                gjToolbox.Options(Startup = "centred"));
         end
     end
 
@@ -132,6 +155,45 @@ classdef tGjOptions < matlab.unittest.TestCase
                 'gjToolbox:options:value');
             tc.verifyError(@() gjToolbox.Options(Events = @(t) t), ...
                 'gjToolbox:options:handle');
+        end
+
+        function tVerboseIsRefusedAndRedirected(tc)
+            % [CONTRACT] Verbose belongs to gjToolbox.propagateBatch, and an
+            %   option set that accepted it would promise output that a
+            %   single arc never prints (decision D-251). The message says
+            %   where it went.
+            tc.verifyError(@() gjToolbox.Options(Verbose = true), ...
+                'gjToolbox:options:value');
+            try
+                gjToolbox.Options(verbose = false);
+                tc.verifyFail('Verbose was accepted');
+            catch ME
+                tc.verifyTrue(contains(ME.message, ...
+                    'gjToolbox.propagateBatch'), ME.message);
+            end
+        end
+
+        function tTheSignatureFileNamesEveryOption(tc)
+            % [CONTRACT] Tab completion reads functionSignatures.json, a
+            %   second list of the option names. It is compared with
+            %   defaults(), the one authority, in both directions (rule R1,
+            %   decision D-247), and MATLAB's own validator must accept it.
+            file = fullfile(fileparts(fileparts(which('gjToolbox.Options'))), ...
+                'resources', 'functionSignatures.json');
+            tc.assertTrue(isfile(file), file);
+            sig = jsondecode(fileread(file));
+            inputs = sig.("gjToolbox_Options").inputs;
+            if ~iscell(inputs)
+                inputs = num2cell(inputs);
+            end
+            kinds = cellfun(@(x) string(x.kind), inputs);
+            names = cellfun(@(x) string(x.name), inputs);
+            listed = sort(names(kinds == "namevalue"));
+            known = sort(string(fieldnames(gjToolbox.Options.defaults())));
+            tc.verifyEqual(listed(:), known(:), ...
+                'functionSignatures.json and Options.defaults disagree');
+            messages = validateFunctionSignaturesJSON(file);
+            tc.verifyEmpty(messages, 'MATLAB rejects functionSignatures.json');
         end
 
         function tAStepIsOneStepSize(tc)

@@ -65,7 +65,7 @@ fprintf('   measured  force evaluations %d\n', measured);
 fprintf('   error %+.2f%% (the gate allows 5%%)\n', ...
     100 * (predicted / measured - 1));
 fprintf('   columns carried %d, memory estimate %.1f MB\n', ...
-    sol.Columns.Columns, plan.MemoryEstimate.TotalBytes / 2 ^ 20);
+    sol.ColumnMap.Columns, plan.MemoryEstimate.TotalBytes / 2 ^ 20);
 
 %% 3. PROPAGATE with Phi, and check it against re-propagation
 % One column of Phi is the derivative of the final state with respect to
@@ -233,7 +233,7 @@ oW = gjToolbox.Options(Order = order, Step = 30, Epoch = epoch);
 gjShort = gjToolbox.propagate(gjToolbox.referenceJ2(), witnessSpan, ...
     R0, V0, oW);
 irk = gjToolbox.altIrkGauss(gjToolbox.referenceJ2(), witnessSpan, ...
-    R0, V0, 6, oW);
+    R0, V0, oW, Stages = 6);
 cmp = gjToolbox.compare(gjShort, irk);
 fprintf('\n   against altIrkGauss over %g s:\n', witnessSpan(2));
 fprintf('   max position difference %.3e m, along-track rms %.3e m\n', ...
@@ -271,7 +271,7 @@ evals = one.Diagnostics.ForceEvals.total;
 fprintf('\n9. COST, m = 1 AGAINST m = 7\n');
 fprintf('   %-8s %9s %10s %9s\n', 'columns', 'evals', 'seconds', 'ratio');
 fprintf('   %-8d %9d %10.3f %9s\n', 1, evals, t1, '-');
-fprintf('   %-8d %9d %10.3f %9.2f\n', sol.Columns.Columns, ...
+fprintf('   %-8d %9d %10.3f %9.2f\n', sol.ColumnMap.Columns, ...
     seven.Diagnostics.ForceEvals.total, t7, t7 / t1);
 fprintf('   force evaluations ratio %.2f - IDENTICAL\n', ...
     seven.Diagnostics.ForceEvals.total / evals);

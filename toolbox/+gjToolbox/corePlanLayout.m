@@ -493,9 +493,8 @@ function policy = iOutputPolicy(grid, opts)
 %IOUTPUTPOLICY Which nodes are stored and which times are interpolated.
 %   AN INDEX VECTOR IS A LIST OF GRID NODES (decision D-178). gjToolbox.Options
 %   has checked that it is non-negative integers, strictly increasing; whether
-%   its nodes exist depends on the grid, so that is checked here. The switch
-%   below used to receive the vector itself and die in MATLAB's own
-%   badSwitchExpression, whatever the vector held.
+%   its nodes exist depends on the grid, so that is checked here, before the
+%   switch below, which takes only the policy names.
 selection = opts.OutputSelection;
 if isnumeric(selection)
     nodes = reshape(double(selection), 1, []);
@@ -551,8 +550,8 @@ corrector = steps * iters;
 
 % AN "interpolate" BOUNDARY COSTS NOTHING, because at an unchanged step - and a
 % plan has one step - gjToolbox.propagate carries the table across it: the
-% interpolant through the stored nodes is the stored window. It used to be
-% priced at M, the cost of a reseed that is never run (decision D-163).
+% interpolant through the stored nodes is the stored window. Pricing it at
+% M would charge for a reseed that is never run (decision D-163).
 restarts = sum(breaks.ReseedMode == "restart");
 restartCost = restarts * startup;
 
@@ -577,7 +576,7 @@ function memory = iMemory(n, map, policy, order)
 %   acceleration - and the working state is the stencil plus a handful of
 %   scratch copies. A policy that keeps no column history keeps one column
 %   of them, and gjToolbox.Plan.storedBy is the rule that says which
-%   (decision D-178); "nodes" used to be priced as "all".
+%   (decision D-178), so "nodes" is priced as one column, not as "all".
 bytesPerDouble = 8;
 stored = numel(policy.Nodes);
 [~, keepsColumns] = gjToolbox.Plan.storedBy(policy, policy.Nodes);

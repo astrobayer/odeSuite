@@ -504,8 +504,8 @@ classdef tContracts < matlab.unittest.TestCase
         function tTheDocumentedShapesHoldAtOneColumnAndAtThirteen(tc)
             % [CONTRACT] L9.3 ITEM 3. gjToolbox.Solution's PROPERTIES block
             % states the dimensions in symbols - T and Nodes [N x 1], R, V
-            % and A [N x n], Y and Yv [n x m x N] - and until now nothing
-            % bound those symbols to a run and checked them.
+            % and A [N x n], RColumns and VColumns [n x m x N] - and this test
+            % binds those symbols to a run and checks them.
             %
             % m IS THE CARRIED COLUMN COUNT, NOT A BATCH OF STATES, and that
             % distinction cost an hour before it was read rather than
@@ -525,11 +525,11 @@ classdef tContracts < matlab.unittest.TestCase
                 [sol, n] = tContracts.variationalRun(c.perBucket);
                 N = numel(sol.T);
                 m = c.want;
-                tc.verifyEqual(size(sol.Y, 2), m, sprintf( ...
+                tc.verifyEqual(size(sol.RColumns, 2), m, sprintf( ...
                     '%s: carried columns', c.name));
                 % SIZES ARE COMPARED, NOT verifySize'd, and the reason is
                 % the log rather than the assertion: verifySize prints the
-                % whole ACTUAL VALUE on failure, and Y at m = 13 over 61
+                % whole ACTUAL VALUE on failure, and RColumns at m = 13 over 61
                 % nodes is 2379 numbers per failing case. tests/last_run.txt
                 % is the artefact a review reads, and a shape mismatch that
                 % buries the rest of the run under a megabyte of matrix is a
@@ -542,7 +542,7 @@ classdef tContracts < matlab.unittest.TestCase
                     tc.verifyEqual(size(sol.(f)), [N n], sprintf( ...
                         '%s: %s is documented [N x n]', c.name, f));
                 end
-                for f = ["Y", "Yv"]
+                for f = ["RColumns", "VColumns"]
                     tc.verifyEqual(size(sol.(f)), [n m N], sprintf( ...
                         '%s: %s is documented [n x m x N]', c.name, f));
                 end

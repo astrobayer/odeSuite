@@ -30,19 +30,16 @@
     5 assemble and return a gjToolbox.Solution, storing the Plan inside it.
 
   IT DOES NO ARITHMETIC OF ITS OWN. No coefficients, no summation
-  recurrences, no interpolation formulae, no force evaluations. If this
-  file grows past about 250 lines excluding help, something in it belongs
-  in a kernel or in the planner.
-
-  WHAT IT GETS RIGHT THAT v1.8 DID NOT
-    An incommensurate span ERRORS at planning time, before any force
-    evaluation. v1.8 silently truncated the arc and then threw from the
-    dense-output routine after the whole integration had been paid for.
+  recurrences, no interpolation formulae, no force evaluations: what it
+  holds is the order of the calls and the bookkeeping between them (the
+  output times, the events, the history, the Encke conversion at each
+  end). Arithmetic found here belongs in a kernel or in the planner.
+</pre>
+<h2>WHAT IT GUARANTEES</h2>
+<pre>    An incommensurate span ERRORS at planning time, before any force
+    evaluation.
     The first segment's startup mode is opts.Startup and every LATER
-    segment uses gjToolbox.coreReseed, never a fresh startup - v1.8 ran a
-    full ode113 startup at every boundary, 400 uncounted evaluations each.
-    opts.Startup is honoured for every formulation; v1.8 ignored it in the
-    summed path.
+    segment uses gjToolbox.coreReseed, never a fresh startup.
     Backward propagation works throughout, as a NEGATIVE STEP.
     Warnings are collected into Diagnostics.Warnings AND issued, so a
     non-interactive run leaves a record.
@@ -73,7 +70,11 @@
 <pre>    sol  gjToolbox.Solution [1 x 1]
 </pre>
 <h2>ERRORS</h2>
-<pre>    gjToolbox:propagate:state         r0 and v0 disagree in size.
+<pre>    gjToolbox:propagate:tspan         tspan is not two finite times. A
+                                      longer vector is refused rather
+                                      than read as output times, as ode113
+                                      would; those are opts.OutputTimes.
+    gjToolbox:propagate:state         r0 and v0 disagree in size.
     gjToolbox:grid:incommensurate     Raised by the planner, before any
                                       force evaluation.
     gjToolbox:plan:budget             The predicted cost exceeds
@@ -169,7 +170,7 @@
 
   See also GJTOOLBOX.OPTIONS, GJTOOLBOX.SOLUTION, GJTOOLBOX.COREPLAN,
   GJTOOLBOX.SELECTSTEP.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.7.2 (2026-11-30)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.8.0 (2026-12-02)</p>
 </div>
 </body>
 </html>

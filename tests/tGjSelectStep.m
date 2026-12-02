@@ -60,7 +60,7 @@ classdef tGjSelectStep < matlab.unittest.TestCase
             target = 1e-2;
             rec = gjToolbox.selectStep(gjToolbox.referenceTwoBody(), ...
                 [0 3600], tGjSelectStep.R0, tGjSelectStep.velocity(), ...
-                target, Orders = [6 8 10]);
+                target, Mu = tGjSelectStep.Mu, Orders = [6 8 10]);
             chosen = rec(rec.Recommended, :);
             tc.verifyNumElements(chosen.Order, 1);
 
@@ -88,7 +88,7 @@ classdef tGjSelectStep < matlab.unittest.TestCase
             % [UNIT] Every documented variable, sorted by cost.
             rec = gjToolbox.selectStep(gjToolbox.referenceTwoBody(), ...
                 [0 3600], tGjSelectStep.R0, tGjSelectStep.velocity(), ...
-                1e-2, Orders = [8 10]);
+                1e-2, Mu = tGjSelectStep.Mu, Orders = [8 10]);
             tc.verifyEqual(rec.Properties.VariableNames, ...
                 {'Order', 'Step', 'PredictedError', 'ForceEvals', ...
                  'Contraction', 'Stable', 'Recommended'});
@@ -101,7 +101,7 @@ classdef tGjSelectStep < matlab.unittest.TestCase
             %   a pre-flight tool. The measured share is reported.
             rec = gjToolbox.selectStep(gjToolbox.referenceTwoBody(), ...
                 [0 86400], tGjSelectStep.R0, tGjSelectStep.velocity(), ...
-                1e-1, Orders = [8 10]);
+                1e-1, Mu = tGjSelectStep.Mu, Orders = [8 10]);
             info = rec.Properties.UserData;
             tc.verifyGreaterThan(info.ProbeForceEvals, 0);
             tc.verifyLessThan(info.ProbeFraction, 0.2);
@@ -126,7 +126,7 @@ classdef tGjSelectStep < matlab.unittest.TestCase
             %   corrector converged below roundoff, not that it was zero.
             rec = gjToolbox.selectStep(gjToolbox.referenceJ2(), ...
                 [0 5400], tGjSelectStep.R0, tGjSelectStep.velocity(), ...
-                1e-3, Orders = [6 8], Steps = [200 100 50]);
+                1e-3, Mu = tGjSelectStep.Mu, Orders = [6 8], Steps = [200 100 50]);
             tc.assertGreaterThan(height(rec), 3, 'need several candidates');
 
             measured = ~isnan(rec.Contraction);
@@ -191,7 +191,7 @@ classdef tGjSelectStep < matlab.unittest.TestCase
             % [CONTRACT] "No answer" without a number is not actionable.
             f = @() gjToolbox.selectStep(gjToolbox.referenceTwoBody(), ...
                 [0 86400], tGjSelectStep.R0, tGjSelectStep.velocity(), ...
-                1e-30, Orders = 8);
+                1e-30, Mu = tGjSelectStep.Mu, Orders = 8);
             tc.verifyError(f, 'gjToolbox:selectStep:none');
             try
                 f();
@@ -210,6 +210,21 @@ classdef tGjSelectStep < matlab.unittest.TestCase
                 gjToolbox.referenceTwoBody(), [0 600], ...
                 tGjSelectStep.R0, tGjSelectStep.velocity(), 1, ...
                 Probe = 2), 'gjToolbox:selectStep:probe');
+        end
+
+        function tAnOmittedMuIsStatedNotAssumedSilently(tc)
+            % [CONTRACT] The dynamics cannot report its central body, so an
+            %   omitted Mu warns, names the value it used, and changes
+            %   nothing else: the same table as an explicit Earth Mu
+            %   (decision D-253).
+            f = @() gjToolbox.selectStep(gjToolbox.referenceTwoBody(), ...
+                [0 3600], tGjSelectStep.R0, tGjSelectStep.velocity(), ...
+                1e-2, Orders = 8, Steps = [120 60]);
+            assumed = tc.verifyWarning(f, 'gjToolbox:selectStep:assumedMu');
+            stated = gjToolbox.selectStep(gjToolbox.referenceTwoBody(), ...
+                [0 3600], tGjSelectStep.R0, tGjSelectStep.velocity(), ...
+                1e-2, Orders = 8, Steps = [120 60], Mu = tGjSelectStep.Mu);
+            tc.verifyEqual(assumed(:, 1:4), stated(:, 1:4));
         end
     end
 

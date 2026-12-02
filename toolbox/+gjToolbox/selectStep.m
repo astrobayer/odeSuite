@@ -25,7 +25,7 @@ function rec = selectStep(dyn, tspan, r0, v0, targetAccuracy, opt)
 %
 %   SYNTAX
 %     rec = gjToolbox.selectStep(dyn, tspan, r0, v0, targetAccuracy)
-%     rec = gjToolbox.selectStep(..., Orders = 4:2:14, Probe = 0.02)
+%     rec = gjToolbox.selectStep(..., Mu = mu, Orders = 4:2:14, Probe = 0.02)
 %
 %   INPUTS
 %     dyn             gjToolbox.Dynamics | function_handle  The model.
@@ -42,7 +42,10 @@ function rec = selectStep(dyn, tspan, r0, v0, targetAccuracy, opt)
 %     Probe           double [1 x 1]  Fraction of the arc to integrate.
 %                                     Default 0.02, at least one period.
 %     Mu              double [1 x 1]  For the period estimate, m^3/s^2.
-%                                     Default 3.986004418e14.
+%                                     Defaults to EMPTY, not to Earth:
+%                                     omitting it uses 3.986004418e14 and
+%                                     WARNS, as gjToolbox.invariants does
+%                                     (decisions D-70, D-253).
 %
 %   OUTPUTS
 %     rec  table [R x 7]  Sorted by cost. Variables:
@@ -66,6 +69,13 @@ function rec = selectStep(dyn, tspan, r0, v0, targetAccuracy, opt)
 %                                  it missed, because "no answer" without a
 %                                  number is not actionable.
 %
+%   WARNINGS
+%     gjToolbox:selectStep:assumedMu  MU was omitted and Earth's value was
+%                                  used for the period estimate. The
+%                                  dynamics cannot report its central body,
+%                                  so this states the assumption rather than
+%                                  making it silently (decision D-253).
+%
 %   ALGORITHM
 %     1 Probe. Integrate the first Probe fraction of the arc (at least one
 %       period where a period can be inferred) at every candidate pair, and
@@ -81,13 +91,11 @@ function rec = selectStep(dyn, tspan, r0, v0, targetAccuracy, opt)
 %       never reaches the flag - the startup refuses it and iProbe skips
 %       it - so the two mechanisms are complementary, not redundant.
 %
-%     THE PROBE COST IS REPORTED, AND IT IS NOT SMALL. This help claimed it
-%     was "under two per cent of the cheapest candidate's predicted cost".
-%     MEASURED on the documented example - one day, default Orders and
-%     Steps, 32 candidates - the probe spends 18681 force evaluations
-%     against the cheapest candidate's predicted 675 for the WHOLE arc, and
-%     2525 for the recommended one. The claim was wrong by three orders of
-%     magnitude and is corrected here rather than restated.
+%     THE PROBE COST IS REPORTED, AND IT IS NOT SMALL. Measured on the
+%     documented example - one day, default Orders and Steps, 32 candidates -
+%     the probe spends 18681 force evaluations against the cheapest
+%     candidate's predicted 675 for the WHOLE arc, and 2525 for the
+%     recommended one.
 %
 %     The reason is structural: the probe integrates Probe of the arc at
 %     EVERY candidate pair, so its cost grows as
@@ -98,8 +106,9 @@ function rec = selectStep(dyn, tspan, r0, v0, targetAccuracy, opt)
 %     when the arc is barely longer than the probe itself.
 %
 %   EXAMPLE
-%     rec = gjToolbox.selectStep(gjToolbox.referenceTwoBody(), ...
-%         [0 86400], [6878e3; 0; 0], [0; 7613; 0], 1e-3);
+%     mu = 3.986004418e14;
+%     rec = gjToolbox.selectStep(gjToolbox.referenceTwoBody(mu), ...
+%         [0 86400], [6878e3; 0; 0], [0; 7613; 0], 1e-3, Mu = mu);
 %     disp(rec(rec.Recommended, :))
 %
 %   REFERENCES
@@ -121,7 +130,7 @@ arguments
     opt.Orders (1, :) double = 6:2:12
     opt.Steps (1, :) double = []
     opt.Probe (1, 1) double = 0.02
-    opt.Mu (1, 1) double = 3.986004418e14
+    opt.Mu double {mustBeScalarOrEmpty} = []
 end
 
 if ~(isfinite(targetAccuracy) && targetAccuracy > 0)
@@ -135,8 +144,16 @@ if ~(opt.Probe > 0 && opt.Probe <= 1)
         gjToolbox.valueSummary(opt.Probe));
 end
 
+mu = opt.Mu;
+if isempty(mu)
+    mu = 3.986004418e14;
+    warning('gjToolbox:selectStep:assumedMu', ...
+        ['MU was not given, so Earth''s 3.986004418e14 m^3/s^2 was ' ...
+         'assumed for the period estimate. The dynamics cannot report its ' ...
+         'central body; pass Mu = ... to state it (decision D-253).']);
+end
 arcLength = abs(tspan(2) - tspan(1));
-period = iPeriod(r0, v0, opt.Mu);
+period = iPeriod(r0, v0, mu);
 probeLength = max(opt.Probe * arcLength, min(period, arcLength));
 
 steps = opt.Steps;

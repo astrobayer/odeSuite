@@ -15,7 +15,7 @@ function [grid, context] = corePlanGrid(tspan, opts, stateSize)
 %   knows.
 %
 %   SYNTAX
-%     [grid, context] = gjToolbox.corePlanGrid(tspan, opts, stateSize)
+%     [grid, context] = gjToolbox.internal.corePlanGrid(tspan, opts, stateSize)
 %
 %   INPUTS
 %     tspan      double [1 x 2]  Offsets in seconds from the epoch.
@@ -49,13 +49,14 @@ function [grid, context] = corePlanGrid(tspan, opts, stateSize)
 %
 %   EXAMPLE
 %     opts = gjToolbox.Options(Order = 8, Step = 60);
-%     [g, ctx] = gjToolbox.corePlanGrid([0 86400], opts, 3);
+%     [g, ctx] = gjToolbox.internal.corePlanGrid([0 86400], opts, 3);
 %     ctx.StencilSpan
 %
 %   REFERENCES
 %     (none) This function implements no published algorithm.
 %
-%   See also GJTOOLBOX.COREPLAN, GJTOOLBOX.COREPLANLAYOUT, GJTOOLBOX.GRID.
+%   See also GJTOOLBOX.PLAN.CONTEXT, GJTOOLBOX.INTERNAL.COREPLAN,
+%   GJTOOLBOX.INTERNAL.COREPLANLAYOUT, GJTOOLBOX.GRID.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.

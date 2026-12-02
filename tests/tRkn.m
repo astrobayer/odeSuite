@@ -491,7 +491,7 @@ classdef tRkn < matlab.unittest.TestCase
         end
 
         function tTheBudgetIsRefusedBeforeItIsSpent(tc)
-            % [CONTRACT] D-200: gjToolbox.corePlanLayout compares its own
+            % [CONTRACT] D-200: gjToolbox.internal.corePlanLayout compares its own
             % prediction against MaxForceEvals, and that prediction is the
             % SUMMED kernel's two evaluations per step - eight times short of
             % this method's 17. The refusal must therefore come from the

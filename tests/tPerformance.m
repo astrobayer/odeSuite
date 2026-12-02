@@ -124,7 +124,7 @@ classdef tPerformance < matlab.unittest.TestCase
                 C = gjToolbox.coeffTables(order);
                 for h = [240 120]
                     g = gjToolbox.Grid.fromSeconds(h, C.M - 1 + 6);
-                    [~, rep] = gjToolbox.coreStartup(dyn, g, s.R0, s.V0, C);
+                    [~, rep] = gjToolbox.internal.coreStartup(dyn, g, s.R0, s.V0, C);
                     want = (5 * C.M - 4) + rep.Iterations * C.M;
                     tc.verifyEqual(rep.ForceEvals, want, sprintf( ...
                         ['order %d, h %d: %d evaluations for %d ' ...
@@ -199,7 +199,7 @@ classdef tPerformance < matlab.unittest.TestCase
             span = [0 2592000];
             got = struct();
             for sel = ["all", "final"]
-                plan = gjToolbox.corePlan(dyn, span, gjToolbox.Options( ...
+                plan = gjToolbox.internal.corePlan(dyn, span, gjToolbox.Options( ...
                     Order = 8, Step = 5, OutputSelection = sel));
                 got.(sel) = plan.MemoryEstimate;
                 stored = 1;

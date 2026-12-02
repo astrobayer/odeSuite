@@ -590,7 +590,7 @@ classdef tIrkGauss < matlab.unittest.TestCase
             % [CONTRACT] R3 and R4 together. There is no embedded error
             % estimate for Gauss-Legendre collocation - no lower-order
             % formula shares its stages, which is why RADAU5 is built on
-            % Radau IIA - and gjToolbox.coreSmoothness reads a multistep
+            % Radau IIA - and gjToolbox.internal.coreSmoothness reads a multistep
             % acceleration WINDOW that does not exist here. NaN says not
             % measured; zero would be a claim, and a plausible number where
             % an error belonged is the worst outcome of all.

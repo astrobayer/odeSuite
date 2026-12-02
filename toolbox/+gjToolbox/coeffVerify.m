@@ -88,7 +88,7 @@ function report = coeffVerify(order, opt)
 %     4 PREDICTOR AND CORRECTOR, ONE STEP. On every monomial of degree
 %       0..order the predicted and corrected values must BOTH be exact,
 %       which ties bPredictStep, aPredict, bCorrect and aCorrect and the two
-%       recursions together in the arrangement gjToolbox.coreStep uses. This
+%       recursions together in the arrangement gjToolbox.internal.coreStep uses. This
 %       is the row that would fail if the stepping formulas and the tables
 %       ever disagreed about where the a_(n+1)/2 in s_(n+1) lives.
 %
@@ -118,7 +118,7 @@ function report = coeffVerify(order, opt)
 %       Adams-Moulton oracle: an exact identity at every order, in place of
 %       an approximate measurement at some of them.
 %
-%     6 THE MILNE DEVICE, in the form gjToolbox.coreLte uses it:
+%     6 THE MILNE DEVICE, in the form gjToolbox.internal.coreLte uses it:
 %         lte = vCorrect / (rPredict - rCorrect) * (r_corr - r_pred)
 %       must reproduce r_corr - r_exact. On a degree-(order+1) acceleration
 %       the identity is EXACT, so the residual is roundoff and the check has
@@ -453,7 +453,7 @@ end
 % =========================================================================
 function r = iOneStep(r, C)
 %IONESTEP Predictor and corrector on a polynomial: both must be exact.
-%   Arranged exactly as gjToolbox.coreStep arranges them, so a disagreement
+%   Arranged exactly as gjToolbox.internal.coreStep arranges them, so a disagreement
 %   between the tables and the stepping formulas shows up here rather than as
 %   a plausible trajectory later.
 %
@@ -567,7 +567,7 @@ worst = iWorse(worst, abs(st.vCorr - st.vExact), ...
     iRoundoff(C.M, st.magCorrV + abs(st.vExact)));
 r = iAdd(r, "error constants, one-step defects", worst.res, worst.tol);
 
-% THE MILNE DEVICE, in the form gjToolbox.coreLte will use it. On this
+% THE MILNE DEVICE, in the form gjToolbox.internal.coreLte will use it. On this
 % problem the identity is exact, so the residual is roundoff and nothing
 % else - a factor-of-two criterion here would be a criterion that could not
 % fail.

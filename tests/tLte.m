@@ -39,7 +39,7 @@ classdef tLte < matlab.unittest.TestCase
 %   EXAMPLE
 %     runtests('tLte', 'Tag', 'precision')
 %
-%   See also GJTOOLBOX.CORELTE, GJTOOLBOX.CORESMOOTHNESS,
+%   See also GJTOOLBOX.INTERNAL.CORELTE, GJTOOLBOX.INTERNAL.CORESMOOTHNESS,
 %   GJTOOLBOX.COEFFVERIFY.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
@@ -77,7 +77,7 @@ classdef tLte < matlab.unittest.TestCase
                     [rPred, rCorr, vPred, vCorr, truth] = ...
                         tLte.oneTruthSeededStep(order, h);
                     C = gjToolbox.coeffTables(order);
-                    est = gjToolbox.coreLte(rPred, rCorr, vPred, vCorr, ...
+                    est = gjToolbox.internal.coreLte(rPred, rCorr, vPred, vCorr, ...
                         C, h);
                     trueErr = norm(rCorr - truth);
                     ratio = norm(est.position) / trueErr;
@@ -110,7 +110,7 @@ classdef tLte < matlab.unittest.TestCase
                     [rPred, rCorr, vPred, vCorr] = ...
                         tLte.oneTruthSeededStep(order, hs(k));
                     C = gjToolbox.coeffTables(order);
-                    est = gjToolbox.coreLte(rPred, rCorr, vPred, vCorr, ...
+                    est = gjToolbox.internal.coreLte(rPred, rCorr, vPred, vCorr, ...
                         C, hs(k));
                     mags(k) = norm(est.position);
                 end
@@ -145,7 +145,7 @@ classdef tLte < matlab.unittest.TestCase
         function tSizeMismatchIsRefused(tc)
             % [CONTRACT] Four arrays, one shape.
             C = gjToolbox.coeffTables(8);
-            tc.verifyError(@() gjToolbox.coreLte(zeros(3, 1), ...
+            tc.verifyError(@() gjToolbox.internal.coreLte(zeros(3, 1), ...
                 zeros(3, 2), zeros(3, 1), zeros(3, 1), C, 60), ...
                 'gjToolbox:lte:size');
         end
@@ -156,7 +156,7 @@ classdef tLte < matlab.unittest.TestCase
             dyn = dyn.prepare(struct());
             before = dyn.Budget.total;
             C = gjToolbox.coeffTables(8);
-            gjToolbox.coreLte(ones(3, 1), 1.001 * ones(3, 1), ...
+            gjToolbox.internal.coreLte(ones(3, 1), 1.001 * ones(3, 1), ...
                 ones(3, 1), ones(3, 1), C, 60);
             tc.verifyEqual(dyn.Budget.total, before);
         end
@@ -175,7 +175,7 @@ classdef tLte < matlab.unittest.TestCase
             smooth = tLte.smoothWindow(C);
             history = [];
             for k = 1:20
-                flag = gjToolbox.coreSmoothness(smooth + 1e-3 * k, C, ...
+                flag = gjToolbox.internal.coreSmoothness(smooth + 1e-3 * k, C, ...
                     history);
                 history = flag.History;
             end
@@ -184,7 +184,7 @@ classdef tLte < matlab.unittest.TestCase
 
             jumped = smooth;
             jumped(:, end) = jumped(:, end) + 1;
-            flag = gjToolbox.coreSmoothness(jumped, C, history);
+            flag = gjToolbox.internal.coreSmoothness(jumped, C, history);
             tc.verifyTrue(flag.SuspectDiscontinuity, ...
                 'the monitor missed a step discontinuity');
             tc.verifyGreaterThan(flag.Ratio, 10);
@@ -202,7 +202,7 @@ classdef tLte < matlab.unittest.TestCase
             u = 0:99;
             A = [sin(0.5 * u); cos(0.5 * u); zeros(1, 100)];
             A(1, 60:end) = A(1, 60:end) + 1;
-            flag = gjToolbox.coreSmoothness(A, C);
+            flag = gjToolbox.internal.coreSmoothness(A, C);
             windows = 1:(100 - M + 1);
             holds = windows <= 59 & windows + M - 1 >= 60;
             % THE FIRST WINDOW THE STEP ENTERS IS FLAGGED, and nothing outside
@@ -214,7 +214,7 @@ classdef tLte < matlab.unittest.TestCase
             tc.verifyFalse(any(flag.SuspectDiscontinuity & ~holds), ...
                 'a window without the step was flagged');
             for w = windows
-                one = gjToolbox.coreSmoothness(A(:, w:w + M - 1), C);
+                one = gjToolbox.internal.coreSmoothness(A(:, w:w + M - 1), C);
                 tc.verifyEqual(flag.Difference(w), one.Difference, ...
                     'AbsTol', 0, sprintf('window %d', w));
             end
@@ -225,7 +225,7 @@ classdef tLte < matlab.unittest.TestCase
         function tSmoothnessReportsWithoutHistory(tc)
             % [UNIT] One sample cannot be anomalous, and it says so.
             C = gjToolbox.coeffTables(8);
-            flag = gjToolbox.coreSmoothness(tLte.smoothWindow(C), C);
+            flag = gjToolbox.internal.coreSmoothness(tLte.smoothWindow(C), C);
             tc.verifyFalse(flag.SuspectDiscontinuity);
             tc.verifyTrue(isnan(flag.Ratio));
             tc.verifyNumElements(flag.History, 1);
@@ -234,7 +234,7 @@ classdef tLte < matlab.unittest.TestCase
         function tSmoothnessRefusesAWrongWindow(tc)
             % [CONTRACT] The window must match the stencil.
             C = gjToolbox.coeffTables(8);
-            tc.verifyError(@() gjToolbox.coreSmoothness(zeros(3, 4), C), ...
+            tc.verifyError(@() gjToolbox.internal.coreSmoothness(zeros(3, 4), C), ...
                 'gjToolbox:smoothness:size');
         end
     end

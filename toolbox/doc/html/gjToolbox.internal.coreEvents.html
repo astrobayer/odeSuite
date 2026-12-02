@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"/>
-<title>gjToolbox.coreEvents</title>
+<title>gjToolbox.internal.coreEvents</title>
 <link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
 </head>
 <body>
 <div class="content">
 <p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
-<h1>gjToolbox.coreEvents</h1>
+<h1>gjToolbox.internal.coreEvents</h1>
 <p class="lead">Locate events on the integrator's OWN interpolant.</p>
 <pre>COREEVENTS Locate events on the integrator's OWN interpolant.
   MATLAB's ODE event convention, refined on the native polynomial so that
@@ -42,9 +42,9 @@
     is examined once - never by both of its steps, and never by neither.
 </pre>
 <h2>SYNTAX</h2>
-<pre>    [te, ye, ie, stop] = gjToolbox.coreEvents(eventFcn, state, C, grid)
-    [te, ye, ie, stop, evals] = gjToolbox.coreEvents(..., Tol = 4*eps)
-    [te, ye, ie, stop, evals, scan] = gjToolbox.coreEvents(eventFcn, ...
+<pre>    [te, ye, ie, stop] = gjToolbox.internal.coreEvents(eventFcn, state, C, grid)
+    [te, ye, ie, stop, evals] = gjToolbox.internal.coreEvents(..., Tol = 4*eps)
+    [te, ye, ie, stop, evals, scan] = gjToolbox.internal.coreEvents(eventFcn, ...
         state, C, grid, Span = span, Scan = scan)
 </pre>
 <h2>INPUTS</h2>
@@ -74,9 +74,9 @@
                 .A      double [n x m x K]  the acceleration at each node;
                                             read only for nodes after
                                             state.Node
-                The out struct of gjToolbox.coreStep and
-                gjToolbox.coreStepNative is such a struct, and so is the
-                Stencil of gjToolbox.coreStartup's report.
+                The out struct of gjToolbox.internal.coreStep and
+                gjToolbox.internal.coreStepNative is such a struct, and so is the
+                Stencil of gjToolbox.internal.coreStartup's report.
     Scan      struct [1 x 1]   The SCAN output of the previous call, or []
                                for the first: then SPAN's first node only
                                starts the sequence and no step closes on
@@ -131,13 +131,13 @@
 </pre>
 <h2>EXAMPLE</h2>
 <pre>    apogee = @(t, r, v) deal(dot(r, v), 0, -1);
-    [te, ye, ie] = gjToolbox.coreEvents(apogee, state, C, grid);
+    [te, ye, ie] = gjToolbox.internal.coreEvents(apogee, state, C, grid);
 
     % Every step of a span, the sequence carried from call to call:
-    [s1, out] = gjToolbox.coreStep(dyn, grid, s0, C, LastNode = 100);
-    [te, ye, ie, stop, ~, scan] = gjToolbox.coreEvents(apogee, s0, C, ...
+    [s1, out] = gjToolbox.internal.coreStep(dyn, grid, s0, C, LastNode = 100);
+    [te, ye, ie, stop, ~, scan] = gjToolbox.internal.coreEvents(apogee, s0, C, ...
         grid, Span = struct('Nodes', s0.Node, 'R', s0.R, 'V', s0.V));
-    [te, ye, ie, stop, ~, scan] = gjToolbox.coreEvents(apogee, s0, C, ...
+    [te, ye, ie, stop, ~, scan] = gjToolbox.internal.coreEvents(apogee, s0, C, ...
         grid, Span = out, Scan = scan);
 </pre>
 <h2>LIMITATIONS</h2>
@@ -151,9 +151,9 @@
     Shampine, L. F., Gladwell, I. and Thompson, S. (2003). Solving ODEs
     with MATLAB, section 4.4, for the event convention.
 
-  See also GJTOOLBOX.COREINTERPOLANT, GJTOOLBOX.CORESTEP,
+  See also GJTOOLBOX.INTERNAL.COREINTERPOLANT, GJTOOLBOX.INTERNAL.CORESTEP,
   GJTOOLBOX.PROPAGATE.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.8.0 (2026-12-02)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.9.0 (2026-12-02)</p>
 </div>
 </body>
 </html>

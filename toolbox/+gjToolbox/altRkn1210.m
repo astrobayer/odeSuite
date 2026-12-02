@@ -111,7 +111,7 @@ function sol = altRkn1210(dyn, tspan, r0, v0, opt)
 %     gjToolbox:altRkn1210:budget        The next step's 17 evaluations would
 %                                        pass opts.MaxForceEvals. Raised
 %                                        BEFORE they are spent.
-%     Every identifier gjToolbox.corePlan, gjToolbox.coeffTables and
+%     Every identifier gjToolbox.internal.corePlan, gjToolbox.coeffTables and
 %     gjToolbox.modelVariational document is reachable through this function
 %     and is not restated here.
 %
@@ -224,7 +224,7 @@ opts = iOptions(opt);
 dyn = iDynamicsFrom(dyn);
 iRefuseOptions(opts);
 
-[plan, dyn] = gjToolbox.corePlan(dyn, tspan, opts);
+[plan, dyn] = gjToolbox.internal.corePlan(dyn, tspan, opts);
 closer = onCleanup(@() dyn.release());                            %#ok<NASGU>
 iRefusePlan(plan, dyn);
 
@@ -576,7 +576,7 @@ end
 % =========================================================================
 function iBudget(dyn, startEvals, stages, opts)
 %IBUDGET The cap, checked BEFORE the step is spent (decision D-200).
-%   gjToolbox.corePlanLayout compares its own prediction against
+%   gjToolbox.internal.corePlanLayout compares its own prediction against
 %   MaxForceEvals, and that prediction is the SUMMED kernel's two
 %   evaluations per step - eight times short of this method's 17. A stage
 %   count known in advance is what lets this one be a pre-check rather than
@@ -603,7 +603,7 @@ if ~opts.SmoothnessMonitor || numel(history.Nodes) < C.M
     return
 end
 n = size(history.A, 1);
-flag = gjToolbox.coreSmoothness(reshape(history.A(:, 1, :), n, []), C);
+flag = gjToolbox.internal.coreSmoothness(reshape(history.A(:, 1, :), n, []), C);
 suspect = flag.SuspectDiscontinuity;
 onset = suspect & ~[false, suspect(1:end - 1)];
 times = reshape(history.T, 1, []);

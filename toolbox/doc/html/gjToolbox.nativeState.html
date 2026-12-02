@@ -19,7 +19,7 @@
 
   WHAT DIFFERS, AND WHY EACH ONE IS THE WAY IT IS.
 
-  THE SLOT. gjToolbox.coreStep holds Slot as the 1-based COLUMN OF THE
+  THE SLOT. gjToolbox.internal.coreStep holds Slot as the 1-based COLUMN OF THE
   NEWEST acceleration and reads it as Aw(:, Slot). csrc/gj_step.c holds
   slot as the 0-based index of the OLDEST and reaches the newest through
   (slot + M - 1) mod M, because its corrector writes into the oldest slot
@@ -51,7 +51,7 @@
   this sentence. A t0 taken from the epoch would have agreed perfectly
   against every test model here - all of them ignore t - and failed on the
   first time-dependent force. The origin is read from state.Origin, which
-  gjToolbox.coreStartup sets; a state without one is on an axis starting
+  gjToolbox.internal.coreStartup sets; a state without one is on an axis starting
   at zero (D-159).
 </pre>
 <h2>SYNTAX</h2>
@@ -60,8 +60,8 @@
 </pre>
 <h2>INPUTS</h2>
 <pre>    action  string [1 x 1]  "pack" or "unpack".
-    state   struct [1 x 1]  A kernel state from gjToolbox.coreStartup or
-                            gjToolbox.coreStep. Fields read: n, m, M, h,
+    state   struct [1 x 1]  A kernel state from gjToolbox.internal.coreStartup or
+                            gjToolbox.internal.coreStep. Fields read: n, m, M, h,
                             Node, Slot, R, V, Aw, sHalf, S, and Origin
                             when present (0 otherwise). For "unpack"
                             it is the state that was packed, supplying the
@@ -78,7 +78,7 @@
                          SComp, Aw, every one a double scalar or a flat
                          double vector. For "unpack", STATE advanced to
                          what the native kernel reached, in the layout
-                         gjToolbox.coreStep would have produced.
+                         gjToolbox.internal.coreStep would have produced.
 </pre>
 <h2>ERRORS</h2>
 <pre>    gjToolbox:nativeState:action  ACTION is neither "pack" nor "unpack".
@@ -100,7 +100,7 @@
     g = gjToolbox.Grid.fromSeconds(60, 120);
     dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
     dyn = dyn.prepare(struct());
-    s0 = gjToolbox.coreStartup(dyn, g, [6878e3; 0; 0], [0; 7613; 0], C);
+    s0 = gjToolbox.internal.coreStartup(dyn, g, [6878e3; 0; 0], [0; 7613; 0], C);
     flat = gjToolbox.nativeState("pack", s0);
     fprintf('MATLAB slot %d is native slot %d\n', s0.Slot, flat.slot);
 </pre>
@@ -109,11 +109,11 @@
     agree from it. That is the comparison instrument in tNative.
 </pre>
 <h2>REFERENCES</h2>
-<pre>    (none) The layouts it joins are gjToolbox.coreStep and csrc/gj_step.h.
+<pre>    (none) The layouts it joins are gjToolbox.internal.coreStep and csrc/gj_step.h.
 
-  See also GJTOOLBOX.NATIVESTEPPER, GJTOOLBOX.CORESTEP,
-  GJTOOLBOX.CORESTARTUP, GJTOOLBOX.COMPENSATED.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.8.0 (2026-12-02)</p>
+  See also GJTOOLBOX.NATIVESTEPPER, GJTOOLBOX.INTERNAL.CORESTEP,
+  GJTOOLBOX.INTERNAL.CORESTARTUP, GJTOOLBOX.COMPENSATED.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.9.0 (2026-12-02)</p>
 </div>
 </body>
 </html>

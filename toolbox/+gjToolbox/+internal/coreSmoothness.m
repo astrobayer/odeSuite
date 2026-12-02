@@ -50,10 +50,10 @@ function flag = coreSmoothness(Awin, C, history, opt)
 %   window, so noise compared with noise is never a discontinuity.
 %
 %   SYNTAX
-%     flag = gjToolbox.coreSmoothness(Awin, C)
-%     flag = gjToolbox.coreSmoothness(Awin, C, history)
-%     flag = gjToolbox.coreSmoothness(Awin, C, history, Threshold = 10)
-%     flag = gjToolbox.coreSmoothness(Aseq, C, history, Window = 8, ...
+%     flag = gjToolbox.internal.coreSmoothness(Awin, C)
+%     flag = gjToolbox.internal.coreSmoothness(Awin, C, history)
+%     flag = gjToolbox.internal.coreSmoothness(Awin, C, history, Threshold = 10)
+%     flag = gjToolbox.internal.coreSmoothness(Aseq, C, history, Window = 8, ...
 %         JumpRatio = 5)
 %
 %   INPUTS
@@ -102,7 +102,7 @@ function flag = coreSmoothness(Awin, C, history, opt)
 %     the bit.
 %
 %   EXAMPLE
-%     flag = gjToolbox.coreSmoothness(Awin, C, flag.History);
+%     flag = gjToolbox.internal.coreSmoothness(Awin, C, flag.History);
 %     if flag.SuspectDiscontinuity
 %         warning('a discontinuity was not declared at t = %g', t);
 %     end
@@ -112,7 +112,7 @@ function flag = coreSmoothness(Awin, C, history, opt)
 %     Differential Equations I, 2nd ed., III.7, on discontinuities in
 %     multistep methods.
 %
-%   See also GJTOOLBOX.CORELTE, GJTOOLBOX.CORERESEED.
+%   See also GJTOOLBOX.INTERNAL.CORELTE, GJTOOLBOX.INTERNAL.CORERESEED.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.

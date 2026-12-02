@@ -79,7 +79,7 @@ def is_typeless(text):
 
 def audit():
     total, missing = 0, []
-    for f in sorted(SRC.glob("*.m")):
+    for f in sorted(SRC.rglob("*.m")):  # +internal too (D-257)
         section = None
         for line in f.read_text(encoding="utf-8",
                                 errors="replace").split("\n"):

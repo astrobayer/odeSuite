@@ -44,7 +44,7 @@ classdef tStep < matlab.unittest.TestCase
 %   EXAMPLE
 %     runtests('tStep', 'Tag', 'precision')
 %
-%   See also GJTOOLBOX.CORESTEP, GJTOOLBOX.CORESTARTUP.
+%   See also GJTOOLBOX.INTERNAL.CORESTEP, GJTOOLBOX.INTERNAL.CORESTARTUP.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.
@@ -257,16 +257,16 @@ classdef tStep < matlab.unittest.TestCase
             % [CONTRACT] A backward arc is a NEGATIVE STEP, not a
             %   decreasing node index.
             [dyn, g, C, state] = tStep.setup(8, 60, 100);
-            tc.verifyError(@() gjToolbox.coreStep(dyn, g, state, C, ...
+            tc.verifyError(@() gjToolbox.internal.coreStep(dyn, g, state, C, ...
                 LastNode = state.Node - 1), 'gjToolbox:step:node');
         end
 
         function tBadCorrectorRequestIsRefused(tc)
             % [CONTRACT] A positive integer or "auto", and nothing else.
             [dyn, g, C, state] = tStep.setup(8, 60, 100);
-            tc.verifyError(@() gjToolbox.coreStep(dyn, g, state, C, ...
+            tc.verifyError(@() gjToolbox.internal.coreStep(dyn, g, state, C, ...
                 CorrectorIters = 0), 'gjToolbox:step:corrector');
-            tc.verifyError(@() gjToolbox.coreStep(dyn, g, state, C, ...
+            tc.verifyError(@() gjToolbox.internal.coreStep(dyn, g, state, C, ...
                 CorrectorIters = "maybe"), 'gjToolbox:step:corrector');
         end
 
@@ -278,7 +278,7 @@ classdef tStep < matlab.unittest.TestCase
             %   not a convenience.
             [dyn, g, C, state] = tStep.setup(8, 60, 100);
             counter = callCounter();
-            [~, out] = gjToolbox.coreStep(dyn, g, state, C, ...
+            [~, out] = gjToolbox.internal.coreStep(dyn, g, state, C, ...
                 OutputFcn = @(t, R, V, A) counter.tick());
             tc.verifyTrue(out.Stopped);
             tc.verifyEqual(out.Steps, 5);
@@ -459,12 +459,12 @@ classdef tStep < matlab.unittest.TestCase
             r0 = [6.878e6; zeros(n - 1, 1)];
             v0 = zeros(n, 1);
             v0(2) = sqrt(tStep.Mu / 6.878e6);
-            state0 = gjToolbox.coreStartup(dyn, g, r0, v0, C);
+            state0 = gjToolbox.internal.coreStartup(dyn, g, r0, v0, C);
             times = zeros(1, repeats);
             for k = 1:repeats
                 state = state0;
                 t0 = tic;
-                gjToolbox.coreStep(dyn, g, state, C, ...
+                gjToolbox.internal.coreStep(dyn, g, state, C, ...
                     LastNode = state.Node + steps, Collect = false, ...
                     EstimateError = false);
                 times(k) = toc(t0);
@@ -507,7 +507,7 @@ classdef tStep < matlab.unittest.TestCase
             dyn = dyn.prepare(struct());
             g = gjToolbox.Grid.fromSeconds(h, N);
             C = gjToolbox.coeffTables(order);
-            state = gjToolbox.coreStartup(dyn, g, tStep.R0, ...
+            state = gjToolbox.internal.coreStartup(dyn, g, tStep.R0, ...
                 tStep.velocity(), C);
         end
 
@@ -517,7 +517,7 @@ classdef tStep < matlab.unittest.TestCase
                 iters = 1;
             end
             [dyn, g, C, state] = tStep.setup(order, h, N);
-            [state, out] = gjToolbox.coreStep(dyn, g, state, C, ...
+            [state, out] = gjToolbox.internal.coreStep(dyn, g, state, C, ...
                 CorrectorIters = iters);
             r = state.R;
             v = state.V;
@@ -529,8 +529,8 @@ classdef tStep < matlab.unittest.TestCase
             dyn = dyn.prepare(struct());
             g = gjToolbox.Grid.fromSeconds(h, N);
             C = gjToolbox.coeffTables(order);
-            state = gjToolbox.coreStartup(dyn, g, r0, v0, C);
-            state = gjToolbox.coreStep(dyn, g, state, C);
+            state = gjToolbox.internal.coreStartup(dyn, g, r0, v0, C);
+            state = gjToolbox.internal.coreStep(dyn, g, state, C);
             r = state.R;
         end
 
@@ -545,7 +545,7 @@ classdef tStep < matlab.unittest.TestCase
             %   394. A control that does most of what it is controlling
             %   for measures almost nothing.
             [dyn, g, C, state] = tStep.setup(order, h, N);
-            state = gjToolbox.coreStep(dyn, g, state, C, ...
+            state = gjToolbox.internal.coreStep(dyn, g, state, C, ...
                 Collect = false, Compensated = false);
             r = state.R;
         end
@@ -596,8 +596,8 @@ classdef tStep < matlab.unittest.TestCase
             dyn = dyn.prepare(struct());
             g = gjToolbox.Grid.fromSeconds(h, N);
             C = gjToolbox.coeffTables(order);
-            state = gjToolbox.coreStartup(dyn, g, r0, v0, C);
-            state = gjToolbox.coreStep(dyn, g, state, C, Collect = false);
+            state = gjToolbox.internal.coreStartup(dyn, g, r0, v0, C);
+            state = gjToolbox.internal.coreStep(dyn, g, state, C, Collect = false);
             r = state.R;
         end
     end

@@ -8,7 +8,7 @@ function out = nativeState(action, state, flat)
 %
 %   WHAT DIFFERS, AND WHY EACH ONE IS THE WAY IT IS.
 %
-%   THE SLOT. gjToolbox.coreStep holds Slot as the 1-based COLUMN OF THE
+%   THE SLOT. gjToolbox.internal.coreStep holds Slot as the 1-based COLUMN OF THE
 %   NEWEST acceleration and reads it as Aw(:, Slot). csrc/gj_step.c holds
 %   slot as the 0-based index of the OLDEST and reaches the newest through
 %   (slot + M - 1) mod M, because its corrector writes into the oldest slot
@@ -40,7 +40,7 @@ function out = nativeState(action, state, flat)
 %   this sentence. A t0 taken from the epoch would have agreed perfectly
 %   against every test model here - all of them ignore t - and failed on the
 %   first time-dependent force. The origin is read from state.Origin, which
-%   gjToolbox.coreStartup sets; a state without one is on an axis starting
+%   gjToolbox.internal.coreStartup sets; a state without one is on an axis starting
 %   at zero (D-159).
 %
 %   SYNTAX
@@ -49,8 +49,8 @@ function out = nativeState(action, state, flat)
 %
 %   INPUTS
 %     action  string [1 x 1]  "pack" or "unpack".
-%     state   struct [1 x 1]  A kernel state from gjToolbox.coreStartup or
-%                             gjToolbox.coreStep. Fields read: n, m, M, h,
+%     state   struct [1 x 1]  A kernel state from gjToolbox.internal.coreStartup or
+%                             gjToolbox.internal.coreStep. Fields read: n, m, M, h,
 %                             Node, Slot, R, V, Aw, sHalf, S, and Origin
 %                             when present (0 otherwise). For "unpack"
 %                             it is the state that was packed, supplying the
@@ -67,7 +67,7 @@ function out = nativeState(action, state, flat)
 %                          SComp, Aw, every one a double scalar or a flat
 %                          double vector. For "unpack", STATE advanced to
 %                          what the native kernel reached, in the layout
-%                          gjToolbox.coreStep would have produced.
+%                          gjToolbox.internal.coreStep would have produced.
 %
 %   ERRORS
 %     gjToolbox:nativeState:action  ACTION is neither "pack" nor "unpack".
@@ -89,7 +89,7 @@ function out = nativeState(action, state, flat)
 %     g = gjToolbox.Grid.fromSeconds(60, 120);
 %     dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
 %     dyn = dyn.prepare(struct());
-%     s0 = gjToolbox.coreStartup(dyn, g, [6878e3; 0; 0], [0; 7613; 0], C);
+%     s0 = gjToolbox.internal.coreStartup(dyn, g, [6878e3; 0; 0], [0; 7613; 0], C);
 %     flat = gjToolbox.nativeState("pack", s0);
 %     fprintf('MATLAB slot %d is native slot %d\n', s0.Slot, flat.slot);
 %
@@ -98,10 +98,10 @@ function out = nativeState(action, state, flat)
 %     agree from it. That is the comparison instrument in tNative.
 %
 %   REFERENCES
-%     (none) The layouts it joins are gjToolbox.coreStep and csrc/gj_step.h.
+%     (none) The layouts it joins are gjToolbox.internal.coreStep and csrc/gj_step.h.
 %
-%   See also GJTOOLBOX.NATIVESTEPPER, GJTOOLBOX.CORESTEP,
-%   GJTOOLBOX.CORESTARTUP, GJTOOLBOX.COMPENSATED.
+%   See also GJTOOLBOX.NATIVESTEPPER, GJTOOLBOX.INTERNAL.CORESTEP,
+%   GJTOOLBOX.INTERNAL.CORESTARTUP, GJTOOLBOX.COMPENSATED.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.
@@ -130,7 +130,7 @@ if ~(isscalar(state.Slot) && state.Slot == fix(state.Slot) && ...
     error('gjToolbox:nativeState:field', ...
         ['state.Slot is %s and must be an integer in 1..M with M = %d. ' ...
          'The 1-based column of the NEWEST acceleration is what ' ...
-         'gjToolbox.coreStep keeps; 0 is the native kernel''s convention ' ...
+         'gjToolbox.internal.coreStep keeps; 0 is the native kernel''s convention ' ...
          'and does not belong on this side.'], ...
         gjToolbox.valueSummary(state.Slot), M);
 end
@@ -199,7 +199,7 @@ missing = names(~isfield(s, names));
 if ~isempty(missing)
     error('gjToolbox:nativeState:field', ...
         ['%s is missing the field(s) %s. The layout is fixed by ' ...
-         'csrc/gj_stepper_mex.c on one side and gjToolbox.coreStep on ' ...
+         'csrc/gj_stepper_mex.c on one side and gjToolbox.internal.coreStep on ' ...
          'the other, so a missing field is a version skew rather than ' ...
          'something to fill in with a default.'], what, ...
         strjoin(missing, ", "));

@@ -13284,7 +13284,7 @@ and `nativeStepper`; NonGravForces calls `nativeStepper`. Moving the kernels to
 directly about 140 times, which a `private/` folder would forbid. OWED, as its
 own round: give the two needs a documented public form (a prepare context for
 a span; whether the native stepper is available), migrate the siblings to it,
-then decide how the kernel tests reach `private/` before anything moves.
+then decide how the kernel tests reach `private/` before anything moves. **Discharged by D-257 (5a.3bo), 2026-12-02.**
 
 *Sibling migrations, in the same round, no compatibility shim:* each sibling
 gets one pull request. NonGravForces' (one test reads the final position
@@ -13304,6 +13304,78 @@ slow for a month at 5 s - so the clean rename and a stated merge order win.
 (`tATspanOfOutputTimesIsRefusedAndRedirected`); two `tIrkGauss` tests renamed,
 none removed. Full 1017 + 7 = **1024**. Released as 0.8.0 (MINOR, pre-1.0:
 public names and two signatures change).
+
+---
+
+## 5a.3bo THE KERNELS ARE gjToolbox.internal, D-257 AND D-258
+## *(2026-12-02)*
+
+*D-256 left the public/internal boundary owed: every `core*` kernel was public in
+the flat namespace, orbitintegration called `corePlanGrid` (to prepare a model
+outside a run) and `nativeStepper`, NonGravForces called `nativeStepper`, the
+README told users to call `gjToolbox.corePlan(...).summary()`, and the suite
+called eleven kernels directly about 140 times. The owner: "D256 go".*
+
+**D-257 THE ELEVEN `core*` KERNELS ARE `gjToolbox.internal.*`; WHAT A CALLER NEEDS
+FROM THEM IS PUBLIC.** `coreEvents`, `coreInterpolant`, `coreLte`, `corePlan`,
+`corePlanGrid`, `corePlanLayout`, `coreReseed`, `coreSmoothness`,
+`coreStartup`, `coreStep` and `coreStepNative` move to
+`toolbox/+gjToolbox/+internal/`, names unchanged, so every call reads
+`gjToolbox.internal.coreStep` and says at the call site that it has no
+compatibility promise.
+
+*Why not `private/`, which D-24 named as the boundary:* a `private/` folder is
+reachable only from its parent folder, and the kernels' own tests - the
+precision evidence of L1-L6, about 140 direct calls - would have had nothing to
+call. A test gateway that hands out handles to private functions would be a
+public door with a different name. `+internal` is MATLAB's own convention for
+"callable, not supported" (`matlab.internal.*`). **This amends D-24's "one flat
+level":** the namespace is flat plus this one sub-namespace. D-24's reason for
+flattening - a short name shadowing a built-in from every member - does not
+apply to a sub-namespace, whose members are reached only qualified. `private/`
+keeps what only its parent folder calls (the native MEX).
+
+*The public forms*, static methods of the public `gjToolbox.Plan`, because both
+are planning:
+- `gjToolbox.Plan.preview(dyn, tspan, opts)` - the plan `propagate` would make:
+  the model is prepared, planned against and released, never evaluated. The
+  README's "see the cost before paying it" and two examples use it.
+- `gjToolbox.Plan.context(tspan, opts, n)` - the struct `prepare()` receives,
+  exactly as a run builds it, for a model prepared outside a run.
+- `gjToolbox.nativeStepper` stays public: "is the native stepper there" is a
+  caller's question.
+
+*Checked, not maintained:* `+internal/Contents.m` is `help gjToolbox.internal`,
+and `tContents` holds it to the same two rules as the public index; a second new
+test refuses any example that calls `gjToolbox.internal`, since the examples are
+what a user copies.
+
+**D-258 THE SIBLINGS MOVE TO THE PUBLIC FORMS, AFTER THIS ONE.** orbitintegration
+replaces `gjToolbox.corePlanGrid` with `gjToolbox.Plan.context` (one example,
+three tests); its `nativeStepper` calls stay. NonGravForces calls only
+`nativeStepper` and is unchanged. MERGE ORDER: this pull request first, then
+orbitintegration's, whose CI clones odeSuite `main` - as for 0.8.0 (D-247..D-256).
+
+*Count predicted before the run:* default 997 + 4 = **1001**, **51** classes:
+`tPlan` +2 (`tPreviewIsThePlanARunMakesAndCostsNothing`,
+`tContextIsWhatARunHandsPrepare`), `tContents` +2
+(`tTheInternalIndexListsEveryKernel`,
+`tTheExamplesUseOnlyThePublicNamespace`). Full 1024 + 4 = **1028**. Released as
+0.9.0 (MINOR, pre-1.0: the kernels leave the public namespace).
+
+*Two instruments had to follow the kernels, which is itself the finding they exist
+for:* `units_audit.py` read `+gjToolbox/*.m` only and found 175 INPUTS/OUTPUTS
+entries where it demands more than 200, and `doc_sync.py`'s self-test planted its
+drift into the first source in sorted order, now `+internal/Contents.m`, a help-only
+file whose page holds nothing to compare. The audit recurses; the self-test plants
+into the first function or class. Both fire again (mirror 169 OK).
+
+*Verdicts (local, R2026a Update 4, Windows):* the first run read 1000 / 1001 - a
+CRITERION defect in the new `tPreviewIsThePlanARunMakesAndCostsNothing`, which
+propagated the a = -r mock (1 rad/s) at a 60 s step, outside the startup's
+contraction region (`gjToolbox:startup:noConvergence`); it now uses 0.1 s over 10 s.
+Then `run_gjToolbox` **1001 / 1001** GREEN and `Full` **1028 / 1028** GREEN, both as
+predicted, 51 of 51 classes, warning inventory none.
 
 ---
 
@@ -13415,6 +13487,7 @@ public names and two signatures change).
 | **0.7.1** | The MEX ceiling is printed only where it is measured, D-243 | - | ☑ **GREEN on CI 2026-11-29, run 46261435241 on `ccb0923` (MATLAB gate 990 / 990 as predicted, 51 of 51 classes, `speed` 27 points not in tier, warnings none, gate wall 162.0 s, job 3.4 min on A8, inside the 5-minute budget and the 8-minute stop; static gates, theory), merged as `6b1fe5b` (PR #98, 2026-11-29)** · local tier green 2026-11-29 · `run_gjToolbox` 990 / 990, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK, static OK, warnings none, GATE GREEN, as predicted, 147.7 s; `run_gjToolbox("Full", true)` 1017 / 1017, GREEN, as predicted, 111.5 s (R2026a Update 4, Windows); Python mirror OK, doc_sync OK · the Full table read `zero 19.62 us unbounded`, `two-body 18.78 us unbounded`, `synthetic 100 us 138.33 us 1.17x`, resolution 0.25 us drift, 1.18 us scatter · `tStep` [UNIT] +1 (`tMexCeilingIsUnboundedBelowResolution`), the speed table prints `unbounded` when `us - bare` is inside the measured resolution · closes the D-109 / D-133 item · `versionInfo` 0.7.0 -> 0.7.1, ReleaseDate 2026-11-29 · predicted 990 default, 51 classes, 1017 Full |
 | **0.7.2** | A third machine: batched interpolation bitwise by construction, frozen answers held to measured roundoff bands, D-244 | - | ☑ **GREEN on CI 2026-11-30, run 46477222212 on `e1f5765` (MATLAB gate 990 / 990 as predicted, 51 of 51 classes, `speed` 27 points not in tier, warnings none, gate wall 163.3 s, job 3.6 min on A8; static gates, theory), merged as `a0513f6` (PR #100, 2026-11-30)** · **the third machine GREEN 2026-11-30: `run_gjToolbox` 990 / 990, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK (282 files), static OK, warnings none, GATE GREEN, 68.3 s (R2026a Update 5, Windows) - the verdict this row existed for; every D-244 band held there** · local tier green 2026-11-30 · `run_gjToolbox` 990 / 990, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK, static OK, warnings none, GATE GREEN, as predicted, 183.5 s (R2026a Update 4, Windows); doc_sync OK · the third machine (Windows, R2026a Update 5) read 0.7.1 at `984 / 990` NOT GREEN, green on `A8` and locally: a different CPU, MKL kernels chosen per CPU · `coreInterpolant` contracts the window in a fixed elementwise order instead of `W * X` (tInterpolant/tManyQueriesAtOnce, 1 ulp) · `tPrecision` boundary test `<=` its budget, ulp-quantised ratios tie (exactly 3 vs 3) · `tRegression` six fixtures held to bands with both edges measured, amends D-220 · `versionInfo` 0.7.1 -> 0.7.2, ReleaseDate 2026-11-30 · predicted 990 default, 51 classes, 1017 Full |
 | **0.8.0** | The interface review: names a user can guess, D-247..D-256 | - | ☑ **GREEN on CI 2026-12-02, run 46776310706 on `3489592` (MATLAB gate 997 / 997 as predicted, 51 classes, gate wall 162.5 s, job 3.6 min on A8; static gates + mirror, theory), merged as `ca59aa9` (PR #105, 2026-12-02)** · local tier green 2026-12-02 · `run_gjToolbox` 997 / 997, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK (283 files), static OK, warnings none, GATE GREEN, as predicted, 84.0 s; `run_gjToolbox("Full", true)` 1024 / 1024, GREEN, as predicted, 74.9 s (R2026a Update 4, Windows); Python mirror 169 OK, doc_sync OK, the MATLAB generator and `make_doc_html.py` agree on 69 pages · the first run read 995 / 997: `tToolboxMetadata` x2, `info.xml` not regenerated after the version step (`gjToolboxBuild.writeInfoXml`), fixed · `Solution` RColumns / VColumns / ColumnMap / ClosedWindows; `Options` case-insensitive names, signature file, `"centered"`, no `Verbose`; `propagateBatch(..., Verbose =)`; `altIrkGauss(..., opts, Stages =)`, `altMcpi(..., opts, Degree =)`; `modelEncke` mu required, `selectStep` Mu warns when omitted; `propagate:tspan`; comments in present tense · D-256 (core kernels to `private/`) OWED · siblings: NonGravForces #167 (test-only) merged as `3b7797f`; orbitintegration #62 (its D-90, 4.0.1) CI quick tier 506 / 506 GREEN against `ca59aa9`, its full tier pending, its PDF job red on a tutorial record owed since its D-89 · `versionInfo` 0.7.2 -> 0.8.0, ReleaseDate 2026-12-02 · predicted 997 default, 51 classes, 1024 Full |
+| **0.9.0** | The kernels are `gjToolbox.internal`; `Plan.preview` and `Plan.context` public, D-257, D-258 | - | ◐ **local tier GREEN 2026-12-02, CI pending** · `run_gjToolbox` 1001 / 1001, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK, static OK, warnings none, GATE GREEN, as predicted, 82.9 s; `Full` 1028 / 1028 GREEN, as predicted, 73.0 s (R2026a Update 4, Windows); mirror 169 OK, doc_sync OK, 70 pages reproduced by `make_doc_html.py` · first run 1000 / 1001, a criterion defect in a new `tPlan` test (a 60 s step on a 1 rad/s mock), fixed · `units_audit.py` and the `doc_sync` self-test follow `+internal` · siblings: orbitintegration D-92 (`Plan.context`) after this; NonGravForces unchanged · discharges D-256 · `versionInfo` 0.8.0 -> 0.9.0 · predicted 1001 default, 51 classes, 1028 Full |
 | **0.3.0** | The gradient check probes the caller's state, D-237 | - | ☑ **GREEN on CI 2026-11-18, run 44231062245 on `e761a4f` (MATLAB gate, static gates, theory), merged as `67c3488` (PR #89)**; first CI run 969/969 but NOT GREEN on 2 x `fdGradient` from the new size test's gradient-less source, fixed · `gjToolbox.Dynamics(..., ProbeState = [r; v])` · `versionInfo` 0.2.1 -> 0.3.0, ReleaseDate 2026-11-18 · predicted 969 default, 996 `Full`, 49 classes |
 | **#31.4** | The native binding | - | ☑ **GREEN on BOTH CI tiers AND BOTH LOCAL TIERS 2026-09-14 on `371b0ac`, D-145 and D-147**: CI default `787 / 787` (run 34895623820) and `Full` `803 / 803` (run 34895661530); local default `787 / 787` and `Full` `803 / 803`; all four `gate : GREEN` and all four predicted exactly (D-144); 35 of 35 classes, 226 files · decisions D-132 to D-147 (§5a.3i) · `Binding = "native"` steps every span of a run in C, per run and never per span (D-134); the C step reports the predictor-corrector gap and the contraction factor (D-135); the budget is charged with what the kernel spent (D-136); `Plan.Engine` (D-137); Encke, variational, `OutputFcn`, `"auto"` and a finite `Budget` ceiling refused by name · `gjToolbox.coreStepNative`, `tests/nativeJ2Source.m`, `tNative` 9 -> 22 · every new check fault-injected, and the unbuilt branches run for the first time anywhere (D-143) · **the first local verdict since `c339f50`, on `main` `ec3b112` before the round: `773 / 773` and `789 / 789` (D-132)** · the ulp band from 8 to 2 on an association experiment, holding at 1.00 on both machines (D-141, D-147) · **`doc/theory.pdf` built through `buildtool doc` with a real `pdflatex` for the first time, D-105 discharged (D-146)** · **findings, not fixed here: `propagate` locates events only in the last step of each segment (D-142); `.gitignore` trailing comments disable six patterns (D-147); the mirror's Kepler round trip fails under Windows Python (D-144)** · still owed: the `tStep` MEX-ceiling column (D-109, five observations), the D-100 lint rule |
 | **D-142** | Events over the whole arc | - | ☑ **GREEN on BOTH CI tiers AND BOTH LOCAL TIERS 2026-09-15 on `ddca67c`, D-156**: CI default `792 / 792` (run 34939669030) and `Full` `808 / 808` (run 34939727368); local default `792 / 792` and `Full` `808 / 808`; all four `gate : GREEN` and all four predicted exactly (D-155); 35 of 35 classes, 226 files · decisions D-152 to D-156 (§5a.3k), PR #39, **not yet merged** · `propagate` examines every interval of the reported arc - startup, stepped spans, restart stencils - once per node and identically for both engines (D-153); a terminal event ends the run at the node closing its step, the span stepped again and charged (D-154) · `coreEvents` scan form, `tEvents` 7 -> 12 · every new test fails on `main`, and eight planted defects each fire, one of them only after its test was strengthened (D-155) · events cost x1.03 on the MATLAB engine and x1.63 on the native one, one day at 60 s (D-155) |

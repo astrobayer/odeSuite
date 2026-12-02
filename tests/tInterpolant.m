@@ -40,7 +40,7 @@ classdef tInterpolant < matlab.unittest.TestCase
 %   EXAMPLE
 %     runtests('tInterpolant', 'Tag', 'precision')
 %
-%   See also GJTOOLBOX.COREINTERPOLANT, GJTOOLBOX.COEFFTABLES.
+%   See also GJTOOLBOX.INTERNAL.COREINTERPOLANT, GJTOOLBOX.COEFFTABLES.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.
@@ -91,7 +91,7 @@ classdef tInterpolant < matlab.unittest.TestCase
             h = 0.5;
             [state, C] = tInterpolant.polynomialState(order, h, 5);
             for sigma = [-1 -0.75 -0.5 -0.25 0]
-                [R, V] = gjToolbox.coreInterpolant(state, C, sigma);
+                [R, V] = gjToolbox.internal.coreInterpolant(state, C, sigma);
                 t = state.T + sigma * h;
                 tc.verifyEqual(R(1), tInterpolant.truthR(t, 5), ...
                     'RelTol', 1e-12, sprintf('sigma = %g', sigma));
@@ -103,7 +103,7 @@ classdef tInterpolant < matlab.unittest.TestCase
         function tNodesAreReproducedExactly(tc)
             % [PROPERTY] At sigma = 0, to the BIT, with no snapping.
             [state, C] = tInterpolant.keplerState(8, 60, 20);
-            [R, V] = gjToolbox.coreInterpolant(state, C, 0);
+            [R, V] = gjToolbox.internal.coreInterpolant(state, C, 0);
             tc.verifyEqual(R(:, :, 1), state.R, 'AbsTol', 0);
             tc.verifyEqual(V(:, :, 1), state.V, 'AbsTol', 0);
         end
@@ -130,9 +130,9 @@ classdef tInterpolant < matlab.unittest.TestCase
             stateC = stateA;
             stateC.Epoch = datetime(2000, 1, 1);
 
-            [Ra, Va] = gjToolbox.coreInterpolant(stateA, C, -0.37);
-            [Rb, Vb] = gjToolbox.coreInterpolant(stateB, C, -0.37);
-            [Rc, Vc] = gjToolbox.coreInterpolant(stateC, C, -0.37);
+            [Ra, Va] = gjToolbox.internal.coreInterpolant(stateA, C, -0.37);
+            [Rb, Vb] = gjToolbox.internal.coreInterpolant(stateB, C, -0.37);
+            [Rc, Vc] = gjToolbox.internal.coreInterpolant(stateC, C, -0.37);
 
             tc.verifyEqual(Rb, Ra, 'AbsTol', 0, ...
                 'a 2026 epoch changed the interpolated position');
@@ -155,7 +155,7 @@ classdef tInterpolant < matlab.unittest.TestCase
             for b = 1:2
                 for s = [0.1 0.3 0.5 0.7 0.9]
                     x = bases(b) + s;
-                    R = gjToolbox.coreInterpolant(state, C, x - top);
+                    R = gjToolbox.internal.coreInterpolant(state, C, x - top);
                     t = state.T + (x - top) * h;
                     truth = gjToolbox.referenceKepler(tInterpolant.R0, ...
                         tInterpolant.velocity(), t, tInterpolant.Mu);
@@ -174,9 +174,9 @@ classdef tInterpolant < matlab.unittest.TestCase
         function tOutputsAreOnlyComputedWhenAsked(tc)
             % [CONTRACT] One, two or three outputs, all consistent.
             [state, C] = tInterpolant.keplerState(8, 60, 20);
-            R1 = gjToolbox.coreInterpolant(state, C, -0.5);
-            [R2, V2] = gjToolbox.coreInterpolant(state, C, -0.5);
-            [R3, V3, A3] = gjToolbox.coreInterpolant(state, C, -0.5);
+            R1 = gjToolbox.internal.coreInterpolant(state, C, -0.5);
+            [R2, V2] = gjToolbox.internal.coreInterpolant(state, C, -0.5);
+            [R3, V3, A3] = gjToolbox.internal.coreInterpolant(state, C, -0.5);
             tc.verifyEqual(R2, R1, 'AbsTol', 0);
             tc.verifyEqual(R3, R1, 'AbsTol', 0);
             tc.verifyEqual(V3, V2, 'AbsTol', 0);
@@ -187,10 +187,10 @@ classdef tInterpolant < matlab.unittest.TestCase
             % [CONTRACT] Vectorised, and identical to one call each.
             [state, C] = tInterpolant.keplerState(8, 60, 20);
             sigma = linspace(-1, 0, 17);
-            [Rb, Vb] = gjToolbox.coreInterpolant(state, C, sigma);
+            [Rb, Vb] = gjToolbox.internal.coreInterpolant(state, C, sigma);
             tc.verifySize(Rb, [3 1 17]);
             for k = 1:numel(sigma)
-                [Rs, Vs] = gjToolbox.coreInterpolant(state, C, sigma(k));
+                [Rs, Vs] = gjToolbox.internal.coreInterpolant(state, C, sigma(k));
                 tc.verifyEqual(Rb(:, :, k), Rs, 'AbsTol', 0);
                 tc.verifyEqual(Vb(:, :, k), Vs, 'AbsTol', 0);
             end
@@ -209,14 +209,14 @@ classdef tInterpolant < matlab.unittest.TestCase
             % where the identifier is under verbose warnings. Same
             % reasoning, and the same repair, as
             % tGjDynamics/tFallbackWarnsExactlyOnce.
-            text = evalc('gjToolbox.coreInterpolant(state, C, 0.5);');
+            text = evalc('gjToolbox.internal.coreInterpolant(state, C, 0.5);');
             tc.verifyTrue( ...
                 contains(text, 'gjToolbox:interpolant:extrapolating'), ...
                 'one step outside the window did not warn');
             span = C.nodes(end) - C.nodes(1);
-            tc.verifyError(@() gjToolbox.coreInterpolant(state, C, ...
+            tc.verifyError(@() gjToolbox.internal.coreInterpolant(state, C, ...
                 -(span + 2)), 'gjToolbox:interpolant:range');
-            tc.verifyError(@() gjToolbox.coreInterpolant(state, C, 2.5), ...
+            tc.verifyError(@() gjToolbox.internal.coreInterpolant(state, C, 2.5), ...
                 'gjToolbox:interpolant:range');
             tc.verifyGreaterThan(top, 0);
         end
@@ -243,9 +243,9 @@ classdef tInterpolant < matlab.unittest.TestCase
             dyn = dyn.prepare(struct());
             g = gjToolbox.Grid(epoch, h, steps + order + 5);
             C = gjToolbox.coeffTables(order);
-            state = gjToolbox.coreStartup(dyn, g, tInterpolant.R0, ...
+            state = gjToolbox.internal.coreStartup(dyn, g, tInterpolant.R0, ...
                 tInterpolant.velocity(), C);
-            state = gjToolbox.coreStep(dyn, g, state, C, ...
+            state = gjToolbox.internal.coreStep(dyn, g, state, C, ...
                 LastNode = steps, Collect = false);
             state.T = g.offset(state.Node);
         end
@@ -260,9 +260,9 @@ classdef tInterpolant < matlab.unittest.TestCase
             dyn = dyn.prepare(struct());
             g = gjToolbox.Grid.fromSeconds(h, 40);
             C = gjToolbox.coeffTables(order);
-            state = gjToolbox.coreStartup(dyn, g, 0, 0, C, ...
+            state = gjToolbox.internal.coreStartup(dyn, g, 0, 0, C, ...
                 Mode = "onesided");
-            state = gjToolbox.coreStep(dyn, g, state, C, LastNode = 25, ...
+            state = gjToolbox.internal.coreStep(dyn, g, state, C, LastNode = 25, ...
                 Collect = false);
             state.T = g.offset(state.Node);
         end

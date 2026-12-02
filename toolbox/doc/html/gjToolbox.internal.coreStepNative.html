@@ -2,16 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"/>
-<title>gjToolbox.coreStepNative</title>
+<title>gjToolbox.internal.coreStepNative</title>
 <link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
 </head>
 <body>
 <div class="content">
 <p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
-<h1>gjToolbox.coreStepNative</h1>
+<h1>gjToolbox.internal.coreStepNative</h1>
 <p class="lead">The summed Gauss-Jackson stepping loop, taken in C.</p>
 <pre>CORESTEPNATIVE The summed Gauss-Jackson stepping loop, taken in C.
-  gjToolbox.coreStep's twin for a dynamics built with Binding = "native":
+  gjToolbox.internal.coreStep's twin for a dynamics built with Binding = "native":
   the same inputs, the same state in and out, the same output struct field
   for field, and the steps themselves taken by csrc/gj_arc.c around
   csrc/gj_step.c through the native gateway. gjToolbox.propagate chooses
@@ -35,14 +35,15 @@
   gap, so the two engines' estimates differ only by their trajectories.
 </pre>
 <h2>SYNTAX</h2>
-<pre>    [state, out] = gjToolbox.coreStepNative(dyn, grid, state, C)
-    [state, out] = gjToolbox.coreStepNative(dyn, grid, state, C, opts)
+<pre>    [state, out] = gjToolbox.internal.coreStepNative(dyn, grid, state, C)
+    [state, out] = gjToolbox.internal.coreStepNative(dyn, grid, state, C, opts)
 </pre>
 <h2>INPUTS</h2>
 <pre>    dyn    gjToolbox.Dynamics [1 x 1]  Prepared, with Binding "native".
     grid   gjToolbox.Grid     [1 x 1]  The time base.
-    state  struct [1 x 1]  From gjToolbox.coreStartup, gjToolbox.coreStep,
-                           gjToolbox.coreReseed or a previous call.
+    state  struct [1 x 1]  From gjToolbox.internal.coreStartup,
+                           gjToolbox.internal.coreStep,
+                           gjToolbox.internal.coreReseed or a previous call.
     C      struct [1 x 1]  Coefficient tables from gjToolbox.coeffTables.
     opts   name-value      Optional, the names coreStep takes, so one call
                            site serves both:
@@ -93,7 +94,7 @@
 <pre>    gjToolbox:step:weakContraction  The measured corrector contraction
                                     factor exceeded 0.5. The same
                                     identifier and the same sentence as
-                                    gjToolbox.coreStep, which defines it.
+                                    gjToolbox.internal.coreStep, which defines it.
 </pre>
 <h2>ALGORITHM</h2>
 <pre>    1 Pack the state (gjToolbox.nativeState), run the arc
@@ -105,7 +106,7 @@
       predictor 4 and corrector 3, not zero (decision D-136).
     3 The local error. The kernel reports, per step, the GAP max|r_corr -
       r_pred| over the block and never applies the Milne constant, whose
-      one authority is gjToolbox.coreLte. Applying coreLte to the gap
+      one authority is gjToolbox.internal.coreLte. Applying coreLte to the gap
       gives coreStep's own number from the same iterates, not a close one:
       subtraction, abs and max are exact, rounding a product is symmetric
       about zero so |fl(c*d)| = fl(|c|*|d|), and it is monotone so the
@@ -122,13 +123,13 @@
     dyn = gjToolbox.Dynamics(MyNativeSource(), Binding = "native", ...
         FiniteDifferenceFallback = false);
     dyn = dyn.prepare(struct());
-    s0 = gjToolbox.coreStartup(dyn, g, [6878e3; 0; 0], [0; 7613; 0], C);
-    [s1, out] = gjToolbox.coreStepNative(dyn, g, s0, C);
+    s0 = gjToolbox.internal.coreStartup(dyn, g, [6878e3; 0; 0], [0; 7613; 0], C);
+    [s1, out] = gjToolbox.internal.coreStepNative(dyn, g, s0, C);
     out.ForceEvals / out.Steps        % exactly 2 under PECE, as in MATLAB
 </pre>
 <h2>LIMITATIONS</h2>
 <pre>    No OutputFcn, no "auto" corrector, no state transition matrix: each is
-    refused by name, by gjToolbox.corePlanLayout for a run and here for a
+    refused by name, by gjToolbox.internal.corePlanLayout for a run and here for a
     direct caller. A Budget with a finite MaxEvals is charged when a span
     returns and so is checked after the span was spent; gjToolbox.propagate
     refuses that combination at planning, and a direct caller is told so
@@ -138,9 +139,9 @@
 <pre>    Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson
     integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
 
-  See also GJTOOLBOX.CORESTEP, GJTOOLBOX.NATIVESTEPPER,
-  GJTOOLBOX.NATIVESTATE, GJTOOLBOX.CORELTE, GJTOOLBOX.PLAN.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.8.0 (2026-12-02)</p>
+  See also GJTOOLBOX.INTERNAL.CORESTEP, GJTOOLBOX.NATIVESTEPPER,
+  GJTOOLBOX.NATIVESTATE, GJTOOLBOX.INTERNAL.CORELTE, GJTOOLBOX.PLAN.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.9.0 (2026-12-02)</p>
 </div>
 </body>
 </html>

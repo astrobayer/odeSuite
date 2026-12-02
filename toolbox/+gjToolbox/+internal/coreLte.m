@@ -36,7 +36,7 @@ function est = coreLte(rPred, rCorr, vPred, vCorr, C, h)
 %   run, which is the safe direction but is still not true.
 %
 %   SYNTAX
-%     est = gjToolbox.coreLte(rPred, rCorr, vPred, vCorr, C, h)
+%     est = gjToolbox.internal.coreLte(rPred, rCorr, vPred, vCorr, C, h)
 %
 %   INPUTS
 %     rPred  double [n x m]  Predicted position, m.
@@ -70,14 +70,14 @@ function est = coreLte(rPred, rCorr, vPred, vCorr, C, h)
 %     otherwise report a meaningless relative error on its small components.
 %
 %   EXAMPLE
-%     est = gjToolbox.coreLte(rPred, rCorr, vPred, vCorr, C, 60);
+%     est = gjToolbox.internal.coreLte(rPred, rCorr, vPred, vCorr, C, 60);
 %     fprintf('local error %.3g m\n', est.maxPosition);
 %
 %   REFERENCES
 %     Milne, W. E. (1926). Numerical integration of ordinary differential
 %     equations. Amer. Math. Monthly 33(9), 455-460.
 %
-%   See also GJTOOLBOX.CORESTEP, GJTOOLBOX.CORESMOOTHNESS,
+%   See also GJTOOLBOX.INTERNAL.CORESTEP, GJTOOLBOX.INTERNAL.CORESMOOTHNESS,
 %   GJTOOLBOX.COEFFVERIFY.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build

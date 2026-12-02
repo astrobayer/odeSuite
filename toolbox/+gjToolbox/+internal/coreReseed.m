@@ -44,8 +44,8 @@ function [state, report] = coreReseed(dyn, grid, state, C, mode, opt)
 %   unchanged; only the table is rebuilt.
 %
 %   SYNTAX
-%     [state, report] = gjToolbox.coreReseed(dyn, grid, state, C, mode)
-%     [state, report] = gjToolbox.coreReseed(..., NewGrid = g2)
+%     [state, report] = gjToolbox.internal.coreReseed(dyn, grid, state, C, mode)
+%     [state, report] = gjToolbox.internal.coreReseed(..., NewGrid = g2)
 %
 %   INPUTS
 %     dyn    gjToolbox.Dynamics [1 x 1]  Prepared dynamics.
@@ -99,7 +99,7 @@ function [state, report] = coreReseed(dyn, grid, state, C, mode, opt)
 %     recomputed, and the report says so.
 %
 %     "restart" carries the boundary r and v through unchanged and runs
-%     gjToolbox.coreStartup in "onesided" mode from them. The measured cost
+%     gjToolbox.internal.coreStartup in "onesided" mode from them. The measured cost
 %     is about ten times the stencil size, which at order 8 is 86 force
 %     evaluations - so 96 restarts a day at h = 5 s cost 8256 against a base
 %     of 34 560, an overhead of 24 per cent. At 15-minute buckets P-18 sets
@@ -109,15 +109,15 @@ function [state, report] = coreReseed(dyn, grid, state, C, mode, opt)
 %     item (altRkn1210), not a tolerance to loosen.
 %
 %   EXAMPLE
-%     [state, report] = gjToolbox.coreReseed(dyn, grid, state, C, "restart");
+%     [state, report] = gjToolbox.internal.coreReseed(dyn, grid, state, C, "restart");
 %     fprintf('restart cost %d evaluations\n', report.ForceEvals);
 %
 %   REFERENCES
 %     Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson
 %     integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
 %
-%   See also GJTOOLBOX.CORESTARTUP, GJTOOLBOX.COREINTERPOLANT,
-%   GJTOOLBOX.COREPLAN.
+%   See also GJTOOLBOX.INTERNAL.CORESTARTUP, GJTOOLBOX.INTERNAL.COREINTERPOLANT,
+%   GJTOOLBOX.INTERNAL.COREPLAN.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.
@@ -214,7 +214,7 @@ switch mode
         % are converged states, not scaffolding, so the stencil comes back
         % in the report and the driver keeps them (decision D-56 again).
         boundary = state.Node;
-        [state, startupReport] = gjToolbox.coreStartup(dyn, newGrid, ...
+        [state, startupReport] = gjToolbox.internal.coreStartup(dyn, newGrid, ...
             R0, V0, C, Mode = "onesided", MaxIter = opt.MaxIter, ...
             Floor = opt.Floor, BaseNode = boundary);
         report = struct('Mode', mode, ...
@@ -240,7 +240,7 @@ offsetsNew = -(M - 1):0;
 sigma = offsetsNew * (hNew / hOld);
 
 reseedDyn = dyn.withPhase(gjToolbox.Phase.Startup);
-[Rq, Vq] = gjToolbox.coreInterpolant(state, C, sigma);
+[Rq, Vq] = gjToolbox.internal.coreInterpolant(state, C, sigma);
 
 A = zeros(n, m, M);
 for j = 1:M

@@ -53,11 +53,15 @@ classdef tContents < matlab.unittest.TestCase
     end
 
     methods (Static)
-        function [names, summaries, file] = indexOf()
-            %INDEXOF The entries Contents.m lists, in order.
+        function [names, summaries, file] = indexOf(folder)
+            %INDEXOF The entries a Contents.m lists, in order.
+            %   FOLDER is the namespace folder below toolbox/, by default
+            %   the public one.
+            arguments
+                folder (1, 1) string = fullfile("+gjToolbox")
+            end
             here = fileparts(mfilename('fullpath'));
-            file = fullfile(fileparts(here), 'toolbox', '+gjToolbox', ...
-                'Contents.m');
+            file = fullfile(fileparts(here), 'toolbox', folder, 'Contents.m');
             lines = string(splitlines(fileread(file)));
             tok = regexp(lines, '^%   (\w+)\s\s+(\S.*)$', 'tokens', 'once');
             keep = ~cellfun(@isempty, tok);
@@ -124,6 +128,51 @@ classdef tContents < matlab.unittest.TestCase
                 'and it must be this index');
             tc.verifyTrue(contains(text, "propagate"), ...
                 'which names the entry point');
+        end
+
+        function tTheInternalIndexListsEveryKernel(tc)
+            % [CONTRACT] gjToolbox.internal has its own index under the same
+            %   two rules - every function once, each summary its own H1 -
+            %   so "help gjToolbox.internal" cannot drift from the kernels
+            %   it describes (decision D-257).
+            folder = fullfile("+gjToolbox", "+internal");
+            [names, summaries, file] = tContents.indexOf(folder);
+            tc.assertTrue(isfile(file), 'the internal index must exist');
+            d = dir(fullfile(fileparts(file), '*.m'));
+            shipped = setdiff(string(erase({d.name}, '.m')), "Contents");
+            tc.verifyEqual(sort(names(:)), sort(shipped(:)), sprintf( ...
+                'listed but not present: %s\npresent but not listed: %s', ...
+                strjoin(setdiff(names, shipped), ', '), ...
+                strjoin(setdiff(shipped, names), ', ')));
+            for k = 1:numel(names)
+                [~, h1] = gjToolboxBuild.helpBlock(fullfile( ...
+                    fileparts(file), names(k) + ".m"));
+                body = strtrim(erase(string(h1), "%"));
+                body = strtrim(extractAfter(body, strlength(names(k))));
+                tc.verifyTrue(startsWith(body, summaries(k)), sprintf( ...
+                    '%s: the index says "%s"\n   the H1 says "%s"', ...
+                    names(k), summaries(k), body));
+            end
+            tc.verifyTrue(contains(help('gjToolbox.internal'), ...
+                "COMPATIBILITY"), 'help gjToolbox.internal prints this index');
+        end
+
+        function tTheExamplesUseOnlyThePublicNamespace(tc)
+            % [CONTRACT] The examples are what a user copies, so they call
+            %   the interface and never gjToolbox.internal (decision D-257).
+            here = fileparts(mfilename('fullpath'));
+            d = dir(fullfile(fileparts(here), 'examples', '*.m'));
+            tc.assertNotEmpty(d, 'no examples found');
+            offenders = strings(1, 0);
+            for k = 1:numel(d)
+                text = fileread(fullfile(d(k).folder, d(k).name));
+                if contains(text, "gjToolbox.internal")
+                    offenders(end + 1) = string(d(k).name); %#ok<AGROW>
+                end
+            end
+            tc.verifyEmpty(offenders, sprintf( ...
+                'examples calling gjToolbox.internal: %s', ...
+                strjoin(offenders, ', ')));
         end
     end
 end

@@ -270,7 +270,7 @@ classdef tStormerCowell < matlab.unittest.TestCase
             solA = gjToolbox.altStormerCowell(one, [0 3600], rA, vA, opts);
             solB = gjToolbox.altStormerCowell(one, [0 3600], rB, vB, opts);
             % NOT BITWISE, AND THE REASON IS THE STARTUP AND NOT THE STEP.
-            % gjToolbox.coreStartup's convergence test is a single scalar
+            % gjToolbox.internal.coreStartup's convergence test is a single scalar
             % over the WHOLE state, so the six-element run and the two
             % three-element runs stop at residuals that differ in the last
             % bits. The stepping recursion itself is exactly separable.

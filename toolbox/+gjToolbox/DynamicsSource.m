@@ -102,7 +102,7 @@ classdef (Abstract) DynamicsSource
 %       THE COST IS THE SAME COST. One predictor evaluation and one per
 %       corrector iteration per step, exactly as the MATLAB kernel charges,
 %       and the native step returns the number it charged, which is what
-%       gjToolbox.coreStepNative charges to the run's Budget - phase by
+%       gjToolbox.internal.coreStepNative charges to the run's Budget - phase by
 %       phase, and before any refusal is raised.
 %       THE ANSWER IS NOT PROMISED BITWISE against the MATLAB kernel, and
 %       saying otherwise would be the easiest lie in this file. MATLAB
@@ -116,7 +116,7 @@ classdef (Abstract) DynamicsSource
 %       the predictor-corrector gap and the corrector contraction factor,
 %       so a native Solution's LteMax, LteMean and Contraction mean what a
 %       MATLAB one's do (decision D-135).
-%       THE STARTUP STAYS IN MATLAB. gjToolbox.coreStartup runs once per
+%       THE STARTUP STAYS IN MATLAB. gjToolbox.internal.coreStartup runs once per
 %       arc and carries the subtlety - the backward Runge-Kutta seed, the
 %       iterated refinement, the off-node half-steps - while the stepping
 %       loop carries the cost. Porting the loop and not the startup is

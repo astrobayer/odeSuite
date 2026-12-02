@@ -40,7 +40,7 @@ classdef tGrid < matlab.unittest.TestCase
 %   EXAMPLE
 %     runtests('tGrid', 'Tag', 'precision')
 %
-%   See also GJTOOLBOX.GRID, GJTOOLBOX.COREPLAN.
+%   See also GJTOOLBOX.GRID, GJTOOLBOX.INTERNAL.COREPLAN.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.

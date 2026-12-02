@@ -15,10 +15,10 @@
   toolbox/+gjToolbox/private, where only this namespace can reach it, and
   this is the reachable name. Putting logic here would put a third
   implementation of the stepping loop in the repository: the MATLAB one in
-  gjToolbox.coreStep, the C one in csrc/gj_arc.c, and a MATLAB shim that
+  gjToolbox.internal.coreStep, the C one in csrc/gj_arc.c, and a MATLAB shim that
   "just" reshaped something on the way past.
 
-  gjToolbox.propagate REACHES IT THROUGH gjToolbox.coreStepNative, and only
+  gjToolbox.propagate REACHES IT THROUGH gjToolbox.internal.coreStepNative, and only
   for a dynamics built with Binding = "native" (decision D-134). Every
   evaluation the MATLAB side of such a run makes - the startup, a reseed, a
   gradient probe - comes through "accel" on the same entry, so the run
@@ -65,7 +65,7 @@
                "accel", A double [n x m]. For "run", out struct [1x1] with
                fields R, V, A (each double [n*m x steps]); Gap double [1 x
                steps], m, the largest |r_corr - r_pred| each committed step
-               measured, which gjToolbox.coreLte turns into the local error;
+               measured, which gjToolbox.internal.coreLte turns into the local error;
                State struct [1x1]; and Report struct [1x1] with fields
                StepsDone, Evals, Status (char: "ok" or the refusal's name),
                FailNode, FailTime and Theta, the worst corrector contraction
@@ -131,14 +131,14 @@
     by its own toolbox and hands its entry across through
     gjToolbox.DynamicsSource.NativeEntry. A run never needs to call this
     function itself: gjToolbox.Dynamics calls "accel" and
-    gjToolbox.coreStepNative calls "run".
+    gjToolbox.internal.coreStepNative calls "run".
 </pre>
 <h2>REFERENCES</h2>
 <pre>    (none) The contract it serves is csrc/gj_native.h.
 
-  See also GJTOOLBOX.CORESTEPNATIVE, GJTOOLBOX.NATIVESTATE,
-  GJTOOLBOX.DYNAMICSSOURCE, GJTOOLBOX.CORESTEP, GJTOOLBOX.DYNAMICS.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.8.0 (2026-12-02)</p>
+  See also GJTOOLBOX.INTERNAL.CORESTEPNATIVE, GJTOOLBOX.NATIVESTATE,
+  GJTOOLBOX.DYNAMICSSOURCE, GJTOOLBOX.INTERNAL.CORESTEP, GJTOOLBOX.DYNAMICS.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.9.0 (2026-12-02)</p>
 </div>
 </body>
 </html>

@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"/>
-<title>gjToolbox.corePlan</title>
+<title>gjToolbox.internal.corePlan</title>
 <link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
 </head>
 <body>
 <div class="content">
 <p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
-<h1>gjToolbox.corePlan</h1>
+<h1>gjToolbox.internal.corePlan</h1>
 <p class="lead">Decide everything that must be settled before the first force call.</p>
 <pre>COREPLAN Decide everything that must be settled before the first force call.
   PURE. Neither stage evaluates the force model. That is not a style
@@ -23,21 +23,21 @@
         model is 288 parameters over a day and 8640 over 30;
       the grid needs only tspan and the options.
   So the grid is built first, the model is prepared against it, and only
-  then is the layout decided. gjToolbox.corePlanGrid and
-  gjToolbox.corePlanLayout are the two stages and are callable separately,
+  then is the layout decided. gjToolbox.internal.corePlanGrid and
+  gjToolbox.internal.corePlanLayout are the two stages and are callable separately,
   because gjToolbox.propagateBatch prepares once per worker against a
   shared grid.
 
   WHY THREE FUNCTIONS AND NOT ONE WITH TWO METHODS. P-46 writes them as
-  gjToolbox.corePlan.grid and .layout. MATLAB has no such thing: a name
-  with static methods is a classdef, and gjToolbox.corePlan(dyn, tspan,
+  gjToolbox.internal.corePlan.grid and .layout. MATLAB has no such thing: a name
+  with static methods is a classdef, and gjToolbox.internal.corePlan(dyn, tspan,
   opts) would then be a CONSTRUCTOR returning a corePlan rather than a
   Plan. Three functions in the flat namespace is the closest honest
   rendering, and it matches the project's one-function-one-job rule.
 </pre>
 <h2>SYNTAX</h2>
-<pre>    plan = gjToolbox.corePlan(dyn, tspan, opts)
-    [plan, dyn] = gjToolbox.corePlan(dyn, tspan, opts)
+<pre>    plan = gjToolbox.internal.corePlan(dyn, tspan, opts)
+    [plan, dyn] = gjToolbox.internal.corePlan(dyn, tspan, opts)
 </pre>
 <h2>INPUTS</h2>
 <pre>    dyn    gjToolbox.Dynamics [1 x 1]  UNPREPARED. This function prepares
@@ -109,16 +109,16 @@
 <h2>EXAMPLE</h2>
 <pre>    opts = gjToolbox.Options(Order = 8, Step = 60);
     dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
-    [plan, dyn] = gjToolbox.corePlan(dyn, [0 86400], opts);
+    [plan, dyn] = gjToolbox.internal.corePlan(dyn, [0 86400], opts);
     plan.summary();
 </pre>
 <h2>REFERENCES</h2>
 <pre>    Jaggi, A., Hugentobler, U. and Beutler, G. (2006). Pseudo-stochastic
     orbit modeling techniques for low-Earth orbiters. J. Geod. 80, 47-60.
 
-  See also GJTOOLBOX.COREPLANGRID, GJTOOLBOX.COREPLANLAYOUT,
+  See also GJTOOLBOX.INTERNAL.COREPLANGRID, GJTOOLBOX.INTERNAL.COREPLANLAYOUT,
   GJTOOLBOX.PLAN, GJTOOLBOX.PROPAGATE.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.8.0 (2026-12-02)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.9.0 (2026-12-02)</p>
 </div>
 </body>
 </html>

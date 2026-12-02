@@ -117,7 +117,7 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %                                    names the time and the arc, because an
 %                                    off-by-one in a caller's grid is the
 %                                    usual cause and the two numbers say so.
-%     Every identifier gjToolbox.corePlan and gjToolbox.mcpiTables document
+%     Every identifier gjToolbox.internal.corePlan and gjToolbox.mcpiTables document
 %     is reachable through this function and is not restated here.
 %
 %   ACCURACY
@@ -201,7 +201,7 @@ T = gjToolbox.mcpiTables(N);
 dyn = iDynamicsFrom(dyn);
 iRefuseOptions(opts);
 
-[plan, dyn] = gjToolbox.corePlan(dyn, tspan, opts);
+[plan, dyn] = gjToolbox.internal.corePlan(dyn, tspan, opts);
 closer = onCleanup(@() dyn.release());                            %#ok<NASGU>
 iRefusePlan(plan, dyn);
 

@@ -12,7 +12,7 @@
  * whose arithmetic is gated on every push and one whose first verdict comes
  * from a Windows runner.
  *
- * WHAT IT DOES NOT DO: the startup. gjToolbox.coreStartup stays in MATLAB,
+ * WHAT IT DOES NOT DO: the startup. gjToolbox.internal.coreStartup stays in MATLAB,
  * where the subtlety is - the backward Runge-Kutta seed, the iterated
  * refinement, the off-node half-steps - and it runs once per arc. This driver
  * takes a kernel that is already started.

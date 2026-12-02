@@ -34,7 +34,7 @@ classdef tStartup < matlab.unittest.TestCase
 %   EXAMPLE
 %     runtests('tStartup', 'Tag', 'contract')
 %
-%   See also GJTOOLBOX.CORESTARTUP, GJTOOLBOX.CORESTEP.
+%   See also GJTOOLBOX.INTERNAL.CORESTARTUP, GJTOOLBOX.INTERNAL.CORESTEP.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.
@@ -180,7 +180,7 @@ classdef tStartup < matlab.unittest.TestCase
             % h * omega = 3.19, i.e. 1.97 steps per period - past Nyquist.
             h = 2880;
             g = gjToolbox.Grid.fromSeconds(h, C.M - 1 + 6);
-            f = @() gjToolbox.coreStartup(dyn, g, s.R0, s.V0, C);
+            f = @() gjToolbox.internal.coreStartup(dyn, g, s.R0, s.V0, C);
             tc.verifyError(f, 'gjToolbox:startup:unresolved');
             try
                 f();
@@ -207,7 +207,7 @@ classdef tStartup < matlab.unittest.TestCase
             C = gjToolbox.coeffTables(8);
             for h = [240 360]
                 g = gjToolbox.Grid.fromSeconds(h, C.M - 1 + 6);
-                st = gjToolbox.coreStartup(dyn, g, s.R0, s.V0, C);
+                st = gjToolbox.internal.coreStartup(dyn, g, s.R0, s.V0, C);
                 tc.verifyNotEmpty(st, sprintf('h = %d must still run', h));
             end
         end
@@ -229,7 +229,7 @@ classdef tStartup < matlab.unittest.TestCase
             dyn = dyn.prepare(struct());
             C = gjToolbox.coeffTables(8);
             g = gjToolbox.Grid.fromSeconds(1e6, C.M - 1 + 6);
-            st = gjToolbox.coreStartup(dyn, g, [1; 0; 0], [0; 1; 0], C);
+            st = gjToolbox.internal.coreStartup(dyn, g, [1; 0; 0], [0; 1; 0], C);
             tc.verifyNotEmpty(st, 'no acceleration means no bound to break');
         end
 
@@ -247,7 +247,7 @@ classdef tStartup < matlab.unittest.TestCase
                 C = gjToolbox.coeffTables(8);
                 log = dyn.Source.Log;
                 log.reset();
-                gjToolbox.coreStartup(dyn, g, 1, 0, C, Mode = mode);
+                gjToolbox.internal.coreStartup(dyn, g, 1, 0, C, Mode = mode);
                 half = C.half * 0.05;
                 if mode == "centred"
                     tc.verifyGreaterThanOrEqual(min(log.Times), -half);
@@ -285,7 +285,7 @@ classdef tStartup < matlab.unittest.TestCase
             C = gjToolbox.coeffTables(8);
             log = dyn.Source.Log;
             log.reset();
-            gjToolbox.coreStartup(dyn, g, 1, 0, C, Mode = "onesided", ...
+            gjToolbox.internal.coreStartup(dyn, g, 1, 0, C, Mode = "onesided", ...
                 BaseNode = base);
             tc.verifyGreaterThanOrEqual(min(log.Times), base * h - 1e-12);
             tc.verifyLessThanOrEqual(max(log.Times), ...
@@ -310,9 +310,9 @@ classdef tStartup < matlab.unittest.TestCase
             dyn = tStartup.dynamics(1);
             g = gjToolbox.Grid.fromSeconds(0.05, 100);
             C = gjToolbox.coeffTables(8);
-            tc.verifyError(@() gjToolbox.coreStartup(dyn, g, 1, 0, C, ...
+            tc.verifyError(@() gjToolbox.internal.coreStartup(dyn, g, 1, 0, C, ...
                 Mode = "seeded"), 'gjToolbox:startup:seed');
-            tc.verifyError(@() gjToolbox.coreStartup(dyn, g, 1, 0, C, ...
+            tc.verifyError(@() gjToolbox.internal.coreStartup(dyn, g, 1, 0, C, ...
                 Mode = "seeded", Seed = struct('A', zeros(1, 1, 3))), ...
                 'gjToolbox:startup:seed');
         end
@@ -322,12 +322,12 @@ classdef tStartup < matlab.unittest.TestCase
             dyn = tStartup.dynamics(1);
             g = gjToolbox.Grid.fromSeconds(0.05, 100);
             C = gjToolbox.coeffTables(8);
-            tc.verifyError(@() gjToolbox.coreStartup(dyn, g, 1, 0, C, ...
+            tc.verifyError(@() gjToolbox.internal.coreStartup(dyn, g, 1, 0, C, ...
                 Mode = "guess"), 'gjToolbox:startup:mode');
-            tc.verifyError(@() gjToolbox.coreStartup(dyn, g, [1 2], 0, C), ...
+            tc.verifyError(@() gjToolbox.internal.coreStartup(dyn, g, [1 2], 0, C), ...
                 'gjToolbox:startup:size');
             short = gjToolbox.Grid.fromSeconds(0.05, 2);
-            tc.verifyError(@() gjToolbox.coreStartup(dyn, short, 1, 0, C), ...
+            tc.verifyError(@() gjToolbox.internal.coreStartup(dyn, short, 1, 0, C), ...
                 'gjToolbox:startup:size');
         end
     end
@@ -396,7 +396,7 @@ classdef tStartup < matlab.unittest.TestCase
             dyn = tStartup.dynamics(omega);
             g = gjToolbox.Grid.fromSeconds(h, 400);
             C = gjToolbox.coeffTables(order);
-            [state, report] = gjToolbox.coreStartup(dyn, g, r0, v0, C, ...
+            [state, report] = gjToolbox.internal.coreStartup(dyn, g, r0, v0, C, ...
                 Mode = mode);
         end
     end

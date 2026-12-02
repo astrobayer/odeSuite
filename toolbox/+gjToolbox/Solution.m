@@ -176,7 +176,7 @@ classdef Solution
 %
 %   ALGORITHM
 %     eval() groups queries by their bracketing node and calls
-%     gjToolbox.coreInterpolant once per group, which is one matrix multiply
+%     gjToolbox.internal.coreInterpolant once per group, which is one matrix multiply
 %     per group rather than one per query. The same computation answers
 %     Options.OutputTimes inside gjToolbox.propagate, from the rows the run
 %     holds at the time, so Output equals eval at those times to the bit
@@ -200,7 +200,7 @@ classdef Solution
 %   REFERENCES
 %     Montenbruck, O. and Gill, E. (2000). Satellite Orbits, section 7.1.
 %
-%   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.PLAN, GJTOOLBOX.COREINTERPOLANT.
+%   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.PLAN, GJTOOLBOX.INTERNAL.COREINTERPOLANT.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.
@@ -783,7 +783,7 @@ classdef Solution
                     'Slot', M, 'n', n, 'm', 1, 'M', M, 'h', grid.Step, ...
                     'R', R(row, :).', 'V', V(row, :).');
                 sigma = k(idx) - g;
-                [Rq, Vq, Aq] = gjToolbox.coreInterpolant(state, C, sigma);
+                [Rq, Vq, Aq] = gjToolbox.internal.coreInterpolant(state, C, sigma);
                 r(idx, :) = reshape(Rq(:, 1, :), n, []).';
                 v(idx, :) = reshape(Vq(:, 1, :), n, []).';
                 a(idx, :) = reshape(Aq(:, 1, :), n, []).';

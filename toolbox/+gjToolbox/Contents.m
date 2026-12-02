@@ -13,20 +13,11 @@
 % the function's own H1 line, so this file cannot drift from the
 % namespace it describes (decision D-225).
 %
-% Propagation - the entry point, the planner, and the kernels
+% Propagation - the entry point and the planner. The kernels it calls are
+% gjToolbox.internal ("help gjToolbox.internal"): callable, tested, and
+% without a compatibility promise (decision D-257).
 %   Budget           Count and limit force-model evaluations.
 %   compensated      Neumaier-compensated summation for the running sums.
-%   coreEvents       Locate events on the integrator's OWN interpolant.
-%   coreInterpolant  Dense output from the integrator's OWN polynomial.
-%   coreLte          Local truncation error by the Milne device. Estimate, never adapt.
-%   corePlan         Decide everything that must be settled before the first force call.
-%   corePlanGrid     Stage 1 of planning: the grid, and the context prepare() gets.
-%   corePlanLayout   Stage 2 of planning: columns, breakpoints, output, budget.
-%   coreReseed       Restart the difference table at a boundary, cheaply and correctly.
-%   coreSmoothness   Watch the highest difference for an undeclared discontinuity.
-%   coreStartup      Seed the difference table and the running sums, self-consistently.
-%   coreStep         The summed Gauss-Jackson stepping loop. THE HOT PATH.
-%   coreStepNative   The summed Gauss-Jackson stepping loop, taken in C.
 %   Grid             The two-part time grid: an epoch, a step, and an integer node
 %   nativeState      Convert a kernel state between the MATLAB and native layouts.
 %   nativeStepper    Call the native stepping kernel, or say why it is not there.

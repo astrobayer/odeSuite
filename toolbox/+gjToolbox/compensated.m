@@ -20,7 +20,7 @@ classdef compensated
 %   about a microsecond in interpreted MATLAB, against a target of ten
 %   microseconds of total interpreter overhead per step, so ten per cent of
 %   the budget would go to function-call overhead for three lines of
-%   arithmetic. gjToolbox.coreStep therefore INLINES the three lines and
+%   arithmetic. gjToolbox.internal.coreStep therefore INLINES the three lines and
 %   this class is the tested reference they are transcribed from. The
 %   snippet is in the ALGORITHM section below, and tCompensated asserts the
 %   inline form and this class agree bit for bit - which is what keeps the
@@ -60,7 +60,7 @@ classdef compensated
 %     which one is correct depends on which operand was larger, and that is
 %     the whole of Neumaier's improvement over Kahan.
 %
-%     THE INLINE FORM, transcribed into gjToolbox.coreStep verbatim:
+%     THE INLINE FORM, transcribed into gjToolbox.internal.coreStep verbatim:
 %       t = s + dx;
 %       big = abs(s) >= abs(dx);
 %       c = c + (big .* ((s - t) + dx) + ~big .* ((dx - t) + s));
@@ -82,7 +82,7 @@ classdef compensated
 %     Higham, N. J. (2002). Accuracy and Stability of Numerical Algorithms,
 %     2nd ed., section 4.3.
 %
-%   See also GJTOOLBOX.CORESTEP, GJTOOLBOX.CORESTARTUP.
+%   See also GJTOOLBOX.INTERNAL.CORESTEP, GJTOOLBOX.INTERNAL.CORESTARTUP.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.

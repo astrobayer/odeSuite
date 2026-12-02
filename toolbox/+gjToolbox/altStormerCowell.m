@@ -31,8 +31,8 @@ function sol = altStormerCowell(dyn, tspan, r0, v0, opt)
 %   express a metre of motion, 74 times an orbit.
 %
 %   WHAT IT SHARES, DELIBERATELY. The coefficient tables
-%   (gjToolbox.coeffTables), the startup (gjToolbox.coreStartup), the grid
-%   and the plan (gjToolbox.corePlan), the budget, and the return type. ONLY
+%   (gjToolbox.coeffTables), the startup (gjToolbox.internal.coreStartup), the grid
+%   and the plan (gjToolbox.internal.corePlan), the budget, and the return type. ONLY
 %   THE STEPPING RECURSION DIFFERS, which is what makes the comparison mean
 %   anything at all.
 %
@@ -82,8 +82,8 @@ function sol = altStormerCowell(dyn, tspan, r0, v0, opt)
 %                                             bound natively. The message
 %                                             names which, and says to use
 %                                             gjToolbox.propagate.
-%     Every identifier gjToolbox.corePlan, gjToolbox.coeffTables and
-%     gjToolbox.coreStartup document is reachable through this function and
+%     Every identifier gjToolbox.internal.corePlan, gjToolbox.coeffTables and
+%     gjToolbox.internal.coreStartup document is reachable through this function and
 %     is not restated here.
 %
 %   ACCURACY
@@ -119,7 +119,7 @@ function sol = altStormerCowell(dyn, tspan, r0, v0, opt)
 %     step, the same as the summed kernel: the comparison is at equal cost.
 %
 %     THE FINAL [E] IS NOT OPTIONAL, for the same reason it is not optional
-%     in gjToolbox.coreStep: what enters the window is the acceleration at
+%     in gjToolbox.internal.coreStep: what enters the window is the acceleration at
 %     the CORRECTED state, not the one at the predicted state that was used
 %     to correct it. Storing the latter costs an order and still looks like
 %     a working integrator.
@@ -149,7 +149,7 @@ function sol = altStormerCowell(dyn, tspan, r0, v0, opt)
 %     Hairer, E., Norsett, S. P. and Wanner, G. (1993). Solving Ordinary
 %     Differential Equations I, III.10, for the Adams rows.
 %
-%   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.COMPARE, GJTOOLBOX.CORESTEP,
+%   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.COMPARE, GJTOOLBOX.INTERNAL.CORESTEP,
 %   GJTOOLBOX.COEFFTABLES.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
@@ -170,7 +170,7 @@ opts = iOptions(opt);
 dyn = iDynamicsFrom(dyn);
 iRefuseOptions(opts);
 
-[plan, dyn] = gjToolbox.corePlan(dyn, tspan, opts);
+[plan, dyn] = gjToolbox.internal.corePlan(dyn, tspan, opts);
 closer = onCleanup(@() dyn.release());                            %#ok<NASGU>
 iRefusePlan(plan, dyn);
 C = gjToolbox.coeffTables(opts.Order);
@@ -252,7 +252,7 @@ if ~isempty(gjToolbox.EnckeSource.locate(dyn))
 end
 if height(plan.Breakpoints) > 0
     iUnsupported(sprintf("%d breakpoint(s)", height(plan.Breakpoints)), ...
-        "crossing one needs gjToolbox.coreReseed, which rebuilds sums");
+        "crossing one needs gjToolbox.internal.coreReseed, which rebuilds sums");
 end
 % THE PLAN SAYS WHAT STEPS THE ARC, and this file steps it in MATLAB
 % whatever the plan says. A stored Solution whose plan read "native" over an
@@ -284,7 +284,7 @@ startupOpts = {};
 if opts.Startup ~= "centred"
     startupOpts = {'Mode', opts.Startup};
 end
-[state, startupReport] = gjToolbox.coreStartup(dyn, grid, r0, v0, C, ...
+[state, startupReport] = gjToolbox.internal.coreStartup(dyn, grid, r0, v0, C, ...
     startupOpts{:});
 
 % THE STARTUP'S OWN NODES ARE PART OF THE ARC, exactly as in
@@ -312,7 +312,7 @@ flagged = 0;
 flagTimes = zeros(1, 0);
 if opts.SmoothnessMonitor && numel(history.Nodes) >= C.M
     n = size(history.A, 1);
-    flag = gjToolbox.coreSmoothness(reshape(history.A(:, 1, :), n, []), C);
+    flag = gjToolbox.internal.coreSmoothness(reshape(history.A(:, 1, :), n, []), C);
     suspect = flag.SuspectDiscontinuity;
     onset = suspect & ~[false, suspect(1:end - 1)];
     times = reshape(history.T, 1, []);
@@ -338,7 +338,7 @@ end
 
 % =========================================================================
 function [state, out] = iStep(dyn, grid, state, C, opts)
-%ISTEP The ordinate recursion. Hoisted like gjToolbox.coreStep, and for the
+%ISTEP The ordinate recursion. Hoisted like gjToolbox.internal.coreStep, and for the
 %   same reason: this runs the same arcs the kernel does, and a comparison
 %   that was slow for a reason unrelated to the formulation would be read as
 %   a property of the formulation.
@@ -373,7 +373,7 @@ tOut = zeros(1, steps);
 Rh = zeros(n, m, steps);
 Vh = zeros(n, m, steps);
 Ah = zeros(n, m, steps);
-% NaN for "not measured", as gjToolbox.coreStep and every other
+% NaN for "not measured", as gjToolbox.internal.coreStep and every other
 % integrator here report it (decision D-233). max omits NaN, so the
 % conditional sample below still accumulates correctly.
 worstTheta = NaN;

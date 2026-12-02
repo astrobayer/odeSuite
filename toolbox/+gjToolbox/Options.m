@@ -25,7 +25,7 @@ classdef Options
 %
 %   WHAT IS VALIDATED HERE AND WHAT IS NOT. Only what is SELF-CONTAINED.
 %   Whether Variational is compatible with the dynamics depends on the
-%   dynamics, so it is checked in gjToolbox.corePlanLayout; whether the
+%   dynamics, so it is checked in gjToolbox.internal.corePlanLayout; whether the
 %   output times lie in the span depends on the span, so likewise. Checking
 %   them here would need this class to know about objects it must not.
 %
@@ -41,7 +41,7 @@ classdef Options
 %                                      order of the literature ("GJ8"), the
 %                                      degree the coefficients are exact
 %                                      for (decision D-248). See
-%                                      gjToolbox.coreStep.
+%                                      gjToolbox.internal.coreStep.
 %     Step               double  (60)  h in seconds, ONE real, finite,
 %                                      nonzero number; negative for a
 %                                      backward arc. A RUN IS ONE STEP SIZE
@@ -174,7 +174,7 @@ classdef Options
 %   REFERENCES
 %     (none) This class implements no published algorithm.
 %
-%   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.COREPLAN, GJTOOLBOX.SOLUTION.
+%   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.INTERNAL.COREPLAN, GJTOOLBOX.SOLUTION.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.
@@ -393,7 +393,7 @@ classdef Options
 
             % AN INDEX VECTOR LISTS GRID NODES (decision D-178): non-negative
             % integers, strictly increasing, at least one. Whether the nodes
-            % exist depends on the span, so gjToolbox.corePlanLayout checks
+            % exist depends on the span, so gjToolbox.internal.corePlanLayout checks
             % that.
             sel = obj.OutputSelection;
             named = isstring(sel) && isscalar(sel) && ...

@@ -73,7 +73,7 @@ gets no CI runs at all — then record both verdicts separately, CI and MCP.
 ## Layout
 
 ```
-toolbox/+gjToolbox/     THE namespace, one flat level; private/ for internals
+toolbox/+gjToolbox/     THE namespace, flat; +internal/ the kernels (D-257); private/ the MEX
 toolbox/doc/html/       generated reference pages ("doc gjToolbox.Rat")
 tests/run_gjToolbox.m   the gate entry point
 tools/+gjToolboxBuild/  repository scanners; not shipped in the .mltbx

@@ -52,7 +52,7 @@ import numpy as np
 import irk_reference as IR
 from roundeddiv import to_double as td
 
-# The Newton defaults. MaxIter is 12 for the reason gjToolbox.coreStartup gives
+# The Newton defaults. MaxIter is 12 for the reason gjToolbox.internal.coreStartup gives
 # for its own: simplified Newton on a well-resolved step contracts by a large
 # factor per pass and reaches roundoff in three or four, so twelve is generous
 # and a case needing twenty is a case whose step is wrong.
@@ -160,7 +160,7 @@ def irk_step(accel, gradient, t, r, v, h, T, cnt, a0=None,
         cnt.newton += 1
         delta = np.max(np.abs(dZ))
         # THETA ONLY WHILE THE ITERATION IS STILL ABOVE ROUNDOFF, for the reason
-        # gjToolbox.coreStep records in decision D-58: once converged,
+        # gjToolbox.internal.coreStep records in decision D-58: once converged,
         # successive deltas are differences of numbers agreeing to the last bit
         # and their ratio measures rounding, not contraction.
         floor = tol * max(np.max(np.abs(Z)), np.finfo(float).tiny)

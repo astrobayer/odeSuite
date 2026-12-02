@@ -25,8 +25,8 @@ function [state, report] = coreStartup(dyn, grid, R0, V0, C, opt)
 %   makes a performance claim quietly wrong.
 %
 %   SYNTAX
-%     [state, report] = gjToolbox.coreStartup(dyn, grid, R0, V0, C)
-%     [state, report] = gjToolbox.coreStartup(dyn, grid, R0, V0, C, opts)
+%     [state, report] = gjToolbox.internal.coreStartup(dyn, grid, R0, V0, C)
+%     [state, report] = gjToolbox.internal.coreStartup(dyn, grid, R0, V0, C, opts)
 %
 %   INPUTS
 %     dyn   gjToolbox.Dynamics [1 x 1]  Prepared dynamics.
@@ -151,7 +151,7 @@ function [state, report] = coreStartup(dyn, grid, R0, V0, C, opt)
 %     g = gjToolbox.Grid.fromSeconds(60, 100);
 %     dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
 %     dyn = dyn.prepare(struct());
-%     [state, report] = gjToolbox.coreStartup(dyn, g, ...
+%     [state, report] = gjToolbox.internal.coreStartup(dyn, g, ...
 %         [6878e3; 0; 0], [0; 7613; 0], C);
 %     report.ForceEvals
 %
@@ -160,7 +160,7 @@ function [state, report] = coreStartup(dyn, grid, R0, V0, C, opt)
 %     integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357,
 %     section 3, for the startup iteration.
 %
-%   See also GJTOOLBOX.CORESTEP, GJTOOLBOX.CORERESEED,
+%   See also GJTOOLBOX.INTERNAL.CORESTEP, GJTOOLBOX.INTERNAL.CORERESEED,
 %   GJTOOLBOX.COEFFTABLES.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build

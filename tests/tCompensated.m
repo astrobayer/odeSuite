@@ -8,7 +8,7 @@ classdef tCompensated < matlab.unittest.TestCase
 %     [SPEED]       cost, in force evaluations first and seconds second
 %     [REGRESSION]  frozen fixture comparison
 %
-%   THE TEST THAT MATTERS MOST IS THE INLINE-COPY ONE. gjToolbox.coreStep
+%   THE TEST THAT MATTERS MOST IS THE INLINE-COPY ONE. gjToolbox.internal.coreStep
 %   transcribes these three lines into its loop rather than calling them,
 %   because a method call per step would be a tenth of the interpreter
 %   budget for three lines of arithmetic. A transcription that survives
@@ -35,7 +35,7 @@ classdef tCompensated < matlab.unittest.TestCase
 %   EXAMPLE
 %     runtests('tCompensated', 'Tag', 'precision')
 %
-%   See also GJTOOLBOX.COMPENSATED, GJTOOLBOX.CORESTEP.
+%   See also GJTOOLBOX.COMPENSATED, GJTOOLBOX.INTERNAL.CORESTEP.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.
@@ -121,7 +121,7 @@ classdef tCompensated < matlab.unittest.TestCase
     methods (Test, TestTags = {'property'})
 
         function tInlineFormAgrees(tc)
-            % [PROPERTY] The copy in gjToolbox.coreStep is bit-identical.
+            % [PROPERTY] The copy in gjToolbox.internal.coreStep is bit-identical.
             %   A transcription that survives becomes a second
             %   implementation with no tests. This is what keeps it honest.
             rng(7);

@@ -115,7 +115,7 @@ function rec = selectStep(dyn, tspan, r0, v0, targetAccuracy, opt)
 %     Montenbruck, O. and Gill, E. (2000). Satellite Orbits, section 4.2,
 %     for the in-track amplification of an energy error.
 %
-%   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.CORELTE, GJTOOLBOX.PLAN.
+%   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.INTERNAL.CORELTE, GJTOOLBOX.PLAN.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.

@@ -353,6 +353,34 @@ classdef tPlan < matlab.unittest.TestCase
             tc.verifyGreaterThanOrEqual(min(log.Times), back.StencilSpan(1));
             tc.verifyLessThanOrEqual(max(log.Times), back.StencilSpan(2));
         end
+
+        function tARestartThatCannotFitItsStencilIsRefused(tc)
+            % [CONTRACT] Before anything is paid for (D-281). A restart at
+            %   node b reports nodes b..b+M-1, M = 9 at order 8, so the next
+            %   boundary of any kind and the arc's last node must lie at
+            %   b+8 or later. Measured before: node 59 of 60 died mid-run in
+            %   gjToolbox:startup:size, and restarts one node apart in
+            %   gjToolbox:step:node. The accepted cases sit exactly at the
+            %   limit, which is where the run is legal.
+            id = 'gjToolbox:plan:restartSpacing';
+            tc.verifyError(@() iPlanWithBreak(3540, "restart"), id);
+            tc.verifyError(@() iPlanWithBreak([1800 1860], ...
+                ["restart" "restart"]), id);
+            tc.verifyError(@() iPlanWithBreak([1800 1860], ...
+                ["restart" "interpolate"]), id);
+            % THROUGH THE RUN, on the 1 rad/s mock at a binary step: node
+            % 70 of 72, where the restart's stencil needs node 78.
+            src = mockDynamicsSource(Accel = @(t, R, V) -R, Breakpoints = 4.375);
+            dyn = gjToolbox.Dynamics(src, FiniteDifferenceFallback = false);
+            log = src.Log;
+            tc.verifyError(@() gjToolbox.propagate(dyn, [0 4.5], [1; 0; 0], ...
+                [0; 1; 0], gjToolbox.Options(Order = 8, Step = 0.0625)), id);
+            tc.verifyEqual(log.Accels, 0, ...
+                'the force model was called before the restart was checked');
+            plan = iPlanWithBreak([1800 2280 3120], ...
+                ["restart" "restart" "restart"]);
+            tc.verifyEqual(height(plan.Breakpoints), 3);
+        end
     end
 
     % =====================================================================

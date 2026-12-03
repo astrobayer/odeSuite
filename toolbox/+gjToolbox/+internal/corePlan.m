@@ -65,6 +65,9 @@ function [plan, dyn] = corePlan(dyn, tspan, opts)
 %     gjToolbox:plan:windowEdge         A carried sensitivity's window edge
 %                                       is at or before the startup's last
 %                                       node, or inside a restart's stencil.
+%     gjToolbox:plan:restartSpacing     A restart's stencil does not fit
+%                                       before the next boundary or the
+%                                       arc's last node (decision D-281).
 %     gjToolbox:plan:outputSelection    An OutputSelection index vector
 %                                       names a node beyond the arc's last.
 %     gjToolbox:plan:budget             The predicted force-evaluation count

@@ -39,6 +39,11 @@ function plan = corePlanLayout(dyn, grid, opts)
 %                                       or before the startup's last node,
 %                                       or within a restart's stencil of the
 %                                       boundary before it (decision D-187).
+%     gjToolbox:plan:restartSpacing     A restart's stencil, nodes b to
+%                                       b+M-1, does not fit before the next
+%                                       boundary or the arc's last node.
+%                                       Raised before any force evaluation
+%                                       (decision D-281).
 %     gjToolbox:plan:breakpointKind     A prepared source's
 %                                       BreakpointKinds do not describe
 %                                       its Breakpoints: wrong length, or
@@ -86,6 +91,11 @@ function plan = corePlanLayout(dyn, grid, opts)
 %     side a segment evaluates on there is read from them. A source may
 %     declare a whole day's bucket edges and be run over any arc inside the
 %     day (decision D-279).
+%
+%     A RESTART MUST FIT ITS STENCIL. It reports nodes b to b+M-1, so the
+%     next boundary and the arc's last node must lie at b+M-1 or later; a
+%     run that could not honour that is refused here rather than mid-arc
+%     (decision D-281).
 %
 %     WHERE A BREAKPOINT IS DECLARED TWICE, once by the grid and once by
 %     the source, the grid's entry survives the de-duplication and the
@@ -335,6 +345,8 @@ end
 
 if opts.Startup == "seeded"
     mode(:) = "carry";
+else
+    iCheckRestarts(round(grid.indexOf(time)), mode, grid, opts);
 end
 
 T = table(time(:), origin(:), mode(:), 'VariableNames', ...
@@ -381,14 +393,7 @@ function iCheckEdges(edgeNodes, breakNodes, modes, grid, opts)
 %   so an edge inside either is stepped over and its column never switches
 %   (decision D-187).
 C = gjToolbox.coeffTables(opts.Order);
-switch opts.Startup
-    case "centred"
-        reached = max(C.nodes);
-    case "onesided"
-        reached = C.M - 1;
-    otherwise
-        reached = 0;
-end
+reached = iStartupReach(C, opts);
 restarts = sort(breakNodes(modes == "restart"));
 for e = edgeNodes
     before = restarts(restarts < e);
@@ -404,6 +409,57 @@ for e = edgeNodes
              'which step over the edge. Space window edges more than %d ' ...
              'steps apart and past the startup, or use a smaller step.'], ...
             e, grid.offset(e), limit, C.M - 1);
+    end
+end
+end
+
+% =========================================================================
+function reached = iStartupReach(C, opts)
+%ISTARTUPREACH The last node the startup reports before the first boundary.
+%   The driver drops every boundary at or before it (decision D-163).
+switch opts.Startup
+    case "centred"
+        reached = max(C.nodes);
+    case "onesided"
+        reached = C.M - 1;
+    otherwise
+        reached = 0;
+end
+end
+
+% =========================================================================
+function iCheckRestarts(breakNodes, modes, grid, opts)
+%ICHECKRESTARTS Every restart's stencil must fit before the next boundary.
+%   A restart at node b re-runs a one-sided startup over nodes b..b+M-1 and
+%   reports them, so the next boundary - of any kind, or the arc's last node
+%   - must lie at b+M-1 or later. Closer to the end the run died mid-arc in
+%   gjToolbox:startup:size; closer to the next boundary in
+%   gjToolbox:step:node, whose message speaks of backward arcs. Either way
+%   the force evaluations before it were paid for (decision D-281). Restarts
+%   at or before the startup's reach are dropped by the driver, and one at
+%   the last node rebuilds nothing, so neither is checked.
+C = gjToolbox.coeffTables(opts.Order);
+reached = iStartupReach(C, opts);
+nodes = reshape(unique(breakNodes), 1, []);
+live = unique(breakNodes(modes == "restart" & breakNodes > reached & ...
+    breakNodes < grid.N));
+for b = reshape(live, 1, [])
+    after = [nodes(nodes > b), grid.N];
+    next = after(1);
+    if next - b < C.M - 1
+        if next == grid.N && ~ismember(grid.N, nodes)
+            what = 'the arc''s last node';
+        else
+            what = 'the next boundary';
+        end
+        error('gjToolbox:plan:restartSpacing', ...
+            ['A restart at node %d (%.17g s) rebuilds the difference table ' ...
+             'over nodes %d to %d, and %s is node %d (%.17g s), inside ' ...
+             'that stencil. The run has not started. Space restarts at ' ...
+             'least %d steps from each other, from any other breakpoint and ' ...
+             'from the end of the arc, or use a smaller step.'], ...
+            b, grid.offset(b), b, b + C.M - 1, what, next, ...
+            grid.offset(next), C.M - 1);
     end
 end
 end

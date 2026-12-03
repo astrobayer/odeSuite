@@ -209,6 +209,45 @@ classdef tReference < matlab.unittest.TestCase
             end
         end
 
+        function tJ2SecularNodeRateIsAsGoodAsItsHelpSays(tc)
+            % [PRECISION] The stated accuracy, for both kinds of input.
+            %   ORACLE: the nodal rate fitted to a converged one-day J2 arc
+            %   (order 10, h = 20 s; integration error far below 1e-6 of
+            %   the rate). The help used to say 1e-3 over a day without
+            %   saying of what; with the OSCULATING start elements its own
+            %   example passes it is 4.2e-3 (51.6 deg) and 4.7e-3 (89 deg),
+            %   and with the day-averaged a, e, i - standing in for mean
+            %   elements - 7.8e-4 and 9.2e-4 (decision D-271). The bounds
+            %   are the stated "about 5e-3" and "about 1e-3" with room for
+            %   "about", 6e-3 and 1.5e-3; a wrong factor, sign or power of
+            %   Re lands far outside both.
+            mu = tReference.Mu;
+            a = 6878e3;
+            src = gjToolbox.referenceJ2();
+            for incDeg = [51.6 89]
+                inc = deg2rad(incDeg);
+                sol = gjToolbox.propagate(src, [0 86400], [a; 0; 0], ...
+                    sqrt(mu / a) * [0; cos(inc); sin(inc)], ...
+                    gjToolbox.Options(Order = 10, Step = 20));
+                R = sol.R.';
+                V = sol.V.';
+                H = cross(R, V);
+                raan = unwrap(atan2(H(1, :), -H(2, :))).';
+                fit = polyfit(sol.T(:), raan, 1);
+                osc = gjToolbox.referenceJ2Secular(a, 0, inc);
+                % Day-averaged elements, from the same arc.
+                aMean = mean(-mu ./ (vecnorm(V) .^ 2 - 2 * mu ./ vecnorm(R)));
+                eVec = cross(V, H) / mu - R ./ vecnorm(R);
+                iMean = mean(acos(H(3, :) ./ vecnorm(H)));
+                avg = gjToolbox.referenceJ2Secular(aMean, ...
+                    mean(vecnorm(eVec)), iMean);
+                tc.verifyLessThan(abs(fit(1) / osc.RaanDot - 1), 6e-3, ...
+                    sprintf('osculating, i = %g deg', incDeg));
+                tc.verifyLessThan(abs(fit(1) / avg.RaanDot - 1), 1.5e-3, ...
+                    sprintf('day-averaged, i = %g deg', incDeg));
+            end
+        end
+
         function tOscillatorTruthIsExact(tc)
             % [PRECISION] The closed form satisfies its own equation.
             omega = [1; 2.5; 0.3];

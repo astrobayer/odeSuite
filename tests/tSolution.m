@@ -190,6 +190,27 @@ classdef tSolution < matlab.unittest.TestCase
             tc.verifyEqual(second.T([1 end]).', [600 1200]);
         end
 
+        function tNonFiniteTimesAreRefusedAndNoTimesAnswered(tc)
+            % [CONTRACT] Not finite is outside the arc (D-283).
+            %   Measured before: stm(0, NaN) and stm(0, -Inf) returned
+            %   eye(6) - NaN failed every comparison and the nearest-row
+            %   search picked row 1 - and eval(Inf) returned a row of NaN.
+            %   eval of no times raised MATLAB:badsubscript; it is one row
+            %   per query, so none.
+            sol = tSolution.withStm();
+            out = 'gjToolbox:solution:outside';
+            tc.verifyError(@() sol.stm(0, NaN), out);
+            tc.verifyError(@() sol.stm(0, -Inf), out);
+            tc.verifyError(@() sol.stm(Inf, 0), out);
+            tc.verifyError(@() sol.eval(Inf), out);
+            tc.verifyError(@() sol.eval([0 NaN]), out);
+            tc.verifyError(@() sol.eval(-Inf), out);
+            [r, v, a] = sol.eval(zeros(1, 0));
+            tc.verifySize(r, [0 3]);
+            tc.verifySize(v, [0 3]);
+            tc.verifySize(a, [0 3]);
+        end
+
         function tEachOutputSelectionStoresWhatItNames(tc)
             % [CONTRACT] D-178. "nodes" used to store and price exactly what
             %   "all" did, and an index vector crashed the planner with

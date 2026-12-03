@@ -381,6 +381,29 @@ classdef tPlan < matlab.unittest.TestCase
                 ["restart" "restart" "restart"]);
             tc.verifyEqual(height(plan.Breakpoints), 3);
         end
+
+        function tNonFiniteOutputTimesAreRefused(tc)
+            % [CONTRACT] NaN or Inf is not a time in the span (D-283).
+            %   Measured before: OutputTimes = [100 NaN] was accepted and
+            %   answered with a row of NaN. gjToolbox.Options may refuse it
+            %   first (decision D-286); either refusal is before any
+            %   evaluation, and an answer is the defect.
+            [dyn, log] = tPlan.mockDynamics();
+            for bad = [NaN Inf -Inf]
+                try
+                    gjToolbox.internal.corePlan(dyn, [0 3600], ...
+                        gjToolbox.Options(Order = 8, Step = 60, ...
+                        OutputTimes = [100 bad]));
+                    tc.verifyFail(sprintf('OutputTimes %g was accepted', bad));
+                catch err
+                    tc.verifyTrue(strcmp(err.identifier, ...
+                        'gjToolbox:plan:outputTimes') || ...
+                        startsWith(err.identifier, 'gjToolbox:options:'), ...
+                        err.identifier);
+                end
+            end
+            tc.verifyEqual(log.Accels, 0);
+        end
     end
 
     % =====================================================================

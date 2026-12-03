@@ -61,7 +61,8 @@ function [plan, dyn] = corePlan(dyn, tspan, opts)
 %                                       something to snap.
 %     gjToolbox:plan:gradient           Variational is not "none" and the
 %                                       dynamics has no gradient.
-%     gjToolbox:plan:outputTimes        An output time lies outside the span.
+%     gjToolbox:plan:outputTimes        An output time lies outside the span,
+%                                       or is not finite.
 %     gjToolbox:plan:windowEdge         A carried sensitivity's window edge
 %                                       is at or before the startup's last
 %                                       node, or inside a restart's stencil.

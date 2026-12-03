@@ -113,8 +113,8 @@ classdef Solution
 %   METHODS
 %     Solution     Constructor. INPUT fields struct [1x1]. OUTPUT sol.
 %     eval         Dense output on the native interpolant. INPUT tq double
-%                  [1 x K] times on the axis, s. OUTPUTS r, v, a double
-%                  [K x n]. CONSISTENT: v is exactly dr/dt.
+%                  [1 x K] times on the axis, s; K may be 0. OUTPUTS r, v,
+%                  a double [K x n]. CONSISTENT: v is exactly dr/dt.
 %     stm          The state transition matrix. INPUTS t1, t2 double [1x1]
 %                  times on the axis, s, each a STORED NODE (to the roundoff
 %                  of a node time) inside the arc. OUTPUT Phi double
@@ -156,7 +156,8 @@ classdef Solution
 %                                    output policy dropped it, or eval() needs a
 %                                    contiguous node history and the rows
 %                                    skip nodes.
-%     gjToolbox:solution:outside     A query time is outside the arc.
+%     gjToolbox:solution:outside     A query time is outside the arc, or is
+%                                    not finite (decision D-283).
 %     gjToolbox:solution:offNode     stm() or sensitivity() was given a time
 %                                    inside the arc that is not a stored
 %                                    node. The message names the nodes
@@ -328,6 +329,14 @@ classdef Solution
                     iFormulationOf(obj.Sums), obj.Coefficients.Order, ...
                     orderMax);
             end
+            % NO QUERY IS AN EMPTY ANSWER, one row per query and none here
+            % (decision D-283). It used to reach the grouping below with no
+            % group and fail inside MATLAB's own indexing.
+            if isempty(tq)
+                n = size(obj.R, 2);
+                [r, v, a] = deal(zeros(0, n));
+                return
+            end
             width = gjToolbox.coeffTables(obj.Coefficients.Order).M;
             if size(obj.A, 1) < width
                 error('gjToolbox:solution:noHistory', ...
@@ -338,7 +347,10 @@ classdef Solution
             end
             ends = sort([obj.T(1), obj.T(end)]);
             tol = 4 * eps * max(abs(tq), abs(obj.Grid.Step));
-            outside = tq < ends(1) - tol | tq > ends(2) + tol;
+            % NOT FINITE IS OUTSIDE. Inf made the tolerance Inf and passed
+            % both comparisons, and NaN fails every comparison, so neither
+            % was refused; eval(Inf) returned a row of NaN (decision D-283).
+            outside = ~isfinite(tq) | tq < ends(1) - tol | tq > ends(2) + tol;
             if any(outside)
                 error('gjToolbox:solution:outside', ...
                     ['Query time %.17g s is outside the arc [%.17g ' ...
@@ -891,7 +903,10 @@ classdef Solution
             %   nothing further is.
             ends = sort([obj.T(1), obj.T(end)]);
             tol = 4 * eps * max(abs(t), abs(obj.Grid.Step));
-            if t < ends(1) - tol || t > ends(2) + tol
+            % NOT FINITE IS OUTSIDE. NaN failed both comparisons and then
+            % the nearest-row search, which picked row 1, and -Inf made the
+            % tolerance infinite: stm(0, NaN) returned eye(6) (D-283).
+            if ~isfinite(t) || t < ends(1) - tol || t > ends(2) + tol
                 error('gjToolbox:solution:outside', ...
                     ['%s was asked for %.17g s, outside the arc [%.17g ' ...
                      '%.17g]. The solution says nothing there and will not ' ...

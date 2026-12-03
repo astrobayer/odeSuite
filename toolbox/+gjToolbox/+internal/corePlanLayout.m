@@ -58,7 +58,8 @@ function plan = corePlanLayout(dyn, grid, opts)
 %                                       evaluation, naming every one at
 %                                       once (decision D-134).
 %     gjToolbox:plan:gradient           Variational without a gradient.
-%     gjToolbox:plan:outputTimes        An output time is outside the span.
+%     gjToolbox:plan:outputTimes        An output time is outside the span,
+%                                       or is not finite (decision D-283).
 %     gjToolbox:plan:outputSelection    An OutputSelection index vector
 %                                       names a node beyond the arc's last,
 %                                       N. Raised before any force
@@ -597,7 +598,10 @@ times = opts.OutputTimes(:).';
 if ~isempty(times)
     ends = sort(grid.span());
     tol = 4 * eps * max(abs(times), abs(grid.Step));
-    outside = times < ends(1) - tol | times > ends(2) + tol;
+    % NOT FINITE IS OUTSIDE: NaN fails every comparison and Inf makes the
+    % tolerance infinite, so neither was refused, and NaN was answered with
+    % a row of NaN (decision D-283).
+    outside = ~isfinite(times) | times < ends(1) - tol | times > ends(2) + tol;
     if any(outside)
         error('gjToolbox:plan:outputTimes', ...
             ['Output time %.17g s lies outside the span [%.17g %.17g]. ' ...

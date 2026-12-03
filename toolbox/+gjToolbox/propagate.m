@@ -215,13 +215,13 @@ end
 C = gjToolbox.coeffTables(opts.Order);
 
 % ---- 4. execute ---------------------------------------------------------
-[state, history, evt, diag, dyn, closed, output] = iRun(dyn, plan, R0, ...
-    V0, C, opts, resume);
+[state, history, evt, diag, dyn, closed, output, restarts] = iRun(dyn, ...
+    plan, R0, V0, C, opts, resume);
 
 % ---- 5. assemble --------------------------------------------------------
 diag.WallTime = toc(wall);
 sol = iAssemble(plan, state, history, evt, diag, C, opts, dyn, n, closed, ...
-    output);
+    output, restarts);
 end
 
 % =========================================================================
@@ -301,7 +301,7 @@ end
 end
 
 % =========================================================================
-function [state, history, evt, diag, dyn, closed, output] = iRun(dyn, ...
+function [state, history, evt, diag, dyn, closed, output, restarts] = iRun(dyn, ...
     plan, R0, V0, C, opts, resume)
 %IRUN Walk the arc segment by segment. The only loop in this file.
 grid = plan.Grid;
@@ -410,7 +410,11 @@ if ~isempty(encke)
     [first.R, first.V, first.A] = encke.toTotal(first.R, first.V, first.A, ...
         first.T(:).');
 end
-[tail, output] = iAnswer(tail, first, output, plan, C);
+% EVERY DECLARED RESTART THE TABLE IS REBUILT AT, with the acceleration on
+% the side it opens: dense output needs it to keep a stencil on one side of
+% the jump, and the row at that node holds the side it closed (D-262).
+restarts = gjToolbox.Solution.noRestarts(state.n);
+[tail, output] = iAnswer(tail, first, output, plan, C, restarts);
 % THE SMOOTHNESS MONITOR SEES EVERY NODE the run reports, in order, and its
 % rows restart wherever the table does (decision D-193).
 monitor = iMonitor([], first, C, opts, false);
@@ -490,7 +494,7 @@ for b = 1:numel(boundaries)
             [out.R, out.V, out.A] = encke.toTotal(out.R, out.V, out.A, ...
                 out.T(:).');
         end
-        [tail, output] = iAnswer(tail, out, output, plan, C);
+        [tail, output] = iAnswer(tail, out, output, plan, C, restarts);
         % THE NODE A RESTART IS DECLARED AT BELONGS TO THE NEW SIDE. A source
         % that sees only t evaluates the boundary on the side it opens, so the
         % old span's row there already carries the new acceleration; the
@@ -547,6 +551,8 @@ for b = 1:numel(boundaries)
             state, C, mode, Floor = reseedFloor);
         if mode == "restart"
             monitor = iMonitorRestart(monitor);
+            restarts = iAddRestart(restarts, reseedReport.Stencil, before, ...
+                grid, encke);
         end
         % A RESTART ADVANCES THE NODE, and its stencil nodes are converged
         % states rather than scaffolding (decisions D-56, D-57). Without
@@ -565,7 +571,7 @@ for b = 1:numel(boundaries)
                 [out2.R, out2.V, out2.A] = encke.toTotal(out2.R, ...
                     out2.V, out2.A, out2.T(:).');
             end
-            [tail, output] = iAnswer(tail, out2, output, plan, C);
+            [tail, output] = iAnswer(tail, out2, output, plan, C, restarts);
             monitor = iMonitor(monitor, out2, C, opts, false);
             history = iCollect(history, out2, plan);
         end
@@ -678,7 +684,9 @@ function dyn = iSideBind(dyn, grid, openNode, closeNode, breakNodes, breakModes)
 %   OUTPUTS  dyn         gjToolbox.Dynamics [1x1]
 tOpen = iRestartTime(grid, openNode, breakNodes, breakModes);
 tClose = iRestartTime(grid, closeNode, breakNodes, breakModes);
-dyn = dyn.withBreakpointSides(tOpen, tClose);
+% THE SIDE IS TAKEN ALONG THE STEP: a backward arc's closing segment lies at
+% later times (decision D-261).
+dyn = dyn.withBreakpointSides(tOpen, tClose, sign(grid.Step));
 end
 
 % -------------------------------------------------------------------------
@@ -772,7 +780,7 @@ monitor.InRun = false;
 end
 
 % =========================================================================
-function [tail, output] = iAnswer(tail, span, output, plan, C)
+function [tail, output] = iAnswer(tail, span, output, plan, C, restarts)
 %IANSWER Answer every output time whose stencil the rows now held contain.
 %   A QUERY IS ANSWERED ONCE, as soon as the M nodes ending at its base node
 %   have been collected - eval's rule, D-62 - and never re-answered from a
@@ -799,12 +807,12 @@ M = C.M;
 pending = find(~output.Done);
 if ~isempty(pending)
     k = grid.indexOf(output.T(pending).');
-    base = min(max(ceil(k), tail.First + M - 1), grid.N);
+    base = gjToolbox.Solution.baseNode(k, M, tail.First, grid.N, restarts.Node);
     ready = base <= nodes(end) & base - M + 1 >= nodes(1);
     if any(ready)
         idx = pending(ready);
         [r, v, a] = gjToolbox.Solution.interpolateRows(grid, C, nodes, R, ...
-            V, A, output.T(idx).', tail.First, grid.N);
+            V, A, output.T(idx).', tail.First, grid.N, restarts);
         output.R(idx, :) = r;
         output.V(idx, :) = v;
         output.A(idx, :) = a;
@@ -879,6 +887,26 @@ span = struct('Nodes', stencil.Offsets(keep), ...
 end
 
 % =========================================================================
+function restarts = iAddRestart(restarts, stencil, node, grid, encke)
+%IADDRESTART Record a restart node and the acceleration on the side it opens.
+%   The restart's stencil starts AT the node, evaluated on the opening side
+%   (D-261), so its row there is the opening side's acceleration; the arc's
+%   row at that node is the closing segment's. Encke stencils are deviations
+%   and are recorded as totals, like every other reported row (D-262).
+here = stencil.Offsets == node;
+if ~any(here)
+    return
+end
+span = iStencilSpan(stencil, here);
+if ~isempty(encke)
+    [span.R, span.V, span.A] = encke.toTotal(span.R, span.V, span.A, ...
+        grid.offset(node));
+end
+restarts.Node(end + 1, 1) = node;
+restarts.A(end + 1, :) = span.A(:, 1, 1).';
+end
+
+% =========================================================================
 function evt = iAddEvents(evt, te, ye, ie)
 %IADDEVENTS Append located evt.
 if isempty(te)
@@ -892,7 +920,7 @@ end
 
 % =========================================================================
 function sol = iAssemble(plan, state, history, evt, diag, C, opts, ...
-    dyn, n, closed, output)
+    dyn, n, closed, output, restarts)
 %IASSEMBLE Build the Solution, storing the Plan inside it.
 map = plan.ColumnMap;
 
@@ -953,5 +981,6 @@ sol = gjToolbox.Solution(struct( ...
     'Output', struct('T', output.T(output.Done), ...
         'R', output.R(output.Done, :), 'V', output.V(output.Done, :), ...
         'A', output.A(output.Done, :)), ...
+    'Restarts', restarts, ...
     'Events', evt));
 end

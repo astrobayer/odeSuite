@@ -45,8 +45,18 @@ classdef Solution
 %     Output         struct [1 x 1]  The trajectory at Options.OutputTimes.
 %     ClosedWindows  struct [1 x 1]  The sensitivity windows that closed
 %                                    during the arc.
+%     Restarts       struct [1 x 1]  The declared restarts the table was
+%                                    rebuilt at: .Node [P x 1] and .A
+%                                    [P x n], m/s^2, the acceleration on the
+%                                    side each one OPENS.
 %
 %   NOTES ON THE PROPERTIES
+%     Restarts is what keeps dense output on one side of a force jump. A
+%     row at a restart node carries the acceleration of the segment it
+%     closes, and a stencil that opens there reads .A instead; eval and
+%     Output hold the base node at restart + M - 1 exactly as at the arc's
+%     first node + M - 1, so no stencil crosses the jump (decision D-262).
+%
 %     T is on the axis tspan was written on: a run over [3600 7200] reports
 %     3600 .. 7200, a restart included (decisions D-159, D-160).
 %
@@ -225,6 +235,7 @@ classdef Solution
         Events
         ClosedWindows
         Output
+        Restarts
     end
 
     methods
@@ -257,6 +268,13 @@ classdef Solution
                 obj.Output = fields.Output;
             else
                 obj.Output = gjToolbox.Solution.noOutput(size(fields.R, 2));
+            end
+            % OPTIONAL, because only a summed run with a declared restart
+            % rebuilt its table mid-arc; every other Solution has none.
+            if isfield(fields, 'Restarts')
+                obj.Restarts = fields.Restarts;
+            else
+                obj.Restarts = gjToolbox.Solution.noRestarts(size(fields.R, 2));
             end
             % THE NODE OF EVERY ROW, recorded by the integrator that knows it.
             % A solution built without the record - by an alternative
@@ -610,6 +628,9 @@ classdef Solution
                 fields.ClosedWindows.(f) = [obj.ClosedWindows.(f), add];
             end
             fields.ClosedWindows.S = [obj.ClosedWindows.S, other.ClosedWindows.S];
+            fields.Restarts = struct( ...
+                'Node', [obj.Restarts.Node; other.Restarts.Node + shift], ...
+                'A', [obj.Restarts.A; other.Restarts.A]);
             fields.Output = obj.Output;
             for f = ["T", "R", "V", "A"]
                 fields.Output.(f) = [obj.Output.(f); other.Output.(f)];
@@ -731,7 +752,7 @@ classdef Solution
 
     methods (Static, Hidden)
         function [r, v, a] = interpolateRows(grid, C, nodes, R, V, A, tq, ...
-                first, last)
+                first, last, restarts)
             %INTERPOLATEROWS THE dense output, on whatever contiguous rows exist.
             %   ONE COMPUTATION, TWO CALLERS: eval on a Solution's rows, and
             %   gjToolbox.propagate answering Options.OutputTimes from the
@@ -753,6 +774,15 @@ classdef Solution
             %   it O(K log K + groups), and the arithmetic is untouched - the
             %   same stencils, the same coreInterpolant calls, the same
             %   answers to the bit (decision D-221).
+            %
+            %   RESTARTS (optional, .Node and .A as Solution.Restarts) keep
+            %   every stencil on one side of a declared restart: the base is
+            %   held at restart + M - 1, and a stencil that opens at a
+            %   restart node reads the acceleration of the side it opens
+            %   (decision D-262).
+            if nargin < 10
+                restarts = gjToolbox.Solution.noRestarts(size(R, 2));
+            end
             n = size(R, 2);
             K = numel(tq);
             r = zeros(K, n);
@@ -767,7 +797,7 @@ classdef Solution
             % between two nodes at sigma in (0, 1): one step of FORWARD
             % EXTRAPOLATION off the end of the stencil, which coreInterpolant
             % allows for event refinement and warns about. Decision D-62.
-            base = min(max(ceil(k), first + M - 1), last);
+            base = gjToolbox.Solution.baseNode(k, M, first, last, restarts.Node);
             % SORTED ONCE, then walked in contiguous runs. MATLAB's sort is
             % stable, so the queries inside a group keep the order they were
             % given and each still receives its own sigma and its own row -
@@ -779,7 +809,15 @@ classdef Solution
                 idx = ord(breaks(j):breaks(j + 1) - 1);
                 g = ordered(breaks(j));
                 row = g - nodes(1) + 1;
-                state = struct('Aw', reshape(A((row - M + 1):row, :).', n, M), ...
+                Aw = A((row - M + 1):row, :);
+                % A STENCIL THAT OPENS AT A RESTART reads the acceleration
+                % of the side it opens, not the row's, which is the side the
+                % node closed (decision D-262).
+                opens = find(restarts.Node == g - M + 1, 1);
+                if ~isempty(opens)
+                    Aw(1, :) = restarts.A(opens, :);
+                end
+                state = struct('Aw', reshape(Aw.', n, M), ...
                     'Slot', M, 'n', n, 'm', 1, 'M', M, 'h', grid.Step, ...
                     'R', R(row, :).', 'V', V(row, :).');
                 sigma = k(idx) - g;
@@ -788,6 +826,32 @@ classdef Solution
                 v(idx, :) = reshape(Vq(:, 1, :), n, []).';
                 a(idx, :) = reshape(Aq(:, 1, :), n, []).';
             end
+        end
+
+        function base = baseNode(k, M, first, last, restartNodes)
+            %BASENODE The node a query's stencil ends at, on one side only.
+            %   THE ONE RULE eval and Options.OutputTimes both apply. A query
+            %   at fractional node K takes the node at or after it, held at
+            %   least M - 1 nodes past the node its segment OPENS at - the
+            %   arc's first, or the last declared restart before K - and at
+            %   most at LAST. Without restarts this is the rule of D-62
+            %   unchanged; with them no stencil reaches back across one
+            %   (decision D-262).
+            %   INPUTS   k             double [1xK]  fractional node indices
+            %            M             double [1x1]  stencil size
+            %            first, last   double [1x1]  the arc's end nodes
+            %            restartNodes  double [Px1]  declared restart nodes
+            %   OUTPUTS  base          double [1xK]
+            opens = first + zeros(size(k));
+            for p = sort(restartNodes(:).')
+                opens(k > p) = p;
+            end
+            base = min(max(ceil(k), opens + M - 1), last);
+        end
+
+        function out = noRestarts(n)
+            %NORESTARTS The Restarts of a run that declared none.
+            out = struct('Node', zeros(0, 1), 'A', zeros(0, n));
         end
 
         function out = noOutput(n)
@@ -859,7 +923,7 @@ if any(diff(nodes) ~= 1)
 end
 C = gjToolbox.coeffTables(sol.Coefficients.Order);
 [r, v, a] = gjToolbox.Solution.interpolateRows(sol.Grid, C, nodes, sol.R, ...
-    sol.V, sol.A, tq, nodes(1), nodes(end));
+    sol.V, sol.A, tq, nodes(1), nodes(end), sol.Restarts);
 end
 
 % =========================================================================

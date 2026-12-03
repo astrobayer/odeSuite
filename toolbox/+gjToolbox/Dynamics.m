@@ -155,12 +155,16 @@ classdef Dynamics
 %                   INPUT src gjToolbox.DynamicsSource [1x1]. OUTPUT
 %                   obj.
 %     withBreakpointSides  A copy that evaluates on a segment's OWN side
-%                   of a declared breakpoint: the closing node at t minus a
-%                   few ulp, the opening node at t plus a few ulp. One
-%                   sample on the wrong side of a jump costs the whole
-%                   order - 69 m against 2.7e-05 m measured (D-218).
+%                   of a declared breakpoint: the closing node a few ulp
+%                   back along the step, the opening node a few ulp ahead
+%                   along it. One sample on the wrong side of a jump costs
+%                   the whole order - 69 m against 2.7e-05 m measured
+%                   (D-218), and 0.45 m on a backward arc before the
+%                   direction was honoured (D-261).
 %                   INPUTS tOpen, tClose double [1x1], NaN where the node
-%                   is not a declared restart. OUTPUT obj.
+%                   is not a declared restart; direction double [1x1],
+%                   the sign of the step (optional, default 1). OUTPUT
+%                   obj.
 %     charge        Count evaluations made OUTSIDE this adapter - by the
 %                   native stepping kernel - through the same CountMode rule
 %                   accel() applies. INPUTS phase (string | gjToolbox.Phase |
@@ -309,6 +313,7 @@ classdef Dynamics
         BoundAccel                 % @(t, R, V) -> A, no mode branch inside
         SideOpen = NaN             % see withBreakpointSides
         SideClose = NaN
+        SideSign = 1               % sign of the step, D-261
         BoundGradient              % @(t, r, v) -> [Gr, Gv, Gp]
     end
 
@@ -389,7 +394,7 @@ classdef Dynamics
             end
         end
 
-        function obj = withBreakpointSides(obj, tOpen, tClose)
+        function obj = withBreakpointSides(obj, tOpen, tClose, direction)
             %WITHBREAKPOINTSIDES Evaluate on the correct side of a breakpoint.
             %   A DECLARED BREAKPOINT SITS ON A NODE, and the model is asked
             %   for the acceleration AT that node with nothing to say which of
@@ -423,18 +428,29 @@ classdef Dynamics
             %   Mapping t where the handle is CALLED cannot go stale, because
             %   it never holds a handle.
             %
-            %   INPUTS   tOpen   double [1x1]  time of this segment's first
-            %                                  node when that node is a
-            %                                  declared restart, else NaN
-            %            tClose  double [1x1]  likewise for its last node
-            %   OUTPUTS  obj     gjToolbox.Dynamics [1x1]
+            %   ALONG THE STEP, NOT ALONG TIME. A backward arc's closing
+            %   segment lies at LATER times, so "minus for closing, plus for
+            %   opening" put both of its samples on the wrong branch: 0.45 m
+            %   at h = -60 s, O(h^2), against 4.9e-8 m forward. The nudge is
+            %   multiplied by the sign of the step (decision D-261).
+            %
+            %   INPUTS   tOpen      double [1x1]  time of this segment's
+            %                                     first node when that node
+            %                                     is a declared restart,
+            %                                     else NaN
+            %            tClose     double [1x1]  likewise for its last node
+            %            direction  double [1x1]  sign of the step, +1 or
+            %                                     -1 (default +1)
+            %   OUTPUTS  obj        gjToolbox.Dynamics [1x1]
             arguments
                 obj (1, 1) gjToolbox.Dynamics
                 tOpen (1, 1) double
                 tClose (1, 1) double
+                direction (1, 1) double {mustBeMember(direction, [-1, 1])} = 1
             end
             obj.SideOpen = tOpen;
             obj.SideClose = tClose;
+            obj.SideSign = direction;
         end
 
         function A = accel(obj, t, R, V)
@@ -564,10 +580,13 @@ classdef Dynamics
             if ~isscalar(t)
                 return
             end
+            % TOWARD THE SEGMENT, NOT TOWARD LATER TIME: a backward arc's
+            % closing segment lies at later times, so a fixed -/+ put both
+            % of its samples on the wrong branch (decision D-261).
             if t == obj.SideClose
-                t = t - 4 * eps(max(abs(t), 1));
+                t = t - obj.SideSign * 4 * eps(max(abs(t), 1));
             elseif t == obj.SideOpen
-                t = t + 4 * eps(max(abs(t), 1));
+                t = t + obj.SideSign * 4 * eps(max(abs(t), 1));
             end
         end
 

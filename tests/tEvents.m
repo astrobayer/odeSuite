@@ -64,7 +64,10 @@ classdef tEvents < matlab.unittest.TestCase
             % [UNIT] Locate r.v = 0 and compare with half a period.
             %   The state starts at perigee, so apogee is exactly half a
             %   Keplerian period later. That is an analytic answer and not
-            %   an oracle's opinion.
+            %   an oracle's opinion. THE BOUND IS THE L4 SPECIFICATION'S,
+            %   1e-9 s, at h = 20 s; measured 9.1e-13 s (decision D-265).
+            %   It was 1e-6 s, a thousandfold margin that would have let a
+            %   located time drift by a microsecond unseen.
             a = tEvents.Rp / (1 - tEvents.Ecc);
             period = 2 * pi * sqrt(a ^ 3 / tEvents.Mu);
             tApogee = period / 2;
@@ -73,8 +76,8 @@ classdef tEvents < matlab.unittest.TestCase
             fcn = @(t, r, v) deal(dot(r, v), 0, 0);
             [te, ye, ie, ~, evals] = tEvents.locate(fcn, h, tApogee);
             tc.verifyNumElements(te, 1);
-            tc.verifyEqual(te, tApogee, 'AbsTol', 1e-6, ...
-                'the located apogee is more than a microsecond out');
+            tc.verifyEqual(te, tApogee, 'AbsTol', 1e-9, ...
+                'the located apogee is more than a nanosecond out');
             tc.verifyEqual(ie, 1);
             tc.verifyLessThan(abs(dot(ye.R(:, :, 1), ye.V(:, :, 1))) / ...
                 (norm(ye.R(:, :, 1)) * norm(ye.V(:, :, 1))), 1e-12);
@@ -269,7 +272,9 @@ classdef tEvents < matlab.unittest.TestCase
             [te, ~, ie] = tEvents.locate(both, h, tApogee);
             tc.verifyNumElements(te, 2);
             tc.verifyEqual(sort(ie(:).'), [1 2]);
-            tc.verifyEqual(te, tApogee * [1 1], 'AbsTol', 1e-6, ...
+            % The L4 bound, 1e-9 s, as for the single apogee; measured
+            % 1.8e-12 s for the later of the two (decision D-265).
+            tc.verifyEqual(te, tApogee * [1 1], 'AbsTol', 1e-9, ...
                 'a coincident pair is not at the analytic apogee');
             tc.verifyGreaterThanOrEqual(diff(te), 0, ...
                 'events are not reported earliest first');

@@ -798,16 +798,28 @@ classdef Solution
             % EXTRAPOLATION off the end of the stencil, which coreInterpolant
             % allows for event refinement and warns about. Decision D-62.
             base = gjToolbox.Solution.baseNode(k, M, first, last, restarts.Node);
-            % SORTED ONCE, then walked in contiguous runs. MATLAB's sort is
-            % stable, so the queries inside a group keep the order they were
-            % given and each still receives its own sigma and its own row -
-            % the outputs are identical to the bit, only the bookkeeping
-            % changed.
-            [ordered, ord] = sort(base(:).');
+            % THE INTEGRAL STARTS AT THE NODE AT OR AFTER THE QUERY, which is
+            % the window's last node everywhere except in a segment's first
+            % M - 1 intervals, where the window cannot end there. Starting
+            % from the window's far end instead carried the polynomial's
+            % error back across up to M - 1 intervals: 12x the interior at
+            % order 8 and 5.8x at order 4 with h = 60 s, 20x at order 12
+            % with h = 180 s (decision D-263).
+            % From the stored state at the node after the query the
+            % integral crosses at most one interval, as in the interior, and
+            % a query on a node returns that node's row to the bit.
+            from = min(ceil(k), base);
+            % SORTED ONCE, then walked in contiguous runs, one per window
+            % and starting node. MATLAB's sort is stable, so the queries
+            % inside a group keep the order they were given and each still
+            % receives its own sigma and its own row.
+            [ordered, ord] = sort(base(:).' * M + (base(:).' - from(:).'));
             breaks = [1, find(diff(ordered) ~= 0) + 1, numel(ordered) + 1];
+            breaks = breaks(1:min(end, K + 1));       % no queries, no groups
             for j = 1:numel(breaks) - 1
                 idx = ord(breaks(j):breaks(j + 1) - 1);
-                g = ordered(breaks(j));
+                g = base(idx(1));
+                b = from(idx(1));
                 row = g - nodes(1) + 1;
                 Aw = A((row - M + 1):row, :);
                 % A STENCIL THAT OPENS AT A RESTART reads the acceleration
@@ -819,9 +831,10 @@ classdef Solution
                 end
                 state = struct('Aw', reshape(Aw.', n, M), ...
                     'Slot', M, 'n', n, 'm', 1, 'M', M, 'h', grid.Step, ...
-                    'R', R(row, :).', 'V', V(row, :).');
-                sigma = k(idx) - g;
-                [Rq, Vq, Aq] = gjToolbox.internal.coreInterpolant(state, C, sigma);
+                    'R', R(row - g + b, :).', 'V', V(row - g + b, :).');
+                sigma = k(idx) - b;
+                [Rq, Vq, Aq] = gjToolbox.internal.coreInterpolant(state, C, ...
+                    sigma, Base = C.nodes(end) - (g - b));
                 r(idx, :) = reshape(Rq(:, 1, :), n, []).';
                 v(idx, :) = reshape(Vq(:, 1, :), n, []).';
                 a(idx, :) = reshape(Aq(:, 1, :), n, []).';

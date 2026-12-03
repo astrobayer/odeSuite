@@ -98,7 +98,12 @@ classdef Options
 %                                      Called once at every node of the
 %                                      arc; a terminal event ends the run
 %                                      at the node closing its step. See
-%                                      gjToolbox.propagate.
+%                                      gjToolbox.propagate. A crossing is
+%                                      found by a SIGN CHANGE between two
+%                                      nodes, so two crossings inside one
+%                                      step are missed without a word, and
+%                                      three are reported as one (decision
+%                                      D-294, gjToolbox.internal.coreEvents).
 %     OutputTimes        double  ([])   Evaluate the solution at these
 %                                      offsets, s, as the run passes them;
 %                                      the answers are kept in sol.Output

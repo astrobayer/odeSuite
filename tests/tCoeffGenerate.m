@@ -207,6 +207,40 @@ classdef tCoeffGenerate < matlab.unittest.TestCase
             end
         end
 
+        function tTheTopMomentIsAChoiceNotForced(tc, lowOrder)
+            % [PROPERTY] The rows are NOT unique on degree <= order: the
+            %   functional p -> p^(order), applied to the stencil's
+            %   interpolant, is shift invariant there and nonzero, so a
+            %   multiple of it can be added to a row without breaking
+            %   exactness (decision D-294). ORACLE: w_k = L_k^(order), the
+            %   order-th derivative of each Lagrange basis polynomial, which
+            %   is constant; sum_k w_k (x_k + j)^d is order! for d = order
+            %   and 0 below, at every shift j. TOL 1e-9 of the sum of the
+            %   absolute terms: doubles, a few dozen terms. The help claimed
+            %   "exactly ONE solution"; it now names the Euler-Maclaurin
+            %   choice.
+            T = gjToolbox.coeffGenerate(lowOrder);
+            x = double(T.nodes);
+            M = numel(x);
+            w = zeros(1, M);
+            for k = 1:M
+                w(k) = factorial(lowOrder) / prod(x(k) - x([1:k-1, k+1:M]));
+            end
+            for j = -2:2
+                for d = 0:lowOrder
+                    got = w * ((x + j) .^ d).';
+                    want = factorial(lowOrder) * (d == lowOrder);
+                    tc.verifyEqual(got, want, 'AbsTol', ...
+                        1e-9 * max(1, sum(abs(w .* (x + j) .^ d))), ...
+                        sprintf('order %d shift %d degree %d', lowOrder, j, d));
+                end
+            end
+            text = fileread(which('gjToolbox.coeffGenerate'));
+            tc.verifyFalse(contains(text, 'exactly ONE solution'), ...
+                'coeffGenerate help still claims a unique solution');
+            tc.verifyTrue(contains(text, 'THE TOP MOMENT IS A CHOICE'));
+        end
+
         function tRowSumsAreExactlyZeroAndOneTwelfth(tc, anyOrder)
             % [PROPERTY] For a constant acceleration the velocity correction
             % vanishes and the position correction is the single

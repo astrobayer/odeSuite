@@ -88,7 +88,11 @@ classdef Dynamics
 %     Fused         logical [1 x 1]  Whether the source's evaluate() is
 %                                    cheaper than two calls. Always false
 %                                    under "native", where the acceleration
-%                                    is the entry's and never evaluate()'s.
+%                                    is the entry's and never evaluate()'s,
+%                                    and unless the gradient is analytic
+%                                    (D-304). Fused or not, a Dynamics with
+%                                    a breakpoint side set asks the source
+%                                    for A, Gr and Gv on that side.
 %     CountMode     string  [1 x 1]  "columns" (one evaluation per column,
 %                                    the default and what a real force
 %                                    model costs), "single" (one per call)
@@ -371,6 +375,13 @@ classdef Dynamics
             end
             obj = obj.bind();
             obj = obj.resolveGradient(opt.FiniteDifferenceFallback);
+            % FUSED MEANS evaluate() SUPPLIES THE ANALYTIC PARTIALS. A
+            % fused source without them failed in accelAndGradient, which
+            % asked evaluate() for partials gradient() refuses; the
+            % fallback's partials come from BoundGradient (decision D-304).
+            if obj.GradientMode ~= "analytic"
+                obj.Fused = false;
+            end
             obj.ValidateGradient = opt.ValidateGradient;
             obj.GradientTolerance = opt.GradientTolerance;
             if ~isempty(opt.ProbeState) && ...
@@ -491,11 +502,23 @@ classdef Dynamics
 
         function [A, Gr, Gv, Gp] = accelAndGradient(obj, t, R, V)
             %ACCELANDGRADIENT Both, from one bound handle where fused.
+            %   ON THE SEGMENT'S OWN SIDE, ALL FOUR (decision D-304). The
+            %   fused evaluate() and the gradient were asked at the raw t
+            %   while accel() moved it: at a declared restart the fused
+            %   acceleration came from the other branch, 0.074 m/s^2 off on
+            %   tests/fusedStepSource, and Gr and Gv did on every path. The
+            %   finite-difference fallback's own nudge could not help, as
+            %   BoundGradient holds the Dynamics as it was bound, before
+            %   any side was set. No pipeline reached it: the variational
+            %   wrapper's accel() hands the inner dynamics an already
+            %   nudged t, and no alternative sets a side. A sided Dynamics
+            %   now answers accel() and accelAndGradient() on one branch.
+            ts = obj.onOwnSide(t);
             if obj.Fused
-                [A, Gr, Gv, Gp] = obj.Source.evaluate(t, R, V, "all");
+                [A, Gr, Gv, Gp] = obj.Source.evaluate(ts, R, V, "all");
             else
-                A = obj.BoundAccel(obj.onOwnSide(t), R, V);
-                [Gr, Gv, Gp] = obj.BoundGradient(t, R(:, 1), V(:, 1));
+                A = obj.BoundAccel(ts, R, V);
+                [Gr, Gv, Gp] = obj.BoundGradient(ts, R(:, 1), V(:, 1));
             end
             obj.countCall(size(R, 2), 1);
             obj.checkResult(A, R, t);
@@ -888,8 +911,9 @@ classdef Dynamics
             Vp = repmat(v, 1, n) + diag(hv);
             Vm = repmat(v, 1, n) - diag(hv);
             Rc = repmat(r, 1, n);
-            Bp = obj.BoundAccel(t, Rc, Vp);
-            Bm = obj.BoundAccel(t, Rc, Vm);
+            % The same side for the velocity block (decision D-304).
+            Bp = obj.BoundAccel(ts, Rc, Vp);
+            Bm = obj.BoundAccel(ts, Rc, Vm);
             if bill
                 obj.countCall(n, 1);
                 obj.countCall(n, 1);

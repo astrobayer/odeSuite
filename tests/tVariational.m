@@ -401,6 +401,74 @@ classdef tVariational < matlab.unittest.TestCase
     % =====================================================================
     methods (Test, TestTags = {'precision'})
 
+        function tAFusedSourceCarriesTheStmThroughARestart(tc)
+            % [PRECISION] A fused source's Phi across a declared restart
+            %   (D-304). ORACLE: the exact solution and transition matrix
+            %   of fusedStepSource, whose force, Gr and Gv all jump at 1800
+            %   s, by matrix exponential; and the same source unfused, to
+            %   the bit. The fused evaluate() is asked at the raw t, but
+            %   the variational wrapper's own accel() has already moved the
+            %   restart node onto the segment's side, so the pipeline was
+            %   right before D-304 as well; this pins that. Measured at
+            %   order 8, h = +/-60 s: Phi 5.4e-12 and 6.0e-12 relative,
+            %   nodes 7.0e-08 m. With the side nudge removed (D-218) it
+            %   reads 0.039 and 1.2e+03 m. Bounds 1e-10 and 1e-6 m, 17x and
+            %   14x the measurement.
+            w = fusedStepSource.W;
+            r0 = [7e6; 0; 0];
+            v0 = [0; 7e6 * w; 0];
+            [r1, v1] = fusedStepSource.truth(5400, r0, v0);
+            runs = {[0 5400], r0, v0, 60; [5400 0], r1, v1, -60};
+            for k = 1:2
+                [span, r, v, h] = runs{k, :};
+                opts = gjToolbox.Options(Order = 8, Step = h, ...
+                    Variational = "stm");
+                fused = gjToolbox.propagate(fusedStepSource(), span, r, v, opts);
+                plain = gjToolbox.propagate(fusedStepSource(Fused = false), ...
+                    span, r, v, opts);
+                [rt, ~, Pt] = fusedStepSource.truth(fused.T, r0, v0);
+                [~, ~, P0] = fusedStepSource.truth(span(1), r0, v0);
+                exact = Pt(:, :, end) / P0;
+                Phi = fused.stm(span(1), span(2));
+                err = max(abs(Phi - exact) ./ max(abs(exact), 1), [], 'all');
+                node = max(vecnorm(fused.R - rt.', 2, 2));
+                tc.verifyLessThan(err, 1e-10, sprintf('Phi error %.3g', err));
+                tc.verifyLessThan(node, 1e-6, sprintf('node error %.3g m', node));
+                tc.verifyEqual(fused.R, plain.R, 'AbsTol', 0);
+                tc.verifyEqual(Phi, plain.stm(span(1), span(2)), 'AbsTol', 0);
+                tc.verifyEqual(fused.Diagnostics.DiscontinuitiesFlagged, 0);
+            end
+        end
+
+        function tLteMaxIsTheTrajectorysOnAVariationalRun(tc)
+            % [PRECISION] The local error is the trajectory column's
+            %   (D-305). ORACLE: the same arc with no variational columns,
+            %   whose trajectory is the same to the bit. LteMax was a max
+            %   over every column, and a sensitivity column is in m per
+            %   parameter unit: 3.03e-06 under "stm+params" against the
+            %   trajectory's 5.17e-09 m on the bucket arc. Measured after:
+            %   LteMax and LteMean equal to the bit under all three modes.
+            mu = tVariational.Mu;
+            r0 = [6.878e6; 0; 0];
+            v0 = [0; sqrt(mu / 6.878e6); 0];
+            modes = ["none", "stm", "stm+params"];
+            d = cell(1, 3);
+            for k = 1:3
+                src = bucketDynamicsSource(Buckets = 4, Seconds = 900, ...
+                    Only = 0, Mu = mu);
+                dyn = gjToolbox.Dynamics(src, ValidateGradient = false);
+                sol = gjToolbox.propagate(dyn, [0 3600], r0, v0, ...
+                    gjToolbox.Options(Order = 8, Step = 60, ...
+                    Startup = "onesided", Variational = modes(k)));
+                d{k} = sol.Diagnostics;
+            end
+            tc.verifyGreaterThan(d{1}.LteMax, 0);
+            for k = 2:3
+                tc.verifyEqual(d{k}.LteMax, d{1}.LteMax, 'AbsTol', 0, modes(k));
+                tc.verifyEqual(d{k}.LteMean, d{1}.LteMean, 'AbsTol', 0, modes(k));
+            end
+        end
+
         function tCondPhiIsReportedAndGrowsAsTSquared(tc)
             % [PRECISION] L3.3: cond(Phi) is reported and grows about as t^2
             %   along-track over a day (D-187). Measured on Tier A near 2, 4,

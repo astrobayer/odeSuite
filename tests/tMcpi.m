@@ -260,6 +260,36 @@ classdef tMcpi < matlab.unittest.TestCase
             tc.verifyEqual(withTimes.Output.A, a, 'acceleration, bitwise');
         end
 
+        function tTheDenseEndsAdmitTheRoundingOfATimeAtAnyOffset(tc)
+            % [CONTRACT] THE ENDS OF THE ARC, AT OFFSETS 0 AND 1e8 s
+            % (decision D-306). The slack was a fixed 1e-9 s: at 1e8 s, where
+            % doubles are 1.5e-8 s apart, it admitted nothing and t_end + 1
+            % ulp was refused as outside; at 0 a query an ulp before the
+            % start fell through the slack and failed inside MATLAB's
+            % matrix product (MATLAB:innerdim), as did NaN. ORACLE: the
+            % expansion at the node itself - a query within a few roundings
+            % of an end is that end, gjToolbox.Solution.eval's
+            % 4*eps*max(|t|, h). Measured: both ends at both offsets now
+            % answer, with 0 m difference from the node; NaN and a time a
+            % microsecond past the end are refused by name.
+            for offset = [0 1e8]
+                t0 = offset;
+                t1 = offset + 2700;
+                [~, dense] = gjToolbox.altMcpi(tMcpi.model(), [t0 t1], ...
+                    tMcpi.R0, tMcpi.velocity(), ...
+                    gjToolbox.Options('Step', 1350), Degree = 16);
+                what = sprintf('offset %g s', offset);
+                tc.verifyEqual(dense(t0 - eps(t0)), dense(t0), ...
+                    [what ': one ulp before the start']);
+                tc.verifyEqual(dense(t1 + 4 * eps(t1)), dense(t1), ...
+                    [what ': four ulps after the end']);
+                tc.verifyError(@() dense(t1 + 1e-6), ...
+                    'gjToolbox:altMcpi:outsideArc', [what ': past the end']);
+                tc.verifyError(@() dense(NaN), ...
+                    'gjToolbox:altMcpi:outsideArc', [what ': NaN']);
+            end
+        end
+
         function tEveryRefusalFiresByName(tc)
             % [CONTRACT] R4: refuse, never degrade. Parallel = "nodes"
             % without a pool is among them, and deliberately: a run that
@@ -335,6 +365,26 @@ classdef tMcpi < matlab.unittest.TestCase
             end
         end
 
+        function tLongSegmentsAnswerThroughTheExpansionNotEval(tc)
+            % [CONTRACT] What a Picard run offers between its nodes (decision
+            % D-303). ORACLE: gjToolbox.referenceKepler, 2e-09 m at a LEO
+            % day (decision D-270). A day at 1350 s segments, N = 32: eval
+            % used to interpolate the segment boundaries with the
+            % Gauss-Jackson stencil and was 1.5e+05 m off at 40000 s,
+            % silently; Options.OutputTimes answers from the expansion,
+            % measured 2.0e-06 m there. Bound 1e-04 m: 50x the measured
+            % value, 1.5e9x below what eval returned.
+            tq = 40000;
+            sol = gjToolbox.altMcpi(tMcpi.model(), [0 86400], tMcpi.R0, ...
+                tMcpi.velocity(), gjToolbox.Options(Step = 1350, ...
+                OutputTimes = tq), Degree = 32);
+            truth = gjToolbox.referenceKepler(tMcpi.R0, tMcpi.velocity(), ...
+                tq, tMcpi.Mu);
+            err = norm(sol.Output.R(1, :).' - truth);
+            tc.verifyLessThan(err, 1e-4, sprintf('Output error %.3g m', err));
+            tc.verifyError(@() sol.eval(tq), 'gjToolbox:solution:formulation');
+        end
+
         function tTheSolutionIsMarkedAndRefusesToBeResumed(tc)
             % [CONTRACT] The marker is what stops restart() handing this
             % final state to the summed kernel, which would then continue an
@@ -351,17 +401,16 @@ classdef tMcpi < matlab.unittest.TestCase
             tc.verifyEqual(sol.Coefficients.Order, 8, 'the stencil order');
             tc.verifyEqual(string(sol.Coefficients.Source), ...
                 "gjToolbox.coeffData", 'the stencil provenance');
-            % AND eval WORKS, on an arc with enough nodes to build the
-            % stencil from. THAT PRECONDITION IS NOT THIS METHOD'S: the
-            % Gauss-Jackson interpolant needs M rows whoever produced them,
-            % and a three-node arc cannot be evaluated from any integrator.
-            % It bites here more often because coarse segments are the whole
-            % point of Picard iteration, which is why the help recommends
-            % the second output instead.
+            % AND eval IS REFUSED, on a fine arc as on a coarse one
+            % (decision D-303, amending D-207): the Gauss-Jackson stencil
+            % through segment boundaries is not this method's interpolant,
+            % and whether the segments are short enough for it cannot be
+            % read from the rows.
             fine = tMcpi.arc([0 1200], 60, 16);
-            tc.verifySize(fine.eval(630), [1 3], 'eval on a full stencil');
+            tc.verifyError(@() fine.eval(630), ...
+                'gjToolbox:solution:formulation', 'eval on a fine arc');
             tc.verifyError(@() sol.eval(630), ...
-                'gjToolbox:solution:noHistory');
+                'gjToolbox:solution:formulation', 'eval on a coarse arc');
             tc.verifyError(@() sol.restart(tMcpi.model(), [2700 5400]), ...
                 'gjToolbox:solution:formulation');
             text = evalc('sol.report()');
@@ -373,6 +422,26 @@ classdef tMcpi < matlab.unittest.TestCase
 
     % =====================================================================
     methods (Test, TestTags = {'precision'})
+
+        function tTheIterationIsTheSameAtAnOffsetOf1e8Seconds(tc)
+            % [PRECISION] EPOCH INVARIANCE, PINNED (decision D-306). The
+            % suspicion was that MCPI's time handling degrades 1e8 s from
+            % the epoch; measured, it does not. Every segment length is a
+            % difference of two node times that 1e8 + k*1350 represents
+            % exactly, the model does not read t, and nothing else in the
+            % iteration touches the offset - so the positions agree
+            % BITWISE, measured 0 m over 5400 s at N = 32 and h = 1350 and
+            % 675 s. ORACLE: the same arc at offset 0.
+            opts = gjToolbox.Options('Step', 1350);
+            here = gjToolbox.altMcpi(tMcpi.model(), [0 5400], tMcpi.R0, ...
+                tMcpi.velocity(), opts, Degree = 32);
+            far = gjToolbox.altMcpi(tMcpi.model(), 1e8 + [0 5400], ...
+                tMcpi.R0, tMcpi.velocity(), opts, Degree = 32);
+            tc.verifyEqual(far.T - 1e8, here.T, 'the node times');
+            tc.verifyEqual(far.R, here.R, 'the positions, bitwise');
+            tc.verifyEqual(far.Diagnostics.ForceEvals.total, ...
+                here.Diagnostics.ForceEvals.total, 'the cost');
+        end
 
         function tTheConditionOfPIsThatOfItsInvertiblePart(tc)
             % [PRECISION] THE mcpiTables HELP NUMBER, for the matrix it

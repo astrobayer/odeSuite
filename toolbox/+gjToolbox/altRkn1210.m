@@ -103,11 +103,17 @@ function sol = altRkn1210(dyn, tspan, r0, v0, opt)
 %                                        message says which test found it.
 %     gjToolbox:altRkn1210:stepFloor     The step control asked for a step
 %                                        below the arc's own time resolution,
-%                                        so no progress is possible. The
-%                                        message names the time, the step and
-%                                        the floor. Tolerances far below what
-%                                        double precision supports, and true
-%                                        discontinuities, both land here.
+%                                        16*eps times the largest of |t| on
+%                                        the arc, the span and the reporting
+%                                        step, so no progress is possible.
+%                                        The message names the time, the
+%                                        step and the floor. Tolerances far
+%                                        below what double precision
+%                                        supports, and true discontinuities,
+%                                        both land here. A step CLIPPED to a
+%                                        node is never refused, whatever its
+%                                        size: it ends on the node by
+%                                        assignment (decision D-306).
 %     gjToolbox:altRkn1210:budget        The next step's 17 evaluations would
 %                                        pass opts.MaxForceEvals. Raised
 %                                        BEFORE they are spent.
@@ -155,6 +161,14 @@ function sol = altRkn1210(dyn, tspan, r0, v0, opt)
 %     adaptive advantage on an eccentric arc asks for a COARSE reporting
 %     step. A declared breakpoint is a node like any other and needs no
 %     reseed - there is no difference table here.
+%
+%     THE CLOCK AND THE STATE TAKE THE SAME STEP. An unclipped step is the
+%     representable difference (t + h) - t, not h, so the time a row is
+%     reported at is the time its state was integrated to at any offset
+%     from the epoch (decision D-306). Stepping the state by h while t
+%     rounded to the spacing of doubles cost 7.4e-05 m over 5400 s of LEO
+%     arc at an offset of 1e8 s, against 1.1e-08 m now and 4.0e-08 m at
+%     offset 0.
 %
 %     THE CLIP IS NOT EVIDENCE THE CONTROLLER WANTED A SMALL STEP, and the
 %     two are carried separately. An arc reporting every 60 s whose
@@ -401,10 +415,17 @@ safety = 0.9;
 stepDyn = dyn.withPhase(gjToolbox.Phase.Predictor);
 hReport = opts.Step;
 direction = sign(hReport);
-% THE ARC'S OWN RESOLUTION. Below this a step cannot change the time it is
-% added to, so no controller can make progress and the run must say so.
-stepFloor = 16 * eps * max(abs(grid.offset(N) - grid.offset(0)), ...
-    abs(hReport));
+% THE ARC'S OWN RESOLUTION, AT THE TIMES IT RUNS AT (decision D-306). The
+% spacing of doubles near t is eps*|t|, so a step below 16 of those cannot
+% place its 17 stage times apart and no controller can make progress. The
+% largest |t| on the arc is in the max: with the span alone, an arc at an
+% offset of 1e8 s had a floor of 1.9e-11 s against a spacing of 1.5e-8 s.
+% On an arc starting at 0 the extra terms are the span itself, so the floor
+% there is the one it always was.
+tFirst = grid.offset(0);
+tLast = grid.offset(N);
+stepFloor = 16 * eps * max([abs(tFirst), abs(tLast), abs(tLast - tFirst), ...
+    abs(hReport)]);
 
 t = grid.offset(0);
 R = R0;
@@ -443,12 +464,27 @@ for k = 1:N
         % THE CLIP, and the controller's own step kept beside it.
         clipped = abs(hCur) >= abs(remaining);
         if clipped
+            % A CLIPPED STEP ALWAYS MAKES PROGRESS, whatever its size: it
+            % ends on the node by assignment below, not by t + h. So the
+            % floor is not applied to it (decision D-306). An unclipped
+            % step that lands a few ulps short of a node leaves a remainder
+            % far below the floor, and refusing that remainder was a
+            % refusal of a run that had nothing wrong with it.
             h = remaining;
+            tNew = tEnd;
         else
             h = direction * abs(hCur);
-        end
-        if abs(h) < stepFloor
-            iStepFloor(t, h, stepFloor);
+            if abs(h) < stepFloor
+                iStepFloor(t, h, stepFloor);
+            end
+            % THE STEP THE CLOCK TAKES IS THE STEP THE STATE TAKES (decision
+            % D-306). t + h rounds to the spacing of doubles near t, and
+            % advancing the state by h while the clock moved by the rounded
+            % amount let the two drift apart by up to eps*|t|/2 a step: 7.4e-5
+            % m over 5400 s of LEO arc at an offset of 1e8 s. tNew - t is exact
+            % whenever |h| <= |t| (Sterbenz), and nonzero above the floor.
+            tNew = t + h;
+            h = tNew - t;
         end
         iBudget(dyn, startEvals, stages, opts);
 
@@ -460,11 +496,7 @@ for k = 1:N
             hMax = max(hMax, abs(h));
             lteMax = max(lteMax, lte);
             lteSum = lteSum + lte;
-            if clipped
-                t = tEnd;                 % exactly the node, never t + h
-            else
-                t = t + h;
-            end
+            t = tNew;                     % the node exactly when clipped
             R = Rnew;
             V = Vnew;
             A0 = stepDyn.accel(t, R, V);

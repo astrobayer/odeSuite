@@ -104,6 +104,13 @@ classdef Options
 %                                      step are missed without a word, and
 %                                      three are reported as one (decision
 %                                      D-294, gjToolbox.internal.coreEvents).
+%                                      DIRECTION is read in integration
+%                                      order, as ode45 reads it: on a
+%                                      BACKWARD arc +1 fires where the
+%                                      value decreases in time and -1
+%                                      where it increases, and events are
+%                                      listed latest first (decision
+%                                      D-307).
 %     OutputTimes        double  ([])   Evaluate the solution at these
 %                                      offsets, s, as the run passes them;
 %                                      the answers are kept in sol.Output

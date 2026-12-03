@@ -111,10 +111,19 @@ classdef tAlternatives < matlab.unittest.TestCase
                 tc.verifySize(sol.R, [21 3], name + ": R");
                 tc.verifySize(sol.V, [21 3], name + ": V");
                 tc.verifySize(sol.A, [21 3], name + ": A");
-                [r, v, a] = sol.eval(630);
-                tc.verifySize(r, [1 3], name + ": eval r");
-                tc.verifySize(v, [1 3], name + ": eval v");
-                tc.verifySize(a, [1 3], name + ": eval a");
+                % THE ONE NAMED EXCEPTION (decision D-303, amending D-207):
+                % a Chebyshev-Picard solution refuses eval, because the
+                % stencil through its segment boundaries is not its
+                % interpolant; it answers through Options.OutputTimes.
+                if string(sol.Sums.Formulation) == "picard"
+                    tc.verifyError(@() sol.eval(630), ...
+                        'gjToolbox:solution:formulation', name + ": eval");
+                else
+                    [r, v, a] = sol.eval(630);
+                    tc.verifySize(r, [1 3], name + ": eval r");
+                    tc.verifySize(v, [1 3], name + ": eval v");
+                    tc.verifySize(a, [1 3], name + ": eval a");
+                end
                 text = evalc('sol.report()');
                 tc.verifyNotEmpty(text, name + ": report");
                 tc.verifyGreaterThan( ...

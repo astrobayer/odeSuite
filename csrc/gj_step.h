@@ -76,7 +76,8 @@ typedef struct {
      * They are the two diagnostics gjToolbox.internal.coreStep forms from values that
      * exist only inside a step, and a native arc that could not report them
      * would hand back a Solution whose local error reads zero (D-135).
-     *   gap    max |r_corr - r_pred| over the n*m position elements. The
+     *   gap    max |r_corr - r_pred| over the n position elements of the
+     *          trajectory column, column 1 (decision D-305). The
      *          Milne constant that turns it into an error estimate is NOT
      *          applied here: gjToolbox.internal.coreLte is its one authority.
      *   theta  the worst corrector contraction sample of the step under

@@ -172,12 +172,15 @@ int gj_step(gj_state *st, gj_accel_fn accel, void *user, int iters)
         }
     }
 
-    /* THE GAP: max |r_corr - r_pred| over the block, the difference the
-     * Milne device is applied to. The constant is deliberately not applied
-     * here - gjToolbox.internal.coreLte is its one authority, and maxing first loses
-     * nothing, because rounding a product is monotone and symmetric about
-     * zero, so max |fl(c*d)| is fl(|c| * max|d|) exactly. */
-    for (i = 0; i < nm; ++i) {
+    /* THE GAP: max |r_corr - r_pred| over the TRAJECTORY column, the first
+     * n elements, the difference the Milne device is applied to. The other
+     * columns are variational, in other units, and a parameter column's gap
+     * swamped the trajectory's (decision D-305, as coreStep). The constant
+     * is deliberately not applied here - gjToolbox.internal.coreLte is its
+     * one authority, and maxing first loses nothing, because rounding a
+     * product is monotone and symmetric about zero, so max |fl(c*d)| is
+     * fl(|c| * max|d|) exactly. */
+    for (i = 0; i < st->n; ++i) {
         const double d = fabs(Rp[i] - Rpred[i]);
         if (d > gap) { gap = d; }
     }

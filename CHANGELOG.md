@@ -8,6 +8,38 @@ This file is the *only* narrative record of version history; the version
 number itself lives exclusively in `toolbox/+gjToolbox/versionInfo.m` (design decision
 D-10), and `buildtool check` fails if any source file hard-codes one.
 
+## [0.12.0] - 2026-12-03
+
+The numerics review closed out (decisions D-303 to D-310).
+
+### Changed (breaking)
+- `Solution.eval` refuses a Chebyshev-Picard (`altMcpi`) solution with
+  `gjToolbox:solution:formulation`; use `Options.OutputTimes` or `altMcpi`'s
+  second output. It was 1.5e5 m off on long segments. (D-303)
+
+### Changed (numbers move)
+- Encke: the conic and the deviation's central difference are evaluated in
+  double-double. Over 30 days at orders 10-12 Encke is 3-100x more accurate
+  and now beats Cowell; one Encke evaluation costs 2.5x. (D-308)
+- `referenceKepler` finishes a closed conic in double-double: outputs move
+  by up to 8e-9 m on a LEO day, toward the truth. (D-308)
+- `Diagnostics.LteMax` and `LteMean` are the trajectory's error, on both
+  engines; variational runs used to report parameter columns. (D-305)
+- `altRkn1210` steps by the representable (t + h) - t and no longer
+  refuses a step clipped to a node; at 1e8 s offsets it is as accurate as
+  at 0. Adaptive runs move at rounding level. (D-306)
+- `altMcpi`'s dense output admits the rounding of a time at any offset and
+  refuses NaN. (D-306)
+
+### Fixed
+- `Dynamics.accelAndGradient` answers all three outputs on the segment's
+  side of a declared restart; a fused source without an analytic gradient
+  is not fused. (D-304)
+
+### Documented
+- Event `direction` is read in integration order, as in `ode45`. (D-307)
+- `altMcpi`'s warm-start saving: 0-9 per cent by segment length. (D-309)
+
 ## [0.11.0] - 2026-12-03
 
 The owner's rulings on 0.10.0 and its loose ends (decisions D-296 to D-302).

@@ -13764,6 +13764,131 @@ between CPUs (D-244's lesson again). A CRITERION defect: the help now states the
 iteration count there as machine-dependent (24 here, 30 on A8), and the test bounds
 that row by the stall test's own 35; the three rows above the floor keep stated + 2.
 
+## 5a.3bs THE REVIEW CLOSED OUT, D-304 TO D-310
+## *(2026-12-03)*
+
+*0.11.0 is GREEN on CI (run 47175598163 on the merge of `484ab38`, 1094 / 1094, 51 of 51
+classes, warnings none, 180.3 s on A8; merged as `10121b3`, PR #113, released
+`v0.11.0`). **CORRECTION, found in this round:** this entry first read `9cf6c0b` and
+1095 / 1095. The owner merged #113 at 18:50 with its head at `484ab38`; the D-303 commits
+(`d1b3f9c`, `9cf6c0b`) were pushed after the merge, so no CI run ever tested them and
+`v0.11.0` does NOT contain D-303 - its record above still reads \"found, not decided\",
+which is what shipped. The dispatched `Full` run on `10121b3` (47181030571) counted
+1121 / 1121 GREEN, which is 0.11.0 without D-303's test, and exposed it: it was one
+`tMcpi` test short of the local `Full` count. D-303 is carried into this round below.
+LESSON: read the merge commit's content, not the branch head, before recording what a
+release contains. The
+owner, on what was left: "Fix all of it. The review shall be finished". SCOPE, FROZEN:*
+
+| Decision | Item |
+|---|---|
+| D-303 | (carried in) `Solution.eval` refuses a Chebyshev-Picard solution - decided in 0.11.0's PR, released only now |
+| D-304 | S-003: a fused source's evaluate, BoundGradient and the finite-difference Gv at a declared restart take the raw t, not the segment's side |
+| D-305 | S-005: `LteMax` is a maximum over columns of mixed units |
+| D-306 | S-006: RKN12(10)'s step floor and MCPI's 1e-9 s end slack at large time offsets |
+| D-307 | S-007: what an event's `direction` means on a backward arc |
+| D-308 | Encke at orders 10-12 on short steps trails Cowell by 2-5x over 7 and 30 days; the cause |
+| D-309 | `altMcpi`'s warm-start saving stated for one configuration only |
+| D-310 | the siblings (orbitintegration, NonGravForces) verified against 0.11.0 and fixed where it moved them |
+
+*Not in this scope, and not review findings:* L11 and the consolidation stage's
+section 7 checklist. *Housekeeping done alongside:* the machine's saved MATLAB path
+(5a.3br) and the agent worktrees of 0.10.0 and 0.11.0; the CI `Full` tier,
+never dispatched for 0.9.1 to 0.11.0, dispatched on `main` at 0.11.0 (run
+47181030571).
+
+**AS MEASURED (Tier A, R2026a Update 4, Windows, every run from `restoredefaultpath`).**
+
+**D-303 (carried in from 0.11.0's PR, released only now):** `Solution.eval` refuses a
+Chebyshev-Picard solution with `gjToolbox:solution:formulation`, fine segments
+included, and points to `Options.OutputTimes` and `altMcpi`'s second output, which
+answer from the expansion: on a day at 1350 s segments, at 40000 s, Output 2.05e-06 m
+from `referenceKepler`, the old eval 1.51e+05 m. **Amends D-207:** a Picard `Solution`
+is substitutable in every method but `eval`, and `tAlternatives` names that exception.
+Storing the expansion so eval could answer from it is an L11 item.
+
+**D-304 (S-003):** no pipeline was wrong, but `Dynamics.accelAndGradient` was: asked at
+a declared restart with a side set it answered A 0.074 m/s^2 off on the fused path,
+Gr and Gv on the wrong branch on every path, and the finite-difference gradient never
+saw a side (`BoundGradient` holds a copy taken before any side is set; Gv was also
+differenced at the raw t). Every pipeline happened to move t before calling it.
+`accelAndGradient` now moves t once and hands it to all three; a fused source without
+an analytic gradient is no longer fused (it raised `noGradient`). A test-only fused
+source (`tests/fusedStepSource.m`) with an exact matrix-exponential Phi; the STM through
+a restart is 5.4e-12 relative forward, 6.0e-12 backward, fused equal to unfused to the
+bit.
+
+**D-305 (S-005), a defect:** the parameter columns dominated the reported LTE - 3.0e-06
+under "stm+params" against the trajectory's 5.2e-09 m. Both engines (`coreStep` and
+the C step's gap loop) now take the trajectory column only; runs without variational
+columns are bit-identical, and native and MATLAB `LteMax` agree to the bit.
+`selectStep` and `propagateBatch`'s `WorstLte` now see the trajectory's error.
+
+**D-306 (S-006), three defects:** (a) RKN12(10) applied its step floor to a step
+clipped to a node, refusing a run a few ulp short of one (constructed by replaying the
+controller); the floor now skips clipped steps and scales as
+16 eps max(|t0|, |tN|, span, |h|). (b) Found while measuring: at a 1e8 s offset the state
+advanced by h while t + h rounded, so the state's time drifted from t - 7.4e-05 m on a
+LEO arc, 2.65e-04 m a day; an unclipped step is now the representable (t + h) - t
+(exact by Sterbenz), 1.1e-08 m and 2.7e-06 m. (c) `altMcpi`'s dense range check had an
+absolute 1e-9 s slack: at 1e8 s it admitted nothing past the ends, at 0 a query just
+before t0 crashed with `MATLAB:innerdim`; it now uses `Solution.eval`'s rule
+4 eps max(|t|, segment), and refuses NaN. MCPI's iteration is bit-identical at 1e8 s and
+0. Adaptive RKN runs at offset 0 move at rounding level.
+
+**D-307 (S-007), not a defect:** gjToolbox reads `direction` in INTEGRATION ORDER, as
+`ode45` does (measured: on a decreasing tspan ode45 fires +1 where the value
+decreases in time, and lists events latest first), on both engines. Documented in
+`Options` and `coreEvents`, and pinned by a test that runs both directions against
+ode45's crossing times and fails under either flipped convention.
+
+**D-308, the cause found and fixed:** Encke's right-hand side depends on time through
+the conic, so an error in any term built from r_ref is a force aimed at the conic's
+position, not the orbit's; once the deviation is a sizeable fraction of the radius it
+does work, and the error grows as t^2 to t^3 (never-rectified energy drift 2.7e-13 in
+30 days, Cowell 1e-15). The two sources, each about 1e-16 relative:
+`referenceKepler`'s evaluation, and a +6.3e-17 mean bias of `norm(rRef)^3`. Fixed
+together (either alone does nothing measurable): `referenceKepler` finishes a closed
+conic in double-double (one more Kepler correction, f/g and the state, rounded once;
+every component now equals a 45-digit closed form rounded to double; open conics
+bit-identical), and `EnckeSource` forms mu(r/|r|^3 - r_ref/|r_ref|^3) in double-double
+about r = D + r_ref. Twelve-orbit RMS at 30 days, order 12 / 30 s: default 1.4e-04 ->
+1.9e-05 m, never 4.8e-03 -> 4.7e-05 m, Cowell 3.0e-05 m; order 10 / 60 s: 1.6e-04 ->
+3.7e-05 m against Cowell 8.9e-05 m. Encke now beats Cowell at high order over a month
+and ties elsewhere; low orders unchanged; D-298's 0.05 is still within 1.4x of the best
+tolerance. **COST:** one Encke evaluation 13.2 -> 32.7 us (2.5x), `referenceKepler` 1.8x
+per time in a vector call, a 30-day probe arc 4.3 -> 9.3 s (Cowell 1.0 s). The oracle
+moves by up to 8e-09 m on a LEO day; every Encke output changes. Also found: the
+35-digit LEO "truth" in `tReference` / `tWorkPrecision` is 3.4e-09 m from the closed form
+at one day (two 45-digit formulations agree); the 5e-09 m bound stands.
+
+**D-309:** the warm start saves 0 to 9 per cent depending on segment length
+(re-measured: 0 on a circular orbit; 1.95 / 2.32 / 2.59 per cent at P/4, P/2, P/8; up to
+8.9 per cent at P/32; 4.5 to 7.6 per cent over an e = 0.7 day). D-205's 2484-vs-2550
+pair was at P/8, not P/4. The help states the range.
+
+**D-310, nothing to fix:** both siblings were run against 0.9.0 and 0.11.0 in scratch
+clones with every other sibling pinned to its last green CI's SHA. orbitintegration
+509 / 509 GREEN both, every tutorial number identical; NonGravForces 396 / 396 GREEN
+both, every recorded bound identical, `gj_native.h` unchanged, its rhs MEX builds
+against 0.11.0. *Found and NOT odeSuite's:* both siblings' `main` is red against
+referenceSystem 7.0.0, released 2026-12-03 (orbitintegration 413 / 509: the renamed
+`convertTimeScale` option `DeltaUt1` -> `Dut1`; NonGravForces 389 / 396: removed
+`gpsNanoseconds` handling, `gpsNanosecondsToEpoch`, a narrowed `Resolution`, a removed
+`quaternion` field); and the owner's pool holds dtm2020's licence as
+`LICENSE_MCM_DTM.txt` where NonGravForces' build now wants `LICENSE`.
+
+*Housekeeping:* the saved MATLAB path came back each session through toolboxInstaller's
+`installed.json`, which had recorded five `.claude/worktrees` entries under odeSuite
+(and two under lsqvce); those entries are removed (backup in the session scratch) and
+`pathdef.m` saved clean, and a fresh MATLAB now resolves `gjToolbox` into the
+repository. toolboxInstaller records any path entry under a package folder, worktrees
+included - its own defect. Nine merged agent worktrees removed.
+
+*Count predicted before the run:* against 0.11.0 on main (1094 default, 1121 `Full`):
++13 - `tMcpi` +3 (D-303, D-306), `tGjDynamics` +2, `tVariational` +2, `tNative` +1,
+`tRkn` +3, `tEvents` +1, `tEncke` +1 - default **1107**, `Full` **1134**, 51 classes.
+Released as 0.12.0 (MINOR: a refusal in `eval`, slower Encke, changed outputs).
 ---
 
 ## 5a.4 Errata found while building L0
@@ -13876,7 +14001,8 @@ that row by the stall test's own 35; the three rows above the floor keep stated 
 | **0.8.0** | The interface review: names a user can guess, D-247..D-256 | - | ☑ **GREEN on CI 2026-12-02, run 46776310706 on `3489592` (MATLAB gate 997 / 997 as predicted, 51 classes, gate wall 162.5 s, job 3.6 min on A8; static gates + mirror, theory), merged as `ca59aa9` (PR #105, 2026-12-02)** · local tier green 2026-12-02 · `run_gjToolbox` 997 / 997, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK (283 files), static OK, warnings none, GATE GREEN, as predicted, 84.0 s; `run_gjToolbox("Full", true)` 1024 / 1024, GREEN, as predicted, 74.9 s (R2026a Update 4, Windows); Python mirror 169 OK, doc_sync OK, the MATLAB generator and `make_doc_html.py` agree on 69 pages · the first run read 995 / 997: `tToolboxMetadata` x2, `info.xml` not regenerated after the version step (`gjToolboxBuild.writeInfoXml`), fixed · `Solution` RColumns / VColumns / ColumnMap / ClosedWindows; `Options` case-insensitive names, signature file, `"centered"`, no `Verbose`; `propagateBatch(..., Verbose =)`; `altIrkGauss(..., opts, Stages =)`, `altMcpi(..., opts, Degree =)`; `modelEncke` mu required, `selectStep` Mu warns when omitted; `propagate:tspan`; comments in present tense · D-256 (core kernels to `private/`) OWED · siblings: NonGravForces #167 (test-only) merged as `3b7797f`; orbitintegration #62 (its D-90, 4.0.1) CI quick tier 506 / 506 GREEN against `ca59aa9`, its full tier pending, its PDF job red on a tutorial record owed since its D-89 · `versionInfo` 0.7.2 -> 0.8.0, ReleaseDate 2026-12-02 · predicted 997 default, 51 classes, 1024 Full |
 | **0.9.0** | The kernels are `gjToolbox.internal`; `Plan.preview` and `Plan.context` public, D-257, D-258 | - | ☑ **GREEN on CI 2026-12-02, run 46845606025 on `278133e` (MATLAB gate 1001 / 1001 as predicted, 51 classes, gate wall 162.7 s, job 3.6 min on A8; static gates + mirror, theory), merged as `f866114` (PR #107, 2026-12-02)** · local tier green 2026-12-02 · `run_gjToolbox` 1001 / 1001, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK, static OK, warnings none, GATE GREEN, as predicted, 82.9 s; `Full` 1028 / 1028 GREEN, as predicted, 73.0 s (R2026a Update 4, Windows); mirror 169 OK, doc_sync OK, 70 pages reproduced by `make_doc_html.py` · first run 1000 / 1001, a criterion defect in a new `tPlan` test (a 60 s step on a 1 rad/s mock), fixed · `units_audit.py` and the `doc_sync` self-test follow `+internal` · siblings: orbitintegration #64 (its D-92 `Plan.context`, D-93 `verbose` progress, 4.1.0) merged as `9ad60a5`, its full tier 508 / 508 GREEN against `f866114`; NonGravForces unchanged · discharges D-256 · `versionInfo` 0.8.0 -> 0.9.0 · predicted 1001 default, 51 classes, 1028 Full |
 | **0.9.1** | The numerics review's critical findings: leap-second day, backward side binding, dense output across a restart, the velocity path tested, D-259..D-262 | - | ☑ **GREEN on CI 2026-12-03, run 47133966262 on `38512e3` (MATLAB gate 1006 / 1006 as predicted, 51 of 51 classes, warnings none, gate wall 164.9 s, job 3.7 min on A8; static gates + mirror, theory), merged as `b983630` (PR #109, 2026-12-03), released as `v0.9.1`** · local tier green 2026-12-03 · `run_gjToolbox` 1006 / 1006, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK (285 files), static OK, warnings none, GATE GREEN, as predicted, 91.8 s (R2026a Update 4, Windows); mirror 169 OK, doc_sync OK · `Full` 1033 / 1033 GREEN, as predicted · every new test fault-injected (6 faulty trees) · `versionInfo` 0.9.0 -> 0.9.1 · predicted 1006 default, 51 classes, 1033 Full |
-| **0.11.0** | The owner's rulings on 0.10.0 and its loose ends: one J2 constant set, Encke default 0.05, restarts in the startup refused, MCPI dense output, the native restart side, D-296..D-302 | - | ◐ **local tier green 2026-12-03, CI owed** · `run_gjToolbox` 1094 / 1094, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK (286 files), static OK, warnings none, GATE GREEN, 89.5 s; `Full` 1121 / 1121 GREEN (R2026a Update 4, Windows); mirror 171 OK, doc_sync OK · first run 1092 / 1094, two alternatives' tests met D-299's refusal first, fixed · D-303 (eval on Picard runs) found and left to the owner · `versionInfo` 0.10.0 -> 0.11.0 · predicted 1094 default, 51 classes, 1121 Full |
+| **0.12.0** | The numerics review closed out: eval refuses Picard runs, sided fused gradients, LTE of the trajectory, RKN and MCPI at large offsets, event direction as ode45, Encke's conic in double-double, both siblings verified, D-303..D-310 | - | ◐ **local tier green 2026-12-03, CI owed** · `run_gjToolbox` 1107 / 1107, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK (287 files), static OK, warnings none, GATE GREEN, 97.1 s; `Full` 1134 / 1134 GREEN, 102.2 s (R2026a Update 4, Windows); mirror 171 OK, doc_sync OK · both as predicted · Encke 2.5x dearer per evaluation (D-308) · `versionInfo` 0.11.0 -> 0.12.0 · predicted 1107 default, 51 classes, 1134 Full |
+| **0.11.0** | The owner's rulings on 0.10.0 and its loose ends: one J2 constant set, Encke default 0.05, restarts in the startup refused, MCPI dense output, the native restart side, D-296..D-302 | - | ☑ **GREEN on CI 2026-12-03, run 47175598163 on the merge of `484ab38` (MATLAB gate 1094 / 1094 as predicted for that commit, 51 of 51 classes, warnings none, gate wall 180.3 s, job 3.9 min on A8; static gates + mirror, theory), merged as `10121b3` (PR #113), released as `v0.11.0`; two earlier CI runs red, both recorded in 5a.3br** · local tier green 2026-12-03 · `run_gjToolbox` 1094 / 1094, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK (286 files), static OK, warnings none, GATE GREEN, 89.5 s; `Full` 1121 / 1121 GREEN (R2026a Update 4, Windows); mirror 171 OK, doc_sync OK · first run 1092 / 1094, two alternatives' tests met D-299's refusal first, fixed · D-303 (eval on Picard runs) found and left to the owner · `versionInfo` 0.10.0 -> 0.11.0 · predicted 1094 default, 51 classes, 1121 Full |
 | **0.10.0** | The rest of the numerics review: dense output, the oracles, the alternatives, Encke, planner and option guards, D-263..D-295 | - | ☑ **GREEN on CI 2026-12-03, run 47149767838 on `c0f32f3` (MATLAB gate 1089 / 1089 as corrected, 51 of 51 classes, warnings none, gate wall 176.6 s, job 3.8 min on A8; static gates + mirror, theory), merged as `db45e82` (PR #111, 2026-12-03), released as `v0.10.0`** · local tier green 2026-12-03 · `run_gjToolbox` 1089 / 1089, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK (285 files), static OK, warnings none, GATE GREEN, 88.6 s; `Full` 1116 / 1116 GREEN (R2026a Update 4, Windows); mirror 170 OK, doc_sync OK · predicted 1091 and MISSED by two (a group's reported total, not its list), corrected to 1089 before the green run · first merged run 1088 / 1089, an Encke / `referenceKepler` interaction, reworked (D-278) · `versionInfo` 0.9.1 -> 0.10.0 · 1089 default, 51 classes, 1116 Full |
 | **0.3.0** | The gradient check probes the caller's state, D-237 | - | ☑ **GREEN on CI 2026-11-18, run 44231062245 on `e761a4f` (MATLAB gate, static gates, theory), merged as `67c3488` (PR #89)**; first CI run 969/969 but NOT GREEN on 2 x `fdGradient` from the new size test's gradient-less source, fixed · `gjToolbox.Dynamics(..., ProbeState = [r; v])` · `versionInfo` 0.2.1 -> 0.3.0, ReleaseDate 2026-11-18 · predicted 969 default, 996 `Full`, 49 classes |
 | **#31.4** | The native binding | - | ☑ **GREEN on BOTH CI tiers AND BOTH LOCAL TIERS 2026-09-14 on `371b0ac`, D-145 and D-147**: CI default `787 / 787` (run 34895623820) and `Full` `803 / 803` (run 34895661530); local default `787 / 787` and `Full` `803 / 803`; all four `gate : GREEN` and all four predicted exactly (D-144); 35 of 35 classes, 226 files · decisions D-132 to D-147 (§5a.3i) · `Binding = "native"` steps every span of a run in C, per run and never per span (D-134); the C step reports the predictor-corrector gap and the contraction factor (D-135); the budget is charged with what the kernel spent (D-136); `Plan.Engine` (D-137); Encke, variational, `OutputFcn`, `"auto"` and a finite `Budget` ceiling refused by name · `gjToolbox.coreStepNative`, `tests/nativeJ2Source.m`, `tNative` 9 -> 22 · every new check fault-injected, and the unbuilt branches run for the first time anywhere (D-143) · **the first local verdict since `c339f50`, on `main` `ec3b112` before the round: `773 / 773` and `789 / 789` (D-132)** · the ulp band from 8 to 2 on an association experiment, holding at 1.00 on both machines (D-141, D-147) · **`doc/theory.pdf` built through `buildtool doc` with a real `pdflatex` for the first time, D-105 discharged (D-146)** · **findings, not fixed here: `propagate` locates events only in the last step of each segment (D-142); `.gitignore` trailing comments disable six patterns (D-147); the mirror's Kepler round trip fails under Windows Python (D-144)** · still owed: the `tStep` MEX-ceiling column (D-109, five observations), the D-100 lint rule |

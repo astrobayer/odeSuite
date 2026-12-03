@@ -564,6 +564,52 @@ classdef tNative < matlab.unittest.TestCase
                 'the run left a variational adapter behind');
         end
 
+        function tTheNativeLteIsTheTrajectorysUnderStm(tc)
+            % [PRECISION] Both engines report the trajectory column's local
+            %   error on a variational run (D-305). ORACLE: the same native
+            %   arc without the transition columns, to the bit - its
+            %   trajectory is the same to the bit - and the MATLAB engine's
+            %   stm run, which reads its own column 1, within the band
+            %   tTheTwoEnginesAgreeThroughPropagate derives (D-135); measured
+            %   equal, 1.2210673756069608e-08 m on all four runs. The C
+            %   gap was a max over all n*m elements, so under "stm" it was
+            %   the transition columns' whenever they were the larger:
+            %   LteMean 7.3702e-09 m native, 7.3703e-09 MATLAB, against the
+            %   trajectory's 7.3505e-09 m.
+            if ~gjToolbox.nativeStepper("available")
+                tc.verifyError(@() tNative.nativeDynamics(), ...
+                    'gjToolbox:native:notBuilt');
+                return
+            end
+            d = struct();
+            for mode = ["none", "stm"]
+                for native = [true, false]
+                    if native
+                        bind = "native";
+                    else
+                        bind = "auto";
+                    end
+                    dyn = gjToolbox.Dynamics(nativeJ2Source(Gradient = true), ...
+                        Binding = bind, FiniteDifferenceFallback = false);
+                    % Inclined, so J2 couples all three axes.
+                    sol = gjToolbox.propagate(dyn, [0 3600], [6878e3; 0; 100e3], ...
+                        [0; 7613; 0], gjToolbox.Options(Order = tNative.Order, ...
+                        Step = tNative.StepSeconds, Variational = mode));
+                    d.(mode + "_" + bind) = sol.Diagnostics;
+                end
+            end
+            tc.verifyEqual(d.stm_native.LteMax, d.none_native.LteMax, 'AbsTol', 0);
+            tc.verifyEqual(d.stm_native.LteMean, d.none_native.LteMean, ...
+                'AbsTol', 0);
+            C = gjToolbox.coeffTables(tNative.Order);
+            cP = gjToolbox.internal.coreLte(0, 1, 0, 0, C, tNative.StepSeconds) ...
+                .maxPosition;
+            allowed = cP * 2 * tNative.UlpBand * eps(6878e3);
+            tc.verifyEqual(d.stm_native.LteMax, d.stm_auto.LteMax, ...
+                'AbsTol', allowed);
+            tc.verifyEqual(d.stm_auto.LteMax, d.none_auto.LteMax, 'AbsTol', 0);
+        end
+
         function tNativeVariationalWithoutAGradientIsRefused(tc)
             % [CONTRACT] D-238: a native source that declares no
             %   NativeGradient is refused for Variational "stm" by the

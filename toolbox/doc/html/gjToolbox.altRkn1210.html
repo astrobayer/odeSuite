@@ -114,11 +114,17 @@
                                        message says which test found it.
     gjToolbox:altRkn1210:stepFloor     The step control asked for a step
                                        below the arc's own time resolution,
-                                       so no progress is possible. The
-                                       message names the time, the step and
-                                       the floor. Tolerances far below what
-                                       double precision supports, and true
-                                       discontinuities, both land here.
+                                       16*eps times the largest of |t| on
+                                       the arc, the span and the reporting
+                                       step, so no progress is possible.
+                                       The message names the time, the
+                                       step and the floor. Tolerances far
+                                       below what double precision
+                                       supports, and true discontinuities,
+                                       both land here. A step CLIPPED to a
+                                       node is never refused, whatever its
+                                       size: it ends on the node by
+                                       assignment (decision D-306).
     gjToolbox:altRkn1210:budget        The next step's 17 evaluations would
                                        pass opts.MaxForceEvals. Raised
                                        BEFORE they are spent.
@@ -166,6 +172,14 @@
     adaptive advantage on an eccentric arc asks for a COARSE reporting
     step. A declared breakpoint is a node like any other and needs no
     reseed - there is no difference table here.
+
+    THE CLOCK AND THE STATE TAKE THE SAME STEP. An unclipped step is the
+    representable difference (t + h) - t, not h, so the time a row is
+    reported at is the time its state was integrated to at any offset
+    from the epoch (decision D-306). Stepping the state by h while t
+    rounded to the spacing of doubles cost 7.4e-05 m over 5400 s of LEO
+    arc at an offset of 1e8 s, against 1.1e-08 m now and 4.0e-08 m at
+    offset 0.
 
     THE CLIP IS NOT EVIDENCE THE CONTROLLER WANTED A SMALL STEP, and the
     two are carried separately. An arc reporting every 60 s whose
@@ -216,7 +230,7 @@
 
   See also GJTOOLBOX.RKNDATA, GJTOOLBOX.PROPAGATE,
   GJTOOLBOX.ALTSTORMERCOWELL, GJTOOLBOX.ALTIRKGAUSS, GJTOOLBOX.COMPARE.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.11.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
 </div>
 </body>
 </html>

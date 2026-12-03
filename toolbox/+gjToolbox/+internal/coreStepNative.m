@@ -55,7 +55,8 @@ function [state, out] = coreStepNative(dyn, grid, state, C, opt)
 %                                       the Budget's units
 %       .Steps        double [1 x 1]    steps taken
 %       .Theta        double [1 x 1]    worst corrector contraction seen
-%       .LteMax       double [1 x 1]    largest position error estimate, m
+%       .LteMax       double [1 x 1]    largest position error estimate, m,
+%                                       of the trajectory column (D-305)
 %       .LteMean      double [1 x 1]    mean of the same
 %       .Stopped      logical [1 x 1]   always false: there is no OutputFcn
 %

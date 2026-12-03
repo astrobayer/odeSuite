@@ -171,7 +171,10 @@ classdef Dynamics
 %                   is not a declared restart; direction double [1x1],
 %                   the sign of the step (optional, default 1). OUTPUT
 %                   obj.
-%     charge        Count evaluations made OUTSIDE this adapter - by the
+%     breakpointSides  What withBreakpointSides set, so the native arc
+%                   nudges as accel() does (D-302). OUTPUT sides double
+%                   [1x3], [tOpen, tClose, direction].
+%     charge       Count evaluations made OUTSIDE this adapter - by the
 %                   native stepping kernel - through the same CountMode rule
 %                   accel() applies. INPUTS phase (string | gjToolbox.Phase |
 %                   double); calls double [1x1], nonnegative integer; m
@@ -466,6 +469,17 @@ classdef Dynamics
             obj.SideOpen = tOpen;
             obj.SideClose = tClose;
             obj.SideSign = direction;
+        end
+
+        function sides = breakpointSides(obj)
+            %BREAKPOINTSIDES What withBreakpointSides set, for the C arc.
+            %   The native arc evaluates the model itself, so it cannot ask
+            %   accel() to move a sample onto the segment's side; it is
+            %   handed the same three numbers and nudges the same way
+            %   (decision D-302).
+            %   INPUTS   (none)
+            %   OUTPUTS  sides  double [1x3]  [tOpen, tClose, direction]
+            sides = [obj.SideOpen, obj.SideClose, obj.SideSign];
         end
 
         function A = accel(obj, t, R, V)

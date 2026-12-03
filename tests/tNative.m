@@ -919,6 +919,51 @@ classdef tNative < matlab.unittest.TestCase
             tc.verifyLessThanOrEqual(worst, tNative.UlpBand);
         end
 
+        function tANativeArcAsksOnItsOwnSideOfADeclaredRestart(tc)
+            % [PRECISION] The native arc binds a restart's side as MATLAB does.
+            %   ORACLE: the exact piecewise solution of x'' = -w^2 x + F
+            %   H(t - 1800), tGjPropagate.stepTruth, and the MATLAB engine on
+            %   the same C model (tests/nativeStepSource.m, H(0) = 1). The C
+            %   arc asked the model at the closing restart node itself, so on
+            %   a forward arc the last sample before the step took the step's
+            %   branch: 14.8 m at h = 60 s and 7.4 m at 30 s, O(h), against
+            %   6.4e-08 m for MATLAB; backward it happened to be right
+            %   (D-302). Measured after the fix: 6.4e-08 m forward and
+            %   6.0e-08 m backward against the truth, and within 1.3e-04 ulp
+            %   of the MATLAB engine both ways (band UlpBand). Bound 1e-06 m, the
+            %   bound tGjPropagate holds the MATLAB engine to (D-261), 2e7x
+            %   under the defect.
+            if ~gjToolbox.nativeStepper("available")
+                tc.verifyError(@() gjToolbox.Dynamics(nativeStepSource(), ...
+                    Binding = "native"), 'gjToolbox:native:notBuilt');
+                return
+            end
+            for h = [60, -60]
+                span = [0 5400];
+                if h < 0
+                    span = flip(span);
+                end
+                [r0, v0] = tGjPropagate.stepTruth(span(1));
+                opts = gjToolbox.Options(Order = 8, Step = h);
+                solN = gjToolbox.propagate(gjToolbox.Dynamics( ...
+                    nativeStepSource(), Binding = "native"), span, r0, v0, opts);
+                solM = gjToolbox.propagate(gjToolbox.Dynamics( ...
+                    nativeStepSource()), span, r0, v0, opts);
+                tc.assertEqual(solN.Plan.Engine, "native");
+                tc.assertEqual(solN.Restarts.Node, solM.Restarts.Node, ...
+                    'the engines restarted at different nodes');
+                truth = tGjPropagate.stepTruth(solN.T.').';
+                err = max(vecnorm(solN.R - truth, 2, 2));
+                tc.verifyLessThan(err, 1e-6, sprintf( ...
+                    'h = %d s: native node error %.3g m', h, err));
+                worst = tNative.ulps(solN.R, solM.R);
+                tc.verifyLessThanOrEqual(worst, tNative.UlpBand, sprintf( ...
+                    'h = %d s: the engines differ by %.3g ulp', h, worst));
+                fprintf(['    tNative: restart side, h = %d s: %.3g m, ' ...
+                    '%.2f ulp from MATLAB\n'], h, err, worst);
+            end
+        end
+
         function tRestartContinuesANativeRunBitForBit(tc)
             % [PRECISION] The stored sums are the native kernel's, exactly.
             %   The C state comes back through gjToolbox.nativeState with its

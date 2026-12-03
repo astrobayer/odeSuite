@@ -88,7 +88,10 @@ function [state, out] = coreStepNative(dyn, grid, state, C, opt)
 %
 %   ALGORITHM
 %     1 Pack the state (gjToolbox.nativeState), run the arc
-%       (gjToolbox.nativeStepper "run"), unpack the committed state.
+%       (gjToolbox.nativeStepper "run", handed dyn.breakpointSides() so
+%       the C arc asks the model on the segment's own side of a declared
+%       restart, as accel() does: decision D-302), unpack the committed
+%       state.
 %     2 Charge the Budget with the kernel's own count, through
 %       gjToolbox.Dynamics.charge: one predictor evaluation per step
 %       attempted, the remainder to the corrector. BEFORE any refusal is
@@ -192,8 +195,12 @@ steps = lastNode - first;
 startEvals = dyn.Budget.total;
 
 % ---- 1. the arc, in C ----------------------------------------------------
+% THE SEGMENT'S OWN SIDE OF A DECLARED RESTART travels with the arc, so the
+% C model is asked where accel() would ask it. Without it the closing node
+% was asked at t itself: 14.8 m against 6.4e-08 m on a forward arc whose
+% step force has H(0) = 1 (decision D-302).
 raw = gjToolbox.nativeStepper("run", gjToolbox.nativeState("pack", state), ...
-    C, dyn.Source.NativeEntry, iters, steps);
+    C, dyn.Source.NativeEntry, iters, steps, dyn.breakpointSides());
 report = raw.Report;
 
 % ---- 2. charged BEFORE anything is raised --------------------------------

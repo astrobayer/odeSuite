@@ -56,7 +56,8 @@ classdef Options
 %                                      stored as "centred". Onesided is the
 %                                      normal case in real processing and
 %                                      costs about one digit.
-%     CorrectorIters     (1)           1 = PECE, 2 = PECEC, or "auto".
+%     CorrectorIters     (1)           1 = PECE, 2 = PECEC, or "auto"; a
+%                                      real, finite double (decision D-291).
 %                                      WITH ANALYTIC GRADIENTS THE
 %                                      CONTRACTION CAN BE PREDICTED rather
 %                                      than measured: theta ~ h^2 |gamma*|
@@ -103,7 +104,8 @@ classdef Options
 %                                      the answers are kept in sol.Output
 %                                      whatever OutputSelection keeps, and
 %                                      equal eval at those times (decision
-%                                      D-190).
+%                                      D-190). Finite and real (decision
+%                                      D-291).
 %     OutputSelection    ("all")        "all" | "final" | "nodes" | an index
 %                                      vector. THE MEMORY POLICY: a 30-day
 %                                      5 s arc with m = 13 is 174 MB if you
@@ -150,7 +152,8 @@ classdef Options
 %     disp              Print only the non-defaults. INPUTS none.
 %
 %   ERRORS
-%     gjToolbox:options:order      Order is outside 2..14 or not an integer.
+%     gjToolbox:options:order      Order is not a real double integer in
+%                                  2..14.
 %     gjToolbox:options:step       Step is not one real, finite, nonzero
 %                                  number: zero, NaN, Inf, empty, complex,
 %                                  or more than one element.
@@ -161,8 +164,11 @@ classdef Options
 %                                  neither one of its names nor a vector of
 %                                  strictly increasing non-negative integers;
 %                                  MaxCorrectorIters is not a finite integer
-%                                  >= 1; or MaxForceEvals is not an integer
-%                                  >= 0 or Inf.
+%                                  >= 1; MaxForceEvals is not an integer
+%                                  >= 0 or Inf; CorrectorIters is neither
+%                                  "auto" nor a real, finite integer >= 1;
+%                                  or OutputTimes holds a NaN, an Inf or a
+%                                  complex time.
 %     gjToolbox:options:tolerance  RelTol, AbsTol or CorrectorTol is not one
 %                                  positive, finite real number.
 %     gjToolbox:options:epoch      Epoch is neither a datetime, a TAI MJD,
@@ -330,8 +336,11 @@ classdef Options
         function validate(obj)
             %VALIDATE Everything that is SELF-CONTAINED, and nothing else.
             [kMin, kMax] = gjToolbox.orderRange();
-            if ~(isnumeric(obj.Order) && isscalar(obj.Order) && ...
-                    isfinite(obj.Order) && obj.Order == fix(obj.Order) && ...
+            % A REAL DOUBLE (decision D-291): 8+1i passed the comparisons
+            % on its real part and int8(8) met MATLAB:mixedClasses later.
+            if ~(isa(obj.Order, 'double') && isscalar(obj.Order) && ...
+                    isreal(obj.Order) && isfinite(obj.Order) && ...
+                    obj.Order == fix(obj.Order) && ...
                     obj.Order >= kMin && obj.Order <= kMax)
                 error('gjToolbox:options:order', ...
                     ['Order must be an integer in [%d, %d]; got %s. It ' ...
@@ -379,8 +388,12 @@ classdef Options
                 "stm+params"], 'Variational');
             iMember(obj.Parallel, ["off", "batch", "nodes"], 'Parallel');
 
-            if ~(isnumeric(obj.CorrectorIters) && ...
+            % A REAL, FINITE DOUBLE or "auto" (decision D-291): Inf and 2+1i
+            % were accepted and failed inside the stepper.
+            if ~(isa(obj.CorrectorIters, 'double') && ...
                     isscalar(obj.CorrectorIters) && ...
+                    isreal(obj.CorrectorIters) && ...
+                    isfinite(obj.CorrectorIters) && ...
                     obj.CorrectorIters >= 1 && ...
                     obj.CorrectorIters == fix(obj.CorrectorIters)) && ...
                     ~(isstring(obj.CorrectorIters) && ...
@@ -406,6 +419,18 @@ classdef Options
                      'datetime understood as TAI (decision Q5). Use ' ...
                      'gjToolbox.Grid.utcToTai for a UTC instant.'], ...
                     string(obj.Epoch.TimeZone));
+            end
+
+            % OUTPUT TIMES ARE FINITE REAL NUMBERS (decision D-291). NaN or
+            % Inf used to reach the run and come back as an all-NaN row.
+            % Whether they lie in the span depends on the span, so
+            % gjToolbox.internal.corePlanLayout checks that.
+            ot = obj.OutputTimes;
+            if ~(isnumeric(ot) && isreal(ot) && all(isfinite(ot(:))) && ...
+                    (isempty(ot) || isvector(ot)))
+                error('gjToolbox:options:value', ...
+                    ['OutputTimes must be empty or a vector of finite real ' ...
+                     'times, s; got %s.'], gjToolbox.valueSummary(ot));
             end
 
             iHandle(obj.Events, 3, 'Events');

@@ -139,7 +139,8 @@ classdef Solution
 %                  That row is dropped. OUTPUT sol.
 %     restart      Continue from the stored sums. INPUTS dyn
 %                  gjToolbox.Dynamics [1x1], tspan double [1x2] on the same
-%                  axis, starting where this arc ends. OUTPUT sol, whose
+%                  axis, starting where this arc ends - at the node its
+%                  sums were stored at, or it is refused. OUTPUT sol, whose
 %                  first row is the join node. Refused for a run that
 %                  carried sensitivity columns.
 %     export       Write to .mat or .csv. INPUT filename string [1x1].
@@ -179,6 +180,9 @@ classdef Solution
 %                                    sensitivity columns: the continuation
 %                                    would lay out its own windows over
 %                                    columns that belong to this run's.
+%     gjToolbox:solution:restartStart  restart() was given a span that does
+%                                    not start at this arc's last node
+%                                    (decision D-282).
 %     gjToolbox:encke:resume         restart() was given a dynamics whose
 %                                    Encke reference does not match the one
 %                                    that produced this solution - one has a
@@ -683,6 +687,22 @@ classdef Solution
                      'kernel from ITS sums; there is nothing here for it ' ...
                      'to continue. Call the same integrator again from ' ...
                      'sol.R(end, :) and sol.V(end, :).'], form);
+            end
+            % THE CONTINUATION STARTS WHERE THE SUMS END. The seeded startup
+            % puts the stored sums at the new grid's node 0, which is
+            % tspan(1) whatever it is, so [0 600] after an arc ending at 600
+            % s relabelled the states of 600..1200 as 0..600: 4.7e6 m off on
+            % a LEO arc, and no error (decision D-282). The node is the one the sums
+            % were stored at, and the tolerance is eval's, the roundoff of a
+            % node time.
+            last = obj.Grid.offset(obj.Sums.Node);
+            tol = 4 * eps * max(abs(last), abs(obj.Grid.Step));
+            if ~(abs(tspan(1) - last) <= tol)
+                error('gjToolbox:solution:restartStart', ...
+                    ['restart() continues from the stored sums, which belong ' ...
+                     'to this arc''s last node at %.17g s, and was given a ' ...
+                     'span starting at %.17g s. Start the continuation ' ...
+                     'there: [%.17g t1].'], last, tspan(1), last);
             end
 
             % AN ENCKE SOLUTION'S CONIC TRAVELS WITH ITS SUMS. The stored

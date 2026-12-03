@@ -171,6 +171,25 @@ classdef tSolution < matlab.unittest.TestCase
                 'gjToolbox:solution:restartParams');
         end
 
+        function tARestartStartsWhereTheArcEnds(tc)
+            % [CONTRACT] The stored sums belong to the last node (D-282).
+            %   ORACLE: the arc's own last node time. The seeded startup put
+            %   the sums at the new grid's node 0 whatever tspan(1) was, so
+            %   [0 600] after this arc returned T = 0..600 holding the
+            %   states of 600..1200: measured 4.7e6 m off, and no error.
+            %   A start one step late is refused the same way, and the start
+            %   the contract names still resumes.
+            first = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
+                [0 600], tSolution.R0, tSolution.velocity(), ...
+                gjToolbox.Options(Order = 8, Step = 60));
+            dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
+            id = 'gjToolbox:solution:restartStart';
+            tc.verifyError(@() first.restart(dyn, [0 600]), id);
+            tc.verifyError(@() first.restart(dyn, [660 1200]), id);
+            second = first.restart(dyn, [600 1200]);
+            tc.verifyEqual(second.T([1 end]).', [600 1200]);
+        end
+
         function tEachOutputSelectionStoresWhatItNames(tc)
             % [CONTRACT] D-178. "nodes" used to store and price exactly what
             %   "all" did, and an index vector crashed the planner with

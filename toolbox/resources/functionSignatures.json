@@ -36,7 +36,7 @@
        "purpose": "Memory policy, or grid node indices"},
       {"name": "OutputFcn", "kind": "namevalue", "type": "function_handle",
        "purpose": "stop = f(t, R, V, A), called per step"},
-      {"name": "MaxForceEvals", "kind": "namevalue", "type": ["numeric", "scalar", "positive"],
+      {"name": "MaxForceEvals", "kind": "namevalue", "type": ["numeric", "scalar", ">=0"],
        "purpose": "Ceiling on force evaluations"},
       {"name": "Parallel", "kind": "namevalue", "type": ["char", "choices={'off','batch','nodes'}"],
        "purpose": "Batch or Picard-node parallelism"}

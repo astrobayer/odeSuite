@@ -71,8 +71,10 @@ classdef Options
 %     MaxCorrectorIters  double  (4)   The cap on corrector passes under
 %                                      CorrectorIters = "auto"; a numeric
 %                                      CorrectorIters is the exact count and
-%                                      this cap is not read.
-%     CorrectorTol       double  (8*eps)  Relative.
+%                                      this cap is not read. A finite
+%                                      integer >= 1 (decision D-286).
+%     CorrectorTol       double  (8*eps)  Relative; one positive, finite
+%                                      number (decision D-286).
 %     RelTol             double  (1e-10)  ADAPTIVE INTEGRATORS ONLY.
 %     AbsTol             double  (1e-9)   Per-step error tolerance, relative
 %                                      and absolute, for a method that
@@ -117,7 +119,9 @@ classdef Options
 %                                      determination run accumulate normal
 %                                      equations without materialising the
 %                                      trajectory.
-%     MaxForceEvals      double  (Inf)
+%     MaxForceEvals      double  (Inf)  The ceiling on force evaluations:
+%                                      an integer >= 0, or Inf for none.
+%                                      NaN is refused (decision D-286).
 %     Parallel           string  ("off")  "off" | "batch" | "nodes".
 %                                      "batch" parallelises over ARCS, in
 %                                      gjToolbox.propagateBatch. NEVER over
@@ -155,9 +159,12 @@ classdef Options
 %                                  a string-valued option is not one of its
 %                                  documented values; or OutputSelection is
 %                                  neither one of its names nor a vector of
-%                                  strictly increasing non-negative integers.
-%     gjToolbox:options:tolerance  RelTol or AbsTol is not one positive,
-%                                  finite real number.
+%                                  strictly increasing non-negative integers;
+%                                  MaxCorrectorIters is not a finite integer
+%                                  >= 1; or MaxForceEvals is not an integer
+%                                  >= 0 or Inf.
+%     gjToolbox:options:tolerance  RelTol, AbsTol or CorrectorTol is not one
+%                                  positive, finite real number.
 %     gjToolbox:options:epoch      Epoch is neither a datetime, a TAI MJD,
 %                                  nor NaT.
 %     gjToolbox:options:handle     Events or OutputFcn is not a function
@@ -353,6 +360,19 @@ classdef Options
             iTolerance(obj.RelTol, 'RelTol');
             iTolerance(obj.AbsTol, 'AbsTol');
 
+            % THE CORRECTOR AND BUDGET OPTIONS (decision D-286). Every
+            % integrator reads them, so a value outside the documented domain
+            % is refused here: CorrectorTol = Inf or 1 stopped Newton after
+            % one pass (57.5 m off after an hour, silently), 0 or NaN ended
+            % in a refusal telling the caller to halve the step, a
+            % MaxCorrectorIters of 0.5 ran no corrector at all, and a
+            % MaxForceEvals of NaN made every budget comparison false.
+            iCorrectorTol(obj.CorrectorTol);
+            iCount(obj.MaxCorrectorIters, 'MaxCorrectorIters', 1, false, ...
+                'It caps the corrector passes under CorrectorIters = "auto".');
+            iCount(obj.MaxForceEvals, 'MaxForceEvals', 0, true, ...
+                'Inf, the default, is no ceiling.');
+
             iMember(obj.Startup, ["centred", "onesided", "seeded"], ...
                 'Startup');
             iMember(obj.Variational, ["none", "stm", "params", ...
@@ -465,6 +485,40 @@ if ~(isnumeric(value) && isscalar(value) && isreal(value) && ...
         ['%s must be one positive, finite real tolerance; got %s. It is ' ...
          'read by adaptive integrators only.'], name, ...
         gjToolbox.valueSummary(value));
+end
+end
+
+% =========================================================================
+function iCorrectorTol(value)
+%ICORRECTORTOL The corrector tolerance: one positive, finite real number.
+%   Inf or a tolerance near one accepts the first pass whatever it
+%   achieved; zero or NaN can never be met and ends in a refusal that
+%   blames the step (decision D-286).
+if ~(isnumeric(value) && isscalar(value) && isreal(value) && ...
+        isfinite(value) && value > 0)
+    error('gjToolbox:options:tolerance', ...
+        ['CorrectorTol must be one positive, finite real tolerance; got ' ...
+         '%s. It is the relative size of a corrector update below which ' ...
+         'the iteration stops.'], gjToolbox.valueSummary(value));
+end
+end
+
+% =========================================================================
+function iCount(value, name, least, infOk, purpose)
+%ICOUNT A count option: one real integer >= least, or Inf where allowed.
+%   NaN IS REFUSED BY NAME: every comparison against NaN is false, so a NaN
+%   cap is no cap and a NaN count runs no pass (decision D-286).
+whole = isnumeric(value) && isscalar(value) && isreal(value) && ...
+    ~isnan(value) && value >= least && ...
+    ((isfinite(value) && value == fix(value)) || (infOk && value == Inf));
+if ~whole
+    if infOk
+        what = sprintf('an integer >= %d, or Inf', least);
+    else
+        what = sprintf('a finite integer >= %d', least);
+    end
+    error('gjToolbox:options:value', '%s must be %s; got %s. %s', ...
+        name, what, gjToolbox.valueSummary(value), purpose);
 end
 end
 

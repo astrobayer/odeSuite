@@ -172,6 +172,43 @@ classdef tReference < matlab.unittest.TestCase
             end
         end
 
+        function tKeplerHoldsALeoDayToNanometres(tc)
+            % [PRECISION] The 6878 km circular arc, against 35-digit truth.
+            %   ORACLE: two-body states integrated in 35-digit arithmetic
+            %   (mpmath Taylor series, tolerance 1e-33) from these exact
+            %   double inputs, each coordinate stored as hi + lo (numerics
+            %   review of 45478e1, probes_alt.truthAt), at 1/8, 1/4, 1/2 and
+            %   1 period and at one day. With alpha and the period in plain
+            %   double the oracle drifted with the arc - 2.0e-8 m at one
+            %   period, 2.6e-7 m at one day, more than a Gauss-Jackson run's
+            %   own error there. In double-double it is 2.0e-9 m at worst and
+            %   does not grow (decision D-270). 5e-9 m is that worst with
+            %   room, and fifty times below the defect at one day.
+            mu = tReference.Mu;
+            r0 = [6878000; 0; 0];
+            v0 = [0; 7612.6839890225301; 0];
+            % [t, x hi, x lo, y hi, y lo]
+            truth = [ ...
+                709.60105209112498, 4863480.441001074, ...
+                -3.5751823760986326e-10, 4863480.441001074, ...
+                -4.554722376098633e-10; ...
+                1419.20210418225, 2.712148402796937e-10, 0, ...
+                6878000.000000001, -4.0358257461547854e-10; ...
+                2838.4042083644999, -6878000.000000001, ...
+                -1.2415842538452148e-10, 3.4146594431348973e-09, 0; ...
+                5676.8084167289999, 6878000.0, 0.0, ...
+                -6.068050487367542e-09, 0; ...
+                86400, 1296465.9301312228, 7.926254660797119e-11, ...
+                6754706.514128426, -3.2071385064697266e-10];
+            for k = 1:size(truth, 1)
+                r = gjToolbox.referenceKepler(r0, v0, truth(k, 1), mu);
+                err = norm([(r(1) - truth(k, 2)) - truth(k, 3); ...
+                    (r(2) - truth(k, 4)) - truth(k, 5); r(3)]);
+                tc.verifyLessThan(err, 5e-9, sprintf('t = %.10g s: %.3g m', ...
+                    truth(k, 1), err));
+            end
+        end
+
         function tOscillatorTruthIsExact(tc)
             % [PRECISION] The closed form satisfies its own equation.
             omega = [1; 2.5; 0.3];

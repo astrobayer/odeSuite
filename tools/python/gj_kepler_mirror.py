@@ -20,9 +20,13 @@ Generated 2026-09-10 14:10 UTC by Claude Opus 5 (Anthropic).
 
 from __future__ import annotations
 
+import decimal
 import math
+from decimal import Decimal as D
 
 MU_EARTH = 3.986004418e14
+# pi to 50 digits, for the 40-digit period (decision D-270).
+PI = D("3.1415926535897932384626433832795028841971693993751")
 
 
 def stumpff(z: float) -> tuple[float, float]:
@@ -55,11 +59,18 @@ def propagate(r0, v0, dt, mu=MU_EARTH, tol=1e-14, max_iter=60):
     if not (math.isfinite(mu) and mu > 0):
         # The MATLAB raises gjToolbox:reference:mu here (decision D-269).
         raise ValueError(f"mu must be positive and finite; got {mu}")
-    r0n = math.sqrt(sum(x * x for x in r0))
-    v2 = sum(x * x for x in v0)
     sqmu = math.sqrt(mu)
     sigma0 = sum(a * b for a, b in zip(r0, v0)) / sqmu
-    alpha = 2.0 / r0n - v2 / mu                     # = 1/a
+    # ALPHA AND THE PERIOD IN 40-DIGIT DECIMAL (decision D-270). Their
+    # rounding grows with the arc - in plain double it put the one-day LEO
+    # state 2.6e-7 m off. The MATLAB uses double-double; this is a
+    # different route to the same precision, from the same exact doubles.
+    ctx = decimal.Context(prec=40)
+    r0n_d = ctx.sqrt(_dot40(ctx, r0, r0))
+    v2_d = _dot40(ctx, v0, v0)
+    alpha_d = ctx.subtract(ctx.divide(D(2), r0n_d), ctx.divide(v2_d, D(mu)))
+    r0n = float(r0n_d)
+    alpha = float(alpha_d)                          # = 1/a
 
     if dt == 0.0:
         return list(r0), list(v0), 0.0, 0
@@ -81,14 +92,18 @@ def propagate(r0, v0, dt, mu=MU_EARTH, tol=1e-14, max_iter=60):
     revs = 0
     dt_red = dt
     if closed:
-        period = 2 * math.pi / (sqmu * alpha ** 1.5)
+        period_d = ctx.divide(
+            ctx.multiply(D(2), PI),
+            ctx.multiply(ctx.sqrt(D(mu)),
+                         ctx.multiply(alpha_d, ctx.sqrt(alpha_d))))
+        period = float(period_d)
         # TO THE NEAREST WHOLE PERIOD, half away from zero as MATLAB's
         # ROUND does. FLOOR sent a small negative dt almost a full
         # revolution round, and g then cancelled two terms of size P
         # (decision D-266).
         x = dt / period
         revs = math.copysign(math.floor(abs(x) + 0.5), x)
-        dt_red = dt - revs * period
+        dt_red = float(ctx.subtract(D(dt), ctx.multiply(D(revs), period_d)))
 
     if closed:
         chi = sqmu * abs(alpha) * dt_red
@@ -158,13 +173,33 @@ def propagate(r0, v0, dt, mu=MU_EARTH, tol=1e-14, max_iter=60):
     ff = 1 - chi * chi * c / r0n
     # g without the subtraction: Kepler's equation substituted for
     # sqrt(mu) dt_red removes the chi^3 S term exactly (decision D-266).
-    gg = (sigma0 * chi * chi * c + r0n * chi * (1 - z * s)) / sqmu
+    w = _one_minus_zs(z, s)
+    gg = (sigma0 * chi * chi * c + r0n * chi * w) / sqmu
     r = [ff * a + gg * b for a, b in zip(r0, v0)]
     rn = math.sqrt(sum(x * x for x in r))
-    fd = sqmu * chi * (z * s - 1) / (r0n * rn)
+    fd = -sqmu * chi * w / (r0n * rn)
     gd = 1 - chi * chi * c / rn
     v = [fd * a + gd * b for a, b in zip(r0, v0)]
     return r, v, chi, iters
+
+
+def _one_minus_zs(z, s):
+    """1 - z S(z) without the subtraction where the closed form exists:
+    sin(sqrt z)/sqrt z, which 1 - z S cancels to at half a revolution
+    (decision D-270)."""
+    if abs(z) < 0.1:
+        return 1 - z * s
+    if z > 0:
+        return math.sin(math.sqrt(z)) / math.sqrt(z)
+    return math.sinh(math.sqrt(-z)) / math.sqrt(-z)
+
+
+def _dot40(ctx, a, b):
+    """a.b in the context's precision, from the exact decimal values."""
+    s = D(0)
+    for x, y in zip(a, b):
+        s = ctx.add(s, ctx.multiply(D(x), D(y)))
+    return s
 
 
 def _hyperbolic_guess(r0n, sigma0, alpha, dt, sqmu):

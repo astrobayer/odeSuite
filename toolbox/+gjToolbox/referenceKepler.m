@@ -7,13 +7,19 @@ function [r, v, info] = referenceKepler(r0, v0, dt, mu, opt)
 %   quantities it never uses: the specific energy and the angular momentum
 %   are exact constants of the motion and the solver touches neither.
 %
-%   MEASURED ACCURACY, on the Python mirror of this same algorithm and
-%   confirmed by a second, independent classical-elements propagation:
-%     energy conserved to 5e-15 relative, angular momentum to 1.5e-15,
-%     round trip (dt then -dt) to 5e-13 of the radius for e <= 0.9, and
-%     agreement with the classical-elements form to 1.3e-13. The hyperbolic
-%     case is a decade looser at 5e-12, which is the argument reduction
-%     being unavailable there rather than the iteration failing.
+%   MEASURED ACCURACY, in MATLAB, against truths it does not share code
+%   with (decisions D-266 to D-270):
+%     110-digit states from two independent formulations: 8.3e-16
+%     relative over seven states and arcs up to ten days, 2.2e-15 at
+%     e = 0.999 run backwards;
+%     a 35-digit integration of the one-day 6878 km circular LEO arc:
+%     2.0e-9 m at the end, 3e-16 of the radius;
+%     energy conserved to 2.6e-15 relative and angular momentum to
+%     3.4e-15 over five days for e from 0 to 1.5.
+%   A round trip (dt, then -dt from the rounded result) closes to 4e-13 of
+%   the radius for e <= 1 and 1.3e-11 at e = 1.5. That is the conditioning
+%   of the return leg, which starts from a state rounded to double, and not
+%   an error of either leg.
 %
 %   UNIVERSAL VARIABLES, NOT KEPLER'S EQUATION, and the reason is coverage
 %   rather than elegance: one formulation serves circular, elliptic,
@@ -68,7 +74,16 @@ function [r, v, info] = referenceKepler(r0, v0, dt, mu, opt)
 %       g  = (sigma0 chi^2 C + r0n chi (1 - z S))/sqrt(mu)
 %       fd = sqrt(mu) chi (z S - 1)/(r0n |r|),  gd = 1 - chi^2 C/|r|
 %
-%     TWO THINGS MAKE IT ACCURATE RATHER THAN MERELY CORRECT.
+%     THREE THINGS MAKE IT ACCURATE RATHER THAN MERELY CORRECT.
+%
+%     ALPHA AND THE PERIOD IN DOUBLE-DOUBLE. alpha fixes the mean motion,
+%     so its rounding is a phase error that grows with the arc: in plain
+%     double it put the one-day LEO state 2.6e-7 m off, more than a
+%     Gauss-Jackson run's own error there. Both are formed from the exact
+%     double inputs to about 1e-31 relative by error-free products and sums,
+%     and the reduction subtracts k periods in the same precision; the
+%     solve inside the reduced revolution, whose error does not grow, stays
+%     in double (decision D-270).
 %
 %     The Stumpff functions C(z) = (1 - cos sqrt z)/z and
 %     S(z) = (sqrt z - sin sqrt z)/z^1.5 both cancel catastrophically near
@@ -150,8 +165,24 @@ if r0n == 0
          'attraction, and the acceleration is undefined there.']);
 end
 
+% ALPHA AND THE PERIOD IN DOUBLE-DOUBLE, because they are the two numbers
+% whose rounding GROWS with the arc. alpha = 1/a fixes the mean motion,
+% and a relative error d in it is a phase error 1.5 d n t: the plain
+% double alpha is a few ulp out, which on the one-day 6878 km LEO arc is
+% 2.6e-7 m - more than a Gauss-Jackson order 12 run's own error there
+% (6.6e-8 m against 35-digit truth), so the oracle, not the integrator,
+% set the floor of every study run against it. The period has the same
+% defect through the reduction, which removes k whole periods and so k
+% times the period's rounding. Carried to about 1e-32 relative, both
+% contribute nothing; what remains is the solve within one reduced
+% revolution, which is bounded and does not grow (decision D-270).
 sqmu = sqrt(mu);
-alpha = 2 / r0n - (v0.' * v0) / mu;              % 1/a
+[r2, r2Lo] = iDdDot(r0, r0);
+[r0n, r0nLo] = iDdSqrt(r2, r2Lo);
+[twoOverR, twoOverRLo] = iDdDiv(2, 0, r0n, r0nLo);
+[v2, v2Lo] = iDdDot(v0, v0);
+[v2OverMu, v2OverMuLo] = iDdDiv(v2, v2Lo, mu, 0);
+[alpha, alphaLo] = iDdAdd(twoOverR, twoOverRLo, -v2OverMu, -v2OverMuLo);
 sigma0 = (r0.' * v0) / sqmu;
 
 K = numel(dt);
@@ -176,7 +207,14 @@ shape = alpha * r0n;
 closed = shape > nearParabolic;
 parabolic = abs(shape) <= nearParabolic;
 if closed
-    period = 2 * pi / (sqmu * alpha ^ 1.5);
+    % P = 2 pi / (sqrt(mu) alpha sqrt(alpha)), every factor double-double;
+    % 2 pi itself is 2.4e-16 short in a double, which alone is 2.5e-8 m at
+    % one LEO day.
+    [sqmuHi, sqmuLo] = iDdSqrt(mu, 0);
+    [sa, saLo] = iDdSqrt(alpha, alphaLo);
+    [den, denLo] = iDdMul(sqmuHi, sqmuLo, alpha, alphaLo);
+    [den, denLo] = iDdMul(den, denLo, sa, saLo);
+    [period, periodLo] = iDdDiv(2 * pi, 2.4492935982947064e-16, den, denLo);
 end
 
 for q = 1:K
@@ -194,7 +232,10 @@ for q = 1:K
         % relative at e = 0.999 (decision D-266). ROUND keeps |tRed| <=
         % P/2, so chi never passes half a revolution either way.
         revolutions(q) = round(tq / period);
-        tRed = tq - revolutions(q) * period;
+        % k*P is formed exactly as p + pe; tq - p is exact by Sterbenz's
+        % lemma once k ~= 0, since then tq and p agree to within P/2.
+        [p, pe] = iTwoProd(revolutions(q), period);
+        tRed = ((tq - p) - pe) - revolutions(q) * periodLo;
     else
         tRed = tq;
     end
@@ -285,17 +326,20 @@ for q = 1:K
     end
 
     z = alpha * chi * chi;
-    [c, s] = iStumpff(z);
+    [c, ~, w] = iStumpff(z);
     fLag = 1 - chi * chi * c / r0n;
     % g WITHOUT THE SUBTRACTION. The textbook g = tRed - chi^3 S/sqrt(mu)
     % cancels two terms of size tRed whenever g is small against tRed, which
     % a highly eccentric arc reaches near apoapsis. Substituting Kepler's
-    % equation for sqrt(mu) tRed removes the chi^3 S term exactly and
-    % leaves two terms that do not cancel (decision D-266).
-    gLag = (sigma0 * chi * chi * c + r0n * chi * (1 - z * s)) / sqmu;
+    % equation for sqrt(mu) tRed removes the chi^3 S term exactly
+    % (decision D-266). The factor 1 - z S that remains is itself formed
+    % without cancellation, as sin(sqrt z)/sqrt z (ISTUMPFF's W): 1 - z S
+    % cancels to zero at half a revolution, which the nearest-period
+    % reduction reaches (decision D-270).
+    gLag = (sigma0 * chi * chi * c + r0n * chi * w) / sqmu;
     rq = fLag * r0 + gLag * v0;
     rqn = norm(rq);
-    fDot = sqmu * chi * (z * s - 1) / (r0n * rqn);
+    fDot = -sqmu * chi * w / (r0n * rqn);
     gDot = 1 - chi * chi * c / rqn;
     r(:, q) = rq;
     v(:, q) = fDot * r0 + gDot * v0;
@@ -307,8 +351,10 @@ info = struct('Iterations', iterations, 'Chi', chiOut, 'Alpha', alpha, ...
 end
 
 % =========================================================================
-function [c, s] = iStumpff(z)
+function [c, s, w] = iStumpff(z)
 %ISTUMPFF C(z) and S(z), by series where the closed forms cancel.
+%   W = 1 - z S as well, which is sin(sqrt z)/sqrt z (sinh for z < 0)
+%   in closed form and is taken from there rather than by subtraction.
 %   The cutoff is |z| = 0.1. Eight series terms give 1e-19 relative there,
 %   which is below the roundoff of everything they feed; the closed form at
 %   z = 1e-8 has already lost eight digits in 1 - cos.
@@ -319,14 +365,17 @@ if abs(z) < 0.1
         c = c + (-z) ^ k / iFactorial(2 * k + 2);
         s = s + (-z) ^ k / iFactorial(2 * k + 3);
     end
+    w = 1 - z * s;
 elseif z > 0
     sz = sqrt(z);
     c = (1 - cos(sz)) / z;
     s = (sz - sin(sz)) / sz ^ 3;
+    w = sin(sz) / sz;
 else
     sz = sqrt(-z);
     c = (cosh(sz) - 1) / (-z);
     s = (sinh(sz) - sz) / sz ^ 3;
+    w = sinh(sz) / sz;
 end
 end
 
@@ -378,4 +427,86 @@ if den == 0 || ~isfinite(num / den)
     return
 end
 chi = sgn * sqrt(-a) * log(max(num / den, 1e-12));
+end
+
+% =========================================================================
+% DOUBLE-DOUBLE ARITHMETIC (decision D-270). A value is an unevaluated sum
+% hi + lo with |lo| <= ulp(hi)/2, about 32 significant digits. Only what
+% alpha and the period need is here: Dekker's exact product and Knuth's
+% exact sum, and from them +, *, / and sqrt each to about 1e-31 relative.
+% No FMA is assumed; the splitting constant 2^27 + 1 needs |x| < 1e300.
+function [s, e] = iTwoSum(a, b)
+%ITWOSUM s + e = a + b exactly (Knuth).
+s = a + b;
+bb = s - a;
+e = (a - (s - bb)) + (b - bb);
+end
+
+% =========================================================================
+function [s, e] = iFastTwoSum(a, b)
+%IFASTTWOSUM s + e = a + b exactly, for |a| >= |b|.
+s = a + b;
+e = b - (s - a);
+end
+
+% =========================================================================
+function [p, e] = iTwoProd(a, b)
+%ITWOPROD p + e = a * b exactly (Dekker), by halving each mantissa.
+p = a * b;
+[ah, al] = iSplit(a);
+[bh, bl] = iSplit(b);
+e = ((ah * bh - p) + ah * bl + al * bh) + al * bl;
+end
+
+% =========================================================================
+function [hi, lo] = iSplit(a)
+%ISPLIT hi + lo = a, each with at most 26 significant bits.
+c = 134217729 * a;
+hi = c - (c - a);
+lo = a - hi;
+end
+
+% =========================================================================
+function [hi, lo] = iDdAdd(xh, xl, yh, yl)
+%IDDADD (xh + xl) + (yh + yl).
+[s, e] = iTwoSum(xh, yh);
+[hi, lo] = iFastTwoSum(s, e + (xl + yl));
+end
+
+% =========================================================================
+function [hi, lo] = iDdMul(xh, xl, yh, yl)
+%IDDMUL (xh + xl) * (yh + yl).
+[p, e] = iTwoProd(xh, yh);
+[hi, lo] = iFastTwoSum(p, e + (xh * yl + xl * yh));
+end
+
+% =========================================================================
+function [hi, lo] = iDdDiv(xh, xl, yh, yl)
+%IDDDIV (xh + xl) / (yh + yl), one correction of the double quotient.
+q = xh / yh;
+[p, e] = iTwoProd(q, yh);
+resid = (((xh - p) - e) + xl) - q * yl;
+[hi, lo] = iFastTwoSum(q, resid / yh);
+end
+
+% =========================================================================
+function [hi, lo] = iDdSqrt(xh, xl)
+%IDDSQRT sqrt(xh + xl), one Newton correction of the double root.
+s = sqrt(xh);
+[p, e] = iTwoProd(s, s);
+[hi, lo] = iFastTwoSum(s, (((xh - p) - e) + xl) / (2 * s));
+end
+
+% =========================================================================
+function [hi, lo] = iDdDot(a, b)
+%IDDDOT a.' * b for two 3-vectors, every product and sum exact until the
+%   last renormalisation.
+hi = 0;
+lo = 0;
+for k = 1:numel(a)
+    [p, pe] = iTwoProd(a(k), b(k));
+    [hi, e] = iTwoSum(hi, p);
+    lo = lo + (e + pe);
+end
+[hi, lo] = iFastTwoSum(hi, lo);
 end

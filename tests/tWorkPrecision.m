@@ -28,10 +28,12 @@ classdef tWorkPrecision < matlab.unittest.TestCase
 %   because the leading error term is not yet alone.
 %
 %   AND THE FLOOR, which is why no test here asks for more than about 1e-8 m.
-%   The same mirror puts the best achievable final-position error on a 2-hour
-%   arc at 2.5e-08 m and on a one-day arc at 3.5e-07 m, for every order: that
-%   is accumulated double-precision roundoff on a 7e6 m orbit, not truncation,
-%   and no integrator gets under it.
+%   The same mirror put the best final-position error on a 2-hour arc at
+%   2.5e-08 m and on a one-day arc at 3.5e-07 m for every order - but that
+%   was measured against a Kepler oracle whose own one-day error was 2.6e-7 m
+%   (decision D-270). Against 35-digit truth the best one-day point is
+%   3.3e-8 m (order 10, h = 60 s), and h = 30 s rises again to 1.5e-7 to
+%   2.5e-7 m: the integrator's own roundoff, which grows with the step count.
 %
 %   SYNTAX
 %     results = runtests('tWorkPrecision')
@@ -417,6 +419,32 @@ classdef tWorkPrecision < matlab.unittest.TestCase
                 'AbsTol', 0);
             tc.verifyEqual(b.Targets.ForceEvals, a.Targets.ForceEvals, ...
                 'AbsTol', 0);
+        end
+
+        function tTheBuiltInTruthIsBelowTheFloorItClaims(tc)
+            % [PRECISION] The default study's truth, to 1e-8 m at one day.
+            %   ORACLE: the two-body state at t = 86400 s from the built-in
+            %   problem's exact double initial conditions, integrated in
+            %   35-digit arithmetic (mpmath Taylor series, tolerance 1e-33;
+            %   numerics review of 45478e1, probes_alt.truthAt). A Custom
+            %   runner hands that state in as its "result", so the study's
+            %   reported error IS the distance from the built-in truth to
+            %   the 35-digit one - measured through the study itself, not
+            %   through a copy of its problem. The help says an error below
+            %   about 1e-8 m is at the oracle's floor; the oracle was 2.6e-7 m
+            %   off, above the best integrator point, and after decision
+            %   D-270 is 2.0e-9 m. The bound is the stated 1e-8 m.
+            truth = [1296465.9301312228 + 7.926254660797119e-11; ...
+                6754706.514128426 - 3.2071385064697266e-10; 0];
+            custom = struct('Name', "35-digit", 'ControlName', "none", ...
+                'Controls', 1, 'Run', @(c) struct('R', truth, ...
+                'V', [0; 0; 0], 'ForceEvals', 1));
+            study = gjToolbox.workPrecision(Methods = strings(1, 0), ...
+                Custom = custom, Targets = 1e-3);
+            tc.verifyEqual(study.Problem.Span, [0 86400]);
+            tc.verifyLessThan(study.Curve.PositionError, 1e-8, sprintf( ...
+                'built-in truth is %.3g m from the 35-digit state', ...
+                study.Curve.PositionError));
         end
 
         function tTheOdeSolverIsCountedOnTheSameInstrument(tc)

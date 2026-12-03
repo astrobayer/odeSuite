@@ -2,11 +2,24 @@ function rates = referenceJ2Secular(a, e, inc, mu, Re, J2)
 %REFERENCEJ2SECULAR First-order secular rates of the J2 problem.
 %   A WEAK TRUTH, and it says so. The J2 problem has no closed-form
 %   solution, so the long-arc property tests need something to compare a
-%   trajectory's mean elements against. These first-order rates are it: they
-%   are correct to about 1e-3 relative over a day for a LEO orbit, which is
-%   enough to catch a wrong sign, a wrong factor or a wrong frame, and
-%   nowhere near enough to serve as an accuracy tolerance. Using them as one
-%   would be the mistake this paragraph exists to prevent.
+%   trajectory's mean elements against. These first-order rates are it, and
+%   their accuracy depends on WHICH ELEMENTS GO IN (decision D-271).
+%   Measured against the nodal rate fitted to a converged one-day J2 arc
+%   (order 10, h = 20 s), 6878 km circular and 7078 km at e = 0.01:
+%     MEAN elements (here the day-averaged osculating a, e, i): the node
+%     rate to 5e-4 to 1e-3 relative at 51.6, 89 and 98 degrees;
+%     OSCULATING elements at the start, as the EXAMPLE below and
+%     examples/gjExample07J2.m pass them: 4.2e-3 to 4.7e-3, because the
+%     osculating a sits 6 to 10 km above the mean one and the rate goes
+%     as a^-3.5.
+%   The apsidal rate is far weaker: on a 7078 km, e = 0.01 orbit a one-day
+%   fit of the argument of perigee is 1.1e-2 to 1.7e-2 off with osculating
+%   inputs and 7e-3 to 2.1e-2 with day-averaged ones, because the
+%   short-period motion of the eccentricity vector is a large fraction of
+%   so small an e. The mean-anomaly correction is not measured.
+%   That is enough to catch a wrong sign, a wrong factor or a wrong frame,
+%   and nowhere near enough to serve as an accuracy tolerance. Using them
+%   as one would be the mistake this paragraph exists to prevent.
 %
 %   SYNTAX
 %     rates = gjToolbox.referenceJ2Secular(a, e, inc)
@@ -41,9 +54,9 @@ function rates = referenceJ2Secular(a, e, inc, mu, Re, J2)
 %       dw/dt    =  0.75 n J2 (Re/p)^2 (5 cos^2 i - 1)
 %       dM/dt    =  0.75 n J2 (Re/p)^2 sqrt(1 - e^2) (3 cos^2 i - 1)
 %     first order in J2, mean elements. Second-order terms are O(J2^2) =
-%     1e-6 relative, which is why the stated accuracy is 1e-3 and not
-%     better: the dominant neglected effect is the short-period variation,
-%     not the second-order secular one.
+%     1e-6 relative; the dominant neglected effect is the short-period
+%     variation - between the elements passed in and the mean ones, and
+%     within the arc a rate is fitted to - not the second-order secular one.
 %
 %   EXAMPLE
 %     rates = gjToolbox.referenceJ2Secular(6878e3, 0.001, deg2rad(89));

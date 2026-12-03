@@ -312,6 +312,98 @@ classdef tPlan < matlab.unittest.TestCase
             tc.verifyError(@() gjToolbox.internal.corePlan(dyn, [0 3600], opts), ...
                 'gjToolbox:plan:outputTimes');
         end
+
+        function tBreakpointsOutsideTheArcAreDroppedWithTheirKinds(tc)
+            % [CONTRACT] Only nodes 0..N are the arc's boundaries (D-279).
+            %   ORACLE: the run's own span. A breakpoint past the last node
+            %   was a boundary the stepper ran to - a [0 5400] arc declaring
+            %   9000 s ended at 9000 s, 151 rows instead of 91 - and one
+            %   before node 0 vanished. Both are dropped now, and the kinds,
+            %   read positionally against the source's whole list, are
+            %   dropped with them; the arc's last node stays, because a
+            %   segment's side is read from it (D-218).
+            plan = iPlanWithBreak([-600 1800 3600 9000], ...
+                ["restart" "interpolate" "restart" "interpolate"]);
+            tc.verifyEqual(plan.Breakpoints.Time.', [1800 3600]);
+            tc.verifyEqual(plan.Breakpoints.ReseedMode.', ...
+                ["interpolate" "restart"], ...
+                'a kind was paired with the wrong breakpoint');
+            tc.verifyError(@() iPlanWithBreak([1800 NaN], strings(1, 0)), ...
+                'gjToolbox:plan:breakpointOffNode');
+        end
+
+        function tBackwardStencilSpanCoversEveryEvaluation(tc)
+            % [CONTRACT] Recorded, not reasoned about, going backward.
+            %   ORACLE: every time the model was called, and the forward
+            %   arc over the same interval. The span was widened at
+            %   tspan(1) downward and tspan(2) upward, which on a backward
+            %   arc moved both ends INWARD: [5400 0] at h = -60 s declared
+            %   [240 5160] while the startup evaluated up to 5640 (D-280).
+            %   Measured after: [-240 5640] declared, [0 5640] evaluated,
+            %   so the interval is the forward one, to the bit.
+            [dyn, log] = tPlan.mockDynamics();
+            [~, back] = gjToolbox.internal.corePlanGrid([5 0], ...
+                gjToolbox.Options(Order = 8, Step = -0.05), 3);
+            [~, fwd] = gjToolbox.internal.corePlanGrid([0 5], ...
+                gjToolbox.Options(Order = 8, Step = 0.05), 3);
+            tc.verifyEqual(back.StencilSpan, fwd.StencilSpan, 'AbsTol', 0);
+            log.reset();
+            gjToolbox.propagate(dyn, [5 0], [1; 0; 0], [0; 0; 0], ...
+                gjToolbox.Options(Order = 8, Step = -0.05));
+            tc.verifyGreaterThanOrEqual(min(log.Times), back.StencilSpan(1));
+            tc.verifyLessThanOrEqual(max(log.Times), back.StencilSpan(2));
+        end
+
+        function tARestartThatCannotFitItsStencilIsRefused(tc)
+            % [CONTRACT] Before anything is paid for (D-281). A restart at
+            %   node b reports nodes b..b+M-1, M = 9 at order 8, so the next
+            %   boundary of any kind and the arc's last node must lie at
+            %   b+8 or later. Measured before: node 59 of 60 died mid-run in
+            %   gjToolbox:startup:size, and restarts one node apart in
+            %   gjToolbox:step:node. The accepted cases sit exactly at the
+            %   limit, which is where the run is legal.
+            id = 'gjToolbox:plan:restartSpacing';
+            tc.verifyError(@() iPlanWithBreak(3540, "restart"), id);
+            tc.verifyError(@() iPlanWithBreak([1800 1860], ...
+                ["restart" "restart"]), id);
+            tc.verifyError(@() iPlanWithBreak([1800 1860], ...
+                ["restart" "interpolate"]), id);
+            % THROUGH THE RUN, on the 1 rad/s mock at a binary step: node
+            % 70 of 72, where the restart's stencil needs node 78.
+            src = mockDynamicsSource(Accel = @(t, R, V) -R, Breakpoints = 4.375);
+            dyn = gjToolbox.Dynamics(src, FiniteDifferenceFallback = false);
+            log = src.Log;
+            tc.verifyError(@() gjToolbox.propagate(dyn, [0 4.5], [1; 0; 0], ...
+                [0; 1; 0], gjToolbox.Options(Order = 8, Step = 0.0625)), id);
+            tc.verifyEqual(log.Accels, 0, ...
+                'the force model was called before the restart was checked');
+            plan = iPlanWithBreak([1800 2280 3120], ...
+                ["restart" "restart" "restart"]);
+            tc.verifyEqual(height(plan.Breakpoints), 3);
+        end
+
+        function tNonFiniteOutputTimesAreRefused(tc)
+            % [CONTRACT] NaN or Inf is not a time in the span (D-283).
+            %   Measured before: OutputTimes = [100 NaN] was accepted and
+            %   answered with a row of NaN. gjToolbox.Options may refuse it
+            %   first (decision D-286); either refusal is before any
+            %   evaluation, and an answer is the defect.
+            [dyn, log] = tPlan.mockDynamics();
+            for bad = [NaN Inf -Inf]
+                try
+                    gjToolbox.internal.corePlan(dyn, [0 3600], ...
+                        gjToolbox.Options(Order = 8, Step = 60, ...
+                        OutputTimes = [100 bad]));
+                    tc.verifyFail(sprintf('OutputTimes %g was accepted', bad));
+                catch err
+                    tc.verifyTrue(strcmp(err.identifier, ...
+                        'gjToolbox:plan:outputTimes') || ...
+                        startsWith(err.identifier, 'gjToolbox:options:'), ...
+                        err.identifier);
+                end
+            end
+            tc.verifyEqual(log.Accels, 0);
+        end
     end
 
     % =====================================================================

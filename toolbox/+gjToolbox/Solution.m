@@ -113,8 +113,8 @@ classdef Solution
 %   METHODS
 %     Solution     Constructor. INPUT fields struct [1x1]. OUTPUT sol.
 %     eval         Dense output on the native interpolant. INPUT tq double
-%                  [1 x K] times on the axis, s. OUTPUTS r, v, a double
-%                  [K x n]. CONSISTENT: v is exactly dr/dt.
+%                  [1 x K] times on the axis, s; K may be 0. OUTPUTS r, v,
+%                  a double [K x n]. CONSISTENT: v is exactly dr/dt.
 %     stm          The state transition matrix. INPUTS t1, t2 double [1x1]
 %                  times on the axis, s, each a STORED NODE (to the roundoff
 %                  of a node time) inside the arc. OUTPUT Phi double
@@ -139,7 +139,8 @@ classdef Solution
 %                  That row is dropped. OUTPUT sol.
 %     restart      Continue from the stored sums. INPUTS dyn
 %                  gjToolbox.Dynamics [1x1], tspan double [1x2] on the same
-%                  axis, starting where this arc ends. OUTPUT sol, whose
+%                  axis, starting where this arc ends - at the node its
+%                  sums were stored at, or it is refused. OUTPUT sol, whose
 %                  first row is the join node. Refused for a run that
 %                  carried sensitivity columns.
 %     export       Write to .mat or .csv. INPUT filename string [1x1].
@@ -155,7 +156,8 @@ classdef Solution
 %                                    output policy dropped it, or eval() needs a
 %                                    contiguous node history and the rows
 %                                    skip nodes.
-%     gjToolbox:solution:outside     A query time is outside the arc.
+%     gjToolbox:solution:outside     A query time is outside the arc, or is
+%                                    not finite (decision D-283).
 %     gjToolbox:solution:offNode     stm() or sensitivity() was given a time
 %                                    inside the arc that is not a stored
 %                                    node. The message names the nodes
@@ -179,6 +181,9 @@ classdef Solution
 %                                    sensitivity columns: the continuation
 %                                    would lay out its own windows over
 %                                    columns that belong to this run's.
+%     gjToolbox:solution:restartStart  restart() was given a span that does
+%                                    not start at this arc's last node
+%                                    (decision D-282).
 %     gjToolbox:encke:resume         restart() was given a dynamics whose
 %                                    Encke reference does not match the one
 %                                    that produced this solution - one has a
@@ -324,6 +329,14 @@ classdef Solution
                     iFormulationOf(obj.Sums), obj.Coefficients.Order, ...
                     orderMax);
             end
+            % NO QUERY IS AN EMPTY ANSWER, one row per query and none here
+            % (decision D-283). It used to reach the grouping below with no
+            % group and fail inside MATLAB's own indexing.
+            if isempty(tq)
+                n = size(obj.R, 2);
+                [r, v, a] = deal(zeros(0, n));
+                return
+            end
             width = gjToolbox.coeffTables(obj.Coefficients.Order).M;
             if size(obj.A, 1) < width
                 error('gjToolbox:solution:noHistory', ...
@@ -334,7 +347,10 @@ classdef Solution
             end
             ends = sort([obj.T(1), obj.T(end)]);
             tol = 4 * eps * max(abs(tq), abs(obj.Grid.Step));
-            outside = tq < ends(1) - tol | tq > ends(2) + tol;
+            % NOT FINITE IS OUTSIDE. Inf made the tolerance Inf and passed
+            % both comparisons, and NaN fails every comparison, so neither
+            % was refused; eval(Inf) returned a row of NaN (decision D-283).
+            outside = ~isfinite(tq) | tq < ends(1) - tol | tq > ends(2) + tol;
             if any(outside)
                 error('gjToolbox:solution:outside', ...
                     ['Query time %.17g s is outside the arc [%.17g ' ...
@@ -684,6 +700,22 @@ classdef Solution
                      'to continue. Call the same integrator again from ' ...
                      'sol.R(end, :) and sol.V(end, :).'], form);
             end
+            % THE CONTINUATION STARTS WHERE THE SUMS END. The seeded startup
+            % puts the stored sums at the new grid's node 0, which is
+            % tspan(1) whatever it is, so [0 600] after an arc ending at 600
+            % s relabelled the states of 600..1200 as 0..600: 4.7e6 m off on
+            % a LEO arc, and no error (decision D-282). The node is the one the sums
+            % were stored at, and the tolerance is eval's, the roundoff of a
+            % node time.
+            last = obj.Grid.offset(obj.Sums.Node);
+            tol = 4 * eps * max(abs(last), abs(obj.Grid.Step));
+            if ~(abs(tspan(1) - last) <= tol)
+                error('gjToolbox:solution:restartStart', ...
+                    ['restart() continues from the stored sums, which belong ' ...
+                     'to this arc''s last node at %.17g s, and was given a ' ...
+                     'span starting at %.17g s. Start the continuation ' ...
+                     'there: [%.17g t1].'], last, tspan(1), last);
+            end
 
             % AN ENCKE SOLUTION'S CONIC TRAVELS WITH ITS SUMS. The stored
             % sums are expressed in the conic that was in force when the arc
@@ -884,7 +916,10 @@ classdef Solution
             %   nothing further is.
             ends = sort([obj.T(1), obj.T(end)]);
             tol = 4 * eps * max(abs(t), abs(obj.Grid.Step));
-            if t < ends(1) - tol || t > ends(2) + tol
+            % NOT FINITE IS OUTSIDE. NaN failed both comparisons and then
+            % the nearest-row search, which picked row 1, and -Inf made the
+            % tolerance infinite: stm(0, NaN) returned eye(6) (D-283).
+            if ~isfinite(t) || t < ends(1) - tol || t > ends(2) + tol
                 error('gjToolbox:solution:outside', ...
                     ['%s was asked for %.17g s, outside the arc [%.17g ' ...
                      '%.17g]. The solution says nothing there and will not ' ...

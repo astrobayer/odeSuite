@@ -103,8 +103,9 @@ function [state, report] = coreStartup(dyn, grid, R0, V0, C, opt)
 %                                      wrong by tens of orbit radii.
 %     gjToolbox:startup:seed           MODE is "seeded" and the supplied
 %                                      stencil is missing or the wrong size.
-%     gjToolbox:startup:size           R0 and V0 disagree, or the grid is
-%                                      too short for the stencil.
+%     gjToolbox:startup:size           R0 and V0 disagree or are empty, or
+%                                      the grid is too short for the
+%                                      stencil.
 %
 %   ALGORITHM
 %     1. Guess the stencil states with a fixed-step RK4, outward from node 0
@@ -185,6 +186,14 @@ if ~isequal(size(R0), size(V0))
     error('gjToolbox:startup:size', ...
         'R0 is %s and V0 is %s; they must match.', ...
         mat2str(size(R0)), mat2str(size(V0)));
+end
+% AN EMPTY STATE HAS NOTHING TO CONVERGE. It ran the iteration on no numbers
+% and reported noConvergence with a blank residual and advice to halve the
+% step (decision D-285).
+if isempty(R0)
+    error('gjToolbox:startup:size', ...
+        ['R0 and V0 are %s; the startup needs at least one state ' ...
+         'component and one column.'], mat2str(size(R0)));
 end
 [n, m] = size(R0);
 M = C.M;
@@ -342,6 +351,10 @@ function [A, iterations, residual] = iIterate(dyn, grid, R0, V0, C, ...
 [n, m] = size(R0);
 M = C.M;
 h = grid.Step;
+% THIS STARTUP'S EVALUATIONS, not the Budget's lifetime total: a Budget
+% shared across a run, or across runs, has counted every earlier phase too,
+% and the message below reported that as the startup's cost (D-285).
+startEvals = dyn.Budget.total;
 
 [R, V] = iRungeKuttaSeed(dyn, grid, R0, V0, offsets, base);
 A = zeros(n, m, M);
@@ -382,7 +395,7 @@ error('gjToolbox:startup:noConvergence', ...
      'The cap is not the problem - a step this large is outside the ' ...
      'method''s contraction region at order %d. Halve the step, or lower ' ...
      'the order.'], residual, opt.Tol * max(max(abs(A), [], 'all'), ...
-    opt.Floor), opt.MaxIter, dyn.Budget.total, C.order);
+    opt.Floor), opt.MaxIter, dyn.Budget.total - startEvals, C.order);
 end
 
 % =========================================================================

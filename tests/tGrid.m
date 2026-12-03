@@ -523,6 +523,48 @@ classdef tGrid < matlab.unittest.TestCase
                 Breakpoints = -5), 'gjToolbox:grid:outsideSpan');
         end
 
+        function tNonFiniteBreakpointAndEpochAreRefused(tc)
+            % [CONTRACT] Not a time is not a time on the axis (D-285).
+            %   Measured before: Breakpoints = NaN was dropped with a
+            %   "snapped by NaN s" warning, and fromMjd(NaN) built a grid
+            %   whose epoch was NaT; fromUTC(NaT) did the same. A grid with
+            %   no instant is fromSeconds, which says so.
+            e = tGrid.Epoch2026;
+            for bad = [NaN Inf -Inf]
+                tc.verifyError(@() gjToolbox.Grid(e, 5, 10, ...
+                    Breakpoints = [20 bad]), 'gjToolbox:grid:outsideSpan');
+            end
+            tc.verifyError(@() gjToolbox.Grid.fromMjd(NaN, 5, 10), ...
+                'gjToolbox:grid:epoch');
+            tc.verifyError(@() gjToolbox.Grid.fromMjd([61000 Inf], 5, 10), ...
+                'gjToolbox:grid:epoch');
+            tc.verifyError(@() gjToolbox.Grid.fromUTC(NaT, 5, 10), ...
+                'gjToolbox:grid:epoch');
+        end
+
+        function tFromSpanRefusesAMisfitAboveTheSpansRoundoff(tc)
+            % [CONTRACT] "Errors rather than truncating", at any length.
+            %   ORACLE: the roundoff a whole-step span can carry, 4 eps
+            %   max|tspan| / |h| steps (derived in Grid.stepsInSpan). The
+            %   tolerance was 1e-9 |ratio| and grew with N: thirty days of
+            %   5 s steps with 2 ms over, 4e-4 steps, was accepted and
+            %   truncated (D-284). Now 4.6e-10 steps there. The accepted
+            %   spans are whole numbers of steps whose ratio is not exact in
+            %   binary - 0.3 / 0.1 is 2.9999999999999996 - and one at a
+            %   large origin, where the tolerance is the roundoff of 7.5e8.
+            e = tGrid.Epoch2026;
+            tc.verifyError(@() gjToolbox.Grid.fromSpan(e, 5, ...
+                [0 2592000.002]), 'gjToolbox:grid:incommensurate');
+            tc.verifyError(@() gjToolbox.Grid.fromSpan(e, 5, ...
+                [0 86400 + 1e-6]), 'gjToolbox:grid:incommensurate');
+            tc.verifyEqual(gjToolbox.Grid.fromSpan(e, 0.1, [0 0.3]).N, 3);
+            tc.verifyEqual(gjToolbox.Grid.fromSpan(e, 1 / 3, [0 2592000]).N, ...
+                7776000);
+            tc.verifyEqual(gjToolbox.Grid.fromSpan(e, 60, ...
+                [7.5e8 7.5e8 + 86400]).N, 1440);
+            tc.verifyEqual(gjToolbox.Grid.fromSpan(e, -0.1, [0.3 0]).N, 3);
+        end
+
         function tOffNodeBreakpointWarnsWithTheShift(tc)
             % [CONTRACT] Snapping happens, and says so with a number.
             tc.verifyWarning(@() gjToolbox.Grid(tGrid.Epoch2026, 5, 100, ...

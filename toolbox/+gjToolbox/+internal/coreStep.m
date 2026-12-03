@@ -88,9 +88,11 @@ function [state, out] = coreStep(dyn, grid, state, C, opt)
 %       .Stopped      logical [1 x 1]   the OutputFcn asked to stop
 %
 %   ERRORS
-%     gjToolbox:step:node        opts.LastNode is behind the current node.
+%     gjToolbox:step:node        opts.LastNode is behind the current node,
+%                                beyond grid.N, or not a whole node.
 %     gjToolbox:step:corrector   CorrectorIters is neither a positive
-%                                integer nor "auto".
+%                                integer nor "auto", or MaxCorrectorIters
+%                                is not a positive finite integer.
 %
 %   WARNINGS
 %     gjToolbox:step:weakContraction  The measured corrector contraction
@@ -163,6 +165,14 @@ if lastNode < state.Node
         ['The stepper is at node %d and was asked to stop at node %d. A ' ...
          'backward arc is a grid with a NEGATIVE STEP, not a decreasing ' ...
          'node index.'], state.Node, lastNode);
+end
+% THE GRID'S OWN NODES, AND WHOLE ONES. Node 1000 of a 100-step grid was
+% stepped to, silently past the span the grid describes (decision D-285).
+if ~(isscalar(lastNode) && lastNode == fix(lastNode) && lastNode <= grid.N)
+    error('gjToolbox:step:node', ...
+        ['LastNode must be a whole node of the grid, 0 to %d; got %s. ' ...
+         'The stepper does not integrate past the span it was given.'], ...
+        grid.N, gjToolbox.valueSummary(lastNode));
 end
 [iters, auto] = iResolveCorrector(opt.CorrectorIters, ...
     opt.MaxCorrectorIters);
@@ -382,6 +392,15 @@ end
 % =========================================================================
 function [iters, auto] = iResolveCorrector(request, maxIters)
 %IRESOLVECORRECTOR One integer, or the "auto" flag. Resolved before the loop.
+% THE CAP IS A PASS COUNT, so a whole number of at least one. Under "auto" it
+% is the loop bound, and 0.5 ran ZERO corrector passes: a predictor-only
+% step reporting an error estimate of 0 m (decision D-285).
+if ~(isnumeric(maxIters) && isscalar(maxIters) && isfinite(maxIters) && ...
+        maxIters == fix(maxIters) && maxIters >= 1)
+    error('gjToolbox:step:corrector', ...
+        ['MaxCorrectorIters must be a positive whole number of corrector ' ...
+         'passes; got %s.'], gjToolbox.valueSummary(maxIters));
+end
 if (isstring(request) || ischar(request)) && ...
         strcmpi(string(request), "auto")
     iters = maxIters;

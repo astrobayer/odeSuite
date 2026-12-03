@@ -330,6 +330,42 @@ classdef tStartup < matlab.unittest.TestCase
             tc.verifyError(@() gjToolbox.internal.coreStartup(dyn, short, 1, 0, C), ...
                 'gjToolbox:startup:size');
         end
+
+        function tAnEmptyStateIsASizeError(tc)
+            % [CONTRACT] Nothing to converge is not non-convergence (D-285).
+            %   Measured before: R0 = V0 = zeros(1, 0) ran the iteration on
+            %   no numbers and raised noConvergence with a blank residual
+            %   and the advice to halve the step.
+            dyn = tStartup.dynamics(1);
+            g = gjToolbox.Grid.fromSeconds(0.05, 100);
+            C = gjToolbox.coeffTables(8);
+            tc.verifyError(@() gjToolbox.internal.coreStartup(dyn, g, ...
+                zeros(1, 0), zeros(1, 0), C), 'gjToolbox:startup:size');
+        end
+
+        function tNonConvergenceCountsThisStartupsEvaluations(tc)
+            % [CONTRACT] The cost in the message is this call's (D-285).
+            %   ORACLE: the Budget's count across the failed call. The
+            %   message reported dyn.Budget.total, the Budget's lifetime
+            %   count, so a second startup on the same dynamics was charged
+            %   for the first one too: measured 330 reported for a call that
+            %   spent 217.
+            dyn = tStartup.dynamics(1);
+            g = gjToolbox.Grid.fromSeconds(1.1, 100);
+            C = gjToolbox.coeffTables(12);
+            gjToolbox.internal.coreStartup(dyn, gjToolbox.Grid.fromSeconds( ...
+                0.05, 100), 1, 0, C);
+            before = dyn.Budget.total;
+            try
+                gjToolbox.internal.coreStartup(dyn, g, 1, 0, C);
+                tc.assertFail('the startup converged at h*omega = 1.1');
+            catch err
+                tc.assertEqual(err.identifier, 'gjToolbox:startup:noConvergence');
+                n = str2double(regexp(err.message, ...
+                    'and (\d+) force evaluations', 'tokens', 'once'));
+                tc.verifyEqual(n, dyn.Budget.total - before, err.message);
+            end
+        end
     end
 
     % =====================================================================

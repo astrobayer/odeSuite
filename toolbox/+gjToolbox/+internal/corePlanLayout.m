@@ -29,14 +29,21 @@ function plan = corePlanLayout(dyn, grid, opts)
 %
 %   ERRORS
 %     gjToolbox:plan:sourceNotPrepared  DYN's source has not been prepared.
-%     gjToolbox:plan:breakpointOffNode  A prepared source returned an
-%                                       off-node breakpoint, or a parameter
-%                                       window whose edge is off a node.
+%     gjToolbox:plan:breakpointOffNode  A prepared source returned a
+%                                       breakpoint inside the arc that is
+%                                       off a node, or one that is not
+%                                       finite, or a parameter window whose
+%                                       edge is off a node.
 %     gjToolbox:plan:windowEdge         A carried sensitivity's window edge
 %                                       lies where no column can change: at
 %                                       or before the startup's last node,
 %                                       or within a restart's stencil of the
 %                                       boundary before it (decision D-187).
+%     gjToolbox:plan:restartSpacing     A restart's stencil, nodes b to
+%                                       b+M-1, does not fit before the next
+%                                       boundary or the arc's last node.
+%                                       Raised before any force evaluation
+%                                       (decision D-281).
 %     gjToolbox:plan:breakpointKind     A prepared source's
 %                                       BreakpointKinds do not describe
 %                                       its Breakpoints: wrong length, or
@@ -51,7 +58,8 @@ function plan = corePlanLayout(dyn, grid, opts)
 %                                       evaluation, naming every one at
 %                                       once (decision D-134).
 %     gjToolbox:plan:gradient           Variational without a gradient.
-%     gjToolbox:plan:outputTimes        An output time is outside the span.
+%     gjToolbox:plan:outputTimes        An output time is outside the span,
+%                                       or is not finite (decision D-283).
 %     gjToolbox:plan:outputSelection    An OutputSelection index vector
 %                                       names a node beyond the arc's last,
 %                                       N. Raised before any force
@@ -78,6 +86,17 @@ function plan = corePlanLayout(dyn, grid, opts)
 %     table carried across either is a polynomial fitted through a step. A
 %     model breakpoint at the same node keeps its origin and becomes a
 %     restart (decision D-187).
+%
+%     A SOURCE'S BREAKPOINTS OUTSIDE THE ARC ARE DROPPED, before and after
+%     it alike; those at nodes 0..N are kept, the ends included, because the
+%     side a segment evaluates on there is read from them. A source may
+%     declare a whole day's bucket edges and be run over any arc inside the
+%     day (decision D-279).
+%
+%     A RESTART MUST FIT ITS STENCIL. It reports nodes b to b+M-1, so the
+%     next boundary and the arc's last node must lie at b+M-1 or later; a
+%     run that could not honour that is refused here rather than mid-arc
+%     (decision D-281).
 %
 %     WHERE A BREAKPOINT IS DECLARED TWICE, once by the grid and once by
 %     the source, the grid's entry survives the de-duplication and the
@@ -247,12 +266,25 @@ end
 function T = iBreakpoints(dyn, grid, opts, spec)
 %IBREAKPOINTS Merge, sort, de-duplicate, and keep the ORIGIN of each.
 modelBreaks = dyn.Source.Breakpoints(:).';
+inArc = true(1, numel(modelBreaks));
 if ~isempty(modelBreaks)
     % NODES ARE COUNTED FROM THE GRID'S ORIGIN. A source's breakpoints are
     % times on the caller's axis, like everything it was prepared with, so
     % dividing them by the step alone would count from zero instead (D-159).
     k = grid.indexOf(modelBreaks);
-    offNode = abs(k - round(k)) > 1e-9;
+    % ONLY THE ARC'S OWN NODES, 0..N, ARE ITS BOUNDARIES (decision D-279). A
+    % breakpoint beyond the last node became a boundary the stepper ran to,
+    % so a [0 5400] arc with one declared at 9000 s integrated to 9000 s; one
+    % before node 0 was dropped. Both are now dropped, by the same rule: a
+    % source may declare a whole day's bucket edges and be run over any arc
+    % inside the day, and an edge the arc never reaches says nothing about
+    % it. The ends themselves stay, because the side a segment evaluates on
+    % at node 0 or N is read from them (decision D-218). The 1e-9 steps is
+    % the off-node tolerance below: one test, one tolerance.
+    inArc = k >= -1e-9 & k <= grid.N + 1e-9;
+    % NOT A TIME AT ALL. NaN compares false with everything, so it would be
+    % neither inside nor off a node; it is a defect in the source.
+    offNode = ~isfinite(k) | (inArc & abs(k - round(k)) > 1e-9);
     if any(offNode)
         error('gjToolbox:plan:breakpointOffNode', ...
             ['%s returned a breakpoint at %.17g s, which is %.6g steps ' ...
@@ -266,7 +298,11 @@ end
 
 % AFTER the off-node check, deliberately. A source that is wrong about
 % both wants to hear about the breakpoint before it hears about the label.
+% And on the source's WHOLE list: the kinds are positional, so they are
+% validated against every breakpoint it declared and filtered with them.
 modelKinds = iKinds(dyn.Source, modelBreaks);
+modelBreaks = modelBreaks(inArc);
+modelKinds = modelKinds(inArc);
 
 gridBreaks = grid.Breakpoints(:).';
 time = [gridBreaks, modelBreaks];
@@ -310,6 +346,8 @@ end
 
 if opts.Startup == "seeded"
     mode(:) = "carry";
+else
+    iCheckRestarts(round(grid.indexOf(time)), mode, grid, opts);
 end
 
 T = table(time(:), origin(:), mode(:), 'VariableNames', ...
@@ -356,14 +394,7 @@ function iCheckEdges(edgeNodes, breakNodes, modes, grid, opts)
 %   so an edge inside either is stepped over and its column never switches
 %   (decision D-187).
 C = gjToolbox.coeffTables(opts.Order);
-switch opts.Startup
-    case "centred"
-        reached = max(C.nodes);
-    case "onesided"
-        reached = C.M - 1;
-    otherwise
-        reached = 0;
-end
+reached = iStartupReach(C, opts);
 restarts = sort(breakNodes(modes == "restart"));
 for e = edgeNodes
     before = restarts(restarts < e);
@@ -379,6 +410,57 @@ for e = edgeNodes
              'which step over the edge. Space window edges more than %d ' ...
              'steps apart and past the startup, or use a smaller step.'], ...
             e, grid.offset(e), limit, C.M - 1);
+    end
+end
+end
+
+% =========================================================================
+function reached = iStartupReach(C, opts)
+%ISTARTUPREACH The last node the startup reports before the first boundary.
+%   The driver drops every boundary at or before it (decision D-163).
+switch opts.Startup
+    case "centred"
+        reached = max(C.nodes);
+    case "onesided"
+        reached = C.M - 1;
+    otherwise
+        reached = 0;
+end
+end
+
+% =========================================================================
+function iCheckRestarts(breakNodes, modes, grid, opts)
+%ICHECKRESTARTS Every restart's stencil must fit before the next boundary.
+%   A restart at node b re-runs a one-sided startup over nodes b..b+M-1 and
+%   reports them, so the next boundary - of any kind, or the arc's last node
+%   - must lie at b+M-1 or later. Closer to the end the run died mid-arc in
+%   gjToolbox:startup:size; closer to the next boundary in
+%   gjToolbox:step:node, whose message speaks of backward arcs. Either way
+%   the force evaluations before it were paid for (decision D-281). Restarts
+%   at or before the startup's reach are dropped by the driver, and one at
+%   the last node rebuilds nothing, so neither is checked.
+C = gjToolbox.coeffTables(opts.Order);
+reached = iStartupReach(C, opts);
+nodes = reshape(unique(breakNodes), 1, []);
+live = unique(breakNodes(modes == "restart" & breakNodes > reached & ...
+    breakNodes < grid.N));
+for b = reshape(live, 1, [])
+    after = [nodes(nodes > b), grid.N];
+    next = after(1);
+    if next - b < C.M - 1
+        if next == grid.N && ~ismember(grid.N, nodes)
+            what = 'the arc''s last node';
+        else
+            what = 'the next boundary';
+        end
+        error('gjToolbox:plan:restartSpacing', ...
+            ['A restart at node %d (%.17g s) rebuilds the difference table ' ...
+             'over nodes %d to %d, and %s is node %d (%.17g s), inside ' ...
+             'that stencil. The run has not started. Space restarts at ' ...
+             'least %d steps from each other, from any other breakpoint and ' ...
+             'from the end of the arc, or use a smaller step.'], ...
+            b, grid.offset(b), b, b + C.M - 1, what, next, ...
+            grid.offset(next), C.M - 1);
     end
 end
 end
@@ -516,7 +598,10 @@ times = opts.OutputTimes(:).';
 if ~isempty(times)
     ends = sort(grid.span());
     tol = 4 * eps * max(abs(times), abs(grid.Step));
-    outside = times < ends(1) - tol | times > ends(2) + tol;
+    % NOT FINITE IS OUTSIDE: NaN fails every comparison and Inf makes the
+    % tolerance infinite, so neither was refused, and NaN was answered with
+    % a row of NaN (decision D-283).
+    outside = ~isfinite(times) | times < ends(1) - tol | times > ends(2) + tol;
     if any(outside)
         error('gjToolbox:plan:outputTimes', ...
             ['Output time %.17g s lies outside the span [%.17g %.17g]. ' ...

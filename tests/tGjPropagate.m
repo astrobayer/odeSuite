@@ -388,6 +388,15 @@ classdef tGjPropagate < matlab.unittest.TestCase
                 [1; 2]), 'gjToolbox:propagate:state');
         end
 
+        function tAnEmptyStateIsRefusedByName(tc)
+            % [CONTRACT] No state, no arc, and the error says so (D-285).
+            %   Measured before: gjToolbox:startup:noConvergence from inside
+            %   the run, with the advice to halve the step.
+            tc.verifyError(@() gjToolbox.propagate( ...
+                gjToolbox.referenceTwoBody(), [0 600], [], [], 60), ...
+                'gjToolbox:propagate:state');
+        end
+
         function tABreakpointOutsideTheSpanDoesNotMoveTheArc(tc)
             % [CONTRACT] The run's span is the caller's (D-279).
             %   ORACLE: the same run with only the breakpoint inside the

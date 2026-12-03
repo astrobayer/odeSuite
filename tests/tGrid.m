@@ -523,6 +523,25 @@ classdef tGrid < matlab.unittest.TestCase
                 Breakpoints = -5), 'gjToolbox:grid:outsideSpan');
         end
 
+        function tNonFiniteBreakpointAndEpochAreRefused(tc)
+            % [CONTRACT] Not a time is not a time on the axis (D-285).
+            %   Measured before: Breakpoints = NaN was dropped with a
+            %   "snapped by NaN s" warning, and fromMjd(NaN) built a grid
+            %   whose epoch was NaT; fromUTC(NaT) did the same. A grid with
+            %   no instant is fromSeconds, which says so.
+            e = tGrid.Epoch2026;
+            for bad = [NaN Inf -Inf]
+                tc.verifyError(@() gjToolbox.Grid(e, 5, 10, ...
+                    Breakpoints = [20 bad]), 'gjToolbox:grid:outsideSpan');
+            end
+            tc.verifyError(@() gjToolbox.Grid.fromMjd(NaN, 5, 10), ...
+                'gjToolbox:grid:epoch');
+            tc.verifyError(@() gjToolbox.Grid.fromMjd([61000 Inf], 5, 10), ...
+                'gjToolbox:grid:epoch');
+            tc.verifyError(@() gjToolbox.Grid.fromUTC(NaT, 5, 10), ...
+                'gjToolbox:grid:epoch');
+        end
+
         function tFromSpanRefusesAMisfitAboveTheSpansRoundoff(tc)
             % [CONTRACT] "Errors rather than truncating", at any length.
             %   ORACLE: the roundoff a whole-step span can carry, 4 eps

@@ -331,6 +331,28 @@ classdef tPlan < matlab.unittest.TestCase
             tc.verifyError(@() iPlanWithBreak([1800 NaN], strings(1, 0)), ...
                 'gjToolbox:plan:breakpointOffNode');
         end
+
+        function tBackwardStencilSpanCoversEveryEvaluation(tc)
+            % [CONTRACT] Recorded, not reasoned about, going backward.
+            %   ORACLE: every time the model was called, and the forward
+            %   arc over the same interval. The span was widened at
+            %   tspan(1) downward and tspan(2) upward, which on a backward
+            %   arc moved both ends INWARD: [5400 0] at h = -60 s declared
+            %   [240 5160] while the startup evaluated up to 5640 (D-280).
+            %   Measured after: [-240 5640] declared, [0 5640] evaluated,
+            %   so the interval is the forward one, to the bit.
+            [dyn, log] = tPlan.mockDynamics();
+            [~, back] = gjToolbox.internal.corePlanGrid([5 0], ...
+                gjToolbox.Options(Order = 8, Step = -0.05), 3);
+            [~, fwd] = gjToolbox.internal.corePlanGrid([0 5], ...
+                gjToolbox.Options(Order = 8, Step = 0.05), 3);
+            tc.verifyEqual(back.StencilSpan, fwd.StencilSpan, 'AbsTol', 0);
+            log.reset();
+            gjToolbox.propagate(dyn, [5 0], [1; 0; 0], [0; 0; 0], ...
+                gjToolbox.Options(Order = 8, Step = -0.05));
+            tc.verifyGreaterThanOrEqual(min(log.Times), back.StencilSpan(1));
+            tc.verifyLessThanOrEqual(max(log.Times), back.StencilSpan(2));
+        end
     end
 
     % =====================================================================

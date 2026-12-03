@@ -72,20 +72,20 @@ h = opts.Step;
 epoch = opts.epochDatetime();
 grid = gjToolbox.Grid.fromSpan(epoch, h, tspan);
 
+% THE SPAN IS WIDENED AT BOTH ENDS OF THE INTERVAL, NOT OF THE ARC. Widening
+% tspan(1) down and tspan(2) up is right only for a forward arc; on a
+% backward one it moved both ends inward, so [5400 0] at h = -60 s declared
+% [240 5160] while the startup evaluated up to 5640 (decision D-280).
 half = floor(opts.Order / 2);
 switch opts.Startup
     case "centred"
-        stencilLo = tspan(1) - half * abs(h);
-        stencilHi = tspan(2) + half * abs(h);
+        stencilLo = min(tspan) - half * abs(h);
+        stencilHi = max(tspan) + half * abs(h);
     otherwise
         % Onesided and seeded never reach before the arc, which is the
         % whole reason they exist.
         stencilLo = min(tspan);
         stencilHi = max(tspan);
-end
-if h < 0
-    [stencilLo, stencilHi] = deal(min(stencilLo, stencilHi), ...
-        max(stencilLo, stencilHi));
 end
 
 wantGradient = opts.Variational ~= "none";
@@ -93,7 +93,7 @@ context = struct( ...
     'Grid', grid, ...
     'Epoch', epoch, ...
     'Span', tspan, ...
-    'StencilSpan', [min(stencilLo, stencilHi), max(stencilLo, stencilHi)], ...
+    'StencilSpan', [stencilLo, stencilHi], ...
     'MaxColumns', 1 + wantGradient * 2 * stateSize, ...
     'WantGradient', wantGradient, ...
     'WantParamPartials', contains(opts.Variational, "params"), ...

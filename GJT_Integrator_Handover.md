@@ -13460,6 +13460,54 @@ OK, units audit OK; `buildtool doc` regenerated `info.xml` and 71 pages.`
 gates + mirror and the theory build green. Merged as `b983630` (PR #109); the
 release workflow published `v0.9.1`. The CI `Full` tier was not dispatched.
 
+## 5a.3bq THE REST OF THE NUMERICS REVIEW, D-263 TO D-295
+## *(2026-12-03)*
+
+*After 0.9.1 the owner: "fix the rest". Every remaining finding of the review of
+`45478e1` - High, Medium and Low - is in this round; the suspected ones (S-*) are
+not, except S-004, which is the mechanism N-008 needs. SCOPE, FROZEN before any
+code, with the decision each finding becomes:*
+
+| Decision | Finding(s) | What |
+|---|---|---|
+| D-263 | N-004 | dense output in the arc's first M - 1 intervals |
+| D-264 | N-005 | interpolant roundoff at orders 11-14 |
+| D-265 | L-002 | the boundary-interval and event-timing tests |
+| D-266 | N-007 | `referenceKepler` at negative dt and high e |
+| D-267 | R-008 | `referenceKepler` Newton safeguarded |
+| D-268 | R-009 | the hyperbolic starter's units |
+| D-269 | R-012 | `referenceKepler` mu validated |
+| D-270 | N-010 | `workPrecision`'s floor and its oracle |
+| D-271 | N-014 | `referenceJ2Secular`'s stated accuracy |
+| D-272 | L-003 | the J2 constant pinned by a test |
+| D-273 | N-006 | `altIrkGauss` state update and its one-day claim |
+| D-274 | R-003 | `altMcpi` stopping test |
+| D-275 | N-009 | `altMcpi` accuracy table |
+| D-276 | N-016 | `altMcpi` reports truncation |
+| D-277 | N-018, N-019, R-007 (Stormer-Cowell) | IRK and MCPI help numbers; zero corrector passes |
+| D-278 | N-008 (S-004) | Encke rectification accuracy |
+| D-279 | R-001 | a breakpoint outside the span |
+| D-280 | R-002 | backward centred StencilSpan |
+| D-281 | R-004 | restarts that do not fit the stencil |
+| D-282 | R-005 | `Solution.restart` start time |
+| D-283 | R-006 (Solution, plan) | non-finite times |
+| D-284 | N-011 | span misfit tolerance |
+| D-285 | R-014, R-016 to R-019, R-007 (kernel) | kernel and grid input guards |
+| D-286 | R-007 (Options) | corrector and budget options validated |
+| D-287 | R-010 | `selectStep` recommends a runnable step |
+| D-288 | R-011 | "stm+params" before prepare |
+| D-289 | R-013 | `propagateBatch` row-vector state |
+| D-290 | R-015 | `Budget.count` of a non-finite number |
+| D-291 | R-020, R-006 (Options) | Order, CorrectorIters and OutputTimes types |
+| D-292 | N-012 | invariant drift scale |
+| D-293 | N-013 | `compare` on a backward arc |
+| D-294 | N-015, N-017, N-020, N-021 | help corrections: events, reseed, LTE, coefficients |
+| D-295 | L-004 | the gradient probe under "stm" |
+
+*How:* six file groups with no file in common, each fixed in its own worktree and
+merged here, one commit per decision; the record of each decision, the count and the
+verdicts follow when the round is measured.
+
 ---
 
 ## 5a.4 Errata found while building L0

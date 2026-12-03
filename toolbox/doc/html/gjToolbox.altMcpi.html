@@ -78,6 +78,10 @@
            returns, one row per grid node. sol.Sums.Formulation is
            "picard", which stops gjToolbox.Solution.restart from resuming
            it with the summed kernel and names the method in sol.report.
+           sol.eval REFUSES it (decision D-303): the rows are segment
+           boundaries, and a stencil through them was 1.5e+05 m off on a
+           day at 1350 s segments where the expansion is 2e-06 m. Between
+           the nodes, ask through OutputTimes or the second output.
     dense  function_handle  [r, v, a] = dense(tq): THE CHEBYSHEV EXPANSION
            of the segment containing each tq, in K-by-n rows like
            gjToolbox.Solution.eval. Asking for it makes the run store the
@@ -87,11 +91,8 @@
 <pre>    READ      Step - as the SEGMENT length, see ALGORITHM - Epoch,
               CorrectorTol, Parallel = "nodes", OutputSelection,
               OutputTimes, OutputFcn, MaxForceEvals, and Order, which
-              names the INTERPOLATION STENCIL gjToolbox.Solution.eval will
-              use and has nothing to do with the Chebyshev degree N
-              (decision D-207). Putting N there instead made eval fail on
-              a default run, because eval builds the Gauss-Jackson node
-              interpolant and no such stencil exists above order 14.
+              has nothing to do with the Chebyshev degree N (decision
+              D-207); since D-303 no eval reads it from a Picard run.
     REFUSED   Events, every Variational mode, Startup = "seeded", an Encke
               reference, a dynamics bound natively. Each errors.
     NOT READ  CorrectorIters, MaxCorrectorIters, EstimateError,
@@ -139,6 +140,10 @@
                                    names the time and the arc, because an
                                    off-by-one in a caller's grid is the
                                    usual cause and the two numbers say so.
+                                   The ends admit the rounding of a time,
+                                   4*eps*max(|t|, h) as in
+                                   gjToolbox.Solution.eval, at any offset;
+                                   NaN is outside (decision D-306).
     Every identifier gjToolbox.internal.corePlan and gjToolbox.mcpiTables document
     is reachable through this function and is not restated here.
 </pre>
@@ -210,14 +215,19 @@
     which the previous segment already evaluated.
 
     AND IT BUYS LESS THAN IT LOOKS LIKE IT SHOULD, which is measured here
-    rather than assumed. Against a CONSTANT first iterate it saves
-    NOTHING on a circular arc - 12 iterations and 1589 evaluations either
-    way - and 2.6 per cent on an e = 0.7 orbit: 2484 evaluations against
-    2550 at N = 32, with the worst iteration count unchanged at 14. It is
-    kept because the acceleration is already in hand and the saving is
-    real, not because it is important, and NO TEST GUARDS IT: a 2.6 per
-    cent difference is below any band worth asserting, so removing these
-    two lines would pass the whole suite (decision D-205).
+    rather than assumed. Against a CONSTANT first iterate, at N = 32, it
+    saves NOTHING on a circular arc - 12 iterations and 1589 evaluations
+    either way over 5400 s at 1350 s segments - and on an e = 0.7 orbit
+    between 2 and 9 per cent, MORE FOR SHORTER SEGMENTS but not
+    monotonically (decision D-309). Over one period, segments of P/2,
+    P/4, P/8, P/16, P/24 and P/32 save 2.3, 2.0, 2.6, 6.4, 3.6 and 8.9
+    per cent (2484 evaluations against 2550 at P/8); over a day, segments
+    of 600 to 1800 s save 4.5 to 7.6 per cent. The worst iteration count
+    moves by one at most. It is kept because the acceleration is already
+    in hand and the saving is real, not because it is important, and NO
+    TEST GUARDS IT: a saving of a few per cent that wanders with the
+    segment length is below any band worth asserting, so removing these
+    two lines would pass the whole suite (decisions D-205, D-309).
 
     THE ITERATION STOPS ON EITHER OF TWO TESTS (decision D-274). The
     correction max|R(k+1) - R(k)|, |V(k+1) - V(k)| is below
@@ -256,7 +266,7 @@
 
   See also GJTOOLBOX.MCPITABLES, GJTOOLBOX.PROPAGATE,
   GJTOOLBOX.ALTIRKGAUSS, GJTOOLBOX.ALTRKN1210, GJTOOLBOX.PROPAGATEBATCH.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.11.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
 </div>
 </body>
 </html>

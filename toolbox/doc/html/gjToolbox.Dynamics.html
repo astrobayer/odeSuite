@@ -99,7 +99,11 @@
     Fused         logical [1 x 1]  Whether the source's evaluate() is
                                    cheaper than two calls. Always false
                                    under "native", where the acceleration
-                                   is the entry's and never evaluate()'s.
+                                   is the entry's and never evaluate()'s,
+                                   and unless the gradient is analytic
+                                   (D-304). Fused or not, a Dynamics with
+                                   a breakpoint side set asks the source
+                                   for A, Gr and Gv on that side.
     CountMode     string  [1 x 1]  "columns" (one evaluation per column,
                                    the default and what a real force
                                    model costs), "single" (one per call)
@@ -302,7 +306,7 @@
 
   See also GJTOOLBOX.DYNAMICSSOURCE, GJTOOLBOX.BUDGET,
   GJTOOLBOX.MODELVARIATIONAL.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.11.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
 </div>
 </body>
 </html>

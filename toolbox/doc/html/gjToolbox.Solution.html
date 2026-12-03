@@ -95,6 +95,9 @@
     .Contraction, .StartupIterations, .StartupNodes, .Rectifications,
     .WallTime, .DiscontinuitiesFlagged, .DiscontinuityTimes, .CondPhi and
     .Warnings.
+      .LteMax and .LteMean are the TRAJECTORY's local truncation error,
+      m: the variational columns, in other units, are not in them
+      (decision D-305).
       .Contraction is the worst corrector contraction factor MEASURED, and
       NaN when none could be: theta is sampled only while the iteration is
       still contracting above roundoff, so one corrector iteration never
@@ -183,7 +186,8 @@
                                    solution the summed kernel did not
                                    produce, or two solutions from
                                    different formulations; or eval() was
-                                   given a solution whose order is above
+                                   given a Chebyshev-Picard solution
+                                   (decision D-303), or one whose order is above
                                    gjToolbox.orderRange, which only a
                                    collocation run reaches and which the
                                    Gauss-Jackson stencil cannot be built
@@ -227,7 +231,7 @@
 <pre>    Montenbruck, O. and Gill, E. (2000). Satellite Orbits, section 7.1.
 
   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.PLAN, GJTOOLBOX.INTERNAL.COREINTERPOLANT.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.11.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
 </div>
 </body>
 </html>

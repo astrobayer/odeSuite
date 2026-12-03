@@ -40,6 +40,8 @@ function [te, ye, ie, stop, evals, scan] = coreEvents(eventFcn, state, C, grid, 
 %     eventFcn  function_handle  [value, isterminal, direction] =
 %                                f(t, r, v), MATLAB's ODE convention. VALUE
 %                                may be a vector: several events at once.
+%                                DIRECTION is taken in integration order,
+%                                as ode45 takes it: see ALGORITHM.
 %     state     struct [1 x 1]   STEP form: the kernel state AFTER the step
 %                                that may contain the event; its newest node
 %                                is the right-hand bracket. SCAN form: the
@@ -105,6 +107,19 @@ function [te, ye, ie, stop, evals, scan] = coreEvents(eventFcn, state, C, grid, 
 %        from the node that closes the step, on the interpolant of the window
 %        that closed it.
 %     3. Report the interpolated state at the located sigma.
+%
+%     DIRECTION IS READ IN INTEGRATION ORDER, AS ODE45 READS IT (decision
+%     D-307). +1 keeps a component that rises from the node the arc left
+%     to the node it reached, -1 one that falls. On a forward arc that is
+%     rising and falling in time; on a BACKWARD arc it is the reverse: +1
+%     fires where the value DECREASES as time increases. MATLAB's ode45
+%     does the same on a decreasing tspan, though its documentation says
+%     only "increasing". Measured with x(t) = R cos(n t) on a circular
+%     orbit over [0 5820] s (x falls through zero at 1457.13 s and rises at
+%     4371.39 s): forward, +1 gives 4371.39 and -1 gives 1457.13; backward
+%     over [5820 0], +1 gives 1457.13 and -1 gives 4371.39, for ode45 and
+%     for both engines here alike. Events are reported in integration
+%     order too, so a backward arc lists them latest time first.
 %
 %     DIRECTION IS APPLIED BEFORE REFINEMENT, not after. Filtering
 %     afterwards would spend eight interpolant evaluations locating a

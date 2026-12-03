@@ -90,13 +90,20 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %                                    name-value argument Degree.
 %     gjToolbox:altMcpi:options      The fifth argument is not a
 %                                    gjToolbox.Options.
+%     gjToolbox:altMcpi:correctorTol opts.CorrectorTol is not a real
+%                                    number in (0, 1). Inf or 1 would accept
+%                                    the first iterate; 0, a negative number
+%                                    or NaN could never be met (decision
+%                                    D-277).
 %     gjToolbox:altMcpi:unsupported  An option or a model asked for a
 %                                    feature this method does not implement:
 %                                    events, variational columns, an Encke
 %                                    reference, a seeded startup, or a
 %                                    dynamics bound natively.
-%     gjToolbox:altMcpi:picard       The iteration did not reach
-%                                    opts.CorrectorTol in its cap. The
+%     gjToolbox:altMcpi:picard       The iteration neither reached
+%                                    opts.CorrectorTol nor stagnated at the
+%                                    rounding of its own update (decision
+%                                    D-274) in its cap of 200. The
 %                                    message names the segment and the last
 %                                    correction; the cure is a shorter
 %                                    segment or a higher degree, never a
@@ -123,12 +130,37 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %   ACCURACY
 %     SET BY THE DEGREE AND THE SEGMENT, not by a step size. The expansion is
 %     exact for polynomial motion of degree N, so accuracy improves with N
-%     until the iteration meets roundoff. Measured on a circular LEO orbit
-%     against the exact solution, one segment:
-%       1/8 period, N = 24    9 iterations   225 evaluations   1.3e-09 m
-%       1/4 period, N = 32   12 iterations   396 evaluations   1.9e-09 m
-%       1/2 period, N = 64   16 iterations  1040 evaluations   4.1e-09 m
-%       one period, N = 96   23 iterations  2231 evaluations   4.8e-09 m
+%     until the iteration meets roundoff. Measured on a circular LEO orbit,
+%     one segment, against the exact solution from the exact double
+%     initial state (Kepler's equation in 60-digit arithmetic), with the
+%     stopping test of decision D-274 (decision D-275):
+%       1/8 period, N = 24    9 iterations   227 evaluations   7.3e-10 m
+%       1/4 period, N = 32   12 iterations   398 evaluations   3.7e-09 m
+%       1/2 period, N = 64   16 iterations  1042 evaluations   7.3e-09 m
+%       one period, N = 96   26 iterations  2524 evaluations   2.7e-08 m
+%     THE LAST ROW IS THE ROUNDING FLOOR, not truncation: over one period
+%     the error is 2.7e-08 to 7.0e-08 m for every N from 24 to 128, with
+%     no order in N, against a rounding scale eps*(|R| + w|V| + w^2|A|)
+%     of 2.1e-08 m. The longer the segment, the higher that floor, which
+%     is the accuracy argument for shorter segments at a lower degree.
+%
+%     THE TRUNCATION IS REPORTED, in metres (decision D-276).
+%     Diagnostics.LteMax is the largest, over segments and position
+%     components, of |c_(N-1)| + |c_N|: the last two Chebyshev
+%     coefficients of the CONVERGED position expansion, which is what the
+%     degree failed to resolve. Diagnostics.LteMean is the mean over
+%     segments of the same per-segment number. It is an estimate of the
+%     expansion's own error over its segment, not a bound on the arc's
+%     accumulated error, and it reads two ways. Where truncation dominates
+%     it is the larger, measured 5.9 to 840 times the error at the segment
+%     end: one period at N = 12, 16 and 20 reports 40, 7.9e-03 and 5.4e-07
+%     m for true errors of 1.67, 1.7e-04 and 9.2e-08 m, where before
+%     nothing was reported and N = 12 converged silently to 1.67 m. Where
+%     the degree is ample it falls to the coefficients' rounding, 2e-09 to
+%     1.1e-08 m, and the error is the rounding floor above instead - one
+%     period at N = 96 reports 7.7e-09 m for a 2.7e-08 m error. So a
+%     LteMax well above the floor says "raise N or shorten the segment",
+%     and one at the floor says the degree is not what limits the answer.
 %
 %   ALGORITHM
 %     ONE SEGMENT PER GRID STEP, so opts.Step IS the segment length and the
@@ -158,6 +190,21 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %     real, not because it is important, and NO TEST GUARDS IT: a 2.6 per
 %     cent difference is below any band worth asserting, so removing these
 %     two lines would pass the whole suite (decision D-205).
+%
+%     THE ITERATION STOPS ON EITHER OF TWO TESTS (decision D-274). The
+%     correction max|R(k+1) - R(k)|, |V(k+1) - V(k)| is below
+%     opts.CorrectorTol * max|R|; or it has made no new minimum for two
+%     passes and that minimum is within 16 times the rounding scale of one
+%     update, eps*(max|R| + w*max|V| + w^2*max|A|). The second is what ends
+%     a segment of a period or more, where that scale exceeds
+%     CorrectorTol * max|R|: measured over a period at N = 96 the
+%     correction stops falling at 23 iterations and the first test alone
+%     took 48 (4658 evaluations) and REFUSED 1.1 periods at N = 64 as
+%     divergent. A segment whose correction stalls above the floor is
+%     still refused. Why the scale has no sqrt(N) in it: the stall level
+%     measured FALLS with N, 5.5e-08 m at N = 12 to 1.2e-08 m at N = 128
+%     over one period, because it is set by how fast the iteration
+%     contracts rather than by the length of the sums in P.
 %
 %   LIMITATIONS
 %     No events, no variational columns, no Encke, no restart, no native
@@ -261,6 +308,21 @@ end
 % =========================================================================
 function iRefuseOptions(opts)
 %IREFUSEOPTIONS Every feature this method does not implement, by name.
+% THE PICARD TOLERANCE IS CHECKED HERE, where it is read (decision D-277).
+% Inf or anything at or above 1 accepts the first iterate or two - 3.3e7 m
+% off over one period at N = 96, silently; zero, a negative number or NaN
+% can never be met by the tolerance test and would leave the run to the
+% stagnation test.
+tol = opts.CorrectorTol;
+if ~(isnumeric(tol) && isscalar(tol) && isreal(tol) && isfinite(tol) && ...
+        tol > 0 && tol < 1)
+    error('gjToolbox:altMcpi:correctorTol', ...
+        ['opts.CorrectorTol is the relative tolerance the Picard ' ...
+         'iteration stops at and must be a real number in (0, 1); got ' ...
+         '%s. At or above 1 the first iterate is accepted as converged, ' ...
+         'and zero, a negative number or NaN can never be met. The ' ...
+         'default is 8*eps.'], gjToolbox.valueSummary(tol));
+end
 if ~isempty(opts.Events)
     iUnsupported("Events", "locating an event needs the refinement " + ...
         "machinery the summed kernel's interpolant carries");
@@ -367,6 +429,7 @@ Ah(:, 1) = a;
 worstIters = 0;
 totalIters = 0;
 taken = 0;
+lteAll = zeros(1, steps);
 outputFcn = opts.OutputFcn;
 hasOutput = ~isempty(outputFcn);
 
@@ -385,6 +448,8 @@ for k = 1:steps
     V = v + a * span;
 
     converged = false;
+    best = Inf;
+    stalled = 0;
     for it = 1:cap
         A = iNodeAccel(iterDyn, tNodes, R, V, parallelNodes, dyn);
         Vnew = v + w * (A * P.');
@@ -394,6 +459,28 @@ for k = 1:steps
         R = Rnew;
         V = Vnew;
         if delta <= tol * scale
+            converged = true;
+            break
+        end
+        % STAGNATION AT THE UPDATE'S OWN ROUNDING IS CONVERGENCE (decision
+        % D-274). On a segment of a period or more the correction stops
+        % falling at a few times eps*(|R| + w|V| + w^2|A|) - the rounding
+        % of the two integrations and of the force, which for a long segment
+        % exceeds tol*max|R| - and a test against tol*max|R| alone then
+        % either spends dozens of iterations on noise or refuses a converged
+        % segment. So the iteration also stops once the correction has made
+        % no new minimum for iStallCount() iterations AND that minimum lies
+        % within iStallFactor() of the rounding scale; a segment that stops
+        % contracting anywhere above that is still refused below.
+        if delta < best
+            best = delta;
+            stalled = 0;
+        else
+            stalled = stalled + 1;
+        end
+        floorScale = eps * (max(abs(R), [], 'all') + ...
+            abs(w) * max(abs(V), [], 'all') + w ^ 2 * max(abs(A), [], 'all'));
+        if stalled >= iStallCount() && best <= iStallFactor() * floorScale
             converged = true;
             break
         end
@@ -409,6 +496,12 @@ for k = 1:steps
     end
     worstIters = max(worstIters, it);
     totalIters = totalIters + it;
+    % THE TRUNCATION ESTIMATE IS THE TAIL OF THE CONVERGED EXPANSION
+    % (decision D-276): the last two Chebyshev coefficients of the position,
+    % largest component, in metres. A low degree otherwise converged
+    % silently to a poor answer.
+    cR = Ca * R.';
+    lteAll(k) = max(abs(cR(end, :)) + abs(cR(end - 1, :)));
 
     if wantDense
         Rc(:, :, k) = R;
@@ -437,8 +530,8 @@ history = struct('T', tOut(keep).', 'R', Rh(:, keep), 'V', Vh(:, keep), ...
 diagnostics = struct( ...
     'ForceEvals', struct('total', dyn.Budget.total - startEvals, ...
         'byPhase', dyn.Budget.byPhase), ...
-    'LteMax', NaN, ...
-    'LteMean', NaN, ...
+    'LteMax', max([lteAll(1:taken), NaN]), ...
+    'LteMean', mean([lteAll(1:taken), NaN], 'omitnan'), ...
     'Contraction', NaN, ...
     'StartupIterations', 0, ...
     'StartupNodes', 1, ...
@@ -490,11 +583,37 @@ end
 % =========================================================================
 function cap = iPicardCap()
 %IPICARDCAP The iteration cap, in one place.
-%   MEASURED: 9 iterations over an eighth of a period and 23 over a whole
-%   one, from the first-order warm start. 200 is far above anything a
+%   MEASURED: 9 iterations over an eighth of a period and 26 over a whole
+%   one at N = 96, from the first-order warm start and with the stagnation
+%   test of decision D-274 ending it at the rounding floor. 200 is far
+%   above anything a
 %   converging segment needs, which is the point - the cap is there to end
 %   a NON-converging one, not to bound a slow one.
 cap = 200;
+end
+
+% =========================================================================
+function k = iStallCount()
+%ISTALLCOUNT Iterations without a new minimum that mean "stagnated" (D-274).
+%   TWO, measured: a contracting iteration makes a new minimum every pass -
+%   its correction shrinks by a factor of about three per pass on a period-
+%   long segment - so two passes in a row without one happen only once the
+%   correction is rounding noise.
+k = 2;
+end
+
+% =========================================================================
+function c = iStallFactor()
+%ISTALLFACTOR How far above the rounding scale a stalled minimum may sit.
+%   The rounding scale is eps*(max|R| + w*max|V| + w^2*max|A|), the size of
+%   the rounding the two integrations and the force put into one update.
+%   MEASURED on a circular LEO orbit, 200 iterations per segment from 1/8 to
+%   1.1 periods and N = 12 to 128: the median of the last hundred
+%   corrections lies at 0.8 to 2.6 times that scale and the largest at 8.9
+%   (N = 12, one period, where the contraction is slowest). Sixteen is the
+%   worst median times six; a segment that is NOT converging stalls orders
+%   of magnitude higher and is still refused (decision D-274).
+c = 16;
 end
 
 % =========================================================================

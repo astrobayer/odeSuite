@@ -166,6 +166,38 @@ classdef tMcpi < matlab.unittest.TestCase
                 'this run was serial and must say so');
         end
 
+        function tAPeriodLongSegmentStopsAtTheRoundoffFloor(tc)
+            % [PROPERTY] STAGNATION AT THE UPDATE'S ROUNDING IS CONVERGENCE
+            % (decision D-274). On a segment of a period or more the
+            % correction stops falling at a few times eps*(|R| + w|V| +
+            % w^2|A|), which exceeds CorrectorTol*max|R|, so the old test
+            % against the latter spent dozens of iterations on noise or
+            % refused a converged segment. ORACLE: the iteration count,
+            % which a replay of the documented iteration shows reaches the
+            % floor at 23 to 25. MEASURED after the fix: 26 iterations over
+            % one period at N = 96 (48 before), and 26 and 28 over 1.1
+            % periods at N = 64 and 96 (before: gjToolbox:altMcpi:picard,
+            % and 188). The band is 35: the measured 26 to 28 plus the two
+            % stall passes and margin, and below the 48 the old test took.
+            p = tMcpi.period();
+            cases = [1, 96; 1.1, 64; 1.1, 96];
+            for k = 1:size(cases, 1)
+                span = cases(k, 1) * p;
+                try
+                    sol = tMcpi.arc([0 span], span, cases(k, 2));
+                catch ME
+                    tc.verifyFail(sprintf(['%.1f periods at N = %d: a ' ...
+                        'converged segment was refused with %s'], ...
+                        cases(k, 1), cases(k, 2), ME.identifier));
+                    continue
+                end
+                worst = sol.Diagnostics.Picard.WorstIterations;
+                tc.verifyLessThanOrEqual(worst, 35, sprintf( ...
+                    '%.1f periods at N = %d: %d iterations', ...
+                    cases(k, 1), cases(k, 2), worst));
+            end
+        end
+
         function tRaisingTheDegreeConvergesToTheRoundoffFloor(tc)
             % [PROPERTY] AND THEN STOPS, which is stated rather than
             % asserted through. Over a quarter period: 5.2e-08 m at N = 12,
@@ -250,6 +282,13 @@ classdef tMcpi < matlab.unittest.TestCase
                 tMcpi.R0, [0; 0], base, Degree = 32), 'gjToolbox:altMcpi:state');
             tc.verifyError(@() gjToolbox.altMcpi(model, [0 5400], ...
                 tMcpi.R0, v0, "coarse", Degree = 32), 'gjToolbox:altMcpi:options');
+            % A SEGMENT THAT DOES NOT CONTRACT IS STILL REFUSED, which is
+            % what the stagnation test of decision D-274 must not have
+            % given away: three periods at N = 32 stalls far above the
+            % rounding scale and ends in the cap.
+            tc.verifyError(@() gjToolbox.altMcpi(model, [0 3 * tMcpi.period()], ...
+                tMcpi.R0, v0, gjToolbox.Options('Step', 3 * tMcpi.period()), ...
+                Degree = 32), 'gjToolbox:altMcpi:picard');
             tc.verifyError(@() gjToolbox.mcpiTables(7), ...
                 'gjToolbox:mcpiTables:degree');
             tc.verifyError(@() gjToolbox.mcpiTables(200), ...
@@ -267,6 +306,28 @@ classdef tMcpi < matlab.unittest.TestCase
                     withNodes, Degree = 16);
                 tc.verifyTrue(sol.Diagnostics.Picard.Parallel, ...
                     'the run must record that it went parallel');
+            end
+        end
+
+        function tAPicardToleranceOutsideTheUnitIntervalIsRefused(tc)
+            % [CONTRACT] R4 on opts.CorrectorTol, where this integrator
+            % reads it (decision D-277). Inf or 1 accepted the first
+            % iterate or two as converged: one period at N = 96 came back
+            % 4.1e+07 and 3.3e+07 m off, silently. 0, -1 and NaN can never
+            % meet the tolerance test. ORACLE: the documented domain, a
+            % relative tolerance in (0, 1). A value gjToolbox.Options itself
+            % refuses never reaches this integrator, and that case is
+            % skipped: the check here is the integrator's own.
+            for tol = [Inf, 1, 0, -1, NaN]
+                try
+                    opts = gjToolbox.Options('Step', 1350, 'CorrectorTol', tol);
+                catch
+                    continue
+                end
+                tc.verifyError(@() gjToolbox.altMcpi(tMcpi.model(), ...
+                    [0 1350], tMcpi.R0, tMcpi.velocity(), opts, Degree = 16), ...
+                    'gjToolbox:altMcpi:correctorTol', ...
+                    sprintf('CorrectorTol = %g', tol));
             end
         end
 
@@ -303,6 +364,98 @@ classdef tMcpi < matlab.unittest.TestCase
             tc.verifySubstring(text, 'Chebyshev-Picard');
             tc.verifySubstring(text, 'picard');
             tc.verifySubstring(text, 'degree 16');
+        end
+    end
+
+    % =====================================================================
+    methods (Test, TestTags = {'precision'})
+
+        function tTheConditionOfPIsThatOfItsInvertiblePart(tc)
+            % [PRECISION] THE mcpiTables HELP NUMBER, for the matrix it
+            % belongs to (decision D-277). P's first row is the integral
+            % from -1 to -1, so P is singular and cond(P) - measured 2.3e17
+            % at N = 8 and 6.9e18 at N = 96 - says nothing; the help once
+            % quoted 7.2e1 and 9.2e3 as cond(P). They are cond(P(2:end,
+            % 2:end)): measured 72.2, 9240 and 16400 at N = 8, 96, 128.
+            % ORACLE: cond itself. Bands: 5 per cent on the stated values,
+            % which are quoted to two digits, and the first row zero to
+            % 1e-16, measured at most 6.9e-18.
+            stated = [8, 7.2e1; 96, 9.2e3; 128, 1.6e4];
+            for k = 1:size(stated, 1)
+                P = gjToolbox.mcpiTables(stated(k, 1)).P;
+                tc.verifyLessThan(max(abs(P(1, :))), 1e-16, sprintf( ...
+                    'N = %d: the first row of P is the integral to -1', ...
+                    stated(k, 1)));
+                tc.verifyEqual(cond(P(2:end, 2:end)), stated(k, 2), ...
+                    'RelTol', 0.05, sprintf('N = %d: cond(P(2:end, 2:end))', ...
+                    stated(k, 1)));
+            end
+        end
+
+        function tTheAccuracyTableHolds(tc)
+            % [PRECISION] THE altMcpi ACCURACY TABLE, row by row (decision
+            % D-275). ORACLE: the exact solution from the exact double
+            % initial state at each segment end, by Kepler's equation in
+            % 60-digit decimal arithmetic and confirmed by an order-40
+            % Taylor integration (tMcpi.segmentTruth). MEASURED: 7.3e-10,
+            % 3.7e-09, 7.3e-09, 2.7e-08 m in 9, 12, 16, 26 iterations - the
+            % numbers the help states. The table it replaces claimed
+            % 1.3e-09, 1.9e-09, 4.1e-09, 4.8e-09 m and 23 iterations over
+            % the period; put back, it fails here on that last row, in both
+            % error and iterations. Bands: twice the stated error, because
+            % the last row is a draw from the rounding floor (2.7e-08 to
+            % 7.0e-08 m over N = 24..128 on that segment), and the stated
+            % iteration count plus the two stall passes.
+            truth = tMcpi.segmentTruth();
+            tc.assertEqual(truth(:, 1), tMcpi.period() * [1/8; 1/4; 1/2; 1], ...
+                'the oracle''s times are the fixture''s period fractions');
+            stated = [24, 9, 7.3e-10; 32, 12, 3.7e-9; 64, 16, 7.3e-9; ...
+                96, 26, 2.7e-8];
+            for k = 1:4
+                T = truth(k, 1);
+                sol = tMcpi.arc([0 T], T, stated(k, 1));
+                r = sol.R(end, :);
+                err = norm([(r(1) - truth(k, 2)) - truth(k, 3), ...
+                    (r(2) - truth(k, 4)) - truth(k, 5), r(3)]);
+                tc.verifyLessThan(err, 2 * stated(k, 3), sprintf( ...
+                    'segment %.6g s at N = %d: error %.3e m, stated %.1e', ...
+                    T, stated(k, 1), err, stated(k, 3)));
+                tc.verifyLessThanOrEqual( ...
+                    sol.Diagnostics.Picard.WorstIterations, ...
+                    stated(k, 2) + 2, sprintf( ...
+                    'segment %.6g s at N = %d: iterations', T, stated(k, 1)));
+            end
+        end
+
+        function tALowDegreeReportsItsTruncation(tc)
+            % [PRECISION] Diagnostics.LteMax IS THE TAIL OF THE CONVERGED
+            % EXPANSION, in metres (decision D-276). ORACLE: the exact
+            % solution at one period (tMcpi.segmentTruth). Before, one
+            % period at N = 12 converged to a 1.67 m error with LteMax =
+            % NaN and no diagnostic. MEASURED: LteMax 40 m for that 1.67 m
+            % (24x), and 7.7e-09 m at N = 96, where the 2.7e-08 m error is
+            % the rounding floor and not truncation. Bands: at least the
+            % true error where truncation dominates - the estimate is the
+            % larger by 5.9 to 840 over the low-degree cases measured - and
+            % below 1e-07 m once the degree is ample, so that it does not
+            % cry wolf at the floor (13x the measured 7.7e-09).
+            truth = tMcpi.segmentTruth();
+            T = truth(4, 1);
+            low = tMcpi.arc([0 T], T, 12);
+            r = low.R(end, :);
+            err = norm([(r(1) - truth(4, 2)) - truth(4, 3), ...
+                (r(2) - truth(4, 4)) - truth(4, 5), r(3)]);
+            tc.assertGreaterThan(err, 0.1, ...
+                'precondition: N = 12 over a period is truncation-limited');
+            tc.verifyGreaterThanOrEqual(low.Diagnostics.LteMax, err, sprintf( ...
+                'N = 12: LteMax %.3e m against a true error of %.3e m', ...
+                low.Diagnostics.LteMax, err));
+            tc.verifyEqual(low.Diagnostics.LteMean, low.Diagnostics.LteMax, ...
+                'one segment: the mean is the maximum');
+            ample = tMcpi.arc([0 T], T, 96);
+            tc.verifyLessThan(ample.Diagnostics.LteMax, 1e-7, sprintf( ...
+                'N = 96: LteMax %.3e m at the rounding floor', ...
+                ample.Diagnostics.LteMax));
         end
     end
 
@@ -357,6 +510,26 @@ classdef tMcpi < matlab.unittest.TestCase
         function p = period()
             %PERIOD The circular orbital period, s, from the fixture.
             p = fixtures.circular().Period;
+        end
+
+        function truth = segmentTruth()
+            %SEGMENTTRUTH Exact two-body positions at 1/8, 1/4, 1/2 and one
+            %   period of the fixture orbit, as [t, x_hi, x_lo, y_hi, y_lo]
+            %   rows in s and m (z = 0). From the EXACT double initial state
+            %   of fixtures.circular, solved by Kepler's equation in 60-digit
+            %   decimal arithmetic and confirmed to the last printed digit by
+            %   an order-40 Taylor integration in the same arithmetic; t is
+            %   tMcpi.period() times 1/8 .. 1 (decision D-275).
+            truth = [ ...
+                709.60105209112498, 4863480.441001074, ...
+                -3.565546238564137e-10, 4863480.441001074, ...
+                -4.4649036300392705e-10
+                1419.20210418225, 2.7976792911210416e-10, 0, ...
+                6878000.000000001, -3.795698217483107e-10
+                2838.4042083644999, -6878000.000000001, ...
+                -1.7218293111885638e-10, 3.5278152685951327e-09, 0
+                5676.8084167289999, 6878000.0, 0, ...
+                -6.294362138288013e-09, 0];
         end
 
         function sol = arc(span, segment, N)

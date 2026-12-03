@@ -128,6 +128,10 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %                                    names the time and the arc, because an
 %                                    off-by-one in a caller's grid is the
 %                                    usual cause and the two numbers say so.
+%                                    The ends admit the rounding of a time,
+%                                    4*eps*max(|t|, h) as in
+%                                    gjToolbox.Solution.eval, at any offset;
+%                                    NaN is outside (decision D-306).
 %     Every identifier gjToolbox.internal.corePlan and gjToolbox.mcpiTables document
 %     is reachable through this function and is not restated here.
 %
@@ -653,9 +657,19 @@ if ~history.HasDense
 end
 first = history.T(1);
 last = history.T(end);
+segMax = max(abs(diff(history.T)));
 k = (0:T.N);
 for q = 1:K
-    if tq(q) < min(first, last) - 1e-9 || tq(q) > max(first, last) + 1e-9
+    % THE SLACK IS THE ROUNDING OF THE TIMES INVOLVED, gjToolbox.Solution.eval's
+    % 4*eps*max(|t|, |h|), not a fixed 1e-9 s (decision D-306). A caller's
+    % query differs from a node by the few roundings that produced it, each
+    % up to eps*|t|/2. At an offset of 1e8 s the spacing of doubles is
+    % 1.5e-8 s, so 1e-9 s admitted nothing and t_end + 1 ulp was refused,
+    % while at offset 0 it admitted 2e6 ulps. NOT FINITE IS OUTSIDE: NaN
+    % passed both comparisons.
+    slack = 4 * eps * max(abs(tq(q)), segMax);
+    if ~isfinite(tq(q)) || tq(q) < min(first, last) - slack || ...
+            tq(q) > max(first, last) + slack
         error('gjToolbox:altMcpi:outsideArc', ...
             'Time %.17g s is outside the arc [%.17g, %.17g] s.', ...
             tq(q), first, last);
@@ -703,6 +717,13 @@ if T(end) >= T(1)
     seg = find(T <= t, 1, 'last');
 else
     seg = find(T >= t, 1, 'last');
+end
+% A TIME INSIDE THE SLACK BEFORE THE FIRST NODE FINDS NO NODE AT OR BEFORE
+% IT, and max([], 1) is empty, not 1: such a query failed inside MATLAB's
+% matrix product instead of answering with the first segment (decision
+% D-306).
+if isempty(seg)
+    seg = 1;
 end
 seg = min(max(seg, 1), numel(T) - 1);
 end

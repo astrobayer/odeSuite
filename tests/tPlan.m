@@ -382,6 +382,29 @@ classdef tPlan < matlab.unittest.TestCase
             tc.verifyEqual(height(plan.Breakpoints), 3);
         end
 
+        function tARestartInsideTheStartupIsRefused(tc)
+            % [CONTRACT] The owner's ruling D-299. The centred startup at
+            %   order 8 reports nodes up to max(C.nodes) before the first
+            %   boundary, so a restart at a node in (0, reach] was DROPPED
+            %   by the driver and its jump integrated as smooth. It is now
+            %   refused at plan time, as a window edge there is (D-187). A
+            %   restart one node past the reach, one at the arc's first node,
+            %   and an "interpolate" breakpoint inside the reach are kept.
+            C = gjToolbox.coeffTables(8);
+            reach = max(C.nodes);
+            id = 'gjToolbox:plan:restartInStartup';
+            for b = 1:reach
+                tc.verifyError(@() iPlanWithBreak(60 * b, "restart"), id, ...
+                    sprintf('restart at node %d', b));
+            end
+            plan = iPlanWithBreak(60 * (reach + 1), "restart");
+            tc.verifyEqual(height(plan.Breakpoints), 1);
+            plan = iPlanWithBreak(0, "restart");
+            tc.verifyEqual(height(plan.Breakpoints), 1);
+            plan = iPlanWithBreak(60, "interpolate");
+            tc.verifyEqual(height(plan.Breakpoints), 1);
+        end
+
         function tNonFiniteOutputTimesAreRefused(tc)
             % [CONTRACT] NaN or Inf is not a time in the span (D-283).
             %   Measured before: OutputTimes = [100 NaN] was accepted and

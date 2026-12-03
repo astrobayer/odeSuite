@@ -52,8 +52,16 @@ function T = mcpiTables(N)
 %     P IS EXACT ON POLYNOMIALS TO ROUNDOFF, which is the only accuracy
 %     statement it can carry: it integrates the interpolant, so on a
 %     polynomial of degree below N it is the exact integral. Measured worst
-%     residual over every monomial of degree 0 .. N-1: 4.4e-16 at N = 8,
-%     3.9e-16 at N = 32, 6.7e-16 at N = 96.
+%     residual over every monomial of degree 0 .. N-1: 1.1e-16 at N = 8,
+%     4.4e-16 at N = 32, 1.3e-15 at N = 96.
+%
+%     Ca CARRIES ONE ROUNDING PER ENTRY (decision D-300), and that is what
+%     the dense output of gjToolbox.altMcpi rests on: the coefficients are
+%     Ca times nodal values of order 7e6 m, so an entry error of 1e-15
+%     becomes 1e-08 m in a coefficient. Built as cos(i acos(tau_j)) the
+%     entries of T_i(tau_j) were off by up to 6.8e-14 at N = 96 and 1.1e-13
+%     at N = 128, and Tx Ca missed the identity by 7.5e-14 at N = 96; from
+%     the integers, below, it misses by 1.3e-15.
 %
 %   ALGORITHM
 %     The nodes are tau_j = -cos(j pi / N), ascending.
@@ -62,6 +70,11 @@ function T = mcpiTables(N)
 %       Ca(i,j) = (2 / N) w_i w_j T_i(tau_j),   w = 1/2 at both ends, 1 else,
 %     which is an inverse in closed form rather than a solve - that is the
 %     property of the Lobatto points this method is built on.
+%
+%     T_i(tau_j) = cos(pi i (N - j) / N), and the integer i (N - j) is
+%     reduced by the symmetries of the cosine to an argument in [0, pi/4]
+%     before anything is rounded. The nodes are the i = 1 column of the same
+%     table, so they are exactly +-1 at the ends and exactly antisymmetric.
 %
 %     S integrates a Chebyshev series from -1,
 %       int T_0 = T_1,  int T_1 = (T_2 + T_0)/4,
@@ -108,17 +121,18 @@ if ~(isfinite(N) && N == fix(N) && N >= 8 && N <= 128)
 end
 
 k = (0:N).';
-nodes = -cos(pi * k / N);
-% THE END NODES ARE SET EXACTLY. cos(pi) is -1 to the last bit but cos of a
-% rounded pi*k/N is not exactly +-1 for every N, and the caller's segment
-% boundaries have to BE the boundaries.
-nodes(1) = -1;
-nodes(end) = 1;
-
-% Tx(j,i) = T_i(tau_j), by the cosine form rather than the recurrence: the
-% recurrence loses digits at the ends and this costs one acos.
-theta = acos(min(max(nodes, -1), 1));
-Tx = cos(theta * k.');
+% Tx(j,i) = T_i(tau_j) = cos(pi i (N - j) / N), FROM THE INTEGER i (N - j)
+% AND NOT FROM cos(i acos(tau_j)) (decision D-300). The acos form carried
+% the rounding of tau_j through acos - whose condition is 1/sin(theta), 31
+% at the first interior node at N = 96 - and multiplied it by i: entries
+% off by up to 6.8e-14 at N = 96, not at random, so the coefficients Ca*R
+% of a 6.9e6 m orbit came out up to 4.8e-08 m wrong and altMcpi's dense
+% output was 4.2e-07 m off between nodes over one period against 3.1e-08 m
+% at the nodes. The nodes are column 2 of the same table, so they are
+% -cos(pi j / N) by the same reduction: exactly +-1 at the ends, exactly 0
+% in the middle for even N, and exactly antisymmetric.
+Tx = iCosPi(k .* (N - k.'), N).';
+nodes = Tx(:, 2);
 
 w = ones(N + 1, 1);
 w(1) = 0.5;
@@ -141,4 +155,22 @@ S(1, :) = S(1, :) - atMinusOne * S;
 
 T = struct('N', N, 'nodes', nodes, 'P', Tx * S * Ca, 'Ca', Ca, ...
     'Source', "gjToolbox.mcpiTables, closed form");
+end
+
+% =========================================================================
+function c = iCosPi(m, N)
+%ICOSPI cos(pi m / N) for integer m, to the rounding of one sin or cos.
+%   THE REDUCTION IS DONE IN INTEGERS (decision D-300): m is brought to
+%   [0, N/4] by the periodicity and the symmetries of the cosine before
+%   anything is rounded, so the argument handed to cos or sin is below
+%   pi/4 and the result carries one rounding whatever m was. Every m here
+%   is below N^2 + N <= 16512, so the integer arithmetic in double is exact.
+m = mod(m, 2 * N);
+m = min(m, 2 * N - m);                  % cos(2 pi - x) = cos(x): [0, N]
+s = 1 - 2 * (2 * m > N);                % cos(pi - x) = -cos(x)
+m = min(m, N - m);                      % [0, N/2]
+c = cos(pi * m / N);
+high = 4 * m > N;                       % cos(x) = sin(pi/2 - x) past pi/4
+c(high) = sin(pi * (N - 2 * m(high)) / (2 * N));
+c = s .* c;
 end

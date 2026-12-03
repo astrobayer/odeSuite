@@ -48,6 +48,20 @@ typedef struct {
      * because the MATLAB kernel reports a MEAN as well as a maximum, and a
      * mean formed here would be a second summation of it (D-135). */
     double *histGap;
+
+    /* THE SEGMENT'S OWN SIDE OF A DECLARED RESTART (decision D-302), the
+     * three numbers gjToolbox.Dynamics.withBreakpointSides holds. A sample
+     * asked at exactly side_close is moved to t - side_sign * 4 ulp, one at
+     * side_open to t + side_sign * 4 ulp, the ulp being eps(max(|t|, 1)):
+     * Dynamics.onOwnSide's rule, so both engines ask the model on the same
+     * branch. NaN where the node is no restart - it compares false with
+     * every t, so a caller that sets NaN, NaN, 1 gets the old arithmetic bit
+     * for bit. Without this a native arc asked at the closing restart node
+     * itself, and a model whose jump is H(0) = 1 answered the next
+     * segment's branch: 14.8 m against 6.4e-08 m on a forward arc. */
+    double side_open;
+    double side_close;
+    double side_sign;  /* +1 or -1, the sign of the step */
 } gj_arc_spec;
 
 /* What the arc did, including when it did not finish. THE COUNT AND THE

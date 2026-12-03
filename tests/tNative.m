@@ -667,6 +667,35 @@ classdef tNative < matlab.unittest.TestCase
                 'gjToolbox:step:node', 'a node behind the state');
         end
 
+        function tCoreStepNativeStaysOnTheGridItWasGiven(tc)
+            % [CONTRACT] The native twin of coreStep's D-285 refusal (D-301).
+            %   ORACLE: coreStep, which refuses a LastNode past grid.N or
+            %   between nodes with gjToolbox:step:node. Measured before: the
+            %   native kernel took LastNode = grid.N + 50 as a step count and
+            %   stepped 50 nodes past the span the grid describes. The last
+            %   node itself is still served, so the bound is the grid's own.
+            [dyn, grid, C, state] = tNative.fixture(gjToolbox.referenceJ2());
+            tc.verifyError(@() gjToolbox.internal.coreStep(dyn, grid, state, ...
+                C, LastNode = grid.N + 50), 'gjToolbox:step:node', ...
+                'the oracle no longer refuses');
+            if ~gjToolbox.nativeStepper("available")
+                tc.verifyError(@() tNative.fixture(nativeJ2Source(), ...
+                    "native"), 'gjToolbox:native:notBuilt');
+                return
+            end
+            [dyn, grid, C, state] = tNative.fixture(nativeJ2Source(), ...
+                "native");
+            f = @(last) gjToolbox.internal.coreStepNative(dyn, grid, state, C, ...
+                LastNode = last);
+            tc.verifyError(@() f(grid.N + 50), 'gjToolbox:step:node', ...
+                'a node past the grid was stepped to');
+            tc.verifyError(@() f(state.Node + 2.5), 'gjToolbox:step:node', ...
+                'a fractional node was accepted');
+            [~, out] = f(grid.N);
+            tc.verifyEqual(out.Nodes(end), grid.N, ...
+                'the grid''s last node is no longer served');
+        end
+
         function tTheNativeOutputIsCoreStepsFieldForField(tc)
             % [CONTRACT] One call site serves both kernels, so the shapes
             %   must be the same shapes: gjToolbox.propagate reads out.T,
@@ -888,6 +917,51 @@ classdef tNative < matlab.unittest.TestCase
             worst = max(tNative.ulps(solN.R, solM.R), ...
                 tNative.ulps(solN.V, solM.V));
             tc.verifyLessThanOrEqual(worst, tNative.UlpBand);
+        end
+
+        function tANativeArcAsksOnItsOwnSideOfADeclaredRestart(tc)
+            % [PRECISION] The native arc binds a restart's side as MATLAB does.
+            %   ORACLE: the exact piecewise solution of x'' = -w^2 x + F
+            %   H(t - 1800), tGjPropagate.stepTruth, and the MATLAB engine on
+            %   the same C model (tests/nativeStepSource.m, H(0) = 1). The C
+            %   arc asked the model at the closing restart node itself, so on
+            %   a forward arc the last sample before the step took the step's
+            %   branch: 14.8 m at h = 60 s and 7.4 m at 30 s, O(h), against
+            %   6.4e-08 m for MATLAB; backward it happened to be right
+            %   (D-302). Measured after the fix: 6.4e-08 m forward and
+            %   6.0e-08 m backward against the truth, and within 1.3e-04 ulp
+            %   of the MATLAB engine both ways (band UlpBand). Bound 1e-06 m, the
+            %   bound tGjPropagate holds the MATLAB engine to (D-261), 2e7x
+            %   under the defect.
+            if ~gjToolbox.nativeStepper("available")
+                tc.verifyError(@() gjToolbox.Dynamics(nativeStepSource(), ...
+                    Binding = "native"), 'gjToolbox:native:notBuilt');
+                return
+            end
+            for h = [60, -60]
+                span = [0 5400];
+                if h < 0
+                    span = flip(span);
+                end
+                [r0, v0] = tGjPropagate.stepTruth(span(1));
+                opts = gjToolbox.Options(Order = 8, Step = h);
+                solN = gjToolbox.propagate(gjToolbox.Dynamics( ...
+                    nativeStepSource(), Binding = "native"), span, r0, v0, opts);
+                solM = gjToolbox.propagate(gjToolbox.Dynamics( ...
+                    nativeStepSource()), span, r0, v0, opts);
+                tc.assertEqual(solN.Plan.Engine, "native");
+                tc.assertEqual(solN.Restarts.Node, solM.Restarts.Node, ...
+                    'the engines restarted at different nodes');
+                truth = tGjPropagate.stepTruth(solN.T.').';
+                err = max(vecnorm(solN.R - truth, 2, 2));
+                tc.verifyLessThan(err, 1e-6, sprintf( ...
+                    'h = %d s: native node error %.3g m', h, err));
+                worst = tNative.ulps(solN.R, solM.R);
+                tc.verifyLessThanOrEqual(worst, tNative.UlpBand, sprintf( ...
+                    'h = %d s: the engines differ by %.3g ulp', h, worst));
+                fprintf(['    tNative: restart side, h = %d s: %.3g m, ' ...
+                    '%.2f ulp from MATLAB\n'], h, err, worst);
+            end
         end
 
         function tRestartContinuesANativeRunBitForBit(tc)

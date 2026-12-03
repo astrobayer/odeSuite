@@ -182,7 +182,10 @@
                   is not a declared restart; direction double [1x1],
                   the sign of the step (optional, default 1). OUTPUT
                   obj.
-    charge        Count evaluations made OUTSIDE this adapter - by the
+    breakpointSides  What withBreakpointSides set, so the native arc
+                  nudges as accel() does (D-302). OUTPUT sides double
+                  [1x3], [tOpen, tClose, direction].
+    charge       Count evaluations made OUTSIDE this adapter - by the
                   native stepping kernel - through the same CountMode rule
                   accel() applies. INPUTS phase (string | gjToolbox.Phase |
                   double); calls double [1x1], nonnegative integer; m
@@ -299,7 +302,7 @@
 
   See also GJTOOLBOX.DYNAMICSSOURCE, GJTOOLBOX.BUDGET,
   GJTOOLBOX.MODELVARIATIONAL.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.10.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.11.0 (2026-12-03)</p>
 </div>
 </body>
 </html>

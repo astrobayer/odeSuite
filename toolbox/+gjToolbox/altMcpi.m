@@ -8,14 +8,14 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %   TWO RATIOS ARE MEASURED AND THEY ANSWER DIFFERENT QUESTIONS, so both are
 %   given rather than whichever is more convenient (decision D-208).
 %     AT EQUAL ACCURACY, which is the work-precision question and the one a
-%     caller choosing an integrator is asking: 2.6x. Over one circular LEO
-%     day, the force evaluations to reach 1e-5 m are 8772 here against
-%     gjToolbox.propagate's 3313, from gjToolbox.workPrecision driving both
+%     caller choosing an integrator is asking: 2.7x. Over one circular LEO
+%     day, the force evaluations to reach 1e-5 m are 8795 here against
+%     gjToolbox.propagate's 3230, from gjToolbox.workPrecision driving both
 %     through one budget.
 %     AT FIXED SETTINGS, which is what a caller who has already chosen the
 %     settings will see: 8.6x over that same day at N = 32 and 1350 s
 %     segments against GJ-8 at h = 60 s - 25409 evaluations against 2958 -
-%     but at 3.3x the accuracy, 5.7e-06 m against 1.9e-05 m. A single pair
+%     but at 2.6x the accuracy, 7.2e-06 m against 1.9e-05 m. A single pair
 %     of configurations is not a work-precision comparison, and quoting one
 %     as though it were overstates this method's cost by about three.
 %     The component text's "5-15x MORE force evaluations" is a claim of the
@@ -33,7 +33,11 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %   AND ITS DENSE OUTPUT IS THE BEST HERE, at no extra cost. The iteration
 %   converges to a Chebyshev expansion of the whole segment, so the
 %   trajectory between nodes is not interpolated after the fact - it is what
-%   was solved for. That is the second return value.
+%   was solved for. That is the second return value, and it is as accurate
+%   between the nodes as at them: one period at N = 96, 2.0e-08 m at the
+%   worst of fourteen times between nodes against 2.1e-08 m at the end node
+%   (decision D-300; it was 4.2e-07 m, 16x, before gjToolbox.mcpiTables
+%   built its transform from integers).
 %
 %   SYNTAX
 %     sol = gjToolbox.altMcpi(dyn, tspan, r0, v0)
@@ -133,16 +137,29 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %     until the iteration meets roundoff. Measured on a circular LEO orbit,
 %     one segment, against the exact solution from the exact double
 %     initial state (Kepler's equation in 60-digit arithmetic), with the
-%     stopping test of decision D-274 (decision D-275):
-%       1/8 period, N = 24    9 iterations   227 evaluations   7.3e-10 m
-%       1/4 period, N = 32   12 iterations   398 evaluations   3.7e-09 m
-%       1/2 period, N = 64   16 iterations  1042 evaluations   7.3e-09 m
-%       one period, N = 96   26 iterations  2524 evaluations   2.7e-08 m
-%     THE LAST ROW IS THE ROUNDING FLOOR, not truncation: over one period
-%     the error is 2.7e-08 to 7.0e-08 m for every N from 24 to 128, with
-%     no order in N, against a rounding scale eps*(|R| + w|V| + w^2|A|)
-%     of 2.1e-08 m. The longer the segment, the higher that floor, which
-%     is the accuracy argument for shorter segments at a lower degree.
+%     stopping test of decision D-274 (decision D-275, re-measured under
+%     decision D-300, which moved the nodes by rounding):
+%       1/8 period, N = 24    9 iterations   227 evaluations   6.0e-10 m
+%       1/4 period, N = 32   12 iterations   398 evaluations   2.1e-09 m
+%       1/2 period, N = 64   17 iterations  1107 evaluations   9.5e-09 m
+%       one period, N = 96   24 iterations  2330 evaluations   2.1e-08 m
+%     THE LAST ROW IS THE ROUNDING FLOOR, not truncation, and its
+%     ITERATION COUNT IS MACHINE-DEPENDENT: the stagnation stop of D-274
+%     fires where the rounding of the passes lets it, which differs between
+%     CPUs - 24 iterations on one machine, 30 (about 2910 evaluations) on
+%     another, the error inside the same band. Over one period
+%     the error is 1.1e-08 to 7.3e-08 m at each of N = 24, 32, 48, 64, 80,
+%     96 and 128, with no order in N, against a rounding scale
+%     eps*(|R| + w|V| + w^2|A|) of 2.1e-08 m. The longer the segment, the
+%     higher that floor, which is the accuracy argument for shorter
+%     segments at a lower degree.
+%
+%     THE DENSE OUTPUT IS AS ACCURATE AS THE NODES (decision D-300).
+%     Worst error between nodes against the error at the nodes, over 96
+%     angle-midpoints of the node intervals, for the four rows above:
+%     4.4e-09 against 2.0e-09 m, 3.8e-09 against 3.1e-09, 1.2e-08 against
+%     1.2e-08, 2.4e-08 against 2.5e-08 - ratios 2.2, 1.2, 1.0 and 0.9. They
+%     were 22, 12, 22 and 14 while the transform was built through acos.
 %
 %     THE TRUNCATION IS REPORTED, in metres (decision D-276).
 %     Diagnostics.LteMax is the largest, over segments and position
@@ -152,13 +169,13 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %     segments of the same per-segment number. It is an estimate of the
 %     expansion's own error over its segment, not a bound on the arc's
 %     accumulated error, and it reads two ways. Where truncation dominates
-%     it is the larger, measured 5.9 to 840 times the error at the segment
-%     end: one period at N = 12, 16 and 20 reports 40, 7.9e-03 and 5.4e-07
-%     m for true errors of 1.67, 1.7e-04 and 9.2e-08 m, where before
+%     it is the larger, measured 14 to 840 times the error at the segment
+%     end: one period at N = 12, 16 and 20 reports 40, 7.9e-03 and 5.3e-07
+%     m for true errors of 1.67, 1.7e-04 and 3.4e-08 m, where before
 %     nothing was reported and N = 12 converged silently to 1.67 m. Where
-%     the degree is ample it falls to the coefficients' rounding, 2e-09 to
-%     1.1e-08 m, and the error is the rounding floor above instead - one
-%     period at N = 96 reports 7.7e-09 m for a 2.7e-08 m error. So a
+%     the degree is ample it falls to the coefficients' rounding, 7e-11 to
+%     1.8e-09 m, and the error is the rounding floor above instead - one
+%     period at N = 96 reports 8.0e-10 m for a 2.1e-08 m error. So a
 %     LteMax well above the floor says "raise N or shorten the segment",
 %     and one at the floor says the degree is not what limits the answer.
 %
@@ -197,14 +214,16 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %     passes and that minimum is within 16 times the rounding scale of one
 %     update, eps*(max|R| + w*max|V| + w^2*max|A|). The second is what ends
 %     a segment of a period or more, where that scale exceeds
-%     CorrectorTol * max|R|: measured over a period at N = 96 the
-%     correction stops falling at 23 iterations and the first test alone
-%     took 48 (4658 evaluations) and REFUSED 1.1 periods at N = 64 as
-%     divergent. A segment whose correction stalls above the floor is
-%     still refused. Why the scale has no sqrt(N) in it: the stall level
-%     measured FALLS with N, 5.5e-08 m at N = 12 to 1.2e-08 m at N = 128
-%     over one period, because it is set by how fast the iteration
-%     contracts rather than by the length of the sums in P.
+%     CorrectorTol * max|R|: measured by replaying the iteration (decision
+%     D-300's tables), the first test alone took 68 iterations over a
+%     period at N = 32 and 90 over 1.1 periods at N = 64, where the two
+%     tests together stop at 26 each, and over 1.1 periods at N = 96 it
+%     never fired in 200 and would have REFUSED the segment as divergent.
+%     A segment whose correction stalls above the floor is still refused.
+%     Why the scale has no sqrt(N) in it: the stall level measured FALLS
+%     with N, 6.3e-08 m at N = 12 to 1.3e-08 m at N = 128 over one period,
+%     because it is set by how fast the iteration contracts rather than by
+%     the length of the sums in P.
 %
 %   LIMITATIONS
 %     No events, no variational columns, no Encke, no restart, no native
@@ -583,7 +602,7 @@ end
 % =========================================================================
 function cap = iPicardCap()
 %IPICARDCAP The iteration cap, in one place.
-%   MEASURED: 9 iterations over an eighth of a period and 26 over a whole
+%   MEASURED: 9 iterations over an eighth of a period and 24 over a whole
 %   one at N = 96, from the first-order warm start and with the stagnation
 %   test of decision D-274 ending it at the rounding floor. 200 is far
 %   above anything a
@@ -609,10 +628,11 @@ function c = iStallFactor()
 %   the rounding the two integrations and the force put into one update.
 %   MEASURED on a circular LEO orbit, 200 iterations per segment from 1/8 to
 %   1.1 periods and N = 12 to 128: the median of the last hundred
-%   corrections lies at 0.8 to 2.6 times that scale and the largest at 8.9
-%   (N = 12, one period, where the contraction is slowest). Sixteen is the
-%   worst median times six; a segment that is NOT converging stalls orders
-%   of magnitude higher and is still refused (decision D-274).
+%   corrections lies at or below 2.9 times that scale and the largest at 8.6
+%   (N = 12, one period, where the contraction is slowest), re-measured on
+%   decision D-300's tables. Sixteen is the worst median times five and a
+%   half; a segment that is NOT converging stalls orders of magnitude
+%   higher and is still refused (decision D-274).
 c = 16;
 end
 

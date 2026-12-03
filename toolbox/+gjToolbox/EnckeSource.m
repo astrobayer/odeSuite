@@ -50,23 +50,30 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 %   2958.
 %
 %   RECTIFICATION IS NOT ACCURACY-NEUTRAL, and how far it is not was
-%   measured (D-278). One LEO day with gjToolbox.referenceJ2 against a
-%   Cowell run at order 12, h = 5 s, RMS over twelve orbits, Tolerance
-%   1e-3 against the same arcs unrectified:
-%       order  2, h =  60 s   160 m     against  13 m
-%       order  4, h =  60 s   0.62 m    against  0.12 m
-%       order  8, h = 120 s   0.033 m   against  0.014 m
-%       order  8, h =  60 s   2.4e-5 m  against  1.1e-5 m
-%       order 10, h =  60 s   1.1e-6 m  against  7.8e-7 m
-%       order 12, h =  30 s   6.0e-7 m  against  8.2e-7 m
+%   measured (D-278, D-298). One LEO day with gjToolbox.referenceJ2
+%   against a Cowell run at order 12, h = 5 s, RMS over twelve orbits,
+%   Tolerance 1e-3 (the default before D-298), 0.05 (the default now) and
+%   the same arcs unrectified:
+%                             1e-3       0.05       never
+%       order  2, h =  60 s   160 m      26 m       14 m
+%       order  4, h =  60 s   0.62 m     0.12 m     0.12 m
+%       order  8, h = 120 s   0.033 m    0.012 m    0.014 m
+%       order  8, h =  60 s   2.4e-5 m   1.0e-5 m   1.1e-5 m
+%       order 10, h =  60 s   1.1e-6 m   5.8e-7 m   7.8e-7 m
+%       order 12, h =  30 s   6.0e-7 m   6.1e-7 m   8.2e-7 m
 %   Before D-278 the sums were re-seeded from the newest node's state, the
-%   least accurate one the table holds, and the same rows read 260 m,
+%   least accurate one the table holds, and the 1e-3 column read 260 m,
 %   2.0 m, 0.24 m, 1.5e-4 m, 3.0e-6 m and 3.2e-6 m. What is left is not
 %   the closed-form shift: a full force-evaluating startup at the same
 %   node, measured in its place, is worse (2.4 m against 0.70 m over six
-%   of the orbits at order 4). At low order a re-osculation costs more
-%   than the smaller deviation gains, and the Tolerance does not reliably
-%   buy it back (order 4: 0.24 m at 1e-4, 0.83 m at 1e-2).
+%   of the orbits at order 4). Each re-osculation freezes the two conics'
+%   evaluations into the trajectory, so FEWER rectifications are better -
+%   until the deviation, left alone, grows toward the size of the orbit
+%   and the method loses what it exists for: at order 10, h = 60 s, after
+%   30 days, 5.8e-4 m at 1e-3, 1.6e-4 m at 0.05 and 4.8e-3 m never
+%   rectified. DefaultTolerance, 0.05, is the measured compromise; the
+%   table over 1, 7 and 30 days, and the argument, are in
+%   gjToolbox.modelEncke (decision D-298).
 %
 %   SYNTAX
 %     src = gjToolbox.EnckeSource(dyn, mu, epoch, r0, v0, tol, mode)
@@ -91,6 +98,10 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 %     ConicV         double  [3 x 1]  Conic velocity at Epoch, m/s.
 %     Tolerance      double  [1 x 1]  Rectification threshold on
 %                                     |d|/|r_ref|, dimensionless.
+%     DefaultTolerance double [1 x 1] (Constant) 0.05, the threshold
+%                                     gjToolbox.modelEncke uses when none
+%                                     is given; chosen by measurement over
+%                                     1, 7 and 30 days (decision D-298).
 %     Rectifications double  [1 x 1]  How many have happened so far.
 %
 %   METHODS
@@ -180,6 +191,14 @@ classdef EnckeSource < gjToolbox.DynamicsSource
         ParameterRule
     end
 
+    properties (Constant)
+        % THE ONE PLACE THE DEFAULT RECTIFICATION THRESHOLD LIVES (rule
+        % R1); gjToolbox.modelEncke reads it from here. 0.05, chosen by
+        % measurement over 1, 7 and 30 days (decision D-298): the help's
+        % table carries the numbers it was chosen on.
+        DefaultTolerance = 0.05
+    end
+
     properties (SetAccess = private)
         Inner
         Mu (1, 1) double = 3.986004418e14
@@ -187,7 +206,7 @@ classdef EnckeSource < gjToolbox.DynamicsSource
         Epoch (1, 1) double = 0
         ConicR (3, 1) double = [1; 0; 0]
         ConicV (3, 1) double = [0; 1; 0]
-        Tolerance (1, 1) double = 1e-3
+        Tolerance (1, 1) double = gjToolbox.EnckeSource.DefaultTolerance
         Rectifications (1, 1) double = 0
     end
 

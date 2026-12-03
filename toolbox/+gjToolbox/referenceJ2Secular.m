@@ -31,7 +31,7 @@ function rates = referenceJ2Secular(a, e, inc, mu, Re, J2)
 %     inc  double  [1 x 1]  Inclination, rad.
 %     mu   double  [1 x 1]  Gravitational parameter, m^3/s^2. Default
 %                           3.986004418e14.
-%     Re   double  [1 x 1]  Reference radius, m. Default 6378136.3.
+%     Re   double  [1 x 1]  Reference radius, m. Default 6378136.6.
 %     J2   double  [1 x 1]  Unnormalised J2. Default 1.0826359e-3.
 %
 %   OUTPUTS
@@ -77,7 +77,7 @@ arguments
     e (1, 1) double
     inc (1, 1) double
     mu (1, 1) double = 3.986004418e14
-    Re (1, 1) double = 6378136.3
+    Re (1, 1) double = 6378136.6
     J2 (1, 1) double = 1.0826359e-3
 end
 

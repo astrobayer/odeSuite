@@ -20,13 +20,40 @@
 typedef struct {
     const gj_native_entry *entry;
     int status;
+    double side_open, side_close, side_sign;
 } arc_ctx;
+
+/* MATLAB's eps(x) for a finite x >= 1: the spacing of the doubles at x,
+ * 2^(floor(log2 x) - 52). frexp gives x = f 2^e with f in [0.5, 1), so the
+ * exponent MATLAB means is e - 1. */
+static double arc_eps(double x)
+{
+    int e;
+    (void)frexp(x, &e);
+    return ldexp(1.0, e - 53);
+}
+
+/* gjToolbox.Dynamics.onOwnSide, in C (decision D-302): the closing node a
+ * few ulp back along the step, the opening node a few ulp ahead along it,
+ * the closing test first, as there. */
+static double arc_own_side(const arc_ctx *ctx, double t)
+{
+    const double big = fabs(t) > 1.0 ? fabs(t) : 1.0;
+    if (t == ctx->side_close) {
+        return t - ctx->side_sign * 4.0 * arc_eps(big);
+    }
+    if (t == ctx->side_open) {
+        return t + ctx->side_sign * 4.0 * arc_eps(big);
+    }
+    return t;
+}
 
 static int arc_accel(double t, const double *R, const double *V, double *A,
                      int n, int m, void *user)
 {
     arc_ctx *ctx = (arc_ctx *)user;
-    const int status = gj_native_call(ctx->entry, t, R, V, A, n, m);
+    const int status = gj_native_call(ctx->entry, arc_own_side(ctx, t), R,
+                                      V, A, n, m);
     if (status != GJ_NATIVE_OK && ctx->status == GJ_NATIVE_OK) {
         ctx->status = status;
     }
@@ -71,6 +98,9 @@ int gj_arc_run(gj_arc_spec *spec, gj_arc_report *report)
 
     ctx.entry = spec->entry;
     ctx.status = GJ_NATIVE_OK;
+    ctx.side_open = spec->side_open;
+    ctx.side_close = spec->side_close;
+    ctx.side_sign = spec->side_sign;
 
     for (k = 0; k < spec->steps; ++k) {
         const int charged = gj_step(st, arc_accel, &ctx, spec->iters);

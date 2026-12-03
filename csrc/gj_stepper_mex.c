@@ -38,6 +38,13 @@
  *                                      MATLAB - a startup, an event bisection,
  *                                      a gradient probe.
  *   out = gj_stepper('run', state, coeff, entry, iters, steps)
+ *   out = gj_stepper('run', ..., sides)  the same, asking the model on the
+ *                                      segment's own side of a declared
+ *                                      restart, sides = [tOpen tClose sign]
+ *                                      (decision D-302).
+ *   e = gj_stepper('modelStep', w2, F, tStep)   a step-force fixture,
+ *                                      gj_model.h's gj_model_step, for the
+ *                                      side test in tNative (D-302).
  *
  * mxGetData AND NOT mxGetDoubles, deliberately. The typed accessors need the
  * interleaved-complex API and the untyped one compiles under both, which
@@ -100,6 +107,16 @@ static int windowed_j2(double t, const double *R, const double *V, double *A,
 
 static gj_native_entry g_windowed = {
     GJ_NATIVE_ABI_VERSION, 3, GJ_MAX_M, windowed_j2, &g_window
+};
+
+/* THE STEP FIXTURE (decision D-302), gj_model.h's gj_model_step: one static
+ * object, like the served window and for the same reason, so asking for it
+ * again moves its constants for every holder. A test fixture, never a model a
+ * run should use. */
+static gj_model_step_ctx g_step_ctx = {0.0, 0.0, 0.0};
+
+static gj_native_entry g_step = {
+    GJ_NATIVE_ABI_VERSION, 3, GJ_MAX_M, gj_model_step, &g_step_ctx
 };
 
 /* The J2 fixture's partials (D-238): what 'modelGradient' publishes. */
@@ -315,10 +332,32 @@ static void do_run(int nlhs, mxArray *plhs[], int nrhs,
                                   "FailNode", "FailTime", "Theta"};
     mxArray *stateOut, *reportOut;
 
-    if (nrhs != 6) {
+    if (nrhs != 6 && nrhs != 7) {
         mexErrMsgIdAndTxt("gjToolbox:native:usage",
-            "gj_stepper('run', state, coeff, entry, iters, steps) takes six "
-            "arguments; got %d.", nrhs);
+            "gj_stepper('run', state, coeff, entry, iters, steps[, sides]) "
+            "takes six or seven arguments; got %d.", nrhs);
+    }
+    /* THE SEGMENT'S SIDES, [tOpen tClose sign] as Dynamics.breakpointSides
+     * returns them, NaN where the node is no restart (decision D-302).
+     * Absent, no sample moves - the arithmetic of every caller before. */
+    spec.side_open = mxGetNaN();
+    spec.side_close = mxGetNaN();
+    spec.side_sign = 1.0;
+    if (nrhs == 7) {
+        const double *sd;
+        if (!mxIsDouble(prhs[6]) || mxIsComplex(prhs[6]) ||
+                mxGetNumberOfElements(prhs[6]) != 3) {
+            mexErrMsgIdAndTxt("gjToolbox:native:usage",
+                "sides must be a real double [tOpen tClose sign].");
+        }
+        sd = (const double *)mxGetData(prhs[6]);
+        if (sd[2] != 1.0 && sd[2] != -1.0) {
+            mexErrMsgIdAndTxt("gjToolbox:native:usage",
+                "The sign in sides must be +1 or -1; got %g.", sd[2]);
+        }
+        spec.side_open = sd[0];
+        spec.side_close = sd[1];
+        spec.side_sign = sd[2];
     }
     if (nlhs > 1) {
         mexErrMsgIdAndTxt("gjToolbox:native:usage",
@@ -623,6 +662,41 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         plhs[0] = e;
         return;
     }
+    if (strcmp(command, "modelStep") == 0) {
+        /* gj_stepper('modelStep', w2, F, tStep): the step fixture's entry,
+         * the same four fields as 'model' (decision D-302). */
+        const char *entryFields[] = {"AbiVersion", "EntryPtr", "StateSize",
+                                     "MaxColumns"};
+        mxArray *e, *p;
+        int k;
+        if (nrhs != 4) {
+            mexErrMsgIdAndTxt("gjToolbox:native:usage",
+                "gj_stepper('modelStep', w2, F, tStep) takes three "
+                "arguments; got %d.", nrhs - 1);
+        }
+        for (k = 1; k < 4; ++k) {
+            if (!mxIsDouble(prhs[k]) || mxIsComplex(prhs[k]) ||
+                    mxGetNumberOfElements(prhs[k]) != 1 ||
+                    !isfinite(mxGetScalar(prhs[k]))) {
+                mexErrMsgIdAndTxt("gjToolbox:native:usage",
+                    "w2, F and tStep must be finite real double scalars.");
+            }
+        }
+        g_step_ctx.w2 = mxGetScalar(prhs[1]);
+        g_step_ctx.force = mxGetScalar(prhs[2]);
+        g_step_ctx.t_step = mxGetScalar(prhs[3]);
+        e = mxCreateStructMatrix(1, 1, 4, entryFields);
+        p = mxCreateNumericMatrix(1, 1, mxUINT64_CLASS, mxREAL);
+        *(uint64_T *)mxGetData(p) = (uint64_T)(uintptr_t)&g_step;
+        mxSetField(e, 0, "AbiVersion",
+                   mxCreateDoubleScalar((double)g_step.abi_version));
+        mxSetField(e, 0, "EntryPtr", p);
+        mxSetField(e, 0, "StateSize", mxCreateDoubleScalar((double)g_step.n));
+        mxSetField(e, 0, "MaxColumns",
+                   mxCreateDoubleScalar((double)g_step.m_max));
+        plhs[0] = e;
+        return;
+    }
     if (strcmp(command, "accel") == 0) {
         do_accel(nlhs, plhs, nrhs, prhs);
         return;
@@ -699,6 +773,6 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
         return;
     }
     mexErrMsgIdAndTxt("gjToolbox:native:usage",
-        "Unknown command '%s'; this gateway knows 'model', 'accel', 'run', "
-        "'varCreate', 'varActive', 'varFree' and 'varCount'.", command);
+        "Unknown command '%s'; this gateway knows 'model', 'modelStep', "
+        "'accel', 'run', 'varCreate','varActive', 'varFree' and 'varCount'.", command);
 }

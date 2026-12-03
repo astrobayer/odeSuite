@@ -15,18 +15,19 @@ classdef tMcpi < matlab.unittest.TestCase
 %   with an independent kernel, and THE COST IS WHAT THE HELP SAYS IT IS.
 %
 %   EVERY BAND WAS MEASURED ON TIER A BEFORE IT WAS ASSERTED:
-%     operator exactness, N = 8..128        2.5e-16 to 1.6e-15
+%     operator exactness, N = 8..128        1.1e-16 to 1.6e-15
 %     one day against the summed kernel     1.924e-12 relative
-%     one day, cost against GJ8             8.59x, and 3.3x more accurate
-%     dense output against the exact orbit  4.4e-08 m, 4.8e-11 m/s,
-%                                           6.5e-13 m/s^2
+%     one day, cost against GJ8             8.59x, and 2.6x more accurate
+%     dense output against the exact orbit  1.4e-08 m, 1.3e-11 m/s,
+%                                           8.5e-14 m/s^2
+%     dense output against the nodes        0.96x over one period (D-300)
 %     Picard iterations, quarter period     12 at every degree tried
 %
 %   AND THE DEGREE SWEEP HAS A FLOOR, which the test states rather than
-%   asserting through. Over a quarter period the error is 5.2e-08 m at
-%   N = 12 and 9.9e-10 m at N = 16, and then STOPS improving - 2.6e-09 at
-%   N = 24, 5.6e-09 at 32, 3.1e-09 at 48. 1e-9 m on a 6.878e6 m orbit is
-%   1.5e-16 relative, which is roundoff and not truncation, so the claim is
+%   asserting through. Over a quarter period the error is 5.1e-08 m at
+%   N = 12 and 2.6e-09 m at N = 16, and then STOPS improving - 2.1e-09 at
+%   N = 24 and 32, 1.3e-09 at 48. 2e-9 m on a 6.878e6 m orbit is
+%   3e-16 relative, which is roundoff and not truncation, so the claim is
 %   "12 to 16 improves by more than tenfold and nothing after that gets
 %   worse than the floor".
 %
@@ -81,7 +82,7 @@ classdef tMcpi < matlab.unittest.TestCase
             % is the exact integral from -1 of the interpolant, so on any
             % polynomial of degree below N it IS the exact integral -
             % checkable against a closed form, owing nothing to the
-            % construction that produced it. Measured 2.5e-16 to 1.6e-15
+            % construction that produced it. Measured 1.1e-16 to 1.6e-15
             % over N = 8..128; asserted at 1e-13.
             for N = [8 16 32 64 128]
                 T = gjToolbox.mcpiTables(N);
@@ -99,7 +100,8 @@ classdef tMcpi < matlab.unittest.TestCase
             % [UNIT] A boundary that is not exactly the boundary leaves a
             % gap between segments, and the warm start carries it forward
             % as a discontinuity. cos(pi * k / N) is not exactly -1 for
-            % every N, so the ends are SET.
+            % every N, so the nodes come from an integer reduction that
+            % lands on cos(0) at the ends (decision D-300).
             for N = [8 9 17 32 33 127]
                 T = gjToolbox.mcpiTables(N);
                 tc.verifyEqual(numel(T.nodes), N + 1, 'node count');
@@ -177,8 +179,9 @@ classdef tMcpi < matlab.unittest.TestCase
             % floor at 23 to 25. MEASURED after the fix: 26 iterations over
             % one period at N = 96 (48 before), and 26 and 28 over 1.1
             % periods at N = 64 and 96 (before: gjToolbox:altMcpi:picard,
-            % and 188). The band is 35: the measured 26 to 28 plus the two
-            % stall passes and margin, and below the 48 the old test took.
+            % and 188). On decision D-300's tables: 24, 26 and 27, where the
+            % first test alone would take 24, 90 and never. The band is 35:
+            % the measured 24 to 28 plus the two stall passes and margin.
             p = tMcpi.period();
             cases = [1, 96; 1.1, 64; 1.1, 96];
             for k = 1:size(cases, 1)
@@ -200,9 +203,9 @@ classdef tMcpi < matlab.unittest.TestCase
 
         function tRaisingTheDegreeConvergesToTheRoundoffFloor(tc)
             % [PROPERTY] AND THEN STOPS, which is stated rather than
-            % asserted through. Over a quarter period: 5.2e-08 m at N = 12,
-            % 9.9e-10 at 16, then 2.6e-09, 5.6e-09, 3.1e-09 at 24, 32, 48.
-            % 1e-9 m on this orbit is 1.5e-16 relative - roundoff, not
+            % asserted through. Over a quarter period: 5.1e-08 m at N = 12,
+            % 2.6e-09 at 16, then 2.1e-09, 2.1e-09, 1.3e-09 at 24, 32, 48.
+            % 2e-9 m on this orbit is 3e-16 relative - roundoff, not
             % truncation - so the claim is that 12 to 16 buys more than
             % tenfold and that nothing afterwards falls off the floor.
             span = tMcpi.period() / 4;
@@ -231,7 +234,8 @@ classdef tMcpi < matlab.unittest.TestCase
             % best here: the trajectory between nodes is not interpolated
             % after the fact, it is what the iteration solved for. Measured
             % against the EXACT circular orbit, at times inside segments:
-            % 4.4e-08 m, 4.8e-11 m/s and 6.5e-13 m/s^2. And sol.Output must
+            % 1.4e-08 m, 1.3e-11 m/s and 8.5e-14 m/s^2 (4.4e-08 m, 4.8e-11
+            % m/s and 6.5e-13 m/s^2 before decision D-300). And sol.Output must
             % be the same numbers BITWISE, not merely close.
             tq = [137.5, 900, 2025.25, 4321];
             [~, dense] = gjToolbox.altMcpi(tMcpi.model(), [0 5400], ...
@@ -397,20 +401,30 @@ classdef tMcpi < matlab.unittest.TestCase
             % D-275). ORACLE: the exact solution from the exact double
             % initial state at each segment end, by Kepler's equation in
             % 60-digit decimal arithmetic and confirmed by an order-40
-            % Taylor integration (tMcpi.segmentTruth). MEASURED: 7.3e-10,
-            % 3.7e-09, 7.3e-09, 2.7e-08 m in 9, 12, 16, 26 iterations - the
-            % numbers the help states. The table it replaces claimed
-            % 1.3e-09, 1.9e-09, 4.1e-09, 4.8e-09 m and 23 iterations over
-            % the period; put back, it fails here on that last row, in both
-            % error and iterations. Bands: twice the stated error, because
-            % the last row is a draw from the rounding floor (2.7e-08 to
-            % 7.0e-08 m over N = 24..128 on that segment), and the stated
-            % iteration count plus the two stall passes.
+            % Taylor integration (tMcpi.segmentTruth). MEASURED on decision
+            % D-300's tables: 6.0e-10, 2.1e-09, 9.5e-09, 2.1e-08 m in 9, 12,
+            % 17, 24 iterations - the numbers the help states (7.3e-10,
+            % 3.7e-09, 7.3e-09, 2.7e-08 m in 9, 12, 16, 26 before; the
+            % rounding moved). The table before D-275 claimed 1.3e-09,
+            % 1.9e-09, 4.1e-09, 4.8e-09 m and 23 iterations over the period;
+            % put back, it fails here on that last row, in its error.
+            % Bands: twice the stated error, because the last row is a draw
+            % from the rounding floor (1.1e-08 to 7.3e-08 m over N = 24..128
+            % on that segment), and the stated iteration count plus the two
+            % stall passes - except on that last row, where the count is
+            % ALSO a draw from the rounding: the
+            % stagnation stop fires where the passes' rounding lets it, and
+            % CI's runner took 30 where this machine takes 24 (decision
+            % D-300, first CI run). There the bound is the stall test's own
+            % 35 (tAPeriodLongSegmentStopsAtTheRoundoffFloor), which is the
+            % claim that row can make on any machine.
             truth = tMcpi.segmentTruth();
             tc.assertEqual(truth(:, 1), tMcpi.period() * [1/8; 1/4; 1/2; 1], ...
                 'the oracle''s times are the fixture''s period fractions');
-            stated = [24, 9, 7.3e-10; 32, 12, 3.7e-9; 64, 16, 7.3e-9; ...
-                96, 26, 2.7e-8];
+            stated = [24, 9, 6.0e-10; 32, 12, 2.1e-9; 64, 17, 9.5e-9; ...
+                96, 24, 2.1e-8];
+            iterBand = stated(:, 2) + 2;
+            iterBand(4) = 35;
             for k = 1:4
                 T = truth(k, 1);
                 sol = tMcpi.arc([0 T], T, stated(k, 1));
@@ -422,9 +436,47 @@ classdef tMcpi < matlab.unittest.TestCase
                     T, stated(k, 1), err, stated(k, 3)));
                 tc.verifyLessThanOrEqual( ...
                     sol.Diagnostics.Picard.WorstIterations, ...
-                    stated(k, 2) + 2, sprintf( ...
+                    iterBand(k), sprintf( ...
                     'segment %.6g s at N = %d: iterations', T, stated(k, 1)));
             end
+        end
+
+        function tTheDenseOutputIsAsAccurateAsTheNodes(tc)
+            % [PRECISION] BETWEEN THE NODES AS AT THEM (decision D-300).
+            % ORACLE: the exact solution from the exact double initial
+            % state at fourteen times inside one period, none of them a
+            % node of N = 96 (tMcpi.denseTruth), and at the segment end,
+            % which is a node (tMcpi.segmentTruth). gjToolbox.mcpiTables
+            % once built T_i(tau_j) as cos(i acos(tau_j)), off by up to
+            % 6.8e-14 at N = 96, and the Chebyshev coefficients of a 6.9e6 m
+            % orbit carried that as up to 4.8e-08 m: MEASURED, worst dense
+            % error 4.2e-07 m at these times against 2.7e-08 m at the end
+            % node, 16x. With the table built from the integers i (N - j):
+            % 2.0e-08 m against 2.1e-08 m, 0.96x. The band is 4 times the
+            % node error: the floor is a rounding draw (2.1e-08 m scale
+            % here), so the ratio wanders about one - 0.9 to 2.2 over the
+            % four rows of the accuracy table - and the defect sits four
+            % times above the band.
+            p = tMcpi.period();
+            seg = tMcpi.segmentTruth();
+            tc.assertEqual(seg(4, 1), p, 'the oracle''s segment is one period');
+            [sol, dense] = gjToolbox.altMcpi(tMcpi.model(), [0 p], ...
+                tMcpi.R0, tMcpi.velocity(), gjToolbox.Options('Step', p), ...
+                Degree = 96);
+            r = sol.R(end, :);
+            atNode = norm([(r(1) - seg(4, 2)) - seg(4, 3), ...
+                (r(2) - seg(4, 4)) - seg(4, 5), r(3)]);
+            truth = tMcpi.denseTruth();
+            j = [0; 1; 2; 93; 94; 95];
+            tc.assertEqual(truth(:, 1), [p / 2 * (1 - cos(pi * (j + 0.5) / 96)); ...
+                p * (2 * (1:8).' - 1) / 16], 'AbsTol', 1e-12, ...
+                'the oracle''s times: end-interval midpoints, odd sixteenths');
+            rq = dense(truth(:, 1));
+            between = max(vecnorm([(rq(:, 1) - truth(:, 2)) - truth(:, 3), ...
+                (rq(:, 2) - truth(:, 4)) - truth(:, 5), rq(:, 3)], 2, 2));
+            tc.verifyLessThan(between, 4 * atNode, sprintf( ...
+                ['one period at N = 96: dense output %.3e m between ' ...
+                 'nodes against %.3e m at the end node'], between, atNode));
         end
 
         function tALowDegreeReportsItsTruncation(tc)
@@ -433,12 +485,13 @@ classdef tMcpi < matlab.unittest.TestCase
             % solution at one period (tMcpi.segmentTruth). Before, one
             % period at N = 12 converged to a 1.67 m error with LteMax =
             % NaN and no diagnostic. MEASURED: LteMax 40 m for that 1.67 m
-            % (24x), and 7.7e-09 m at N = 96, where the 2.7e-08 m error is
-            % the rounding floor and not truncation. Bands: at least the
-            % true error where truncation dominates - the estimate is the
-            % larger by 5.9 to 840 over the low-degree cases measured - and
-            % below 1e-07 m once the degree is ample, so that it does not
-            % cry wolf at the floor (13x the measured 7.7e-09).
+            % (24x), and 8.0e-10 m at N = 96, where the 2.1e-08 m error is
+            % the rounding floor and not truncation (7.7e-09 and 2.7e-08
+            % before decision D-300's tables). Bands: at least the true
+            % error where truncation dominates - the estimate is the larger
+            % by 14 to 840 over the low-degree cases measured - and below
+            % 1e-07 m once the degree is ample, so that it does not cry
+            % wolf at the floor (125x the measured 8.0e-10).
             truth = tMcpi.segmentTruth();
             T = truth(4, 1);
             low = tMcpi.arc([0 T], T, 12);
@@ -467,9 +520,9 @@ classdef tMcpi < matlab.unittest.TestCase
             % component text says MCPI costs 5-15x MORE force evaluations
             % than Gauss-Jackson in serial, and that is a FIXED-SETTING
             % claim. Measured over one day: 25409 against 2958, which is
-            % 8.59x - inside the band - for 5.7e-06 m against GJ8's
-            % 1.9e-05 m, so it buys 3.3x the accuracy for 8.6x the cost.
-            % AT EQUAL ACCURACY IT IS 2.6x, and tAlternatives measures that
+            % 8.59x - inside the band - for 7.2e-06 m against GJ8's
+            % 1.9e-05 m, so it buys 2.6x the accuracy for 8.6x the cost.
+            % AT EQUAL ACCURACY IT IS 2.7x, and tAlternatives measures that
             % through gjToolbox.workPrecision; this test owns the
             % fixed-setting number the component text states (D-208).
             % The band asserted is 4 to 20, because a ratio is a machine's
@@ -530,6 +583,62 @@ classdef tMcpi < matlab.unittest.TestCase
                 -1.7218293111885638e-10, 3.5278152685951327e-09, 0
                 5676.8084167289999, 6878000.0, 0, ...
                 -6.294362138288013e-09, 0];
+        end
+
+        function truth = denseTruth()
+            %DENSETRUTH Exact two-body positions between the nodes of one
+            %   period at N = 96, as [t, x_hi, x_lo, y_hi, y_lo] rows in s
+            %   and m (z = 0): first the midpoints, in angle, of the three
+            %   node intervals at each end, p/2 (1 - cos(pi (j + 1/2) / 96))
+            %   for j = 0, 1, 2, 93, 94, 95, where a wrong transform shows
+            %   most; then the odd sixteenths (2m - 1)/16, m = 1..8, of the
+            %   fixture's period p. Same oracle as
+            %   tMcpi.segmentTruth: Kepler's equation in 60-digit decimal
+            %   arithmetic from the exact double initial state, at the exact
+            %   double times (decision D-300).
+            truth = [ ...
+                0.37995472084024789, 6877999.391799013, ...
+                7.125499390814158e-11, 2892.475134636433, ...
+                1.337168335178943e-13
+                3.4189821763979902, 6877950.7533614095, ...
+                3.0490140676728905e-11, 26027.56875350967, ...
+                9.764035498538899e-14
+                9.4937828207947366, 6877620.284761595, ...
+                -2.667033306535058e-11, 72271.83847006147, ...
+                -3.4257638256633903e-12
+                5667.314633908205, 6877620.284761595, ...
+                -1.0618206480952676e-10, -72271.83847006904, ...
+                3.829899432947037e-12
+                5673.3894345526023, 6877950.7533614095, ...
+                1.861434016326922e-11, -26027.56875351281, ...
+                1.2221745851854635e-12
+                5676.4284620081598, 6877999.391799013, ...
+                6.921103087993332e-11, -2892.475134641293, ...
+                -1.215391760504279e-13
+                354.80052604556249, 6354443.42461263, ...
+                1.826190195864806e-10, 2632096.6478070873, ...
+                1.973362674465801e-10
+                1064.4015781366875, 2632096.6478070877, ...
+                1.490285321937567e-11, 6354443.42461263, ...
+                3.885114728673337e-10
+                1774.0026302278125, -2632096.647807087, ...
+                1.0378431416935195e-11, 6354443.424612631, ...
+                3.1051413720093267e-10
+                2483.6036823189374, -6354443.42461263, ...
+                -2.0425581305746686e-10, 2632096.64780709, ...
+                1.5230661453437234e-11
+                3193.2047344100624, -6354443.424612633, ...
+                1.0276520670937479e-10, -2632096.647807084, ...
+                -6.480693456602225e-11
+                3902.8057865011874, -2632096.647807093, ...
+                5.995470452952079e-11, -6354443.424612629, ...
+                3.1378741764770637e-10
+                4612.4068385923129, 2632096.647807085, ...
+                3.1805135385857704e-12, -6354443.424612632, ...
+                3.119788002352163e-10
+                5322.0078906834369, 6354443.424612626, ...
+                9.617078601760604e-11, -2632096.6478070966, ...
+                -8.646138154061885e-11];
         end
 
         function sol = arc(span, segment, N)

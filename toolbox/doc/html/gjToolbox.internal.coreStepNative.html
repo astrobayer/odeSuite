@@ -77,7 +77,8 @@
                                so rather than stepping in MATLAB.
     gjToolbox:step:corrector   CorrectorIters is neither a positive integer
                                nor "auto".
-    gjToolbox:step:node        opts.LastNode is behind the current node.
+    gjToolbox:step:node        opts.LastNode is behind the current node,
+                               beyond grid.N, or not a whole node.
     gjToolbox:native:accel     The native model refused an evaluation, or
                                wrote a non-finite acceleration, inside the
                                span. The message names the node and the
@@ -98,7 +99,10 @@
 </pre>
 <h2>ALGORITHM</h2>
 <pre>    1 Pack the state (gjToolbox.nativeState), run the arc
-      (gjToolbox.nativeStepper "run"), unpack the committed state.
+      (gjToolbox.nativeStepper "run", handed dyn.breakpointSides() so
+      the C arc asks the model on the segment's own side of a declared
+      restart, as accel() does: decision D-302), unpack the committed
+      state.
     2 Charge the Budget with the kernel's own count, through
       gjToolbox.Dynamics.charge: one predictor evaluation per step
       attempted, the remainder to the corrector. BEFORE any refusal is
@@ -141,7 +145,7 @@
 
   See also GJTOOLBOX.INTERNAL.CORESTEP, GJTOOLBOX.NATIVESTEPPER,
   GJTOOLBOX.NATIVESTATE, GJTOOLBOX.INTERNAL.CORELTE, GJTOOLBOX.PLAN.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.10.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.11.0 (2026-12-03)</p>
 </div>
 </body>
 </html>

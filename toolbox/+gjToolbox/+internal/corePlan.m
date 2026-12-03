@@ -69,6 +69,8 @@ function [plan, dyn] = corePlan(dyn, tspan, opts)
 %     gjToolbox:plan:restartSpacing     A restart's stencil does not fit
 %                                       before the next boundary or the
 %                                       arc's last node (decision D-281).
+%     gjToolbox:plan:restartInStartup   A declared restart lies inside the
+%                                       startup's reach (decision D-299).
 %     gjToolbox:plan:outputSelection    An OutputSelection index vector
 %                                       names a node beyond the arc's last.
 %     gjToolbox:plan:budget             The predicted force-evaluation count

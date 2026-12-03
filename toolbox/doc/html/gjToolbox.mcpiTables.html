@@ -63,8 +63,16 @@
 <pre>    P IS EXACT ON POLYNOMIALS TO ROUNDOFF, which is the only accuracy
     statement it can carry: it integrates the interpolant, so on a
     polynomial of degree below N it is the exact integral. Measured worst
-    residual over every monomial of degree 0 .. N-1: 4.4e-16 at N = 8,
-    3.9e-16 at N = 32, 6.7e-16 at N = 96.
+    residual over every monomial of degree 0 .. N-1: 1.1e-16 at N = 8,
+    4.4e-16 at N = 32, 1.3e-15 at N = 96.
+
+    Ca CARRIES ONE ROUNDING PER ENTRY (decision D-300), and that is what
+    the dense output of gjToolbox.altMcpi rests on: the coefficients are
+    Ca times nodal values of order 7e6 m, so an entry error of 1e-15
+    becomes 1e-08 m in a coefficient. Built as cos(i acos(tau_j)) the
+    entries of T_i(tau_j) were off by up to 6.8e-14 at N = 96 and 1.1e-13
+    at N = 128, and Tx Ca missed the identity by 7.5e-14 at N = 96; from
+    the integers, below, it misses by 1.3e-15.
 </pre>
 <h2>ALGORITHM</h2>
 <pre>    The nodes are tau_j = -cos(j pi / N), ascending.
@@ -73,6 +81,11 @@
       Ca(i,j) = (2 / N) w_i w_j T_i(tau_j),   w = 1/2 at both ends, 1 else,
     which is an inverse in closed form rather than a solve - that is the
     property of the Lobatto points this method is built on.
+
+    T_i(tau_j) = cos(pi i (N - j) / N), and the integer i (N - j) is
+    reduced by the symmetries of the cosine to an argument in [0, pi/4]
+    before anything is rounded. The nodes are the i = 1 column of the same
+    table, so they are exactly +-1 at the ends and exactly antisymmetric.
 
     S integrates a Chebyshev series from -1,
       int T_0 = T_1,  int T_1 = (T_2 + T_0)/4,
@@ -101,7 +114,7 @@
     transform the Lobatto points admit.
 
   See also GJTOOLBOX.ALTMCPI, GJTOOLBOX.IRKTABLES, GJTOOLBOX.COEFFTABLES.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.10.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.11.0 (2026-12-03)</p>
 </div>
 </body>
 </html>

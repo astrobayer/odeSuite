@@ -9,7 +9,7 @@
 %   Generated 2026-09-11 09:00 UTC by Claude Opus 5 (Anthropic).
 
 mu = 3.986004418e14;
-Re = 6378136.3;
+Re = 6378136.6;
 alt = 700e3;
 a = Re + alt;
 inc = deg2rad(98.2);                  % close to sun-synchronous

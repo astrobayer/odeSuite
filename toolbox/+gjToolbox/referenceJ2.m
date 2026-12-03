@@ -29,7 +29,7 @@ function src = referenceJ2(mu, Re, J2)
 %     mu  double  [1 x 1]  Gravitational parameter, m^3/s^2. Default
 %                          3.986004418e14.
 %     Re  double  [1 x 1]  Reference equatorial radius, m. Default
-%                          6378136.3.
+%                          6378136.6.
 %     J2  double  [1 x 1]  Unnormalised second zonal coefficient,
 %                          dimensionless. Default 1.0826359e-3.
 %
@@ -59,9 +59,11 @@ function src = referenceJ2(mu, Re, J2)
 %
 %   REFERENCES
 %     Petit, G. and Luzum, B., eds. (2010). IERS Conventions (2010), IERS
-%     Technical Note 36, table 1.1, for GM and Re.
-%     Pavlis, N. K. et al. (2012). The development and evaluation of EGM2008.
-%     J. Geophys. Res. 117, B04406, for J2 = 1.0826359e-3 unnormalised.
+%     Technical Note 36, table 1.1, for ALL THREE defaults: GM (TCG-
+%     compatible), a_E and J2, the latter two zero-tide values from Groten
+%     (2004). One cited set (decision D-297); the radius was EGM2008's
+%     6378136.3 m before that decision, which mixed two sources; J2 Re^2
+%     moved by 9.4e-8 relative.
 %     Vallado, D. A. (2013). Fundamentals of Astrodynamics and Applications,
 %     4th ed., section 8.6, for the J2 acceleration in Cartesian form.
 %     (The subsection number is written without its third component on
@@ -76,7 +78,7 @@ function src = referenceJ2(mu, Re, J2)
 
 arguments
     mu (1, 1) double = 3.986004418e14
-    Re (1, 1) double = 6378136.3
+    Re (1, 1) double = 6378136.6
     J2 (1, 1) double = 1.0826359e-3
 end
 

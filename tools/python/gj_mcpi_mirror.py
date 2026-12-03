@@ -34,17 +34,38 @@ MIN_DEGREE = 8
 MAX_DEGREE = 128
 
 
+def cos_pi(m, N):
+    """cos(pi m / N) for integer m, to one rounding (decision D-300).
+
+    The integer m is folded by the symmetries of the cosine to [0, N/4]
+    before anything is rounded, so the argument of cos or sin never exceeds
+    pi/4. cos(i arccos(tau)) instead carries the rounding of tau through
+    arccos and multiplies it by i: off by 6.8e-14 at N = 96.
+    """
+    m = np.mod(np.asarray(m), 2 * N)
+    m = np.minimum(m, 2 * N - m)                  # cos(2 pi - x) = cos(x)
+    sign = np.where(2 * m > N, -1.0, 1.0)         # cos(pi - x) = -cos(x)
+    m = np.minimum(m, N - m)
+    c = np.where(4 * m > N, np.sin(np.pi * (N - 2 * m) / (2 * N)),
+                 np.cos(np.pi * m / N))
+    return sign * c
+
+
+def chebyshev_table(N):
+    """Tx[j, i] = T_i(tau_j) = cos(pi i (N - j) / N), from the integers."""
+    k = np.arange(N + 1)
+    return cos_pi(np.outer(N - k, k), N)
+
+
 def nodes(N):
     """The N+1 Chebyshev-Gauss-Lobatto points of [-1, 1], ascending.
 
-    The ends are SET rather than computed: cos of a rounded pi*k/N is not
-    exactly +-1 for every N, and the segment boundaries have to be the
+    They are the i = 1 column of chebyshev_table, so the ends are exactly
+    +-1 and the set is exactly antisymmetric: cos of a rounded pi*k/N is
+    not exactly +-1 for every N, and the segment boundaries have to be the
     boundaries.
     """
-    tau = -np.cos(np.pi * np.arange(N + 1) / N)
-    tau[0] = -1.0
-    tau[-1] = 1.0
-    return tau
+    return cos_pi(N - np.arange(N + 1), N)
 
 
 def operators(N):
@@ -53,7 +74,7 @@ def operators(N):
         raise ValueError(f"N must be in [{MIN_DEGREE}, {MAX_DEGREE}]")
     tau = nodes(N)
     k = np.arange(N + 1)
-    Tx = np.cos(np.outer(np.arccos(np.clip(tau, -1.0, 1.0)), k))
+    Tx = chebyshev_table(N)
 
     # The Lobatto points give the inverse transform in CLOSED FORM: nothing
     # is inverted numerically, which is the whole reason these operators can
@@ -73,6 +94,12 @@ def operators(N):
     S = S[:N + 1, :]
     S[0, :] -= np.cos(np.pi * k) @ S          # T_i(-1) = (-1)^i
     return tau, Ca, Tx @ S @ Ca
+
+
+def transform_residual(N):
+    """max |Tx Ca - I|: how far the transform is from Tx's exact inverse."""
+    _tau, Ca, _P = operators(N)
+    return float(np.max(np.abs(chebyshev_table(N) @ Ca - np.eye(N + 1))))
 
 
 def exactness(N):

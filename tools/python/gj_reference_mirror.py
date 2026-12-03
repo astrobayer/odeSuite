@@ -22,7 +22,7 @@ from __future__ import annotations
 import math
 
 MU = 3.986004418e14
-RE = 6378136.3
+RE = 6378136.6
 J2 = 1.0826359e-3
 
 

@@ -273,6 +273,29 @@ class TestMcpiOperators(unittest.TestCase):
         self.assertGreater(float(np.max(np.abs(wrong - right))), 1e-3,
                            "the injected transform must differ from the real one")
 
+    def test_the_transform_is_the_inverse_of_its_table(self):
+        """[PRECISION] DECISION D-300: Tx Ca = I to a few eps.
+
+        T_i(tau_j) built as cos(i arccos(tau_j)) is off by up to 6.8e-14 at
+        N = 96, and altMcpi's dense output was 16x its node error for it.
+        Measured max |Tx Ca - I| from the integers: 0.5 to 6.1 eps over
+        N = 24..128; through arccos 26 to 479 eps. The band is 16 eps, and
+        the arccos build is checked to fail it, so the test can fail.
+        """
+        eps = float(np.finfo(float).eps)
+        for N in (24, 32, 64, 96, 128):
+            res = gj_mcpi_mirror.transform_residual(N)
+            self.assertLess(res, 16 * eps, f"N = {N}: |Tx Ca - I| = {res:.3e}")
+            tau = gj_mcpi_mirror.nodes(N)
+            k = np.arange(N + 1)
+            Tx = np.cos(np.outer(np.arccos(np.clip(tau, -1.0, 1.0)), k))
+            w = np.ones(N + 1)
+            w[0] = w[-1] = 0.5
+            Ca = (2.0 / N) * (w[:, None] * Tx.T * w[None, :])
+            old = float(np.max(np.abs(Tx @ Ca - np.eye(N + 1))))
+            self.assertGreater(old, 16 * eps,
+                               f"N = {N}: the arccos build must fail the band")
+
 
 class TestRknTableau(unittest.TestCase):
     """The RKN12(10) tableau gjToolbox.altRkn1210 steps, and what pins it.
@@ -2254,7 +2277,7 @@ class TestEncke(unittest.TestCase):
     """
 
     MU = 3.986004418e14
-    RE = 6378136.3
+    RE = 6378136.6
     J2 = 1.0826359e-3
     R0 = [6878e3, 0.0, 0.0]
 
@@ -2462,7 +2485,7 @@ class TestNativeKernel(unittest.TestCase):
     independence that makes the comparison evidence.
     """
 
-    MU, RE, J2 = 3.986004418e14, 6378136.3, 1.0826359e-3
+    MU, RE, J2 = 3.986004418e14, 6378136.6, 1.0826359e-3
     CSRC = rc.REPO_ROOT / "csrc"
     EPS = 2.220446049250313e-16
 

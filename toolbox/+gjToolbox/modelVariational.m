@@ -42,7 +42,10 @@ function vdyn = modelVariational(dyn, mode, opt)
 %     dyn   gjToolbox.Dynamics [1 x 1]  The base dynamics. Must have a
 %                                       gradient.
 %     mode  string [1 x 1]  "none" | "stm" | "params" | "stm+params".
-%                           Default "stm".
+%                           Default "stm". "stm+params" needs DYN
+%                           PREPARED: the parameters are declared by
+%                           prepare(), and an unprepared source declares
+%                           none (decision D-288).
 %     ActiveParameters  double [1 x q]  Which declared parameters get a
 %                           carried column. Default: all of them, which is
 %                           correct for a small fixed parameter set and
@@ -68,6 +71,10 @@ function vdyn = modelVariational(dyn, mode, opt)
 %     gjToolbox:variational:mode            MODE is not one of the four.
 %     gjToolbox:variational:parameters      An ActiveParameters index is
 %                                           outside the declared count.
+%     gjToolbox:variational:notPrepared     MODE is "stm+params" and DYN
+%                                           has not been prepared, so its
+%                                           parameters are not declared
+%                                           yet (decision D-288).
 %
 %   ALGORITHM
 %     m = 1 + 2n (for "stm") + q (carried sensitivities). For n = 3 with a
@@ -137,6 +144,18 @@ end
 
 n = dyn.StateSize;
 wantParams = contains(mode, "params");
+% THE PARAMETERS ARE DECLARED AT PREPARE (decision D-288). An unprepared
+% source still has ParameterSpec = [], which read as "no parameters" and
+% returned the seven columns of "stm" for "stm+params" without a word.
+% A PREPARED source with no parameters is a different case and is answered:
+% it declares none, so there is no sensitivity to carry.
+if wantParams && ~dyn.Source.IsPrepared
+    error('gjToolbox:variational:notPrepared', ...
+        ['MODE "%s" needs the parameters %s declares, and they are ' ...
+         'declared by prepare(), which has not run. Prepare the dynamics ' ...
+         'first - dyn = dyn.prepare(context) - or let gjToolbox.propagate ' ...
+         'do it.'], mode, class(dyn.Source));
+end
 spec = dyn.Source.ParameterSpec;
 declared = 0;
 if wantParams && ~isempty(spec)

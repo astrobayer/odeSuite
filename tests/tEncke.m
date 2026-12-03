@@ -17,9 +17,9 @@ classdef tEncke < matlab.unittest.TestCase
 %     THE GAIN IS REGIME-DEPENDENT. At order 4 with h = 120 s over a day the
 %     mirror measures Cowell 257.1 m against Encke 13.9 m - a factor of 18,
 %     so the specification's ten is met where the METHOD's truncation error
-%     dominates. At order 10 with h = 60 s it is 0.6 in MATLAB at the
+%     dominates. At order 10 with h = 60 s it is 1.1 in MATLAB at the
 %     default Tolerance and 0.8 unrectified, RMS over twelve orbits
-%     (decision D-278; the table is in gjToolbox.modelEncke), so there is
+%     (decisions D-278, D-298; the table is in gjToolbox.modelEncke), so there is
 %     no gain to assert there. tGainOnTheAcceptanceArc therefore asserts the
 %     gain AT A NAMED OPERATING POINT and says which one, rather than
 %     claiming it everywhere. Decision D-64.
@@ -371,9 +371,10 @@ classdef tEncke < matlab.unittest.TestCase
             %   seven times below the smallest error judged here. Each
             %   rectified arc is compared with the SAME arc unrectified
             %   (Tolerance 0.5 never fires in a day).
-            %   MEASURED (R2026a, Windows): order 10, h = 60 s, default
-            %   Tolerance: 61 rectifications, 1.5e-7 m against 5.6e-7 m
-            %   unrectified - before D-278, 5.2e-6 m, a factor 9. Order 8,
+            %   MEASURED (R2026a, Windows): order 10, h = 60 s, Tolerance
+            %   1e-3 (the default before D-298): 61 rectifications,
+            %   1.5e-7 m against 5.6e-7 m unrectified - before D-278,
+            %   5.2e-6 m, a factor 9. Order 8,
             %   h = 120 s, Tolerance 1e-4: 221 rectifications, 0.035 m
             %   against 0.021 m, a factor 1.65 - before, 0.44 m, 21. The
             %   bound 2 is the target D-278 set. The order-10 case sits on
@@ -411,6 +412,58 @@ classdef tEncke < matlab.unittest.TestCase
                      'against %.3g m without'], cases(k, 1), cases(k, 2), ...
                     count(1), err(1), err(2)));
             end
+        end
+
+        function tDefaultToleranceHoldsOnALongArc(tc)
+            % [PRECISION] The default beats 1e-3 AND never on a week (D-298).
+            %   ORACLE: a Cowell run of the same J2 model at order 12,
+            %   h = 30 s, seven days on the probe orbit of
+            %   tRectificationKeepsTheAccuracy; it is 5.0e-6 m from order
+            %   12, h = 5 s at the week's end, five orders below the errors
+            %   judged here.
+            %   MEASURED (R2026a, Windows), order 8, h = 120 s, seven days:
+            %   the default (0.05), 4 rectifications, 0.19 m; Tolerance
+            %   1e-3, the default before D-298, 372 rectifications, 0.97 m;
+            %   never rectified, 0.36 m. The default was chosen on the
+            %   twelve-orbit RMS in gjToolbox.modelEncke's table, where at
+            %   this row it is 0.13 m against 1.5 m and 0.54 m. The bounds: half the
+            %   old default's error, because the ruling is that the new
+            %   one is materially better and a factor two is the least
+            %   that is; and no worse than never rectifying, because on
+            %   a long arc that is what rectification exists to beat.
+            span = [0 7 * 86400];
+            r0 = [tEncke.R0(1); 0; 0];
+            inc = deg2rad(89);
+            v0 = sqrt(tEncke.Mu / r0(1)) * [0; cos(inc); sin(inc)];
+            src = gjToolbox.referenceJ2();
+            truth = gjToolbox.propagate(src, span, r0, v0, ...
+                gjToolbox.Options(Order = 12, Step = 30, ...
+                OutputSelection = "final"));
+            opts = gjToolbox.Options(Order = 8, Step = 120, ...
+                OutputSelection = "final");
+            % The DEFAULT is what is under test, so the first model is built
+            % without naming a Tolerance at all.
+            models = {gjToolbox.modelEncke(src, tEncke.Mu, R0 = r0, V0 = v0), ...
+                gjToolbox.modelEncke(src, tEncke.Mu, R0 = r0, V0 = v0, ...
+                    Tolerance = 1e-3), ...
+                gjToolbox.modelEncke(src, tEncke.Mu, R0 = r0, V0 = v0, ...
+                    Tolerance = 1e10)};
+            err = zeros(1, 3);
+            count = zeros(1, 3);
+            for j = 1:3
+                sol = gjToolbox.propagate(models{j}, span, r0, v0, opts);
+                err(j) = norm(sol.R(end, :) - truth.R(end, :));
+                count(j) = sol.Diagnostics.Rectifications;
+            end
+            tc.verifyGreaterThan(count(1), 0, ...
+                'the default was meant to fire within the week');
+            tc.verifyEqual(count(3), 0);
+            tc.verifyLessThanOrEqual(err(1), 0.5 * err(2), sprintf( ...
+                ['the default gives %.3g m (%d rectifications) against ' ...
+                 '%.3g m at 1e-3 (%d)'], err(1), count(1), err(2), count(2)));
+            tc.verifyLessThanOrEqual(err(1), err(3), sprintf( ...
+                'the default gives %.3g m against %.3g m never rectified', ...
+                err(1), err(3)));
         end
     end
 

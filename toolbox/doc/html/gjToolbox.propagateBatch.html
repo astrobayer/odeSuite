@@ -61,7 +61,11 @@
 <pre>    dyn    gjToolbox.Dynamics | gjToolbox.DynamicsSource | function_handle
            The model, CONSTRUCTED ONCE and shared by every member.
     tspan  double [1 x 2]  Offsets in seconds from opts.Epoch.
-    R0     double [n x K]  Initial positions, m. One COLUMN per member.
+    R0     double [n x K]  Initial positions, m. One COLUMN per member;
+                           n is the model's StateSize. A 1-by-n ROW,
+                           n &gt; 1, is one member, read as
+                           gjToolbox.propagate reads a row (decision
+                           D-289).
     V0     double [n x K]  Initial velocities, m/s. Same size as R0.
     h      double [1 x 1]  Step size, s, shared by every member.
     opts   gjToolbox.Options [1 x 1] or [1 x K]  One option set shared by
@@ -94,8 +98,10 @@
                .WallTime     double   seconds for the whole batch.
 </pre>
 <h2>ERRORS</h2>
-<pre>    gjToolbox:propagateBatch:members  R0 and V0 disagree in size, or
-                                      there are no members.
+<pre>    gjToolbox:propagateBatch:members  R0 and V0 disagree in size; R0
+                                      has neither StateSize rows nor is
+                                      one 1-by-StateSize row; or there
+                                      are no members.
     gjToolbox:propagateBatch:options  The fifth argument is neither a step
                                       size nor a gjToolbox.Options; an
                                       options array is neither scalar nor
@@ -168,7 +174,7 @@
 
   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.DYNAMICS, GJTOOLBOX.OPTIONS,
   GJTOOLBOX.COMPARE.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.9.1 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.10.0 (2026-12-03)</p>
 </div>
 </body>
 </html>

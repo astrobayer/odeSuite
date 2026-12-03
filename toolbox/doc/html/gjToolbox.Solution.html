@@ -124,8 +124,8 @@
 <h2>METHODS</h2>
 <pre>    Solution     Constructor. INPUT fields struct [1x1]. OUTPUT sol.
     eval         Dense output on the native interpolant. INPUT tq double
-                 [1 x K] times on the axis, s. OUTPUTS r, v, a double
-                 [K x n]. CONSISTENT: v is exactly dr/dt.
+                 [1 x K] times on the axis, s; K may be 0. OUTPUTS r, v,
+                 a double [K x n]. CONSISTENT: v is exactly dr/dt.
     stm          The state transition matrix. INPUTS t1, t2 double [1x1]
                  times on the axis, s, each a STORED NODE (to the roundoff
                  of a node time) inside the arc. OUTPUT Phi double
@@ -150,7 +150,8 @@
                  That row is dropped. OUTPUT sol.
     restart      Continue from the stored sums. INPUTS dyn
                  gjToolbox.Dynamics [1x1], tspan double [1x2] on the same
-                 axis, starting where this arc ends. OUTPUT sol, whose
+                 axis, starting where this arc ends - at the node its
+                 sums were stored at, or it is refused. OUTPUT sol, whose
                  first row is the join node. Refused for a run that
                  carried sensitivity columns.
     export       Write to .mat or .csv. INPUT filename string [1x1].
@@ -166,7 +167,8 @@
                                    output policy dropped it, or eval() needs a
                                    contiguous node history and the rows
                                    skip nodes.
-    gjToolbox:solution:outside     A query time is outside the arc.
+    gjToolbox:solution:outside     A query time is outside the arc, or is
+                                   not finite (decision D-283).
     gjToolbox:solution:offNode     stm() or sensitivity() was given a time
                                    inside the arc that is not a stored
                                    node. The message names the nodes
@@ -190,6 +192,9 @@
                                    sensitivity columns: the continuation
                                    would lay out its own windows over
                                    columns that belong to this run's.
+    gjToolbox:solution:restartStart  restart() was given a span that does
+                                   not start at this arc's last node
+                                   (decision D-282).
     gjToolbox:encke:resume         restart() was given a dynamics whose
                                    Encke reference does not match the one
                                    that produced this solution - one has a
@@ -222,7 +227,7 @@
 <pre>    Montenbruck, O. and Gill, E. (2000). Satellite Orbits, section 7.1.
 
   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.PLAN, GJTOOLBOX.INTERNAL.COREINTERPOLANT.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.9.1 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.10.0 (2026-12-03)</p>
 </div>
 </body>
 </html>

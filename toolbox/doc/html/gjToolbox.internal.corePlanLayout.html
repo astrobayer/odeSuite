@@ -40,14 +40,21 @@
 </pre>
 <h2>ERRORS</h2>
 <pre>    gjToolbox:plan:sourceNotPrepared  DYN's source has not been prepared.
-    gjToolbox:plan:breakpointOffNode  A prepared source returned an
-                                      off-node breakpoint, or a parameter
-                                      window whose edge is off a node.
+    gjToolbox:plan:breakpointOffNode  A prepared source returned a
+                                      breakpoint inside the arc that is
+                                      off a node, or one that is not
+                                      finite, or a parameter window whose
+                                      edge is off a node.
     gjToolbox:plan:windowEdge         A carried sensitivity's window edge
                                       lies where no column can change: at
                                       or before the startup's last node,
                                       or within a restart's stencil of the
                                       boundary before it (decision D-187).
+    gjToolbox:plan:restartSpacing     A restart's stencil, nodes b to
+                                      b+M-1, does not fit before the next
+                                      boundary or the arc's last node.
+                                      Raised before any force evaluation
+                                      (decision D-281).
     gjToolbox:plan:breakpointKind     A prepared source's
                                       BreakpointKinds do not describe
                                       its Breakpoints: wrong length, or
@@ -62,7 +69,8 @@
                                       evaluation, naming every one at
                                       once (decision D-134).
     gjToolbox:plan:gradient           Variational without a gradient.
-    gjToolbox:plan:outputTimes        An output time is outside the span.
+    gjToolbox:plan:outputTimes        An output time is outside the span,
+                                      or is not finite (decision D-283).
     gjToolbox:plan:outputSelection    An OutputSelection index vector
                                       names a node beyond the arc's last,
                                       N. Raised before any force
@@ -89,6 +97,17 @@
     table carried across either is a polynomial fitted through a step. A
     model breakpoint at the same node keeps its origin and becomes a
     restart (decision D-187).
+
+    A SOURCE'S BREAKPOINTS OUTSIDE THE ARC ARE DROPPED, before and after
+    it alike; those at nodes 0..N are kept, the ends included, because the
+    side a segment evaluates on there is read from them. A source may
+    declare a whole day's bucket edges and be run over any arc inside the
+    day (decision D-279).
+
+    A RESTART MUST FIT ITS STENCIL. It reports nodes b to b+M-1, so the
+    next boundary and the arc's last node must lie at b+M-1 or later; a
+    run that could not honour that is refused here rather than mid-arc
+    (decision D-281).
 
     WHERE A BREAKPOINT IS DECLARED TWICE, once by the grid and once by
     the source, the grid's entry survives the de-duplication and the
@@ -119,7 +138,7 @@
 <pre>    (none) This function implements no published algorithm.
 
   See also GJTOOLBOX.INTERNAL.COREPLAN, GJTOOLBOX.PLAN, GJTOOLBOX.INTERNAL.CORERESEED.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.9.1 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.10.0 (2026-12-03)</p>
 </div>
 </body>
 </html>

@@ -95,14 +95,18 @@
     Targets     double  [1 x g]  Final position errors to report the cost
                                  of, m. Default [1e-3 1e-6 1e-9], and the
                                  last of those is DELIBERATELY BELOW WHAT
-                                 THE PROBLEM CAN DO: a one-day double-
-                                 precision LEO arc accumulates about
-                                 3e-7 m of roundoff whatever integrates
-                                 it, so 1e-9 m is reported "not-reached"
-                                 by every method. That is a fact about
-                                 arithmetic rather than about any of
-                                 them, and a study that quietly dropped
-                                 the target would hide it.
+                                 THE SWEEP CAN DO: on the built-in
+                                 one-day arc the best Gauss-Jackson
+                                 point is 3.3e-8 m (order 10, h = 60 s),
+                                 and halving the step to 30 s RAISES
+                                 every order to 1.5e-7 to 2.5e-7 m as
+                                 the integrator's own roundoff grows
+                                 with the step count - so 1e-9 m is
+                                 reported "not-reached" by every
+                                 method, and a study that quietly
+                                 dropped the target would hide where
+                                 each curve turns. (Measured against
+                                 35-digit truth, decision D-270.)
     Custom      struct  [1 x c]  Methods this function does not know about,
                                  supplied by the caller. Fields, all
                                  required:
@@ -165,10 +169,15 @@
 <pre>    The evaluation counts are EXACT: they are counters, not measurements,
     and two runs of the same study on any machine return the same integers.
     The errors are exact to the accuracy of the truth function - for the
-    built-in problem that is gjToolbox.referenceKepler, whose energy and
-    angular momentum are conserved to 5e-15 relative, so an error reported
-    below about 1e-8 m on a 7e6 m orbit is at the oracle's own floor and
-    says more about the oracle than about the integrator.
+    built-in problem that is gjToolbox.referenceKepler, which is 2.0e-9 m
+    from a 35-digit integration at the end of the one-day arc, so an
+    error reported below about 1e-8 m is at the oracle's own floor and
+    says more about the oracle than about the integrator. Every
+    Gauss-Jackson point of the default study sits above that, the best
+    at 3.3e-8 m, and agrees with the 35-digit truth to within it. Before
+    decision D-270 the oracle itself was 2.6e-7 m off there, from the
+    double rounding of 1/a, and it, not the integrator, set the floor:
+    order 12 at h = 60 s read 3.3e-7 m against an error of 6.6e-8 m.
 
     THE Seconds COLUMN IS NOT A MEASUREMENT ANYONE MAY COMPARE. It is one
     TIC/TOC of one run on whatever machine happened to run it, with no
@@ -264,7 +273,7 @@
 
   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.COMPARE, GJTOOLBOX.REFERENCEKEPLER,
   GJTOOLBOX.INVARIANTS, ODE113.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.9.1 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.10.0 (2026-12-03)</p>
 </div>
 </body>
 </html>

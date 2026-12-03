@@ -18,13 +18,19 @@
   quantities it never uses: the specific energy and the angular momentum
   are exact constants of the motion and the solver touches neither.
 
-  MEASURED ACCURACY, on the Python mirror of this same algorithm and
-  confirmed by a second, independent classical-elements propagation:
-    energy conserved to 5e-15 relative, angular momentum to 1.5e-15,
-    round trip (dt then -dt) to 5e-13 of the radius for e &lt;= 0.9, and
-    agreement with the classical-elements form to 1.3e-13. The hyperbolic
-    case is a decade looser at 5e-12, which is the argument reduction
-    being unavailable there rather than the iteration failing.
+  MEASURED ACCURACY, in MATLAB, against truths it does not share code
+  with (decisions D-266 to D-270):
+    110-digit states from two independent formulations: 8.3e-16
+    relative over seven states and arcs up to ten days, 2.2e-15 at
+    e = 0.999 run backwards;
+    a 35-digit integration of the one-day 6878 km circular LEO arc:
+    2.0e-9 m at the end, 3e-16 of the radius;
+    energy conserved to 2.6e-15 relative and angular momentum to
+    3.4e-15 over five days for e from 0 to 1.5.
+  A round trip (dt, then -dt from the rounded result) closes to 4e-13 of
+  the radius for e &lt;= 1 and 1.3e-11 at e = 1.5. That is the conditioning
+  of the return leg, which starts from a state rounded to double, and not
+  an error of either leg.
 
   UNIVERSAL VARIABLES, NOT KEPLER'S EQUATION, and the reason is coverage
   rather than elegance: one formulation serves circular, elliptic,
@@ -54,10 +60,13 @@
             .Chi        double [1 x K]  the converged universal anomaly
             .Alpha      double [1 x 1]  1/a, negative for a hyperbola
             .Revolutions double [1 x K] whole revolutions removed by the
-                                        argument reduction
+                                        argument reduction, the nearest
+                                        whole number, so negative for a
+                                        negative dt
 </pre>
 <h2>ERRORS</h2>
 <pre>    gjToolbox:reference:size          R0 or V0 is not 3-by-1.
+    gjToolbox:reference:mu            MU is not a positive finite scalar.
     gjToolbox:reference:degenerate    |r0| is zero, or the state is not
                                       finite. There is no orbit through
                                       the centre of attraction.
@@ -72,10 +81,20 @@
 <pre>    Solve sqrt(mu) dt = chi^2 C(z) sigma0 + (1 - alpha r0n) chi^3 S(z)
     + r0n chi for chi, with z = alpha chi^2, alpha = 2/r0n - v0^2/mu and
     sigma0 = r0.v0/sqrt(mu), then form the Lagrange coefficients
-      f  = 1 - chi^2 C/r0n,              g  = dt - chi^3 S/sqrt(mu)
+      f  = 1 - chi^2 C/r0n,
+      g  = (sigma0 chi^2 C + r0n chi (1 - z S))/sqrt(mu)
       fd = sqrt(mu) chi (z S - 1)/(r0n |r|),  gd = 1 - chi^2 C/|r|
 
-    TWO THINGS MAKE IT ACCURATE RATHER THAN MERELY CORRECT.
+    THREE THINGS MAKE IT ACCURATE RATHER THAN MERELY CORRECT.
+
+    ALPHA AND THE PERIOD IN DOUBLE-DOUBLE. alpha fixes the mean motion,
+    so its rounding is a phase error that grows with the arc: in plain
+    double it put the one-day LEO state 2.6e-7 m off, more than a
+    Gauss-Jackson run's own error there. Both are formed from the exact
+    double inputs to about 1e-31 relative by error-free products and sums,
+    and the reduction subtracts k periods in the same precision; the
+    solve inside the reduced revolution, whose error does not grow, stays
+    in double (decision D-270).
 
     The Stumpff functions C(z) = (1 - cos sqrt z)/z and
     S(z) = (sqrt z - sin sqrt z)/z^1.5 both cancel catastrophically near
@@ -85,12 +104,24 @@
     everything they feed.
 
     ARGUMENT REDUCTION on a closed orbit. Without it a 5-day arc drives
-    chi past 1e5 and Newton starts a whole revolution from the answer; a
-    whole number of periods is removed first, so chi never leaves one
-    revolution and the iteration converges in at most seven steps for
-    e = 0.9. The reduction is exact in the sense that matters: the
-    period is a function of alpha alone, and alpha is a constant of the
-    motion computed once.
+    chi past 1e5 and Newton starts a whole revolution from the answer; the
+    NEAREST whole number of periods is removed first, so the reduced time
+    never passes half a period either way. The nearest, not the one below: FLOOR
+    sent a small negative dt nearly a whole period round, where the
+    textbook g = dt - chi^3 S/sqrt(mu) cancels two terms of size P and
+    energy drifted 1.4e-12 at e = 0.9 (decision D-266).
+    The reduction is exact in the sense that matters: the period is a
+    function of alpha alone, and alpha is a constant of the motion
+    computed once.
+
+    NEWTON INSIDE A BRACKET. The residual is strictly increasing in chi
+    (its derivative is |r|), so the root is unique and every evaluation
+    narrows an interval known to hold it; a Newton step that leaves the
+    interval is replaced by bisection. Unguarded Newton cycled at high
+    eccentricity and refused 27 of 301 times at e = 0.99 (decision
+    D-267). Measured over 1204 times within 3e6 s, from periapsis and
+    from a point 1234.5 s past it: at most 4 steps at e = 0.1, 9 at
+    e = 0.9, 10 at e = 0.99, 13 at e = 0.999 and 14 at e = 0.9999.
 </pre>
 <h2>EXAMPLE</h2>
 <pre>    mu = 3.986004418e14;
@@ -105,7 +136,7 @@
     4th ed., algorithm 8, and section 2.2 for the Stumpff functions.
 
   See also GJTOOLBOX.REFERENCETWOBODY, GJTOOLBOX.REFERENCEINVARIANTS.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.9.1 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.10.0 (2026-12-03)</p>
 </div>
 </body>
 </html>

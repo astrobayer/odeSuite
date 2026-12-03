@@ -29,7 +29,10 @@
   uses
       globalError ~ (T/h) * lte * (1 + (T / P)^2 / 2)
   with P the orbital period when one can be inferred from the state and
-  the amplification term dropped when it cannot. That second factor is
+  the amplification term dropped when it cannot - an unbound state, or
+  one that is not three-dimensional, in which case the default probe
+  steps are scaled by the arc instead of the period (decision D-287).
+  That second factor is
   what separates a one-hour arc from a thirty-day one, and leaving it out
   would recommend a step size that is correct for the probe and an order
   of magnitude optimistic for the run.
@@ -50,13 +53,20 @@
                                     derived rather than fixed: eight
                                     values logarithmically spaced over the
                                     range a stability argument allows.
+                                    EVERY CANDIDATE IS SNAPPED to the
+                                    nearest step that divides the arc,
+                                    arc/round(arc/h), so that the
+                                    recommendation runs on TSPAN as it
+                                    stands; the table reports the snapped
+                                    steps (decision D-287).
     Probe           double [1 x 1]  Fraction of the arc to integrate.
                                     Default 0.02, at least one period.
     Mu              double [1 x 1]  For the period estimate, m^3/s^2.
                                     Defaults to EMPTY, not to Earth:
                                     omitting it uses 3.986004418e14 and
                                     WARNS, as gjToolbox.invariants does
-                                    (decisions D-70, D-253).
+                                    (decisions D-70, D-253). Given, it is
+                                    one positive, finite real number.
 </pre>
 <h2>OUTPUTS</h2>
 <pre>    rec  table [R x 7]  Sorted by cost. Variables:
@@ -74,6 +84,8 @@
 </pre>
 <h2>ERRORS</h2>
 <pre>    gjToolbox:selectStep:target  TARGETACCURACY is not positive and finite.
+    gjToolbox:selectStep:mu      MU is given and is not one positive,
+                                 finite real number (decision D-287).
     gjToolbox:selectStep:probe   The probe fraction is outside (0, 1].
     gjToolbox:selectStep:none    No candidate met the target. The message
                                  names the best achieved and by how much
@@ -105,8 +117,9 @@
     THE PROBE COST IS REPORTED, AND IT IS NOT SMALL. Measured on the
     documented example - one day, default Orders and Steps, 32 candidates -
     the probe spends 18681 force evaluations against the cheapest
-    candidate's predicted 675 for the WHOLE arc, and 2525 for the
-    recommended one.
+    candidate's predicted 674 for the WHOLE arc, and 1652 for the
+    recommended one, order 12 at h = 113.24 s (measured with the snapped
+    steps of decision D-287).
 
     The reason is structural: the probe integrates Probe of the arc at
     EVERY candidate pair, so its cost grows as
@@ -127,7 +140,7 @@
     for the in-track amplification of an energy error.
 
   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.INTERNAL.CORELTE, GJTOOLBOX.PLAN.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.9.1 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.10.0 (2026-12-03)</p>
 </div>
 </body>
 </html>

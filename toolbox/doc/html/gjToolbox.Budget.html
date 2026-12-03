@@ -56,7 +56,8 @@
               Inf; default Inf. OUTPUT b gjToolbox.Budget [1x1].
     count     Increment a phase. INPUTS phase (string | char |
               gjToolbox.Phase | double [1x1] index), k double [1x1]
-              increment, default 1. OUTPUT none.
+              increment, a finite non-negative integer, default 1.
+              OUTPUT none.
     reset     Zero all counters. INPUTS none. OUTPUT none.
     summary   Report. INPUTS none. OUTPUT t table [7 x 3] with variables
               Phase (string), Evaluations (double), Percent (double); the
@@ -73,6 +74,8 @@
                          phase ate it".
     gjToolbox:budget:phase      An unknown phase name, or a numeric index outside
                          1..gjToolbox.Phase.numPhases().
+    gjToolbox:budget:count      The increment K is not a finite non-negative
+                         integer (decision D-290).
 </pre>
 <h2>ALGORITHM</h2>
 <pre>    A fixed 1-by-6 double vector plus a running total. No dynamic fields, no
@@ -91,7 +94,7 @@
     integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
 
   See also GJTOOLBOX.PHASE, GJTOOLBOX.PROPAGATE.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.9.1 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.10.0 (2026-12-03)</p>
 </div>
 </body>
 </html>

@@ -72,8 +72,11 @@
 <h2>ALGORITHM</h2>
 <pre>    Resample both, difference, rotate the difference into RTN with
     gjToolbox.frames using A's state, then summarise. The exponent is a
-    straight line through log|along-track| against log(t - t0), over the
-    samples where both are positive.
+    straight line through log|along-track| against log|t - t0|, t0 the
+    first comparison time - by default A's first node, the start of its
+    arc in either direction - over the samples where both are positive.
+    |t - t0| AND NOT t - t0, so that a backward arc is fitted at all
+    (decision D-293).
 </pre>
 <h2>EXAMPLE</h2>
 <pre>    coarse = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
@@ -89,7 +92,7 @@
 <pre>    Montenbruck, O. and Gill, E. (2000). Satellite Orbits, section 7.1.
 
   See also GJTOOLBOX.COMPARISON, GJTOOLBOX.FRAMES, GJTOOLBOX.INVARIANTS.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.9.1 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.10.0 (2026-12-03)</p>
 </div>
 </body>
 </html>

@@ -67,7 +67,8 @@
                                      stored as "centred". Onesided is the
                                      normal case in real processing and
                                      costs about one digit.
-    CorrectorIters     (1)           1 = PECE, 2 = PECEC, or "auto".</pre>
+    CorrectorIters     (1)           1 = PECE, 2 = PECEC, or "auto"; a
+                                     real, finite double (decision D-291).</pre>
 <h2>WITH ANALYTIC GRADIENTS THE</h2>
 <pre>                                     CONTRACTION CAN BE PREDICTED rather
                                      than measured: theta ~ h^2 |gamma*|
@@ -82,8 +83,10 @@
     MaxCorrectorIters  double  (4)   The cap on corrector passes under
                                      CorrectorIters = "auto"; a numeric
                                      CorrectorIters is the exact count and
-                                     this cap is not read.
-    CorrectorTol       double  (8*eps)  Relative.
+                                     this cap is not read. A finite
+                                     integer &gt;= 1 (decision D-286).
+    CorrectorTol       double  (8*eps)  Relative; one positive, finite
+                                     number (decision D-286).
     RelTol             double  (1e-10)  ADAPTIVE INTEGRATORS ONLY.
     AbsTol             double  (1e-9)   Per-step error tolerance, relative
                                      and absolute, for a method that
@@ -106,13 +109,19 @@
                                      Called once at every node of the
                                      arc; a terminal event ends the run
                                      at the node closing its step. See
-                                     gjToolbox.propagate.
+                                     gjToolbox.propagate. A crossing is
+                                     found by a SIGN CHANGE between two
+                                     nodes, so two crossings inside one
+                                     step are missed without a word, and
+                                     three are reported as one (decision
+                                     D-294, gjToolbox.internal.coreEvents).
     OutputTimes        double  ([])   Evaluate the solution at these
                                      offsets, s, as the run passes them;
                                      the answers are kept in sol.Output
                                      whatever OutputSelection keeps, and
                                      equal eval at those times (decision
-                                     D-190).
+                                     D-190). Finite and real (decision
+                                     D-291).
     OutputSelection    ("all")        "all" | "final" | "nodes" | an index
                                      vector. THE MEMORY POLICY: a 30-day
                                      5 s arc with m = 13 is 174 MB if you
@@ -128,7 +137,9 @@
                                      determination run accumulate normal
                                      equations without materialising the
                                      trajectory.
-    MaxForceEvals      double  (Inf)
+    MaxForceEvals      double  (Inf)  The ceiling on force evaluations:
+                                     an integer &gt;= 0, or Inf for none.
+                                     NaN is refused (decision D-286).
     Parallel           string  ("off")  "off" | "batch" | "nodes".
                                      "batch" parallelises over ARCS, in
                                      gjToolbox.propagateBatch. NEVER over
@@ -157,7 +168,8 @@
     disp              Print only the non-defaults. INPUTS none.
 </pre>
 <h2>ERRORS</h2>
-<pre>    gjToolbox:options:order      Order is outside 2..14 or not an integer.
+<pre>    gjToolbox:options:order      Order is not a real double integer in
+                                 2..14.
     gjToolbox:options:step       Step is not one real, finite, nonzero
                                  number: zero, NaN, Inf, empty, complex,
                                  or more than one element.
@@ -166,9 +178,15 @@
                                  a string-valued option is not one of its
                                  documented values; or OutputSelection is
                                  neither one of its names nor a vector of
-                                 strictly increasing non-negative integers.
-    gjToolbox:options:tolerance  RelTol or AbsTol is not one positive,
-                                 finite real number.
+                                 strictly increasing non-negative integers;
+                                 MaxCorrectorIters is not a finite integer
+                                 &gt;= 1; MaxForceEvals is not an integer
+                                 &gt;= 0 or Inf; CorrectorIters is neither
+                                 "auto" nor a real, finite integer &gt;= 1;
+                                 or OutputTimes holds a NaN, an Inf or a
+                                 complex time.
+    gjToolbox:options:tolerance  RelTol, AbsTol or CorrectorTol is not one
+                                 positive, finite real number.
     gjToolbox:options:epoch      Epoch is neither a datetime, a TAI MJD,
                                  nor NaT.
     gjToolbox:options:handle     Events or OutputFcn is not a function
@@ -186,7 +204,7 @@
 <pre>    (none) This class implements no published algorithm.
 
   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.INTERNAL.COREPLAN, GJTOOLBOX.SOLUTION.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.9.1 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.10.0 (2026-12-03)</p>
 </div>
 </body>
 </html>

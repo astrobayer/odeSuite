@@ -101,13 +101,20 @@
                                    name-value argument Degree.
     gjToolbox:altMcpi:options      The fifth argument is not a
                                    gjToolbox.Options.
+    gjToolbox:altMcpi:correctorTol opts.CorrectorTol is not a real
+                                   number in (0, 1). Inf or 1 would accept
+                                   the first iterate; 0, a negative number
+                                   or NaN could never be met (decision
+                                   D-277).
     gjToolbox:altMcpi:unsupported  An option or a model asked for a
                                    feature this method does not implement:
                                    events, variational columns, an Encke
                                    reference, a seeded startup, or a
                                    dynamics bound natively.
-    gjToolbox:altMcpi:picard       The iteration did not reach
-                                   opts.CorrectorTol in its cap. The
+    gjToolbox:altMcpi:picard       The iteration neither reached
+                                   opts.CorrectorTol nor stagnated at the
+                                   rounding of its own update (decision
+                                   D-274) in its cap of 200. The
                                    message names the segment and the last
                                    correction; the cure is a shorter
                                    segment or a higher degree, never a
@@ -134,12 +141,37 @@
 <h2>ACCURACY</h2>
 <pre>    SET BY THE DEGREE AND THE SEGMENT, not by a step size. The expansion is
     exact for polynomial motion of degree N, so accuracy improves with N
-    until the iteration meets roundoff. Measured on a circular LEO orbit
-    against the exact solution, one segment:
-      1/8 period, N = 24    9 iterations   225 evaluations   1.3e-09 m
-      1/4 period, N = 32   12 iterations   396 evaluations   1.9e-09 m
-      1/2 period, N = 64   16 iterations  1040 evaluations   4.1e-09 m
-      one period, N = 96   23 iterations  2231 evaluations   4.8e-09 m
+    until the iteration meets roundoff. Measured on a circular LEO orbit,
+    one segment, against the exact solution from the exact double
+    initial state (Kepler's equation in 60-digit arithmetic), with the
+    stopping test of decision D-274 (decision D-275):
+      1/8 period, N = 24    9 iterations   227 evaluations   7.3e-10 m
+      1/4 period, N = 32   12 iterations   398 evaluations   3.7e-09 m
+      1/2 period, N = 64   16 iterations  1042 evaluations   7.3e-09 m
+      one period, N = 96   26 iterations  2524 evaluations   2.7e-08 m
+    THE LAST ROW IS THE ROUNDING FLOOR, not truncation: over one period
+    the error is 2.7e-08 to 7.0e-08 m for every N from 24 to 128, with
+    no order in N, against a rounding scale eps*(|R| + w|V| + w^2|A|)
+    of 2.1e-08 m. The longer the segment, the higher that floor, which
+    is the accuracy argument for shorter segments at a lower degree.
+
+    THE TRUNCATION IS REPORTED, in metres (decision D-276).
+    Diagnostics.LteMax is the largest, over segments and position
+    components, of |c_(N-1)| + |c_N|: the last two Chebyshev
+    coefficients of the CONVERGED position expansion, which is what the
+    degree failed to resolve. Diagnostics.LteMean is the mean over
+    segments of the same per-segment number. It is an estimate of the
+    expansion's own error over its segment, not a bound on the arc's
+    accumulated error, and it reads two ways. Where truncation dominates
+    it is the larger, measured 5.9 to 840 times the error at the segment
+    end: one period at N = 12, 16 and 20 reports 40, 7.9e-03 and 5.4e-07
+    m for true errors of 1.67, 1.7e-04 and 9.2e-08 m, where before
+    nothing was reported and N = 12 converged silently to 1.67 m. Where
+    the degree is ample it falls to the coefficients' rounding, 2e-09 to
+    1.1e-08 m, and the error is the rounding floor above instead - one
+    period at N = 96 reports 7.7e-09 m for a 2.7e-08 m error. So a
+    LteMax well above the floor says "raise N or shorten the segment",
+    and one at the floor says the degree is not what limits the answer.
 </pre>
 <h2>ALGORITHM</h2>
 <pre>    ONE SEGMENT PER GRID STEP, so opts.Step IS the segment length and the
@@ -169,6 +201,21 @@
     real, not because it is important, and NO TEST GUARDS IT: a 2.6 per
     cent difference is below any band worth asserting, so removing these
     two lines would pass the whole suite (decision D-205).
+
+    THE ITERATION STOPS ON EITHER OF TWO TESTS (decision D-274). The
+    correction max|R(k+1) - R(k)|, |V(k+1) - V(k)| is below
+    opts.CorrectorTol * max|R|; or it has made no new minimum for two
+    passes and that minimum is within 16 times the rounding scale of one
+    update, eps*(max|R| + w*max|V| + w^2*max|A|). The second is what ends
+    a segment of a period or more, where that scale exceeds
+    CorrectorTol * max|R|: measured over a period at N = 96 the
+    correction stops falling at 23 iterations and the first test alone
+    took 48 (4658 evaluations) and REFUSED 1.1 periods at N = 64 as
+    divergent. A segment whose correction stalls above the floor is
+    still refused. Why the scale has no sqrt(N) in it: the stall level
+    measured FALLS with N, 5.5e-08 m at N = 12 to 1.2e-08 m at N = 128
+    over one period, because it is set by how fast the iteration
+    contracts rather than by the length of the sums in P.
 </pre>
 <h2>LIMITATIONS</h2>
 <pre>    No events, no variational columns, no Encke, no restart, no native
@@ -190,7 +237,7 @@
 
   See also GJTOOLBOX.MCPITABLES, GJTOOLBOX.PROPAGATE,
   GJTOOLBOX.ALTIRKGAUSS, GJTOOLBOX.ALTRKN1210, GJTOOLBOX.PROPAGATEBATCH.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.9.1 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.10.0 (2026-12-03)</p>
 </div>
 </body>
 </html>

@@ -99,9 +99,11 @@
       .Stopped      logical [1 x 1]   the OutputFcn asked to stop
 </pre>
 <h2>ERRORS</h2>
-<pre>    gjToolbox:step:node        opts.LastNode is behind the current node.
+<pre>    gjToolbox:step:node        opts.LastNode is behind the current node,
+                               beyond grid.N, or not a whole node.
     gjToolbox:step:corrector   CorrectorIters is neither a positive
-                               integer nor "auto".
+                               integer nor "auto", or MaxCorrectorIters
+                               is not a positive finite integer.
 </pre>
 <h2>WARNINGS</h2>
 <pre>    gjToolbox:step:weakContraction  The measured corrector contraction
@@ -145,7 +147,7 @@
 
   See also GJTOOLBOX.INTERNAL.CORESTARTUP, GJTOOLBOX.INTERNAL.CORELTE,
   GJTOOLBOX.INTERNAL.COREINTERPOLANT.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.9.1 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.10.0 (2026-12-03)</p>
 </div>
 </body>
 </html>

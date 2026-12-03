@@ -440,6 +440,35 @@ classdef tVariational < matlab.unittest.TestCase
             end
         end
 
+        function tLteMaxIsTheTrajectorysOnAVariationalRun(tc)
+            % [PRECISION] The local error is the trajectory column's
+            %   (D-305). ORACLE: the same arc with no variational columns,
+            %   whose trajectory is the same to the bit. LteMax was a max
+            %   over every column, and a sensitivity column is in m per
+            %   parameter unit: 3.03e-06 under "stm+params" against the
+            %   trajectory's 5.17e-09 m on the bucket arc. Measured after:
+            %   LteMax and LteMean equal to the bit under all three modes.
+            mu = tVariational.Mu;
+            r0 = [6.878e6; 0; 0];
+            v0 = [0; sqrt(mu / 6.878e6); 0];
+            modes = ["none", "stm", "stm+params"];
+            d = cell(1, 3);
+            for k = 1:3
+                src = bucketDynamicsSource(Buckets = 4, Seconds = 900, ...
+                    Only = 0, Mu = mu);
+                dyn = gjToolbox.Dynamics(src, ValidateGradient = false);
+                sol = gjToolbox.propagate(dyn, [0 3600], r0, v0, ...
+                    gjToolbox.Options(Order = 8, Step = 60, ...
+                    Startup = "onesided", Variational = modes(k)));
+                d{k} = sol.Diagnostics;
+            end
+            tc.verifyGreaterThan(d{1}.LteMax, 0);
+            for k = 2:3
+                tc.verifyEqual(d{k}.LteMax, d{1}.LteMax, 'AbsTol', 0, modes(k));
+                tc.verifyEqual(d{k}.LteMean, d{1}.LteMean, 'AbsTol', 0, modes(k));
+            end
+        end
+
         function tCondPhiIsReportedAndGrowsAsTSquared(tc)
             % [PRECISION] L3.3: cond(Phi) is reported and grows about as t^2
             %   along-track over a day (D-187). Measured on Tier A near 2, 4,

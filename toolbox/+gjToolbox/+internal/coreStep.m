@@ -83,7 +83,8 @@ function [state, out] = coreStep(dyn, grid, state, C, opt)
 %       .ForceEvals   double [1 x 1]    evaluations charged by this call
 %       .Steps        double [1 x 1]    steps taken
 %       .Theta        double [1 x 1]    worst corrector contraction seen
-%       .LteMax       double [1 x 1]    largest position error estimate, m
+%       .LteMax       double [1 x 1]    largest position error estimate, m,
+%                                       of the TRAJECTORY column, column 1
 %       .LteMean      double [1 x 1]    mean of the same
 %       .Stopped      logical [1 x 1]   the OutputFcn asked to stop
 %
@@ -330,7 +331,13 @@ for k = 1:steps
     slot = newSlot;
 
     if estimate
-        lteAll(k) = max(abs(cP * (Rc - Rp)), [], 'all');
+        % THE TRAJECTORY COLUMN ONLY (decision D-305). Every other column
+        % is variational and carries its own unit - Phi_r none, Phi_v s, a
+        % sensitivity m per parameter unit - so a max over all of them
+        % reported a parameter column's 3.0e-06 for a trajectory's 5.2e-09
+        % m on a 900 s bucket arc. The metres a run's accuracy is about are
+        % column 1's; propagate never steps any other column layout.
+        lteAll(k) = max(abs(cP * (Rc(:, 1) - Rp(:, 1))));
     end
 
     taken = k;

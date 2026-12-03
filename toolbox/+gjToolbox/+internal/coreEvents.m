@@ -134,6 +134,16 @@ function [te, ye, ie, stop, evals, scan] = coreEvents(eventFcn, state, C, grid, 
 %     it can see a crossing that lies within the interpolation error of a
 %     node twice or not at all. Use the SCAN form over consecutive steps.
 %
+%     AN EVEN NUMBER OF CROSSINGS INSIDE ONE STEP IS NOT SEEN, AND NOTHING
+%     SAYS SO (decision D-294). The detector compares signs at the two nodes
+%     of a step; a component that crosses zero twice between them has the
+%     same sign at both and is never refined. Measured with value =
+%     (t - 5420)(t - 5440) on a 60 s grid: neither root is located in the
+%     step (5400, 5460]; on a 10 s grid, one root per step, both are. Three
+%     crossings in one step are reported as ONE (5410, 5430, 5450 gives
+%     5430). Choose the step so that an event component changes sign at
+%     most once per step, or split a short dip into its own component.
+%
 %   REFERENCES
 %     Brent, R. P. (1973). Algorithms for Minimization without Derivatives,
 %     chapter 4.

@@ -293,6 +293,28 @@ classdef tVariational < matlab.unittest.TestCase
                 'gjToolbox:variational:parameters');
         end
 
+        function tParamsBeforePrepareIsRefused(tc)
+            % [CONTRACT] "stm+params" on an UNPREPARED dynamics is refused,
+            %   because its parameters are declared at prepare (decision
+            %   D-288). ORACLE: the help - "ActiveParameters default: all of
+            %   them". MEASURED before the fix: bucketDynamicsSource declares
+            %   12 parameters at prepare, and the unprepared call returned 7
+            %   columns (no sensitivity) without a word; prepared, it
+            %   returns 1 + 6 + 12 = 19, which is checked here too.
+            dyn = gjToolbox.Dynamics(bucketDynamicsSource());
+            tc.verifyError(@() gjToolbox.modelVariational(dyn, ...
+                "stm+params"), 'gjToolbox:variational:notPrepared');
+            % "stm" alone needs no parameter and is still answered.
+            vdyn = gjToolbox.modelVariational(dyn, "stm");
+            tc.verifyEqual(vdyn.Source.ColumnMap.Columns, 7);
+            dyn = dyn.prepare(struct('Span', [0 3600], ...
+                'StencilSpan', [0 3600]));
+            vdyn = gjToolbox.modelVariational(dyn, "stm+params");
+            tc.verifyEqual(vdyn.Source.ColumnMap.Columns, ...
+                7 + dyn.Source.ParameterSpec.Count);
+            tc.verifyEqual(dyn.Source.ParameterSpec.Count, 12);
+        end
+
         function tAGpNarrowerThanItsParameterIsRefused(tc)
             % [CONTRACT] Gp is full width over every declared parameter, as
             %   the interface says (D-187). A source declaring twelve and

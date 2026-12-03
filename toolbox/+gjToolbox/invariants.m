@@ -38,6 +38,7 @@ function [C, drift, stats] = invariants(varargin)
 %     [C, drift, stats] = gjToolbox.invariants(sol, fcn)
 %     [C, drift, stats] = gjToolbox.invariants(fcn, T, R, V)
 %     [...] = gjToolbox.invariants(..., Mu = mu, Omega = w, Names = names)
+%     [...] = gjToolbox.invariants(..., Scale = s)
 %
 %   INPUTS
 %     sol    gjToolbox.Solution [1 x 1]  An arc. With no FCN the built-in
@@ -62,16 +63,32 @@ function [C, drift, stats] = invariants(varargin)
 %                            "c1".."cq".
 %     Vectorized logical [1 x 1]  Whether FCN accepts matrix arguments.
 %                            Default true.
+%     Scale  double [1 x q] or [1 x 1]  What each column's drift is
+%                            relative to; positive and finite. Default:
+%                            for the built-ins, the PHYSICAL scale of each
+%                            quantity (below); for a user quantity, the
+%                            magnitude of its own first sample. PASS IT FOR
+%                            A VECTOR-VALUED USER QUANTITY - its norm - since
+%                            a component that starts near zero is rounding
+%                            noise, and noise is no scale (decision D-292).
 %
 %   OUTPUTS
 %     C      double [N x q]  The quantity at every node.
-%     drift  double [N x q]  Change from the first sample, RELATIVE to
-%                            |C(1,:)|, or ABSOLUTE in any column whose first
-%                            sample is exactly zero. v1.8's rule: a
-%                            cross-track momentum component that starts at
-%                            zero has no relative change to report, and
-%                            dividing by it turns a healthy diagnostic into
-%                            Inf.
+%     drift  double [N x q]  Change from the first sample, RELATIVE to the
+%                            column's scale, or ABSOLUTE in any column whose
+%                            scale is exactly zero. v1.8's rule: a
+%                            quantity with no size has no relative change to
+%                            report, and dividing by zero turns a healthy
+%                            diagnostic into Inf. THE BUILT-INS ARE SCALED
+%                            PHYSICALLY (decision D-292): Energy by |E(1)|;
+%                            |h| and every component of h by |h(1)|; every
+%                            component of the Laplace-Runge-Lenz vector A by
+%                            MU, so that its drift is the drift of the
+%                            eccentricity vector; Jacobi by its own first
+%                            sample. Scaling a component by ITSELF made a
+%                            near-equatorial orbit's hx, which starts at
+%                            rounding noise, drift by 19 on an arc exact to
+%                            1e-15, and a near-circular orbit's Ax by 31.
 %     stats  struct [1 x 1]  Fields, each 1-by-q:
 %              .MaxDrift        max |drift|
 %              .RmsDrift        root mean square of drift
@@ -83,7 +100,9 @@ function [C, drift, stats] = invariants(varargin)
 %
 %   ERRORS
 %     gjToolbox:invariants:input    The argument forms do not match any of
-%                                   the three documented syntaxes.
+%                                   the three documented syntaxes, or
+%                                   SCALE is not positive, finite and one
+%                                   per column.
 %     gjToolbox:invariants:size     T, R and V disagree in length, or R and
 %                                   V are not 3-wide.
 %     gjToolbox:invariants:fcnSize  FCN returned a different width at
@@ -144,12 +163,13 @@ if numel(T) < 3
 end
 
 if isempty(fcn)
-    [C, names] = iBuiltins(R, V, opt);
+    [C, names, opt] = iBuiltins(R, V, opt);
 else
     [C, names] = iUserQuantity(fcn, T, R, V, opt);
 end
 
-[drift, relative] = iDrift(C);
+scale = iScale(C, opt, isempty(fcn));
+[drift, relative] = iDrift(C, scale);
 stats = iStats(T, drift, names, relative);
 end
 
@@ -157,7 +177,7 @@ end
 function [T, R, V, fcn, opt] = iParse(args)
 %IPARSE The three documented forms, resolved once.
 opt = struct('Mu', [], 'Omega', [], 'Names', strings(1, 0), ...
-    'Vectorized', true);
+    'Vectorized', true, 'Scale', []);
 if isempty(args)
     error('gjToolbox:invariants:input', ...
         'INVARIANTS needs a solution or a function and a history.');
@@ -250,7 +270,7 @@ X = double(X);
 end
 
 % =========================================================================
-function [C, names] = iBuiltins(R, V, opt)
+function [C, names, opt] = iBuiltins(R, V, opt)
 %IBUILTINS The two-body constants, from the one authority that owns them.
 mu = opt.Mu;
 if isempty(mu)
@@ -264,6 +284,8 @@ if isempty(mu)
          'assumption rather than the integration.']);
 end
 
+% The mu used goes back out: it is the scale of A (decision D-292).
+opt.Mu = mu;
 inv = gjToolbox.referenceInvariants(R, V, mu);
 % THE LAPLACE-RUNGE-LENZ VECTOR IS MU TIMES THE ECCENTRICITY VECTOR, and
 % referenceInvariants already forms the second. Re-deriving it here would
@@ -350,10 +372,38 @@ end
 end
 
 % =========================================================================
-function [drift, relative] = iDrift(C)
+function scale = iScale(C, opt, builtin)
+%ISCALE What each column's drift is relative to (decision D-292).
+%   A COMPONENT IS NOT ITS OWN SCALE. Dividing the change of hx by hx(1)
+%   turns rounding noise in a near-zero first sample into a drift of order
+%   one; the scale of a vector's component is the vector's size. For the
+%   built-ins that is |h(1)| for h and mu for A = mu e, both known here; for
+%   a user quantity only the caller knows, hence Scale.
+q = size(C, 2);
+if ~isempty(opt.Scale)
+    s = opt.Scale;
+    if ~(isnumeric(s) && isreal(s) && all(isfinite(s(:))) && ...
+            all(s(:) > 0) && (isscalar(s) || numel(s) == q))
+        error('gjToolbox:invariants:input', ...
+            ['SCALE must be one positive finite number or one per ' ...
+             'column (%d); got %s.'], q, gjToolbox.valueSummary(s));
+    end
+    scale = double(reshape(s, 1, [])) .* ones(1, q);
+    return
+end
+scale = abs(C(1, :));
+if builtin
+    % Columns: Energy, |h|, hx, hy, hz, Ax, Ay, Az, and Jacobi if asked.
+    scale(3:5) = abs(C(1, 2));
+    scale(6:8) = opt.Mu;
+end
+end
+
+% =========================================================================
+function [drift, relative] = iDrift(C, scale)
 %IDRIFT v1.8's zero-baseline rule, kept because it was right.
 c0 = C(1, :);
-relative = c0 ~= 0;
+relative = scale ~= 0;
 drift = C - c0;
 % THE GUARD IS NOT DEFENSIVE, IT IS NECESSARY. With one column whose first
 % sample is zero, RELATIVE is the logical scalar false: drift(:, false) is
@@ -362,7 +412,7 @@ drift = C - c0;
 % case is the one this branch exists for, so it is also the one it must not
 % fall over on.
 if any(relative)
-    drift(:, relative) = drift(:, relative) ./ abs(c0(relative));
+    drift(:, relative) = drift(:, relative) ./ scale(relative);
 end
 end
 

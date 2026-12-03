@@ -127,6 +127,31 @@ classdef tGjCompare < matlab.unittest.TestCase
             tc.verifyGreaterThan(cmp.Stats.MaxRtn(2), cmp.Stats.MaxRtn(3));
         end
 
+        function tABackwardArcHasTheForwardExponent(tc)
+            % [PROPERTY] The exponent is fitted against |t - t0|, so a
+            %   backward arc is fitted at all (decision D-293). ORACLE: time
+            %   reversal - the two-body problem run backward from (r0, v0)
+            %   is the forward problem from (r0, -v0) mirrored, so the same
+            %   integrator at the same |h| has the same error law. MEASURED
+            %   before the fix: NaN backward ("no error") beside a 2.9e4 m
+            %   along-track difference; after, 1.849103 both ways, equal
+            %   to six decimals. TOL 0.01: the exponent is read to two
+            %   decimals, and the agreement is four orders inside it.
+            fwd = tGjCompare.arc(4, 240, 86400);
+            bwd = gjToolbox.propagate( ...
+                gjToolbox.referenceTwoBody(tGjCompare.Mu), [0 -86400], ...
+                tGjCompare.R0, tGjCompare.velocity(), ...
+                gjToolbox.Options(Order = 4, Step = -240));
+            cf = gjToolbox.compare(fwd, tGjCompare.keplerTruth());
+            cb = gjToolbox.compare(bwd, tGjCompare.keplerTruth());
+            tc.assertGreaterThan(cb.Stats.MaxRtn(2), 0.1, ...
+                'the backward arc has no along-track error to fit');
+            tc.verifyTrue(isfinite(cb.Stats.AlongTrackExponent), ...
+                'the backward exponent is NaN');
+            tc.verifyEqual(cb.Stats.AlongTrackExponent, ...
+                cf.Stats.AlongTrackExponent, 'AbsTol', 0.01);
+        end
+
         function tRtnPreservesTheMagnitude(tc)
             % [PROPERTY] A rotation redistributes the error, never resizes it.
             sol = tGjCompare.arc(8, 60, 3600);

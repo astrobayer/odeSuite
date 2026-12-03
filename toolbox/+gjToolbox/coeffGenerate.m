@@ -56,15 +56,23 @@ function out = coeffGenerate(order, opt)
 %     INVARIANCE: s and S are global sequences, so a node's correction may not
 %     depend on which window it currently sits in, hence f_n = g(E^n .) and
 %     q_n = p(E^n .) for single functionals g and p. Each relation then becomes
-%     one functional equation for one unknown, and (I - E^-1) is INJECTIVE on
-%     the dual of the polynomials of degree <= order - a shift-invariant
-%     functional there is identically zero - so each has exactly ONE solution.
+%     one functional equation for one unknown. ITS SOLUTION IS UNIQUE UP TO ONE
+%     SCALAR, NOT UNIQUE (decision D-294): (I - E^-1) lowers the degree, so on
+%     the polynomials of degree <= order it fixes every moment g(u^d) for
+%     d < order and leaves the TOP moment free - p -> p^(order)(0) is a
+%     shift-invariant functional there, and adding a multiple of it to g gives
+%     a second row set that is just as exact on degree <= order but has a
+%     different error constant vCorrect.
 %
-%     There is therefore no free anchor row. v1.8 hard-coded anchor rows
-%     because it solved a system that was underdetermined only for want of
-%     this condition. The moments come out as the Euler-Maclaurin constants,
-%     m = [0, -1/12, 0, 1/120, 0, -1/252, ...] and p = [1/12, 0, -1/120, ...],
-%     which is the first sign the derivation is right.
+%     THE TOP MOMENT IS A CHOICE, and this function makes the Euler-Maclaurin
+%     one: the moments are computed from the same recurrence carried past the
+%     row's degree (to order + 4) and then truncated, so the top moment is the
+%     value the relation forces one degree higher. That is still no free
+%     anchor row - v1.8 hard-coded anchor rows because it solved a system that
+%     was underdetermined for want of shift invariance - but it is one free
+%     scalar per relation, fixed by convention. The moments come out as the
+%     Euler-Maclaurin constants, m = [0, -1/12, 0, 1/120, 0, -1/252, ...] and
+%     p = [1/12, 0, -1/120, ...].
 %
 %     THE ROW IS THEN THE FUNCTIONAL ON THE LAGRANGE BASIS, WITH NO LINEAR
 %     SOLVE AT ALL. A polynomial of degree <= order is its own Lagrange

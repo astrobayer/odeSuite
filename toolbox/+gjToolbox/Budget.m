@@ -45,7 +45,8 @@ classdef Budget < handle
 %               Inf; default Inf. OUTPUT b gjToolbox.Budget [1x1].
 %     count     Increment a phase. INPUTS phase (string | char |
 %               gjToolbox.Phase | double [1x1] index), k double [1x1]
-%               increment, default 1. OUTPUT none.
+%               increment, a finite non-negative integer, default 1.
+%               OUTPUT none.
 %     reset     Zero all counters. INPUTS none. OUTPUT none.
 %     summary   Report. INPUTS none. OUTPUT t table [7 x 3] with variables
 %               Phase (string), Evaluations (double), Percent (double); the
@@ -62,6 +63,8 @@ classdef Budget < handle
 %                          phase ate it".
 %     gjToolbox:budget:phase      An unknown phase name, or a numeric index outside
 %                          1..gjToolbox.Phase.numPhases().
+%     gjToolbox:budget:count      The increment K is not a finite non-negative
+%                          integer (decision D-290).
 %
 %   ALGORITHM
 %     A fixed 1-by-6 double vector plus a running total. No dynamic fields, no
@@ -145,6 +148,17 @@ classdef Budget < handle
                 idx = gjToolbox.Budget.indexOf(phase);
             end
 
+            % A COUNT IS A FINITE NON-NEGATIVE INTEGER (decision D-290). A NaN
+            % made the total NaN, and "t > MaxEvals" is false for NaN, so
+            % the ceiling never tripped again; a negative count refunded
+            % evaluations. Three scalar comparisons, checked BEFORE the
+            % counters change, so a refused call leaves them as they were.
+            if ~(k >= 0 && k < Inf && k == fix(k))
+                error('gjToolbox:budget:count', ...
+                    ['The increment must be a finite non-negative integer ' ...
+                     'number of evaluations; got %s.'], ...
+                    gjToolbox.valueSummary(k));
+            end
             obj.Counts(idx) = obj.Counts(idx) + k;
             t = obj.TotalCount + k;
             obj.TotalCount = t;

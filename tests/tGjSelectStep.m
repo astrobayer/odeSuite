@@ -210,6 +210,60 @@ classdef tGjSelectStep < matlab.unittest.TestCase
                 gjToolbox.referenceTwoBody(), [0 600], ...
                 tGjSelectStep.R0, tGjSelectStep.velocity(), 1, ...
                 Probe = 2), 'gjToolbox:selectStep:probe');
+            for mu = {-tGjSelectStep.Mu, 0, NaN, Inf, 1i}
+                tc.verifyError(@() gjToolbox.selectStep( ...
+                    gjToolbox.referenceTwoBody(), [0 600], ...
+                    tGjSelectStep.R0, tGjSelectStep.velocity(), 1, ...
+                    Mu = mu{1}), 'gjToolbox:selectStep:mu', ...
+                    gjToolbox.valueSummary(mu{1}));
+            end
+        end
+
+        function tTheRecommendationRunsOnTheSpanAsGiven(tc)
+            % [CONTRACT] The help's own example: the recommended (Order,
+            %   Step) is accepted by gjToolbox.propagate for the SAME tspan
+            %   (decision D-287). ORACLE: the run itself - no identifier.
+            %   MEASURED before the fix: the recommended 113.166 s does not
+            %   divide 86400 s and the run raised gjToolbox:grid:incommensurate.
+            %   Every candidate is checked, not only the recommendation, and
+            %   each must divide the arc to roundoff (8 eps relative: one
+            %   division and one product, with margin).
+            mu = tGjSelectStep.Mu;
+            r0 = [6878e3; 0; 0];
+            v0 = [0; 7613; 0];
+            tb = gjToolbox.referenceTwoBody(mu);
+            rec = gjToolbox.selectStep(tb, [0 86400], r0, v0, 1e-3, Mu = mu);
+            n = 86400 ./ rec.Step;
+            tc.verifyEqual(n, round(n), 'RelTol', 8 * eps);
+            k = find(rec.Recommended);
+            sol = gjToolbox.propagate(tb, [0 86400], r0, v0, ...
+                gjToolbox.Options(Order = rec.Order(k), Step = rec.Step(k), ...
+                OutputSelection = "final"));
+            tc.verifyEqual(sol.T(end), 86400, 'AbsTol', 1e-9);
+        end
+
+        function tAnUnboundOrNon3dStateIsProbedOnTheArc(tc)
+            % [CONTRACT] With no period to work from, the default steps scale
+            %   with the arc and the amplification term is dropped, as the
+            %   help says (decision D-287). ORACLE: the help. MEASURED before
+            %   the fix: a hyperbolic state (|v| = 1.2e4 m/s at 7000 km) and
+            %   a 2-D state both ended in gjToolbox:options:step "got Inf",
+            %   since Inf / 500 was the first probe step. The 2-D model is a
+            %   planar Kepler force, -mu r/|r|^3, with no period inferred.
+            mu = tGjSelectStep.Mu;
+            rec = gjToolbox.selectStep(gjToolbox.referenceTwoBody(mu), ...
+                [0 3600], [7e6; 0; 0], [0; 1.2e4; 0], 1e3, Mu = mu, ...
+                Orders = 8);
+            tc.verifyEqual(sum(rec.Recommended), 1);
+            tc.verifyTrue(all(isfinite(rec.Step) & rec.Step <= 3600 / 20 * 1.01));
+            planar = gjToolbox.FunctionHandleSource( ...
+                @(t, R, V) -mu * R ./ vecnorm(R) .^ 3, StateSize = 2, ...
+                Vectorized = "on", ...
+                Gradient = @(t, r, v) deal(mu / norm(r) ^ 3 * ...
+                (3 * (r * r.') / (r.' * r) - eye(2)), zeros(2)));
+            rec2 = gjToolbox.selectStep(planar, [0 3600], [7e6; 0], ...
+                [0; 7.5e3], 1e3, Mu = mu, Orders = 8);
+            tc.verifyEqual(sum(rec2.Recommended), 1);
         end
 
         function tAnOmittedMuIsStatedNotAssumedSilently(tc)

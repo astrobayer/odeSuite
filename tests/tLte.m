@@ -142,6 +142,23 @@ classdef tLte < matlab.unittest.TestCase
             end
         end
 
+        function tTheQuotedFactorIsTheTablesOwn(tc)
+            % [CONTRACT] The help's factor between the textbook coefficient
+            %   rCorrect/(rPredict - rCorrect) and the right one is
+            %   vCorrect/rCorrect from the shipped error constants (decision
+            %   D-294). ORACLE: C.errorConst, exact rationals rounded once.
+            %   MEASURED: 3.7039 at order 8 (6.33 at order 2, 3.40 at 14);
+            %   the help said "a factor of six at order 8". TOL 5e-3: the
+            %   help quotes two decimals.
+            E = gjToolbox.coeffTables(8).errorConst;
+            tc.verifyEqual(E.vCorrect / E.rCorrect, 3.70, 'AbsTol', 5e-3);
+            text = fileread(which('gjToolbox.internal.coreLte'));
+            tc.verifyTrue(contains(text, '3.70 at order'), ...
+                'coreLte help does not quote the measured factor');
+            tc.verifyFalse(contains(text, 'factor of six'), ...
+                'coreLte help still quotes a factor of six');
+        end
+
         function tSizeMismatchIsRefused(tc)
             % [CONTRACT] Four arrays, one shape.
             C = gjToolbox.coeffTables(8);

@@ -196,6 +196,29 @@ classdef tBudget < matlab.unittest.TestCase
                 'MATLAB:validators:mustBeNonNan');
         end
 
+        function tANonFiniteOrNegativeCountIsRefused(tc)
+            % [CONTRACT] An increment is a finite non-negative integer
+            %   (decision D-290). ORACLE: the ceiling must still trip after
+            %   a refused call. MEASURED before the fix: count(2, NaN) made
+            %   the total NaN and "t > MaxEvals" false for ever, so 1e6
+            %   further evaluations on a ceiling of 100 raised nothing; a
+            %   negative count refunded evaluations. No tolerance: a refusal
+            %   and a count are exact.
+            for k = {NaN, Inf, -1, 1.5, -Inf}
+                b = gjToolbox.Budget(100);
+                b.count(2, 10);
+                tc.verifyError(@() b.count(2, k{1}), ...
+                    'gjToolbox:budget:count', gjToolbox.valueSummary(k{1}));
+                tc.verifyEqual(b.total, 10, ...
+                    'a refused count changed the counters');
+                tc.verifyError(@() b.count(2, 1e6), ...
+                    'gjToolbox:budget:exceeded');
+            end
+            b = gjToolbox.Budget(100);
+            b.count(2, 0);
+            tc.verifyEqual(b.total, 0);
+        end
+
         function tEveryDocumentedErrorIdentifierExists(tc)
             % [CONTRACT] Documented identifiers and thrown identifiers agree.
             root = fileparts(fileparts(mfilename('fullpath')));

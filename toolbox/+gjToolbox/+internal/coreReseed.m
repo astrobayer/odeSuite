@@ -22,7 +22,15 @@ function [state, report] = coreReseed(dyn, grid, state, C, mode, opt)
 %                    order+1 force evaluations, against a full startup's
 %                    ten times that. Accuracy: limited by the interpolant,
 %                    which is the same order as the integration - so it is
-%                    essentially free. AT AN UNCHANGED STEP IT BUYS NOTHING:
+%                    essentially free. IT REFINES; IT DOES NOT COARSEN
+%                    (decision D-294): the new stencil reaches (M-1)*hNew
+%                    back from the boundary, which for hNew > hOld lies
+%                    beyond the old window, and the interpolant refuses a
+%                    query more than one old step outside it. Measured at
+%                    orders 8 and 12: hNew/hOld = 0.5 and 1 reseed, 1.05
+%                    extrapolates inside that one step, 1.5 and 2 raise
+%                    gjToolbox:interpolant:range. A coarsening is a
+%                    "restart". AT AN UNCHANGED STEP IT BUYS NOTHING:
 %                    the new nodes are the stored ones and the result lands
 %                    within 1e-8 m of "carry", so gjToolbox.propagate carries
 %                    a same-step "interpolate" boundary instead of calling
@@ -91,8 +99,9 @@ function [state, report] = coreReseed(dyn, grid, state, C, mode, opt)
 %
 %   ALGORITHM
 %     "interpolate" evaluates the current interpolant at the new stencil's
-%     node times - which lie inside the old window, since the new step is a
-%     refinement or coarsening of the same interval - then calls the
+%     node times - which lie inside the old window when the new step is a
+%     refinement, hNew <= hOld, and outside it for a coarsening, which the
+%     interpolant therefore refuses (see the modes above) - then calls the
 %     acceleration once per node and seeds s and S from the exact relations
 %     at the boundary node. The compensated state cannot carry across a step
 %     change, because s and S are defined in units of h and h^2; it is

@@ -510,6 +510,28 @@ classdef tIrkGauss < matlab.unittest.TestCase
                 'gjToolbox:altIrkGauss:state');
         end
 
+        function tANewtonToleranceOutsideTheUnitIntervalIsRefused(tc)
+            % [CONTRACT] R4 on opts.CorrectorTol, where this integrator
+            % reads it (decision D-277). Inf or 1 accepted one Newton pass
+            % as converged - 57.5 m off after one hour at s = 6, h = 60,
+            % against 1.0e-08 m at the default - and 0, -1 and NaN ended in
+            % gjToolbox:altIrkGauss:newton telling the caller to halve a
+            % step that was not the problem. ORACLE: the documented domain,
+            % a relative tolerance in (0, 1). A value gjToolbox.Options
+            % itself refuses never reaches this integrator, and that case
+            % is skipped: the check here is the integrator's own.
+            for tol = [Inf, 1, 0, -1, NaN]
+                try
+                    opts = gjToolbox.Options(Step = 60, CorrectorTol = tol);
+                catch
+                    continue
+                end
+                tc.verifyError(@() tIrkGauss.kepler([0 600], 6, 60, opts), ...
+                    'gjToolbox:altIrkGauss:correctorTol', ...
+                    sprintf('CorrectorTol = %g', tol));
+            end
+        end
+
         function tNewtonNonConvergenceErrorsRatherThanReturning(tc)
             % [CONTRACT] R4: an unconverged stage returned quietly would be
             % a plausible-looking trajectory that solves nothing the caller

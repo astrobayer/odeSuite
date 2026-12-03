@@ -90,6 +90,11 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %                                    name-value argument Degree.
 %     gjToolbox:altMcpi:options      The fifth argument is not a
 %                                    gjToolbox.Options.
+%     gjToolbox:altMcpi:correctorTol opts.CorrectorTol is not a real
+%                                    number in (0, 1). Inf or 1 would accept
+%                                    the first iterate; 0, a negative number
+%                                    or NaN could never be met (decision
+%                                    D-277).
 %     gjToolbox:altMcpi:unsupported  An option or a model asked for a
 %                                    feature this method does not implement:
 %                                    events, variational columns, an Encke
@@ -303,6 +308,21 @@ end
 % =========================================================================
 function iRefuseOptions(opts)
 %IREFUSEOPTIONS Every feature this method does not implement, by name.
+% THE PICARD TOLERANCE IS CHECKED HERE, where it is read (decision D-277).
+% Inf or anything at or above 1 accepts the first iterate or two - 3.3e7 m
+% off over one period at N = 96, silently; zero, a negative number or NaN
+% can never be met by the tolerance test and would leave the run to the
+% stagnation test.
+tol = opts.CorrectorTol;
+if ~(isnumeric(tol) && isscalar(tol) && isreal(tol) && isfinite(tol) && ...
+        tol > 0 && tol < 1)
+    error('gjToolbox:altMcpi:correctorTol', ...
+        ['opts.CorrectorTol is the relative tolerance the Picard ' ...
+         'iteration stops at and must be a real number in (0, 1); got ' ...
+         '%s. At or above 1 the first iterate is accepted as converged, ' ...
+         'and zero, a negative number or NaN can never be met. The ' ...
+         'default is 8*eps.'], gjToolbox.valueSummary(tol));
+end
 if ~isempty(opts.Events)
     iUnsupported("Events", "locating an event needs the refinement " + ...
         "machinery the summed kernel's interpolant carries");

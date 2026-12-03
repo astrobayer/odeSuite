@@ -105,6 +105,13 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %                                       Stages.
 %     gjToolbox:altIrkGauss:options     The fifth argument is not a
 %                                       gjToolbox.Options.
+%     gjToolbox:altIrkGauss:correctorTol
+%                                       opts.CorrectorTol is not a real
+%                                       number in (0, 1). Inf or 1 would
+%                                       accept one Newton pass as
+%                                       converged; 0, a negative number or
+%                                       NaN could never be met (decision
+%                                       D-277).
 %     gjToolbox:altIrkGauss:unsupported An option or a model asked for a
 %                                       feature this method does not
 %                                       implement: events, the PARAMETER
@@ -158,9 +165,10 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %     SYMPLECTICITY is at roundoff and not merely small: with Phi assembled
 %     exactly - the one-step map of a Runge-Kutta method on a LINEAR
 %     problem is its own Jacobian, so 2n unit initial conditions give Phi
-%     with no differencing - max|Phi'*J*Phi - J| lies between 2.7e-18 and
-%     1.1e-16 over s = 2 to 8 and two step sizes, with det(Phi) = 1 to the
-%     last bit or two.
+%     with no differencing - max|Phi'*J*Phi - J| lies between 0 and
+%     2.2e-16, one ulp of J's unit entries, over s = 2 to 8, h = 0.1 and
+%     0.5 and two linear problems, with |det(Phi) - 1| at most 2.2e-16
+%     (decision D-277; the 1.1e-16 once quoted was the Python mirror's).
 %
 %     NO LOCAL ERROR ESTIMATE EXISTS HERE, and the diagnostics say so with
 %     NaN rather than a plausible number. Gauss-Legendre collocation is not
@@ -426,6 +434,21 @@ function iRefuseOptions(opts)
 %   SmoothnessMonitor, EstimateError - are not refused, because refusing
 %   them would stop one option set from serving both integrators; the help
 %   names them and tests/tIrkGauss.m proves they change nothing.
+% THE NEWTON TOLERANCE IS CHECKED HERE, where it is read (decision D-277).
+% Inf or anything at or above 1 accepts the first correction and returns
+% one Newton pass as converged, silently - 57.5 m off after one hour at
+% s = 6, h = 60; zero, a negative number or NaN can never be met and ended
+% in a message telling the caller to halve a step that was not the problem.
+tol = opts.CorrectorTol;
+if ~(isnumeric(tol) && isscalar(tol) && isreal(tol) && isfinite(tol) && ...
+        tol > 0 && tol < 1)
+    error('gjToolbox:altIrkGauss:correctorTol', ...
+        ['opts.CorrectorTol is the relative tolerance simplified Newton ' ...
+         'stops at and must be a real number in (0, 1); got %s. At or ' ...
+         'above 1 the first pass is accepted as converged, and zero, a ' ...
+         'negative number or NaN can never be met. The default is 8*eps.'], ...
+        gjToolbox.valueSummary(tol));
+end
 if ~isempty(opts.Events)
     iUnsupported("Events", ...
         "locating an event needs the refinement machinery the summed " + ...

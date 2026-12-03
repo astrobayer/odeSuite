@@ -309,6 +309,28 @@ classdef tMcpi < matlab.unittest.TestCase
             end
         end
 
+        function tAPicardToleranceOutsideTheUnitIntervalIsRefused(tc)
+            % [CONTRACT] R4 on opts.CorrectorTol, where this integrator
+            % reads it (decision D-277). Inf or 1 accepted the first
+            % iterate or two as converged: one period at N = 96 came back
+            % 4.1e+07 and 3.3e+07 m off, silently. 0, -1 and NaN can never
+            % meet the tolerance test. ORACLE: the documented domain, a
+            % relative tolerance in (0, 1). A value gjToolbox.Options itself
+            % refuses never reaches this integrator, and that case is
+            % skipped: the check here is the integrator's own.
+            for tol = [Inf, 1, 0, -1, NaN]
+                try
+                    opts = gjToolbox.Options('Step', 1350, 'CorrectorTol', tol);
+                catch
+                    continue
+                end
+                tc.verifyError(@() gjToolbox.altMcpi(tMcpi.model(), ...
+                    [0 1350], tMcpi.R0, tMcpi.velocity(), opts, Degree = 16), ...
+                    'gjToolbox:altMcpi:correctorTol', ...
+                    sprintf('CorrectorTol = %g', tol));
+            end
+        end
+
         function tTheSolutionIsMarkedAndRefusesToBeResumed(tc)
             % [CONTRACT] The marker is what stops restart() handing this
             % final state to the summed kernel, which would then continue an
@@ -347,6 +369,28 @@ classdef tMcpi < matlab.unittest.TestCase
 
     % =====================================================================
     methods (Test, TestTags = {'precision'})
+
+        function tTheConditionOfPIsThatOfItsInvertiblePart(tc)
+            % [PRECISION] THE mcpiTables HELP NUMBER, for the matrix it
+            % belongs to (decision D-277). P's first row is the integral
+            % from -1 to -1, so P is singular and cond(P) - measured 2.3e17
+            % at N = 8 and 6.9e18 at N = 96 - says nothing; the help once
+            % quoted 7.2e1 and 9.2e3 as cond(P). They are cond(P(2:end,
+            % 2:end)): measured 72.2, 9240 and 16400 at N = 8, 96, 128.
+            % ORACLE: cond itself. Bands: 5 per cent on the stated values,
+            % which are quoted to two digits, and the first row zero to
+            % 1e-16, measured at most 6.9e-18.
+            stated = [8, 7.2e1; 96, 9.2e3; 128, 1.6e4];
+            for k = 1:size(stated, 1)
+                P = gjToolbox.mcpiTables(stated(k, 1)).P;
+                tc.verifyLessThan(max(abs(P(1, :))), 1e-16, sprintf( ...
+                    'N = %d: the first row of P is the integral to -1', ...
+                    stated(k, 1)));
+                tc.verifyEqual(cond(P(2:end, 2:end)), stated(k, 2), ...
+                    'RelTol', 0.05, sprintf('N = %d: cond(P(2:end, 2:end))', ...
+                    stated(k, 1)));
+            end
+        end
 
         function tTheAccuracyTableHolds(tc)
             % [PRECISION] THE altMcpi ACCURACY TABLE, row by row (decision

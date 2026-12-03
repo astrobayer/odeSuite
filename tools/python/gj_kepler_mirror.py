@@ -169,8 +169,11 @@ def _hyperbolic_guess(r0n, sigma0, alpha, dt, sqmu):
     if alpha == 0:
         return sqmu * dt / r0n
     a = 1.0 / alpha
-    num = -2 * mu_sign(dt) * alpha * dt * sqmu
-    den = sigma0 * sqmu + mu_sign(dt) * math.sqrt(-a) * (1 - r0n * alpha)
+    # Vallado's numerator and denominator, both divided by sqrt(mu), so
+    # both are in m^(1/2) and the r0.v0 term is sigma0, not
+    # sigma0*sqrt(mu) (decision D-268). Same expression as the MATLAB.
+    num = -2 * alpha * dt * sqmu
+    den = sigma0 + mu_sign(dt) * math.sqrt(-a) * (1 - r0n * alpha)
     if den == 0:
         return sqmu * dt / r0n
     return mu_sign(dt) * math.sqrt(-a) * math.log(max(num / den, 1e-12))

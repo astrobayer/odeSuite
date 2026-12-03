@@ -354,9 +354,15 @@ sgn = sign(tRed);
 if sgn == 0
     sgn = 1;
 end
+% Vallado's form is chi = sgn sqrt(-a) ln(-2 mu alpha dt / (r0.v0 +
+% sgn sqrt(-mu a) (1 - r0n alpha))), numerator and denominator both in
+% m^2/s. Both are divided by sqrt(mu) here, which leaves them in m^(1/2):
+% the r0.v0 term becomes sigma0, NOT sigma0*sqrt(mu). The latter added
+% m^2/s to m^(1/2), so off periapsis the starter was meaningless, Newton
+% took 20 to 55 steps and refused at |dt| >= 1e6 s (decision D-268).
 a = 1 / alpha;
 num = -2 * alpha * tRed * sqmu;
-den = sigma0 * sqmu + sgn * sqrt(-a) * (1 - r0n * alpha);
+den = sigma0 + sgn * sqrt(-a) * (1 - r0n * alpha);
 if den == 0 || ~isfinite(num / den)
     chi = sqmu * tRed / r0n;
     return

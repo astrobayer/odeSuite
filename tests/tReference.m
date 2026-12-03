@@ -255,6 +255,42 @@ classdef tReference < matlab.unittest.TestCase
             end
         end
 
+        function tKeplerConvergesOnAHyperbolaAwayFromPeriapsis(tc)
+            % [PROPERTY] No refusal on an open orbit started off periapsis.
+            %   ORACLE: existence and uniqueness of the root, as above. The
+            %   hyperbolic starter added sigma0*sqrt(mu), in m^2/s, to a
+            %   term in m^(1/2); from periapsis sigma0 = 0 hid it, and from
+            %   80 % of the way to the asymptote, inbound or outbound, the
+            %   oracle refused 15 of these 30 cases and took 15 to 34
+            %   Newton steps on the rest (18 refused with the bracket of
+            %   D-267 alone, so it is the starter). With the starter in consistent
+            %   units it refuses none and takes 3 to 7 (decision D-268).
+            %   The bound, 10, is that measured worst with three of room.
+            mu = tReference.Mu;
+            rp = 7e6;
+            refused = 0;
+            worst = 0;
+            for e = [1.5 3 10]
+                p = rp * (1 + e);
+                h = sqrt(mu * p);
+                for nu = [-0.8 0.8] * acos(-1 / e)
+                    r0 = p / (1 + e * cos(nu)) * [cos(nu); sin(nu); 0];
+                    v0 = mu / h * [-sin(nu); e + cos(nu); 0];
+                    for dt = [-2.592e6 -1e6 -1e3 1e3 1e6]
+                        try
+                            [~, ~, info] = gjToolbox.referenceKepler( ...
+                                r0, v0, dt, mu);
+                            worst = max(worst, info.Iterations);
+                        catch
+                            refused = refused + 1;
+                        end
+                    end
+                end
+            end
+            tc.verifyEqual(refused, 0, 'refusals on a valid hyperbola');
+            tc.verifyLessThanOrEqual(worst, 10, 'Newton steps');
+        end
+
         function tTwoBodyGradientIsSymmetric(tc)
             % [PROPERTY] Gr = d(-mu r/|r|^3)/dr is a Hessian, so symmetric.
             %   Asymmetry at 1e-12 would be invisible in an accuracy test

@@ -464,6 +464,39 @@ classdef tReference < matlab.unittest.TestCase
             end
         end
 
+        function tJ2FixtureConstantsArePinned(tc)
+            % [CONTRACT] The default mu, Re and J2, to the last bit.
+            %   A J2 changed by 1e-6 relative passed the whole gate (numerics
+            %   review of 45478e1, finding L-003): every J2 test compares the
+            %   fixture with itself or with a converged run of itself, and
+            %   the secular-rate tests are 1e-3 truths. So the defaults are
+            %   pinned here against literals, bitwise, in the source and in
+            %   referenceJ2Secular, which must use the same set (decision
+            %   D-272). THE LITERALS AND WHERE THEY COME FROM:
+            %     mu = 3.986004418e14 m^3/s^2, IERS Conventions (2010),
+            %       table 1.1, GM of the Earth;
+            %     J2 = 1.0826359e-3, the same table's dynamical form factor
+            %       (referenceJ2's help attributes it to EGM2008, whose own
+            %       value is 1.0826262e-3 - the citation, not the number, is
+            %       what is off);
+            %     Re = 6378136.3 m, the EGM2008 reference radius - IERS table
+            %       1.1 gives 6378136.6 m. The set is mixed (review S-002);
+            %       this test pins what the fixture IS, so that changing it
+            %       is a decision, and does not choose between the sources.
+            mu = 3.986004418e14;
+            Re = 6378136.3;
+            J2 = 1.0826359e-3;
+            pinned = gjToolbox.referenceJ2(mu, Re, J2).prepare(struct());
+            fixture = gjToolbox.referenceJ2().prepare(struct());
+            R = [6878e3 1234e3 -2345e3; 1e3 2e3 6.9e6; 4e7 -3e7 1e7].';
+            % The acceleration sees mu and the product J2 Re^2, and a
+            % bitwise match at three unrelated states pins both.
+            tc.verifyEqual(fixture.accel(0, R, zeros(3)), ...
+                pinned.accel(0, R, zeros(3)), 'AbsTol', 0);
+            tc.verifyEqual(gjToolbox.referenceJ2Secular(6878e3, 0.001, 1), ...
+                gjToolbox.referenceJ2Secular(6878e3, 0.001, 1, mu, Re, J2));
+        end
+
         function tKeplerRefusesAnUnconvergedAnswer(tc)
             % [CONTRACT] An oracle never returns something it did not solve.
             [r0, v0] = tReference.initialState(0.9);

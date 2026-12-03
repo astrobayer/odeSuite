@@ -8,6 +8,32 @@ This file is the *only* narrative record of version history; the version
 number itself lives exclusively in `toolbox/+gjToolbox/versionInfo.m` (design decision
 D-10), and `buildtool check` fails if any source file hard-codes one.
 
+## [0.9.1] - 2026-12-03
+
+Corrected results found by a numerics review (decisions D-259 to D-262).
+
+### Fixed
+- `gjToolbox.Grid.utcToTai` (and so `Grid.fromUTC`) gave the whole day of a
+  leap-second insertion the new offset: 37 s instead of 36 s on 2016-12-31,
+  a 1 s epoch error. A leap second now counts from the end of its day.
+- A backward arc through a declared restart evaluated the force model on
+  the wrong side of the breakpoint at both of its ends: 0.45 m at a 60 s
+  step, against 6e-8 m forward, and a false undeclared-discontinuity flag.
+  The side is now taken along the step.
+- `Solution.eval` and `Options.OutputTimes` were wrong by up to 0.40 m in
+  the M - 1 intervals after every declared restart, where the nodes were
+  right to 6e-8 m: the interpolation stencil crossed the force jump. It now
+  stays on one side, and the restart node's acceleration in that stencil is
+  the side it opens. Runs without a declared restart are unchanged to the
+  bit.
+
+### Added
+- `Solution.Restarts`: the declared restart nodes and the acceleration on
+  the side each one opens. Carried by `append`.
+- Tests: a velocity-dependent force against its exact solution (`tStep`),
+  TAI - UTC on insertion days (`tGrid`), a backward arc and dense output
+  through a declared restart (`tGjPropagate`).
+
 ## [0.9.0] - 2026-12-02
 
 The public/internal boundary (decisions D-257, D-258).

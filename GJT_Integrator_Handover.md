@@ -13377,6 +13377,84 @@ contraction region (`gjToolbox:startup:noConvergence`); it now uses 0.1 s over 1
 Then `run_gjToolbox` **1001 / 1001** GREEN and `Full` **1028 / 1028** GREEN, both as
 predicted, 51 of 51 classes, warning inventory none.
 
+## 5a.3bp THE NUMERICS REVIEW'S CRITICAL FINDINGS, D-259 TO D-262
+## *(2026-12-03)*
+
+*A numerics review of `45478e1` (0.9.0) reported three silent wrong results inside
+the documented domain and one untested path, each reproduced by a probe against an
+exact solution. The owner: "Start the fixes". The review's other findings (N-004
+onward, R-*, the rest of L-*) are NOT in this round.*
+
+**D-259 A VELOCITY-DEPENDENT FORCE IS TESTED AGAINST ITS EXACT SOLUTION.** No test
+drove a force that reads V, so three faults that cut the stepper to order 2 for such
+a force - the predictor's velocity row (`bPredict` for `bPredictStep`), the
+corrector's Vp contraction, and the startup's velocity sum (`aSummed` for
+`bSummed`) - each left the 1001-point gate green. On the damped oscillator
+x'' = -w^2 x - c x' (w = 2 pi / 5400 s, c = 2e-4 / s) they give 319 m and 1.8e3 m at
+h = 60 s (order 8), against 6.5e-8 m and a measured slope of 10.3 for the real
+kernel. `tStep` gains two [PRECISION] tests: the slope from h = 120 to 60 s at order
+8 must exceed 8, and the error at h = 60 s must stay under 1e-6 m (15x the measured
+value, 3e8x under a fault); and the error at order 12, h = 120 s (measured 2.0e-8
+m, 8.1e3 m under the predictor fault) must stay under 1e-6 m.
+
+**D-260 A LEAP SECOND COUNTS FROM THE END OF ITS INSERTION DAY.** MATLAB's
+`leapseconds()` dates each leap second by the day it is inserted at the end of,
+and `Grid.utcToTai` compared that date with `<=`, so the whole insertion day took
+the new offset: TAI - UTC read 37 s from 2016-12-31 00:00 to 23:59:59, where IERS
+Bulletin C says 36 s, a 1 s epoch error (about 7.6 km along-track in LEO). The
+comparison is now `Date + 1 day <= epoch`. The same error had been invisible to
+`tGrid`, whose epochs never fell on an insertion day; `tGrid` gains a [PRECISION]
+test at noon and 23:59:59 of 2016-12-31 and 1972-06-30 and at the following
+midnight, tolerance zero.
+
+**D-261 THE SIDE BINDING FOLLOWS THE DIRECTION OF THE STEP.** D-218 nudged the
+closing segment to t - 4 ulp and the opening one to t + 4 ulp. On a backward arc
+the closing segment lies at LATER times, so both samples landed on the wrong branch:
+0.45 m at h = -60 s and O(h^2), against 4.9e-8 m forward - D-218's "flat in h" held
+forward only. `withBreakpointSides` now takes the sign of the step, and the closing
+side is t - sign(h) delta, the opening t + sign(h) delta. A forward arc is unchanged
+to the bit. `tGjPropagate` gains a [PRECISION] test: the backward arc through a
+declared restart, against the exact piecewise solution, under 1e-6 m. The native
+engine's handling of declared restarts is not checked here (the review's S-001).
+
+**D-262 DENSE OUTPUT KEEPS ITS STENCIL ON ONE SIDE OF A DECLARED RESTART.** The M
+nodes ending at the query's base node crossed every declared restart, so `eval` and
+`OutputTimes` mixed accelerations from both sides of the jump in the M - 1 intervals
+after it: 0.16 to 0.40 m at interval midpoints (order 8, h = 60 s), where the nodes
+are right to 1e-8 m. The rule that already held the base at the arc's first node +
+M - 1 now holds it at every restart node + M - 1, and the restart node's row in that
+stencil takes the acceleration of the side it opens - read from the restart's own
+stencil, stored as `Solution.Restarts` and carried by `append`. The node itself
+still reports the closing side's acceleration, which is what the closing segment
+integrated. A run without a declared restart is unchanged to the bit, and eval and
+Output still agree to the bit (D-190). `tGjPropagate` gains a [PRECISION] test:
+interval midpoints after a restart, by `eval` and by `OutputTimes`, under 1e-6 m.
+*Not covered:* two restarts closer than M - 1 nodes, which the planner does not
+refuse (the review's R-series); between them the stencil still crosses one of them.
+
+*Count predicted before the run:* default 1001 + 5 = **1006**, **51** classes:
+`tStep` +2, `tGrid` +1, `tGjPropagate` +2. `Full` 1028 + 5 =
+**1033**. Released as 0.9.1 (PATCH: corrected results, no interface removed;
+`Solution.Restarts` is a new read-only property).
+
+*Measured after the fixes (order 8):* eval and Output after the restart 4.1e-08 m
+at h = 60 s and 2.8e-09 m at 30 s, equal to each other to the bit; the backward arc
+6.0e-08 m at h = -60 s and 3.8e-09 m at -30 s, and its false
+undeclared-discontinuity flag gone (0 flagged, was 1).
+
+*Every new test fault-injected in the same round* (a copy of the tree per defect,
+the five tests run on each): the old `Grid.m` fails the leap-second test only; the
+old side binding (`Dynamics.m` + `propagate.m`) and the old dense output
+(`Solution.m` + `propagate.m`) each fail both restart tests; the three stepper
+faults of D-259 - predictor velocity row, Vp contraction dropped, startup velocity
+sum - each fail both velocity tests and nothing else.
+
+*Verdict (local, R2026a Update 4, Windows):* `run_gjToolbox` **1006 / 1006** GREEN,
+0 failed, 0 incomplete, 51 of 51 classes, manifest OK (285 files), static OK,
+warnings none, 91.8 s, as predicted. Python mirror 169 OK (12 skipped), doc_sync
+OK, units audit OK; `buildtool doc` regenerated `info.xml` and 71 pages.`
+`run_gjToolbox("Full", true)` **1033 / 1033** GREEN, as predicted, 86.6 s. CI is owed.
+
 ---
 
 ## 5a.4 Errata found while building L0
@@ -13488,6 +13566,7 @@ predicted, 51 of 51 classes, warning inventory none.
 | **0.7.2** | A third machine: batched interpolation bitwise by construction, frozen answers held to measured roundoff bands, D-244 | - | ☑ **GREEN on CI 2026-11-30, run 46477222212 on `e1f5765` (MATLAB gate 990 / 990 as predicted, 51 of 51 classes, `speed` 27 points not in tier, warnings none, gate wall 163.3 s, job 3.6 min on A8; static gates, theory), merged as `a0513f6` (PR #100, 2026-11-30)** · **the third machine GREEN 2026-11-30: `run_gjToolbox` 990 / 990, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK (282 files), static OK, warnings none, GATE GREEN, 68.3 s (R2026a Update 5, Windows) - the verdict this row existed for; every D-244 band held there** · local tier green 2026-11-30 · `run_gjToolbox` 990 / 990, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK, static OK, warnings none, GATE GREEN, as predicted, 183.5 s (R2026a Update 4, Windows); doc_sync OK · the third machine (Windows, R2026a Update 5) read 0.7.1 at `984 / 990` NOT GREEN, green on `A8` and locally: a different CPU, MKL kernels chosen per CPU · `coreInterpolant` contracts the window in a fixed elementwise order instead of `W * X` (tInterpolant/tManyQueriesAtOnce, 1 ulp) · `tPrecision` boundary test `<=` its budget, ulp-quantised ratios tie (exactly 3 vs 3) · `tRegression` six fixtures held to bands with both edges measured, amends D-220 · `versionInfo` 0.7.1 -> 0.7.2, ReleaseDate 2026-11-30 · predicted 990 default, 51 classes, 1017 Full |
 | **0.8.0** | The interface review: names a user can guess, D-247..D-256 | - | ☑ **GREEN on CI 2026-12-02, run 46776310706 on `3489592` (MATLAB gate 997 / 997 as predicted, 51 classes, gate wall 162.5 s, job 3.6 min on A8; static gates + mirror, theory), merged as `ca59aa9` (PR #105, 2026-12-02)** · local tier green 2026-12-02 · `run_gjToolbox` 997 / 997, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK (283 files), static OK, warnings none, GATE GREEN, as predicted, 84.0 s; `run_gjToolbox("Full", true)` 1024 / 1024, GREEN, as predicted, 74.9 s (R2026a Update 4, Windows); Python mirror 169 OK, doc_sync OK, the MATLAB generator and `make_doc_html.py` agree on 69 pages · the first run read 995 / 997: `tToolboxMetadata` x2, `info.xml` not regenerated after the version step (`gjToolboxBuild.writeInfoXml`), fixed · `Solution` RColumns / VColumns / ColumnMap / ClosedWindows; `Options` case-insensitive names, signature file, `"centered"`, no `Verbose`; `propagateBatch(..., Verbose =)`; `altIrkGauss(..., opts, Stages =)`, `altMcpi(..., opts, Degree =)`; `modelEncke` mu required, `selectStep` Mu warns when omitted; `propagate:tspan`; comments in present tense · D-256 (core kernels to `private/`) OWED · siblings: NonGravForces #167 (test-only) merged as `3b7797f`; orbitintegration #62 (its D-90, 4.0.1) CI quick tier 506 / 506 GREEN against `ca59aa9`, its full tier pending, its PDF job red on a tutorial record owed since its D-89 · `versionInfo` 0.7.2 -> 0.8.0, ReleaseDate 2026-12-02 · predicted 997 default, 51 classes, 1024 Full |
 | **0.9.0** | The kernels are `gjToolbox.internal`; `Plan.preview` and `Plan.context` public, D-257, D-258 | - | ☑ **GREEN on CI 2026-12-02, run 46845606025 on `278133e` (MATLAB gate 1001 / 1001 as predicted, 51 classes, gate wall 162.7 s, job 3.6 min on A8; static gates + mirror, theory), merged as `f866114` (PR #107, 2026-12-02)** · local tier green 2026-12-02 · `run_gjToolbox` 1001 / 1001, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK, static OK, warnings none, GATE GREEN, as predicted, 82.9 s; `Full` 1028 / 1028 GREEN, as predicted, 73.0 s (R2026a Update 4, Windows); mirror 169 OK, doc_sync OK, 70 pages reproduced by `make_doc_html.py` · first run 1000 / 1001, a criterion defect in a new `tPlan` test (a 60 s step on a 1 rad/s mock), fixed · `units_audit.py` and the `doc_sync` self-test follow `+internal` · siblings: orbitintegration #64 (its D-92 `Plan.context`, D-93 `verbose` progress, 4.1.0) merged as `9ad60a5`, its full tier 508 / 508 GREEN against `f866114`; NonGravForces unchanged · discharges D-256 · `versionInfo` 0.8.0 -> 0.9.0 · predicted 1001 default, 51 classes, 1028 Full |
+| **0.9.1** | The numerics review's critical findings: leap-second day, backward side binding, dense output across a restart, the velocity path tested, D-259..D-262 | - | ◐ **local tier green 2026-12-03, CI owed** · `run_gjToolbox` 1006 / 1006, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK (285 files), static OK, warnings none, GATE GREEN, as predicted, 91.8 s (R2026a Update 4, Windows); mirror 169 OK, doc_sync OK · `Full` 1033 / 1033 GREEN, as predicted · every new test fault-injected (6 faulty trees) · `versionInfo` 0.9.0 -> 0.9.1 · predicted 1006 default, 51 classes, 1033 Full |
 | **0.3.0** | The gradient check probes the caller's state, D-237 | - | ☑ **GREEN on CI 2026-11-18, run 44231062245 on `e761a4f` (MATLAB gate, static gates, theory), merged as `67c3488` (PR #89)**; first CI run 969/969 but NOT GREEN on 2 x `fdGradient` from the new size test's gradient-less source, fixed · `gjToolbox.Dynamics(..., ProbeState = [r; v])` · `versionInfo` 0.2.1 -> 0.3.0, ReleaseDate 2026-11-18 · predicted 969 default, 996 `Full`, 49 classes |
 | **#31.4** | The native binding | - | ☑ **GREEN on BOTH CI tiers AND BOTH LOCAL TIERS 2026-09-14 on `371b0ac`, D-145 and D-147**: CI default `787 / 787` (run 34895623820) and `Full` `803 / 803` (run 34895661530); local default `787 / 787` and `Full` `803 / 803`; all four `gate : GREEN` and all four predicted exactly (D-144); 35 of 35 classes, 226 files · decisions D-132 to D-147 (§5a.3i) · `Binding = "native"` steps every span of a run in C, per run and never per span (D-134); the C step reports the predictor-corrector gap and the contraction factor (D-135); the budget is charged with what the kernel spent (D-136); `Plan.Engine` (D-137); Encke, variational, `OutputFcn`, `"auto"` and a finite `Budget` ceiling refused by name · `gjToolbox.coreStepNative`, `tests/nativeJ2Source.m`, `tNative` 9 -> 22 · every new check fault-injected, and the unbuilt branches run for the first time anywhere (D-143) · **the first local verdict since `c339f50`, on `main` `ec3b112` before the round: `773 / 773` and `789 / 789` (D-132)** · the ulp band from 8 to 2 on an association experiment, holding at 1.00 on both machines (D-141, D-147) · **`doc/theory.pdf` built through `buildtool doc` with a real `pdflatex` for the first time, D-105 discharged (D-146)** · **findings, not fixed here: `propagate` locates events only in the last step of each segment (D-142); `.gitignore` trailing comments disable six patterns (D-147); the mirror's Kepler round trip fails under Windows Python (D-144)** · still owed: the `tStep` MEX-ceiling column (D-109, five observations), the D-100 lint rule |
 | **D-142** | Events over the whole arc | - | ☑ **GREEN on BOTH CI tiers AND BOTH LOCAL TIERS 2026-09-15 on `ddca67c`, D-156**: CI default `792 / 792` (run 34939669030) and `Full` `808 / 808` (run 34939727368); local default `792 / 792` and `Full` `808 / 808`; all four `gate : GREEN` and all four predicted exactly (D-155); 35 of 35 classes, 226 files · decisions D-152 to D-156 (§5a.3k), PR #39, **not yet merged** · `propagate` examines every interval of the reported arc - startup, stepped spans, restart stencils - once per node and identically for both engines (D-153); a terminal event ends the run at the node closing its step, the span stepped again and charged (D-154) · `coreEvents` scan form, `tEvents` 7 -> 12 · every new test fails on `main`, and eight planted defects each fire, one of them only after its test was strengthened (D-155) · events cost x1.03 on the MATLAB engine and x1.63 on the native one, one day at 60 s (D-155) |

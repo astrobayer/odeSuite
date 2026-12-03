@@ -561,6 +561,48 @@ classdef tGjPropagate < matlab.unittest.TestCase
             tc.verifyEqual(second.V(end, :), long.V(end, :), 'AbsTol', 0);
         end
 
+        function tBackwardArcBindsTheSideOfItsOwnSegment(tc)
+            % [PRECISION] A declared restart keeps the order going backward.
+            %   ORACLE: the exact piecewise solution of x'' = -w^2 x + F
+            %   H(t - 1800). The side nudge was taken along time, not along
+            %   the step, so on a backward arc both sides of the restart
+            %   were asked on the wrong branch: 0.217 m at the last node,
+            %   0.45 m worst, O(h^2) - against 6.4e-08 m forward (D-261).
+            %   Measured after the fix: 6.0e-08 m at h = -60 s, and no
+            %   undeclared discontinuity flagged. Bound 1e-06 m, 17x
+            %   measured and 2e5x under the defect.
+            [r5400, v5400] = tGjPropagate.stepTruth(5400);
+            sol = gjToolbox.propagate(tGjPropagate.stepSource(), [5400 0], ...
+                r5400, v5400, gjToolbox.Options(Order = 8, Step = -60));
+            truth = tGjPropagate.stepTruth(sol.T.').';
+            err = max(vecnorm(sol.R - truth, 2, 2));
+            tc.verifyLessThan(err, 1e-6, sprintf('backward node error %.3g m', err));
+            tc.verifyEqual(sol.Diagnostics.DiscontinuitiesFlagged, 0);
+        end
+
+        function tDenseOutputStaysOnOneSideOfARestart(tc)
+            % [PRECISION] eval and OutputTimes after a declared restart.
+            %   ORACLE: the same exact piecewise solution, at the midpoints
+            %   of the eleven intervals after the restart at 1800 s. The
+            %   stencil ended at the query's base node and reached back
+            %   across the jump, so the first M - 1 intervals mixed both
+            %   sides: 0.16 to 0.40 m where the nodes are right to 6e-08 m
+            %   (D-262). Measured after the fix: 4.1e-08 m, eval and Output
+            %   equal to the bit (D-190). Bound 1e-06 m.
+            h = 60;
+            tq = 1800 + h / 2 + (0:10) * h;
+            [r0, v0] = tGjPropagate.stepTruth(0);
+            sol = gjToolbox.propagate(tGjPropagate.stepSource(), [0 5400], ...
+                r0, v0, gjToolbox.Options(Order = 8, Step = h, OutputTimes = tq));
+            truth = tGjPropagate.stepTruth(tq).';
+            r = sol.eval(tq);
+            err = max(vecnorm(r - truth, 2, 2));
+            tc.verifyLessThan(err, 1e-6, sprintf('eval error %.3g m', err));
+            tc.verifyEqual(sol.Output.R, r, 'AbsTol', 0, ...
+                'Output and eval no longer agree to the bit');
+            tc.verifyEqual(sol.Restarts.Node, 30);
+        end
+
         function tFiveDayEnergyDrift(tc)
             % [PRECISION] The section 7 gate, through the driver.
             opts = gjToolbox.Options(Order = 12, Step = 60);
@@ -576,6 +618,40 @@ classdef tGjPropagate < matlab.unittest.TestCase
 
     % =====================================================================
     methods (Static)
+
+        function src = stepSource()
+            %STEPSOURCE x'' = -w^2 x + F H(t - 1800), y'' = -w^2 y, z'' =
+            %   -w^2 z, with the step DECLARED as a restart. w = 2 pi / 5400
+            %   s, F = 1e-3 m/s^2. The gradient is the exact one, so no
+            %   fallback warning fires.
+            w = 2 * pi / 5400;
+            src = gjToolbox.FunctionHandleSource( ...
+                @(t, R, V) -w ^ 2 * R + [1e-3 * (t >= 1800); 0; 0], ...
+                StateSize = 3, ...
+                Gradient = @(t, r, v) deal(-w ^ 2 * eye(3), zeros(3)), ...
+                Breakpoints = 1800, BreakpointKinds = "restart");
+        end
+
+        function [r, v] = stepTruth(t)
+            %STEPTRUTH The exact solution of stepSource from r0 = [7e6; 0;
+            %   0] m, v0 = [0; 7e6 w; 0] m/s at t = 0: a circle until 1800
+            %   s, then x oscillates about F / w^2. Columns are times.
+            w = 2 * pi / 5400;
+            x0 = 7e6;
+            F = 1e-3;
+            t = reshape(t, 1, []);
+            x = x0 * cos(w * t);
+            vx = -x0 * w * sin(w * t);
+            xa = x0 * cos(w * 1800);
+            vxa = -x0 * w * sin(w * 1800);
+            xe = F / w ^ 2;
+            after = t >= 1800;
+            ta = t(after) - 1800;
+            x(after) = xe + (xa - xe) * cos(w * ta) + vxa / w * sin(w * ta);
+            vx(after) = -(xa - xe) * w * sin(w * ta) + vxa * cos(w * ta);
+            r = [x; x0 * sin(w * t); 0 * t];
+            v = [vx; x0 * w * cos(w * t); 0 * t];
+        end
 
         function v0 = velocity()
             v0 = [0; sqrt(tGjPropagate.Mu / 6.878e6 * 1.1); 0];

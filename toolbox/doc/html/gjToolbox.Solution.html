@@ -56,9 +56,19 @@
     Output         struct [1 x 1]  The trajectory at Options.OutputTimes.
     ClosedWindows  struct [1 x 1]  The sensitivity windows that closed
                                    during the arc.
+    Restarts       struct [1 x 1]  The declared restarts the table was
+                                   rebuilt at: .Node [P x 1] and .A
+                                   [P x n], m/s^2, the acceleration on the
+                                   side each one OPENS.
 </pre>
 <h2>NOTES ON THE PROPERTIES</h2>
-<pre>    T is on the axis tspan was written on: a run over [3600 7200] reports
+<pre>    Restarts is what keeps dense output on one side of a force jump. A
+    row at a restart node carries the acceleration of the segment it
+    closes, and a stencil that opens there reads .A instead; eval and
+    Output hold the base node at restart + M - 1 exactly as at the arc's
+    first node + M - 1, so no stencil crosses the jump (decision D-262).
+
+    T is on the axis tspan was written on: a run over [3600 7200] reports
     3600 .. 7200, a restart included (decisions D-159, D-160).
 
     Nodes is the record every method reads rows through; none assumes
@@ -212,7 +222,7 @@
 <pre>    Montenbruck, O. and Gill, E. (2000). Satellite Orbits, section 7.1.
 
   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.PLAN, GJTOOLBOX.INTERNAL.COREINTERPOLANT.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.9.0 (2026-12-02)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.9.1 (2026-12-03)</p>
 </div>
 </body>
 </html>

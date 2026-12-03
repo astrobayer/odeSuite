@@ -166,12 +166,16 @@
                   INPUT src gjToolbox.DynamicsSource [1x1]. OUTPUT
                   obj.
     withBreakpointSides  A copy that evaluates on a segment's OWN side
-                  of a declared breakpoint: the closing node at t minus a
-                  few ulp, the opening node at t plus a few ulp. One
-                  sample on the wrong side of a jump costs the whole
-                  order - 69 m against 2.7e-05 m measured (D-218).
+                  of a declared breakpoint: the closing node a few ulp
+                  back along the step, the opening node a few ulp ahead
+                  along it. One sample on the wrong side of a jump costs
+                  the whole order - 69 m against 2.7e-05 m measured
+                  (D-218), and 0.45 m on a backward arc before the
+                  direction was honoured (D-261).
                   INPUTS tOpen, tClose double [1x1], NaN where the node
-                  is not a declared restart. OUTPUT obj.
+                  is not a declared restart; direction double [1x1],
+                  the sign of the step (optional, default 1). OUTPUT
+                  obj.
     charge        Count evaluations made OUTSIDE this adapter - by the
                   native stepping kernel - through the same CountMode rule
                   accel() applies. INPUTS phase (string | gjToolbox.Phase |
@@ -289,7 +293,7 @@
 
   See also GJTOOLBOX.DYNAMICSSOURCE, GJTOOLBOX.BUDGET,
   GJTOOLBOX.MODELVARIATIONAL.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.9.0 (2026-12-02)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.9.1 (2026-12-03)</p>
 </div>
 </body>
 </html>

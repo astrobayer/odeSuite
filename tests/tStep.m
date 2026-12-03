@@ -144,6 +144,35 @@ classdef tStep < matlab.unittest.TestCase
     % =====================================================================
     methods (Test, TestTags = {'precision'})
 
+        function tVelocityDependentForceKeepsTheOrder(tc)
+            % [PRECISION] A force that reads V converges at Order + 2.
+            %   THE VELOCITY ROWS WERE UNTESTED: every other test's force
+            %   reads only R, so three faults that cut the method to order 2
+            %   for a drag-like force - bPredict for bPredictStep in the
+            %   predictor, the corrector's Vp contraction dropped, aSummed
+            %   for bSummed in the startup velocity - each left the gate
+            %   green (decision D-259). ORACLE: the exact solution of the
+            %   damped oscillator x'' = -w^2 x - c x'. Measured at order 8:
+            %   8.35e-05 m at h = 120 s and 6.47e-08 m at h = 60 s, slope
+            %   10.3; the faults give slope 2.0 and 319 m / 1.8e3 m at 60 s.
+            %   Bounds: slope above 8 (Order + 2 less the pre-asymptotic
+            %   margin) and 1e-06 m at 60 s (15x measured, 3e8x below a
+            %   fault).
+            e120 = tStep.dampedError(8, 120);
+            e60 = tStep.dampedError(8, 60);
+            tc.verifyLessThan(e60, 1e-6, sprintf('error at h = 60 s: %.3g m', e60));
+            tc.verifyGreaterThan(log2(e120 / e60), 8, ...
+                sprintf('slope %.2f', log2(e120 / e60)));
+        end
+
+        function tVelocityDependentForceAtHighOrder(tc)
+            % [PRECISION] The same oracle at order 12, h = 120 s.
+            %   Measured 1.98e-08 m; the predictor fault of D-259 gives
+            %   8.1e+03 m. Bound 1e-06 m, 50x measured.
+            e = tStep.dampedError(12, 120);
+            tc.verifyLessThan(e, 1e-6, sprintf('error %.3g m', e));
+        end
+
         function tTimeReversibility(tc)
             % [PRECISION] Reversing does not AMPLIFY the error.
             %   P-14 asks for reversibility "to the roundoff floor". It is
@@ -407,6 +436,27 @@ classdef tStep < matlab.unittest.TestCase
     end
 
     methods (Static)
+
+        function e = dampedError(order, h)
+            %DAMPEDERROR Max |x - x_exact|, m, for x'' = -w^2 x - c x' over 3 h.
+            %   w = 2 pi / 5400 s (a LEO period), c = 2e-4 / s, x0 = 7e6 m,
+            %   at rest: the exact solution is x0 e^(-c t / 2) (cos(wd t) +
+            %   c / (2 wd) sin(wd t)), wd = sqrt(w^2 - c^2 / 4). The gradient
+            %   is the exact one, so no fallback warning fires (D-259).
+            w = 2 * pi / 5400;
+            c = 2e-4;
+            x0 = 7e6;
+            src = gjToolbox.FunctionHandleSource(@(t, R, V) -w ^ 2 * R - c * V, ...
+                StateSize = 3, ...
+                Gradient = @(t, r, v) deal(-w ^ 2 * eye(3), -c * eye(3)));
+            sol = gjToolbox.propagate(src, [0 10800], [x0; 0; 0], [0; 0; 0], ...
+                gjToolbox.Options(Order = order, Step = h));
+            wd = sqrt(w ^ 2 - c ^ 2 / 4);
+            g = c / 2;
+            t = sol.T(:);
+            x = x0 * exp(-g * t) .* (cos(wd * t) + g / wd * sin(wd * t));
+            e = max(abs(sol.R(:, 1) - x));
+        end
 
         function src = zeroModel(n)
             %ZEROMODEL A force model that costs nothing, to isolate the loop.

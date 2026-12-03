@@ -19,7 +19,7 @@ b7786a4c1759  39947-1044046920     356  .github/workflows/ci.yml
 f75bf482e63c  24579-0299883750      71  .github/workflows/release.yml
 624e21c7dfe3  48978-1866459514     481  CHANGELOG.md
 f2d06e65da38  53958-0835372085      90  CLAUDE.md
-a02c68a52b79  41503-2033925839   14507  GJT_Integrator_Handover.md
+614ab0d343ce  17052-1089102270   14512  GJT_Integrator_Handover.md
 9ebe0abed26d  34968-1107700037     203  README.md
 ac83ff8b2635  28385-1561463734     353  buildfile.m
 ca17e5c4424a  10575-0797095978     123  csrc/gj_arc.c

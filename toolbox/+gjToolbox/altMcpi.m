@@ -125,12 +125,19 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %   ACCURACY
 %     SET BY THE DEGREE AND THE SEGMENT, not by a step size. The expansion is
 %     exact for polynomial motion of degree N, so accuracy improves with N
-%     until the iteration meets roundoff. Measured on a circular LEO orbit
-%     against the exact solution, one segment:
-%       1/8 period, N = 24    9 iterations   225 evaluations   1.3e-09 m
-%       1/4 period, N = 32   12 iterations   396 evaluations   1.9e-09 m
-%       1/2 period, N = 64   16 iterations  1040 evaluations   4.1e-09 m
-%       one period, N = 96   23 iterations  2231 evaluations   4.8e-09 m
+%     until the iteration meets roundoff. Measured on a circular LEO orbit,
+%     one segment, against the exact solution from the exact double
+%     initial state (Kepler's equation in 60-digit arithmetic), with the
+%     stopping test of decision D-274 (decision D-275):
+%       1/8 period, N = 24    9 iterations   227 evaluations   7.3e-10 m
+%       1/4 period, N = 32   12 iterations   398 evaluations   3.7e-09 m
+%       1/2 period, N = 64   16 iterations  1042 evaluations   7.3e-09 m
+%       one period, N = 96   26 iterations  2524 evaluations   2.7e-08 m
+%     THE LAST ROW IS THE ROUNDING FLOOR, not truncation: over one period
+%     the error is 2.7e-08 to 7.0e-08 m for every N from 24 to 128, with
+%     no order in N, against a rounding scale eps*(|R| + w|V| + w^2|A|)
+%     of 2.1e-08 m. The longer the segment, the higher that floor, which
+%     is the accuracy argument for shorter segments at a lower degree.
 %
 %   ALGORITHM
 %     ONE SEGMENT PER GRID STEP, so opts.Step IS the segment length and the

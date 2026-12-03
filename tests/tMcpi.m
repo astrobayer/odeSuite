@@ -346,6 +346,45 @@ classdef tMcpi < matlab.unittest.TestCase
     end
 
     % =====================================================================
+    methods (Test, TestTags = {'precision'})
+
+        function tTheAccuracyTableHolds(tc)
+            % [PRECISION] THE altMcpi ACCURACY TABLE, row by row (decision
+            % D-275). ORACLE: the exact solution from the exact double
+            % initial state at each segment end, by Kepler's equation in
+            % 60-digit decimal arithmetic and confirmed by an order-40
+            % Taylor integration (tMcpi.segmentTruth). MEASURED: 7.3e-10,
+            % 3.7e-09, 7.3e-09, 2.7e-08 m in 9, 12, 16, 26 iterations - the
+            % numbers the help states. The table it replaces claimed
+            % 1.3e-09, 1.9e-09, 4.1e-09, 4.8e-09 m and 23 iterations over
+            % the period; put back, it fails here on that last row, in both
+            % error and iterations. Bands: twice the stated error, because
+            % the last row is a draw from the rounding floor (2.7e-08 to
+            % 7.0e-08 m over N = 24..128 on that segment), and the stated
+            % iteration count plus the two stall passes.
+            truth = tMcpi.segmentTruth();
+            tc.assertEqual(truth(:, 1), tMcpi.period() * [1/8; 1/4; 1/2; 1], ...
+                'the oracle''s times are the fixture''s period fractions');
+            stated = [24, 9, 7.3e-10; 32, 12, 3.7e-9; 64, 16, 7.3e-9; ...
+                96, 26, 2.7e-8];
+            for k = 1:4
+                T = truth(k, 1);
+                sol = tMcpi.arc([0 T], T, stated(k, 1));
+                r = sol.R(end, :);
+                err = norm([(r(1) - truth(k, 2)) - truth(k, 3), ...
+                    (r(2) - truth(k, 4)) - truth(k, 5), r(3)]);
+                tc.verifyLessThan(err, 2 * stated(k, 3), sprintf( ...
+                    'segment %.6g s at N = %d: error %.3e m, stated %.1e', ...
+                    T, stated(k, 1), err, stated(k, 3)));
+                tc.verifyLessThanOrEqual( ...
+                    sol.Diagnostics.Picard.WorstIterations, ...
+                    stated(k, 2) + 2, sprintf( ...
+                    'segment %.6g s at N = %d: iterations', T, stated(k, 1)));
+            end
+        end
+    end
+
+    % =====================================================================
     methods (Test, TestTags = {'speed'})
 
         function tTheSerialCostIsWhatTheHelpSays(tc)
@@ -396,6 +435,26 @@ classdef tMcpi < matlab.unittest.TestCase
         function p = period()
             %PERIOD The circular orbital period, s, from the fixture.
             p = fixtures.circular().Period;
+        end
+
+        function truth = segmentTruth()
+            %SEGMENTTRUTH Exact two-body positions at 1/8, 1/4, 1/2 and one
+            %   period of the fixture orbit, as [t, x_hi, x_lo, y_hi, y_lo]
+            %   rows in s and m (z = 0). From the EXACT double initial state
+            %   of fixtures.circular, solved by Kepler's equation in 60-digit
+            %   decimal arithmetic and confirmed to the last printed digit by
+            %   an order-40 Taylor integration in the same arithmetic; t is
+            %   tMcpi.period() times 1/8 .. 1 (decision D-275).
+            truth = [ ...
+                709.60105209112498, 4863480.441001074, ...
+                -3.565546238564137e-10, 4863480.441001074, ...
+                -4.4649036300392705e-10
+                1419.20210418225, 2.7976792911210416e-10, 0, ...
+                6878000.000000001, -3.795698217483107e-10
+                2838.4042083644999, -6878000.000000001, ...
+                -1.7218293111885638e-10, 3.5278152685951327e-09, 0
+                5676.8084167289999, 6878000.0, 0, ...
+                -6.294362138288013e-09, 0];
         end
 
         function sol = arc(span, segment, N)

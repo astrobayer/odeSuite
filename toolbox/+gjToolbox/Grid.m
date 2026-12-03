@@ -612,11 +612,19 @@ classdef Grid
             end
             ratio = width / h;
             N = round(ratio);
-            % RELATIVE, at 1e-9, and the tolerance is on the RATIO because
-            % that is the dimensionless quantity being tested. A residual in
-            % seconds would make the criterion depend on the units the
-            % caller happened to work in.
-            if N < 1 || abs(ratio - N) > 1e-9 * max(1, abs(ratio))
+            % THE ROUNDOFF OF THE SPAN, IN STEPS, AND NOTHING MORE (decision
+            % D-284). The tolerance is on the RATIO, the dimensionless
+            % quantity being tested. It bounds the error a whole-step span
+            % can carry, in steps: the two ends rounded to doubles,
+            % eps/2*|tspan(i)| each, so eps*max|tspan|/|h| together; the
+            % subtraction, eps/2*|width|/|h| <= eps*max|tspan|/|h|; h
+            % rounded and the quotient rounded, eps/2*|ratio| each, so
+            % eps*|width|/|h| <= 2*eps*max|tspan|/|h| together. That sums
+            % to 4*eps*max|tspan|/|h|. The former 1e-9*max(1, |ratio|)
+            % grew with N: at 30 days of 5 s steps it let a 2 ms misfit
+            % through and truncated the span to the whole steps.
+            tol = 4 * eps * max(abs(tspan)) / abs(h);
+            if N < 1 || abs(ratio - N) > tol
                 nLo = max(floor(ratio), 1);
                 nHi = max(ceil(ratio), nLo + 1);
                 error('gjToolbox:grid:incommensurate', ...

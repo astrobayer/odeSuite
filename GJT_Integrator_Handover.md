@@ -13655,6 +13655,24 @@ whose expectations the decisions changed (D-271, D-275, D-288, D-289, D-292) and
 review's 35-digit LEO truth (4e-14 m/s drift) are scratch material, not in the
 repository.
 
+## 5a.3br THE OWNER'S RULINGS ON 5a.3bq, AND ITS LOOSE ENDS, D-296 TO D-302
+## *(2026-12-03)*
+
+*The owner, on the four decisions 0.10.0 left: "1 keep, 2 approved, 3 change the
+default, 4 as proposed. Fix the loose ends".*
+
+| Decision | Ruling or loose end |
+|---|---|
+| D-296 | `invariants`' `Scale` option (D-292) is KEPT. |
+| D-297 | The J2 fixture's constants become ONE cited set, and the citation says which (S-002). |
+| D-298 | Encke's default rectification Tolerance CHANGES, to a value chosen by measurement. |
+| D-299 | A declared restart inside the startup's reach is REFUSED at plan time, as a window edge there is. |
+| D-300 | `altMcpi` dense output on period-long segments (about 20x its nodes). |
+| D-301 | `coreStepNative` refuses a LastNode past the grid, as `coreStep` does (D-285). |
+| D-302 | The native engine's side of a declared restart on a backward arc (S-001). |
+
+*Each is recorded as measured below when the round is.*
+
 ---
 
 ## 5a.4 Errata found while building L0

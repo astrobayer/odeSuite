@@ -30,16 +30,16 @@ classdef tAlternatives < matlab.unittest.TestCase
 %   stated accuracy - the only comparison that survives a change of machine:
 %
 %     series            1e-3 m     1e-5 m
-%     GJ-8                2089       3313
-%     rkn1210             2468       3480
-%     mcpi                8389       8772
-%     irk-gauss          16606      20824
+%     GJ-8                2087       3230
+%     rkn1210             2464       3460
+%     mcpi                8361       8795
+%     irk-gauss          16597      20091
 %
 %   AND THAT TABLE CORRECTS A NUMBER THIS TOOLBOX WAS ABOUT TO BELIEVE.
 %   gjToolbox.altMcpi's help headlines 8.59x the summed kernel's cost, which
 %   is a FIXED-SETTING ratio: one MCPI configuration against one GJ-8
-%   configuration, at accuracies that differ by 3.3x. At EQUAL ACCURACY it is
-%   2.6x. Both are true and they answer different questions; the help now
+%   configuration, at accuracies that differ by 2.6x. At EQUAL ACCURACY it is
+%   2.7x. Both are true and they answer different questions; the help now
 %   says which is which (decision D-208).
 %
 %   SYNTAX
@@ -201,8 +201,8 @@ classdef tAlternatives < matlab.unittest.TestCase
             % same gjToolbox.Budget, no extrapolation across the roundoff
             % bend.
             %
-            % Measured: GJ-8 2089 and 3313 at 1e-3 and 1e-5 m; rkn1210 2468
-            % and 3480; mcpi 8389 and 8772; irk-gauss 16606 and 20824. The
+            % Measured: GJ-8 2087 and 3230 at 1e-3 and 1e-5 m; rkn1210 2464
+            % and 3460; mcpi 8361 and 8795; irk-gauss 16597 and 20091. The
             % bands assert the ORDER of the four and a factor-of-two margin
             % on the ratios, because a ratio is a machine's and the ordering
             % is the claim.

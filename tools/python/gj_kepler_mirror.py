@@ -79,7 +79,12 @@ def propagate(r0, v0, dt, mu=MU_EARTH, tol=1e-14, max_iter=60):
     dt_red = dt
     if closed:
         period = 2 * math.pi / (sqmu * alpha ** 1.5)
-        revs = math.floor(dt / period)
+        # TO THE NEAREST WHOLE PERIOD, half away from zero as MATLAB's
+        # ROUND does. FLOOR sent a small negative dt almost a full
+        # revolution round, and g then cancelled two terms of size P
+        # (decision D-266).
+        x = dt / period
+        revs = math.copysign(math.floor(abs(x) + 0.5), x)
         dt_red = dt - revs * period
 
     if closed:
@@ -125,7 +130,9 @@ def propagate(r0, v0, dt, mu=MU_EARTH, tol=1e-14, max_iter=60):
     z = alpha * chi * chi
     c, s = stumpff(z)
     ff = 1 - chi * chi * c / r0n
-    gg = dt_red - chi ** 3 * s / sqmu
+    # g without the subtraction: Kepler's equation substituted for
+    # sqrt(mu) dt_red removes the chi^3 S term exactly (decision D-266).
+    gg = (sigma0 * chi * chi * c + r0n * chi * (1 - z * s)) / sqmu
     r = [ff * a + gg * b for a, b in zip(r0, v0)]
     rn = math.sqrt(sum(x * x for x in r))
     fd = sqmu * chi * (z * s - 1) / (r0n * rn)

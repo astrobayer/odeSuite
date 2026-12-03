@@ -43,7 +43,9 @@ function [r, v, info] = referenceKepler(r0, v0, dt, mu, opt)
 %             .Chi        double [1 x K]  the converged universal anomaly
 %             .Alpha      double [1 x 1]  1/a, negative for a hyperbola
 %             .Revolutions double [1 x K] whole revolutions removed by the
-%                                         argument reduction
+%                                         argument reduction, the nearest
+%                                         whole number, so negative for a
+%                                         negative dt
 %
 %   ERRORS
 %     gjToolbox:reference:size          R0 or V0 is not 3-by-1.
@@ -61,7 +63,8 @@ function [r, v, info] = referenceKepler(r0, v0, dt, mu, opt)
 %     Solve sqrt(mu) dt = chi^2 C(z) sigma0 + (1 - alpha r0n) chi^3 S(z)
 %     + r0n chi for chi, with z = alpha chi^2, alpha = 2/r0n - v0^2/mu and
 %     sigma0 = r0.v0/sqrt(mu), then form the Lagrange coefficients
-%       f  = 1 - chi^2 C/r0n,              g  = dt - chi^3 S/sqrt(mu)
+%       f  = 1 - chi^2 C/r0n,
+%       g  = (sigma0 chi^2 C + r0n chi (1 - z S))/sqrt(mu)
 %       fd = sqrt(mu) chi (z S - 1)/(r0n |r|),  gd = 1 - chi^2 C/|r|
 %
 %     TWO THINGS MAKE IT ACCURATE RATHER THAN MERELY CORRECT.
@@ -74,12 +77,16 @@ function [r, v, info] = referenceKepler(r0, v0, dt, mu, opt)
 %     everything they feed.
 %
 %     ARGUMENT REDUCTION on a closed orbit. Without it a 5-day arc drives
-%     chi past 1e5 and Newton starts a whole revolution from the answer; a
-%     whole number of periods is removed first, so chi never leaves one
-%     revolution and the iteration converges in at most seven steps for
-%     e = 0.9. The reduction is exact in the sense that matters: the
-%     period is a function of alpha alone, and alpha is a constant of the
-%     motion computed once.
+%     chi past 1e5 and Newton starts a whole revolution from the answer; the
+%     NEAREST whole number of periods is removed first, so chi never passes
+%     half a revolution either way and the iteration converges in at most
+%     seven steps for e = 0.9. The nearest and not the one below: FLOOR
+%     sent a small negative dt nearly a whole period round, where the
+%     textbook g = dt - chi^3 S/sqrt(mu) cancels two terms of size P and
+%     energy drifted 1.4e-12 at e = 0.9 (decision D-266).
+%     The reduction is exact in the sense that matters: the period is a
+%     function of alpha alone, and alpha is a constant of the motion
+%     computed once.
 %
 %   EXAMPLE
 %     mu = 3.986004418e14;
@@ -162,7 +169,13 @@ for q = 1:K
         continue
     end
     if closed
-        revolutions(q) = floor(tq / period);
+        % TO THE NEAREST WHOLE PERIOD, NOT THE ONE BELOW. FLOOR sent a
+        % small negative dt almost a full revolution round, so tRed sat
+        % near P and the Lagrange g below was a difference of two numbers
+        % of size P: energy drifted 1.4e-12 at e = 0.9 and 4.4e-12
+        % relative at e = 0.999 (decision D-266). ROUND keeps |tRed| <=
+        % P/2, so chi never passes half a revolution either way.
+        revolutions(q) = round(tq / period);
         tRed = tq - revolutions(q) * period;
     else
         tRed = tq;
@@ -218,7 +231,12 @@ for q = 1:K
     z = alpha * chi * chi;
     [c, s] = iStumpff(z);
     fLag = 1 - chi * chi * c / r0n;
-    gLag = tRed - chi ^ 3 * s / sqmu;
+    % g WITHOUT THE SUBTRACTION. The textbook g = tRed - chi^3 S/sqrt(mu)
+    % cancels two terms of size tRed whenever g is small against tRed, which
+    % a highly eccentric arc reaches near apoapsis. Substituting Kepler's
+    % equation for sqrt(mu) tRed removes the chi^3 S term exactly and
+    % leaves two terms that do not cancel (decision D-266).
+    gLag = (sigma0 * chi * chi * c + r0n * chi * (1 - z * s)) / sqmu;
     rq = fLag * r0 + gLag * v0;
     rqn = norm(rq);
     fDot = sqmu * chi * (z * s - 1) / (r0n * rqn);

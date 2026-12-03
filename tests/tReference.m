@@ -120,6 +120,58 @@ classdef tReference < matlab.unittest.TestCase
             end
         end
 
+        function tKeplerConservesEnergyJustShortOfAWholePeriod(tc)
+            % [PRECISION] Energy, at negative dt and at dt just below k*P.
+            %   ORACLE: the specific energy, an exact constant the solver
+            %   never uses. The reduction used to be FLOOR(dt/P), which takes
+            %   dt = -185000 s at e = 0.9 (dt/P = -1.0037) to -2 periods and
+            %   tRed = 0.9963 P, and g = tRed - chi^3 S /
+            %   sqrt(mu) then cancelled two terms of size P: 1.41e-12
+            %   relative drift over this sweep. Nearest-period reduction and
+            %   the cancellation-free g give 8.3e-15 (decision D-266).
+            %   2e-14 IS THE EVALUATION'S OWN FLOOR, not a margin on the
+            %   solver: v^2/2 - mu/r at the periapsis of e = 0.9 is a
+            %   difference of terms 2(1+e)/(1-e) = 38 times the energy, so
+            %   a few ulp of each is 1e-14 of the result.
+            mu = tReference.Mu;
+            e = 0.9;
+            r0 = [7e6; 0; 0];
+            v0 = [0; sqrt(mu * (1 + e) / 7e6); 0];
+            [r, v] = gjToolbox.referenceKepler(r0, v0, ...
+                linspace(-1e6, 1e6, 2001), mu);
+            inv = gjToolbox.referenceInvariants(r, v, mu);
+            tc.verifyLessThanOrEqual(max(abs(inv.EnergyDrift)), 2e-14);
+        end
+
+        function tKeplerMatchesTruthBackwardsAtHighEccentricity(tc)
+            % [PRECISION] e = 0.999, negative dt, against 110-digit truth.
+            %   ORACLE: states computed in 110-digit decimal arithmetic by
+            %   two independent formulations (universal variables without
+            %   reduction, and the eccentric-anomaly Kepler equation), which
+            %   agree to 1e-85, from these exact double inputs (numerics
+            %   review of 45478e1, probe testKeplerNegativeTimeHighEcc.).
+            %   Measured 4.4e-12 relative before decision D-266 and 6.0e-15
+            %   after. 5e-14 sits a decade above the fixed value and two
+            %   below the defect, so it separates them with room each way.
+            rows = [ ...
+                -294000, -512687660.67546552, -118338913.37008078, ...
+                1200.3741605298358, 131.40073477320428; ...
+                -290000, -507874873.26064956, -117810699.9766033, ...
+                1206.0366356626271, 132.71099895020492];
+            r0 = [7e6; 0; 0];
+            v0 = [0; 10669.062638958896; 0];
+            for k = 1:size(rows, 1)
+                [r, v] = gjToolbox.referenceKepler(r0, v0, rows(k, 1), ...
+                    tReference.Mu);
+                rt = [rows(k, 2:3).'; 0];
+                vt = [rows(k, 4:5).'; 0];
+                tc.verifyLessThanOrEqual(norm(r - rt) / norm(rt), 5e-14, ...
+                    sprintf('position at dt = %g', rows(k, 1)));
+                tc.verifyLessThanOrEqual(norm(v - vt) / norm(vt), 5e-14, ...
+                    sprintf('velocity at dt = %g', rows(k, 1)));
+            end
+        end
+
         function tOscillatorTruthIsExact(tc)
             % [PRECISION] The closed form satisfies its own equation.
             omega = [1; 2.5; 0.3];
@@ -304,7 +356,9 @@ classdef tReference < matlab.unittest.TestCase
             % removed exactly the whole revolutions that are there.
             a = 6.878e6 / (1 - 0.9);
             period = 2 * pi * sqrt(a ^ 3 / tReference.Mu);
-            tc.verifyEqual(long.Revolutions, floor(30 * 86400 / period));
+            % ROUND, the nearest whole period, is what the reduction
+            % removes (decision D-266); here 14.44 periods, so 14.
+            tc.verifyEqual(long.Revolutions, round(30 * 86400 / period));
             tc.verifyGreaterThan(long.Revolutions, 1, ...
                 'the reduction never fired, so this proves nothing');
         end

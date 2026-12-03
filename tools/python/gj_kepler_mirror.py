@@ -94,6 +94,21 @@ def propagate(r0, v0, dt, mu=MU_EARTH, tol=1e-14, max_iter=60):
     else:
         chi = _hyperbolic_guess(r0n, sigma0, alpha, dt_red, sqmu)
 
+    # A BRACKET for the whole iteration (decision D-267). The residual is
+    # strictly increasing (derivative |r|), so a Newton step that leaves
+    # the interval known to hold the root is replaced by bisection. One
+    # revolution, chi = +-2 pi/sqrt(alpha), brackets a closed orbit's root
+    # once |dt_red| <= P/2; an open orbit's root has the sign of dt_red.
+    if closed:
+        lo = -2 * math.pi / math.sqrt(alpha)
+        hi = -lo
+    elif dt_red > 0:
+        lo, hi = 0.0, math.inf
+    else:
+        lo, hi = -math.inf, 0.0
+    if not lo < chi < hi:
+        chi = sqmu * dt_red / r0n
+
     iters = 0
     prev = math.inf
     converged = False
@@ -104,8 +119,16 @@ def propagate(r0, v0, dt, mu=MU_EARTH, tol=1e-14, max_iter=60):
              + r0n * chi - sqmu * dt_red)
         fp = (chi * chi * c + sigma0 * chi * (1 - z * s)
               + r0n * (1 - z * c))
-        step = f / fp
-        chi -= step
+        if f < 0:
+            lo = chi
+        elif f > 0:
+            hi = chi
+        nxt = chi - f / fp
+        if not lo <= nxt <= hi:
+            # Ends included: a converged sub-ulp step lands on one.
+            nxt = 0.5 * (lo + hi)
+        step = chi - nxt
+        chi = nxt
         rel = abs(step) / max(1.0, abs(chi))
         if rel <= tol:
             converged = True

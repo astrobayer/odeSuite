@@ -78,15 +78,23 @@ function [r, v, info] = referenceKepler(r0, v0, dt, mu, opt)
 %
 %     ARGUMENT REDUCTION on a closed orbit. Without it a 5-day arc drives
 %     chi past 1e5 and Newton starts a whole revolution from the answer; the
-%     NEAREST whole number of periods is removed first, so chi never passes
-%     half a revolution either way and the iteration converges in at most
-%     seven steps for e = 0.9. The nearest and not the one below: FLOOR
+%     NEAREST whole number of periods is removed first, so the reduced time
+%     never passes half a period either way. The nearest, not the one below: FLOOR
 %     sent a small negative dt nearly a whole period round, where the
 %     textbook g = dt - chi^3 S/sqrt(mu) cancels two terms of size P and
 %     energy drifted 1.4e-12 at e = 0.9 (decision D-266).
 %     The reduction is exact in the sense that matters: the period is a
 %     function of alpha alone, and alpha is a constant of the motion
 %     computed once.
+%
+%     NEWTON INSIDE A BRACKET. The residual is strictly increasing in chi
+%     (its derivative is |r|), so the root is unique and every evaluation
+%     narrows an interval known to hold it; a Newton step that leaves the
+%     interval is replaced by bisection. Unguarded Newton cycled at high
+%     eccentricity and refused 27 of 301 times at e = 0.99 (decision
+%     D-267). Measured over 1204 times within 3e6 s, from periapsis and
+%     from a point 1234.5 s past it: at most 4 steps at e = 0.1, 9 at
+%     e = 0.9, 10 at e = 0.99, 13 at e = 0.999 and 14 at e = 0.9999.
 %
 %   EXAMPLE
 %     mu = 3.986004418e14;
@@ -181,8 +189,30 @@ for q = 1:K
         tRed = tq;
     end
 
+    % A BRACKET, KEPT FOR THE WHOLE ITERATION. F(chi) below is strictly
+    % increasing - its derivative is |r| > 0 - so its root is unique, and
+    % a Newton step that leaves the interval known to hold it is replaced
+    % by bisection. Unguarded, Newton cycled at high eccentricity and the
+    % oracle refused 27 of 301 elliptic times at e = 0.99 (decision
+    % D-267). On a closed orbit chi = +-2 pi/sqrt(alpha) is exactly one
+    % revolution, where F = sqrt(mu) (+-P - tRed), and |tRed| <= P/2 puts
+    % the root strictly between the two. On an open one F(0) =
+    % -sqrt(mu) tRed, so the root has the sign of tRed.
+    if closed
+        lo = -2 * pi / sqrt(alpha);
+        hi = -lo;
+    elseif tRed > 0
+        lo = 0;
+        hi = Inf;
+    else
+        lo = -Inf;
+        hi = 0;
+    end
     chi = iInitialGuess(r0n, sigma0, alpha, tRed, sqmu, closed, ...
         parabolic);
+    if ~(chi > lo && chi < hi)
+        chi = sqmu * tRed / r0n;
+    end
     converged = false;
     prev = Inf;
     rel = Inf;
@@ -193,8 +223,24 @@ for q = 1:K
             r0n * chi - sqmu * tRed;
         fp = chi * chi * c + sigma0 * chi * (1 - z * s) + ...
             r0n * (1 - z * c);
-        step = f / fp;
-        chi = chi - step;
+        if f < 0
+            lo = chi;
+        elseif f > 0
+            hi = chi;
+        end
+        next = chi - f / fp;
+        if ~(next >= lo && next <= hi)
+            % Newton left the bracket. Both ends are finite here: a step
+            % from f < 0 moves up and can only pass a finite hi, one from
+            % f > 0 has just made hi finite and moves down past lo. The
+            % ends are INCLUDED: at convergence a step below one ulp leaves
+            % chi where it is, which is the bracket end the noisy sign of f
+            % just put there, and treating that as an exit bisected a
+            % converged chi back across the bracket for twenty steps.
+            next = 0.5 * (lo + hi);
+        end
+        step = chi - next;
+        chi = next;
         iterations(q) = it;
         rel = abs(step) / max(1, abs(chi));
         if rel <= opt.Tol

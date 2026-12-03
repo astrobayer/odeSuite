@@ -224,6 +224,37 @@ classdef tReference < matlab.unittest.TestCase
             end
         end
 
+        function tKeplerConvergesAtEveryTimeOfAnEccentricOrbit(tc)
+            % [PROPERTY] No refusal anywhere on a valid elliptic orbit.
+            %   ORACLE: existence and uniqueness - the universal Kepler
+            %   residual is strictly increasing in chi (its derivative is
+            %   |r| > 0), so a root exists for every dt and an oracle that
+            %   refuses one is wrong, not cautious. Unguarded Newton cycled
+            %   and refused 27 of these 301 times at e = 0.99 and 6 at
+            %   e = 0.999; with the bracket it refuses none (decision D-267).
+            %   THE ITERATION BOUND IS THE MEASURED WORST, 12 here, with one
+            %   step of room: what it guards is a bisection that never hands
+            %   back to Newton, which would read as thirty or more.
+            mu = tReference.Mu;
+            for e = [0.99 0.999]
+                v0 = [0; sqrt(mu * (1 + e) / 7e6); 0];
+                refused = 0;
+                worst = 0;
+                for dt = linspace(-3e5, 3e5, 301)
+                    try
+                        [~, ~, info] = gjToolbox.referenceKepler( ...
+                            [7e6; 0; 0], v0, dt, mu);
+                        worst = max(worst, info.Iterations);
+                    catch
+                        refused = refused + 1;
+                    end
+                end
+                tc.verifyEqual(refused, 0, sprintf('e = %g: refusals', e));
+                tc.verifyLessThanOrEqual(worst, 13, ...
+                    sprintf('e = %g: Newton steps', e));
+            end
+        end
+
         function tTwoBodyGradientIsSymmetric(tc)
             % [PROPERTY] Gr = d(-mu r/|r|^3)/dr is a Hessian, so symmetric.
             %   Asymmetry at 1e-12 would be invisible in an accuracy test

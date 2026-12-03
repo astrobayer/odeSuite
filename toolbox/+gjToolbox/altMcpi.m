@@ -139,6 +139,24 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %     of 2.1e-08 m. The longer the segment, the higher that floor, which
 %     is the accuracy argument for shorter segments at a lower degree.
 %
+%     THE TRUNCATION IS REPORTED, in metres (decision D-276).
+%     Diagnostics.LteMax is the largest, over segments and position
+%     components, of |c_(N-1)| + |c_N|: the last two Chebyshev
+%     coefficients of the CONVERGED position expansion, which is what the
+%     degree failed to resolve. Diagnostics.LteMean is the mean over
+%     segments of the same per-segment number. It is an estimate of the
+%     expansion's own error over its segment, not a bound on the arc's
+%     accumulated error, and it reads two ways. Where truncation dominates
+%     it is the larger, measured 5.9 to 840 times the error at the segment
+%     end: one period at N = 12, 16 and 20 reports 40, 7.9e-03 and 5.4e-07
+%     m for true errors of 1.67, 1.7e-04 and 9.2e-08 m, where before
+%     nothing was reported and N = 12 converged silently to 1.67 m. Where
+%     the degree is ample it falls to the coefficients' rounding, 2e-09 to
+%     1.1e-08 m, and the error is the rounding floor above instead - one
+%     period at N = 96 reports 7.7e-09 m for a 2.7e-08 m error. So a
+%     LteMax well above the floor says "raise N or shorten the segment",
+%     and one at the floor says the degree is not what limits the answer.
+%
 %   ALGORITHM
 %     ONE SEGMENT PER GRID STEP, so opts.Step IS the segment length and the
 %     solution is reported at grid nodes like every other integrator's -
@@ -391,6 +409,7 @@ Ah(:, 1) = a;
 worstIters = 0;
 totalIters = 0;
 taken = 0;
+lteAll = zeros(1, steps);
 outputFcn = opts.OutputFcn;
 hasOutput = ~isempty(outputFcn);
 
@@ -457,6 +476,12 @@ for k = 1:steps
     end
     worstIters = max(worstIters, it);
     totalIters = totalIters + it;
+    % THE TRUNCATION ESTIMATE IS THE TAIL OF THE CONVERGED EXPANSION
+    % (decision D-276): the last two Chebyshev coefficients of the position,
+    % largest component, in metres. A low degree otherwise converged
+    % silently to a poor answer.
+    cR = Ca * R.';
+    lteAll(k) = max(abs(cR(end, :)) + abs(cR(end - 1, :)));
 
     if wantDense
         Rc(:, :, k) = R;
@@ -485,8 +510,8 @@ history = struct('T', tOut(keep).', 'R', Rh(:, keep), 'V', Vh(:, keep), ...
 diagnostics = struct( ...
     'ForceEvals', struct('total', dyn.Budget.total - startEvals, ...
         'byPhase', dyn.Budget.byPhase), ...
-    'LteMax', NaN, ...
-    'LteMean', NaN, ...
+    'LteMax', max([lteAll(1:taken), NaN]), ...
+    'LteMean', mean([lteAll(1:taken), NaN], 'omitnan'), ...
     'Contraction', NaN, ...
     'StartupIterations', 0, ...
     'StartupNodes', 1, ...

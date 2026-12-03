@@ -382,6 +382,37 @@ classdef tMcpi < matlab.unittest.TestCase
                     'segment %.6g s at N = %d: iterations', T, stated(k, 1)));
             end
         end
+
+        function tALowDegreeReportsItsTruncation(tc)
+            % [PRECISION] Diagnostics.LteMax IS THE TAIL OF THE CONVERGED
+            % EXPANSION, in metres (decision D-276). ORACLE: the exact
+            % solution at one period (tMcpi.segmentTruth). Before, one
+            % period at N = 12 converged to a 1.67 m error with LteMax =
+            % NaN and no diagnostic. MEASURED: LteMax 40 m for that 1.67 m
+            % (24x), and 7.7e-09 m at N = 96, where the 2.7e-08 m error is
+            % the rounding floor and not truncation. Bands: at least the
+            % true error where truncation dominates - the estimate is the
+            % larger by 5.9 to 840 over the low-degree cases measured - and
+            % below 1e-07 m once the degree is ample, so that it does not
+            % cry wolf at the floor (13x the measured 7.7e-09).
+            truth = tMcpi.segmentTruth();
+            T = truth(4, 1);
+            low = tMcpi.arc([0 T], T, 12);
+            r = low.R(end, :);
+            err = norm([(r(1) - truth(4, 2)) - truth(4, 3), ...
+                (r(2) - truth(4, 4)) - truth(4, 5), r(3)]);
+            tc.assertGreaterThan(err, 0.1, ...
+                'precondition: N = 12 over a period is truncation-limited');
+            tc.verifyGreaterThanOrEqual(low.Diagnostics.LteMax, err, sprintf( ...
+                'N = 12: LteMax %.3e m against a true error of %.3e m', ...
+                low.Diagnostics.LteMax, err));
+            tc.verifyEqual(low.Diagnostics.LteMean, low.Diagnostics.LteMax, ...
+                'one segment: the mean is the maximum');
+            ample = tMcpi.arc([0 T], T, 96);
+            tc.verifyLessThan(ample.Diagnostics.LteMax, 1e-7, sprintf( ...
+                'N = 96: LteMax %.3e m at the rounding floor', ...
+                ample.Diagnostics.LteMax));
+        end
     end
 
     % =====================================================================

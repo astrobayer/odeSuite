@@ -66,7 +66,8 @@ function [state, out] = coreStepNative(dyn, grid, state, C, opt)
 %                                so rather than stepping in MATLAB.
 %     gjToolbox:step:corrector   CorrectorIters is neither a positive integer
 %                                nor "auto".
-%     gjToolbox:step:node        opts.LastNode is behind the current node.
+%     gjToolbox:step:node        opts.LastNode is behind the current node,
+%                                beyond grid.N, or not a whole node.
 %     gjToolbox:native:accel     The native model refused an evaluation, or
 %                                wrote a non-finite acceleration, inside the
 %                                span. The message names the node and the
@@ -172,6 +173,16 @@ if lastNode < state.Node
         ['The stepper is at node %d and was asked to stop at node %d. A ' ...
          'backward arc is a grid with a NEGATIVE STEP, not a decreasing ' ...
          'node index.'], state.Node, lastNode);
+end
+% THE GRID'S OWN NODES, AND WHOLE ONES, as coreStep refuses them (decision
+% D-285). The C arc is handed a step COUNT, so node 1000 of a 100-step grid
+% stepped 1000 times past the span, and a fractional node a count the
+% gateway truncated (decision D-301).
+if ~(isscalar(lastNode) && lastNode == fix(lastNode) && lastNode <= grid.N)
+    error('gjToolbox:step:node', ...
+        ['LastNode must be a whole node of the grid, 0 to %d; got %s. ' ...
+         'The stepper does not integrate past the span it was given.'], ...
+        grid.N, gjToolbox.valueSummary(lastNode));
 end
 
 n = state.n;

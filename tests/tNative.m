@@ -667,6 +667,35 @@ classdef tNative < matlab.unittest.TestCase
                 'gjToolbox:step:node', 'a node behind the state');
         end
 
+        function tCoreStepNativeStaysOnTheGridItWasGiven(tc)
+            % [CONTRACT] The native twin of coreStep's D-285 refusal (D-301).
+            %   ORACLE: coreStep, which refuses a LastNode past grid.N or
+            %   between nodes with gjToolbox:step:node. Measured before: the
+            %   native kernel took LastNode = grid.N + 50 as a step count and
+            %   stepped 50 nodes past the span the grid describes. The last
+            %   node itself is still served, so the bound is the grid's own.
+            [dyn, grid, C, state] = tNative.fixture(gjToolbox.referenceJ2());
+            tc.verifyError(@() gjToolbox.internal.coreStep(dyn, grid, state, ...
+                C, LastNode = grid.N + 50), 'gjToolbox:step:node', ...
+                'the oracle no longer refuses');
+            if ~gjToolbox.nativeStepper("available")
+                tc.verifyError(@() tNative.fixture(nativeJ2Source(), ...
+                    "native"), 'gjToolbox:native:notBuilt');
+                return
+            end
+            [dyn, grid, C, state] = tNative.fixture(nativeJ2Source(), ...
+                "native");
+            f = @(last) gjToolbox.internal.coreStepNative(dyn, grid, state, C, ...
+                LastNode = last);
+            tc.verifyError(@() f(grid.N + 50), 'gjToolbox:step:node', ...
+                'a node past the grid was stepped to');
+            tc.verifyError(@() f(state.Node + 2.5), 'gjToolbox:step:node', ...
+                'a fractional node was accepted');
+            [~, out] = f(grid.N);
+            tc.verifyEqual(out.Nodes(end), grid.N, ...
+                'the grid''s last node is no longer served');
+        end
+
         function tTheNativeOutputIsCoreStepsFieldForField(tc)
             % [CONTRACT] One call site serves both kernels, so the shapes
             %   must be the same shapes: gjToolbox.propagate reads out.T,

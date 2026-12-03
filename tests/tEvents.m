@@ -236,6 +236,60 @@ classdef tEvents < matlab.unittest.TestCase
                 'locating the apogee cost force evaluations');
         end
 
+        function tDirectionIsReadInIntegrationOrderAsOde45ReadsIt(tc)
+            % [CONTRACT] On a backward arc +1 fires where the value FALLS
+            %   in time (decision D-307). ORACLE: MATLAB's ode45 on the
+            %   same orbit and the same event function, with tspan
+            %   [5820 0], which reports 1457.13 s for +1 and 4371.39 s for
+            %   -1 - the reverse of its forward run. x(t) = R cos(n t) on
+            %   a circular orbit falls through zero at T/4 and rises at
+            %   3T/4, both in closed form. The MATLAB engine runs on a
+            %   fixture with a breakpoint between the two crossings, so
+            %   the backward arc also restarts; the native engine runs
+            %   when it is built, on nativeJ2Source, whose J2 moves the
+            %   crossings by up to 14.3 s (measured).
+            %
+            %   THE BOUNDS: two body, the L4 specification's 1e-9 s;
+            %   measured 2.5e-12 s, forward and backward. J2 identifies
+            %   the crossing only: 60 s, four times the measured shift and
+            %   fifty times less than the 2914 s between the crossings.
+            mu = tEvents.Mu;
+            R = 7.0e6;
+            n = sqrt(mu / R ^ 3);
+            period = 2 * pi / n;
+            tEnd = 5820;
+            r0 = [R; 0; 0];
+            v0 = [0; R * n; 0];
+            r1 = R * [cos(n * tEnd); sin(n * tEnd); 0];
+            v1 = R * n * [-sin(n * tEnd); cos(n * tEnd); 0];
+            falls = period / 4;
+            rises = 3 * period / 4;
+            runs = {tEvents.restartDynamics(2910), 1e-9};
+            if gjToolbox.nativeStepper("available")
+                runs(end + 1, :) = {gjToolbox.Dynamics(nativeJ2Source(), ...
+                    Binding = "native", FiniteDifferenceFallback = false), 60};
+            end
+            for k = 1:size(runs, 1)
+                [dyn, tol] = runs{k, :};
+                at = @(d, tspan, r, v, h) gjToolbox.propagate(dyn, tspan, ...
+                    r, v, gjToolbox.Options(Order = 8, Step = h, ...
+                    Events = @(t, rr, vv) deal(rr(1), 0, d))).Events.T;
+                tc.verifyEqual(at(+1, [0 tEnd], r0, v0, 30), rises, ...
+                    'AbsTol', tol, 'forward, +1 is not the rising crossing');
+                tc.verifyEqual(at(-1, [0 tEnd], r0, v0, 30), falls, ...
+                    'AbsTol', tol, 'forward, -1 is not the falling crossing');
+                tc.verifyEqual(at(+1, [tEnd 0], r1, v1, -30), falls, ...
+                    'AbsTol', tol, ['backward, +1 does not fire where the ' ...
+                    'value falls in time, as ode45 does']);
+                tc.verifyEqual(at(-1, [tEnd 0], r1, v1, -30), rises, ...
+                    'AbsTol', tol, ['backward, -1 does not fire where the ' ...
+                    'value rises in time, as ode45 does']);
+                tc.verifyEqual(at(0, [tEnd 0], r1, v1, -30), [rises falls], ...
+                    'AbsTol', tol, ['backward, 0 does not list both ' ...
+                    'crossings in integration order']);
+            end
+        end
+
         function tBadSignatureIsNamed(tc)
             % [CONTRACT] The MATLAB ODE convention, or a clear refusal.
             h = 20;

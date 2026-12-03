@@ -65,7 +65,10 @@ classdef (Abstract) DynamicsSource
 %       where its own discontinuities are; the integrator cannot infer them.
 %       They flow into the planner with no user action. Because prepare()
 %       is given the GRID, they come back ALREADY NODE-ALIGNED, and there is
-%       no snapping anywhere in the pipeline.
+%       no snapping anywhere in the pipeline. They need not lie inside the
+%       arc: those outside its nodes are dropped by the planner, so a
+%       source may declare a whole day's bucket edges for a shorter arc
+%       (decision D-279).
 %     5 SOURCES MUST BE PARFOR-SAFE. Either value semantics throughout, or a
 %       reset() returning an independent copy. No shared mutable handle
 %       state crossing a worker boundary.

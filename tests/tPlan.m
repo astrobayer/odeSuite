@@ -312,6 +312,25 @@ classdef tPlan < matlab.unittest.TestCase
             tc.verifyError(@() gjToolbox.internal.corePlan(dyn, [0 3600], opts), ...
                 'gjToolbox:plan:outputTimes');
         end
+
+        function tBreakpointsOutsideTheArcAreDroppedWithTheirKinds(tc)
+            % [CONTRACT] Only nodes 0..N are the arc's boundaries (D-279).
+            %   ORACLE: the run's own span. A breakpoint past the last node
+            %   was a boundary the stepper ran to - a [0 5400] arc declaring
+            %   9000 s ended at 9000 s, 151 rows instead of 91 - and one
+            %   before node 0 vanished. Both are dropped now, and the kinds,
+            %   read positionally against the source's whole list, are
+            %   dropped with them; the arc's last node stays, because a
+            %   segment's side is read from it (D-218).
+            plan = iPlanWithBreak([-600 1800 3600 9000], ...
+                ["restart" "interpolate" "restart" "interpolate"]);
+            tc.verifyEqual(plan.Breakpoints.Time.', [1800 3600]);
+            tc.verifyEqual(plan.Breakpoints.ReseedMode.', ...
+                ["interpolate" "restart"], ...
+                'a kind was paired with the wrong breakpoint');
+            tc.verifyError(@() iPlanWithBreak([1800 NaN], strings(1, 0)), ...
+                'gjToolbox:plan:breakpointOffNode');
+        end
     end
 
     % =====================================================================

@@ -29,9 +29,11 @@ function plan = corePlanLayout(dyn, grid, opts)
 %
 %   ERRORS
 %     gjToolbox:plan:sourceNotPrepared  DYN's source has not been prepared.
-%     gjToolbox:plan:breakpointOffNode  A prepared source returned an
-%                                       off-node breakpoint, or a parameter
-%                                       window whose edge is off a node.
+%     gjToolbox:plan:breakpointOffNode  A prepared source returned a
+%                                       breakpoint inside the arc that is
+%                                       off a node, or one that is not
+%                                       finite, or a parameter window whose
+%                                       edge is off a node.
 %     gjToolbox:plan:windowEdge         A carried sensitivity's window edge
 %                                       lies where no column can change: at
 %                                       or before the startup's last node,
@@ -78,6 +80,12 @@ function plan = corePlanLayout(dyn, grid, opts)
 %     table carried across either is a polynomial fitted through a step. A
 %     model breakpoint at the same node keeps its origin and becomes a
 %     restart (decision D-187).
+%
+%     A SOURCE'S BREAKPOINTS OUTSIDE THE ARC ARE DROPPED, before and after
+%     it alike; those at nodes 0..N are kept, the ends included, because the
+%     side a segment evaluates on there is read from them. A source may
+%     declare a whole day's bucket edges and be run over any arc inside the
+%     day (decision D-279).
 %
 %     WHERE A BREAKPOINT IS DECLARED TWICE, once by the grid and once by
 %     the source, the grid's entry survives the de-duplication and the
@@ -247,12 +255,25 @@ end
 function T = iBreakpoints(dyn, grid, opts, spec)
 %IBREAKPOINTS Merge, sort, de-duplicate, and keep the ORIGIN of each.
 modelBreaks = dyn.Source.Breakpoints(:).';
+inArc = true(1, numel(modelBreaks));
 if ~isempty(modelBreaks)
     % NODES ARE COUNTED FROM THE GRID'S ORIGIN. A source's breakpoints are
     % times on the caller's axis, like everything it was prepared with, so
     % dividing them by the step alone would count from zero instead (D-159).
     k = grid.indexOf(modelBreaks);
-    offNode = abs(k - round(k)) > 1e-9;
+    % ONLY THE ARC'S OWN NODES, 0..N, ARE ITS BOUNDARIES (decision D-279). A
+    % breakpoint beyond the last node became a boundary the stepper ran to,
+    % so a [0 5400] arc with one declared at 9000 s integrated to 9000 s; one
+    % before node 0 was dropped. Both are now dropped, by the same rule: a
+    % source may declare a whole day's bucket edges and be run over any arc
+    % inside the day, and an edge the arc never reaches says nothing about
+    % it. The ends themselves stay, because the side a segment evaluates on
+    % at node 0 or N is read from them (decision D-218). The 1e-9 steps is
+    % the off-node tolerance below: one test, one tolerance.
+    inArc = k >= -1e-9 & k <= grid.N + 1e-9;
+    % NOT A TIME AT ALL. NaN compares false with everything, so it would be
+    % neither inside nor off a node; it is a defect in the source.
+    offNode = ~isfinite(k) | (inArc & abs(k - round(k)) > 1e-9);
     if any(offNode)
         error('gjToolbox:plan:breakpointOffNode', ...
             ['%s returned a breakpoint at %.17g s, which is %.6g steps ' ...
@@ -266,7 +287,11 @@ end
 
 % AFTER the off-node check, deliberately. A source that is wrong about
 % both wants to hear about the breakpoint before it hears about the label.
+% And on the source's WHOLE list: the kinds are positional, so they are
+% validated against every breakpoint it declared and filtered with them.
 modelKinds = iKinds(dyn.Source, modelBreaks);
+modelBreaks = modelBreaks(inArc);
+modelKinds = modelKinds(inArc);
 
 gridBreaks = grid.Breakpoints(:).';
 time = [gridBreaks, modelBreaks];

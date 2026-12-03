@@ -407,11 +407,12 @@ classdef tMcpi < matlab.unittest.TestCase
             % 3.7e-09, 7.3e-09, 2.7e-08 m in 9, 12, 16, 26 before; the
             % rounding moved). The table before D-275 claimed 1.3e-09,
             % 1.9e-09, 4.1e-09, 4.8e-09 m and 23 iterations over the period;
-            % put back, it fails here on that last row, in its error. Bands: twice the stated error, because the last
-            % row is a draw from the rounding floor (1.1e-08 to 7.3e-08 m
-            % over N = 24..128 on that segment), and the stated iteration
-            % count plus the two stall passes - except on that last row,
-            % where the count is ALSO a draw from the rounding: the
+            % put back, it fails here on that last row, in its error.
+            % Bands: twice the stated error, because the last row is a draw
+            % from the rounding floor (1.1e-08 to 7.3e-08 m over N = 24..128
+            % on that segment), and the stated iteration count plus the two
+            % stall passes - except on that last row, where the count is
+            % ALSO a draw from the rounding: the
             % stagnation stop fires where the passes' rounding lets it, and
             % CI's runner took 30 where this machine takes 24 (decision
             % D-300, first CI run). There the bound is the stall test's own

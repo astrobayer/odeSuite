@@ -99,7 +99,7 @@ cc403914453a  64266-1245081801     339  tests/tInvariants.m
 d0500751466c  07191-1280833247     351  tests/tIrkTables.m
 f532a38510bc  11287-2028520529     454  tests/tJ2ReferenceArc.m
 b635e2121f79  21934-1686412259     319  tests/tLte.m
-dc6180e5b5eb  46630-0438906071     649  tests/tMcpi.m
+20dbf162f76c  47061-0466486901     650  tests/tMcpi.m
 03038ad72da2  40502-1277499714     142  tests/tMexState.m
 ba627253e72b  21666-1590497021    1152  tests/tNative.m
 3a3f9d8b3ae4  18782-1463863390     319  tests/tPerformance.m

@@ -407,16 +407,23 @@ classdef tMcpi < matlab.unittest.TestCase
             % 3.7e-09, 7.3e-09, 2.7e-08 m in 9, 12, 16, 26 before; the
             % rounding moved). The table before D-275 claimed 1.3e-09,
             % 1.9e-09, 4.1e-09, 4.8e-09 m and 23 iterations over the period;
-            % put back, it fails here on that last row, in both error and
-            % iterations. Bands: twice the stated error, because the last
+            % put back, it fails here on that last row, in its error. Bands: twice the stated error, because the last
             % row is a draw from the rounding floor (1.1e-08 to 7.3e-08 m
             % over N = 24..128 on that segment), and the stated iteration
-            % count plus the two stall passes.
+            % count plus the two stall passes - except on that last row,
+            % where the count is ALSO a draw from the rounding: the
+            % stagnation stop fires where the passes' rounding lets it, and
+            % CI's runner took 30 where this machine takes 24 (decision
+            % D-300, first CI run). There the bound is the stall test's own
+            % 35 (tAPeriodLongSegmentStopsAtTheRoundoffFloor), which is the
+            % claim that row can make on any machine.
             truth = tMcpi.segmentTruth();
             tc.assertEqual(truth(:, 1), tMcpi.period() * [1/8; 1/4; 1/2; 1], ...
                 'the oracle''s times are the fixture''s period fractions');
             stated = [24, 9, 6.0e-10; 32, 12, 2.1e-9; 64, 17, 9.5e-9; ...
                 96, 24, 2.1e-8];
+            iterBand = stated(:, 2) + 2;
+            iterBand(4) = 35;
             for k = 1:4
                 T = truth(k, 1);
                 sol = tMcpi.arc([0 T], T, stated(k, 1));
@@ -428,7 +435,7 @@ classdef tMcpi < matlab.unittest.TestCase
                     T, stated(k, 1), err, stated(k, 3)));
                 tc.verifyLessThanOrEqual( ...
                     sol.Diagnostics.Picard.WorstIterations, ...
-                    stated(k, 2) + 2, sprintf( ...
+                    iterBand(k), sprintf( ...
                     'segment %.6g s at N = %d: iterations', T, stated(k, 1)));
             end
         end

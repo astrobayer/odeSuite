@@ -13754,7 +13754,15 @@ node 2; on [0 600] at 60 s every restart is now refused by the planner, so those
 tests declare an `interpolate` breakpoint (the integrators refuse any kind). Then
 `run_gjToolbox` **1094 / 1094** GREEN, 51 of 51 classes, manifest OK (286 files),
 static OK, warnings none, 89.5 s; `Full` **1121 / 1121** GREEN, 94.5 s; both as
-predicted. Python mirror 171 OK (12 skipped), doc_sync OK, units audit OK. CI is owed.
+predicted. Python mirror 171 OK (12 skipped), doc_sync OK, units audit OK.
+
+*First CI run (47168362069 on `ddedf8c`): 1093 / 1094, NOT GREEN* -
+`tMcpi/tTheAccuracyTableHolds`: one period at N = 96 took 30 Picard iterations on
+A8 against 24 here, the error inside its band. That row is the rounding floor, and
+the stagnation stop of D-274 fires where the passes' rounding lets it, which differs
+between CPUs (D-244's lesson again). A CRITERION defect: the help now states the
+iteration count there as machine-dependent (24 here, 30 on A8), and the test bounds
+that row by the stall test's own 35; the three rows above the floor keep stated + 2.
 
 ---
 

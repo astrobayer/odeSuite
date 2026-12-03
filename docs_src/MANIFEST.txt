@@ -19,7 +19,7 @@ b7786a4c1759  39947-1044046920     356  .github/workflows/ci.yml
 f75bf482e63c  24579-0299883750      71  .github/workflows/release.yml
 189a8dc9f54e  21099-0240216067     508  CHANGELOG.md
 f2d06e65da38  53958-0835372085      90  CLAUDE.md
-8bb48dccc74c  47595-1698292048   14614  GJT_Integrator_Handover.md
+dacb2b10e81e  29190-0153031511   14622  GJT_Integrator_Handover.md
 9ebe0abed26d  34968-1107700037     203  README.md
 ac83ff8b2635  28385-1561463734     353  buildfile.m
 6768d73f2c40  23257-1195030948     153  csrc/gj_arc.c
@@ -99,7 +99,7 @@ cc403914453a  64266-1245081801     339  tests/tInvariants.m
 d0500751466c  07191-1280833247     351  tests/tIrkTables.m
 f532a38510bc  11287-2028520529     454  tests/tJ2ReferenceArc.m
 b635e2121f79  21934-1686412259     319  tests/tLte.m
-65d4c4721d2a  09533-1355413856     642  tests/tMcpi.m
+dc6180e5b5eb  46630-0438906071     649  tests/tMcpi.m
 03038ad72da2  40502-1277499714     142  tests/tMexState.m
 ba627253e72b  21666-1590497021    1152  tests/tNative.m
 3a3f9d8b3ae4  18782-1463863390     319  tests/tPerformance.m
@@ -149,7 +149,7 @@ f52ed15076bd  37806-1617059598     465  toolbox/+gjToolbox/Rat.m
 0e943077fdf9  25060-1041855632    1193  toolbox/+gjToolbox/Solution.m
 19a544c422a0  07746-1498732590     362  toolbox/+gjToolbox/VariationalSource.m
 6a7fb6ef6e14  32553-1124658957     977  toolbox/+gjToolbox/altIrkGauss.m
-bf19c4335b7d  50456-1160080533     772  toolbox/+gjToolbox/altMcpi.m
+57f08faf4307  07331-1925469934     776  toolbox/+gjToolbox/altMcpi.m
 d394123cd11b  55206-1547949180     699  toolbox/+gjToolbox/altRkn1210.m
 db7a73ddb3eb  04717-0828663056     536  toolbox/+gjToolbox/altStormerCowell.m
 ef4f579ff5d2  41572-1264607188    5008  toolbox/+gjToolbox/coeffData.m
@@ -205,7 +205,7 @@ f3103c9a8363  36338-1910751846     308  toolbox/doc/html/gjToolbox.Dynamics.html
 718cd6e905c4  20254-0211203307     233  toolbox/doc/html/gjToolbox.Solution.html
 32d31993adfb  11060-1891302435     132  toolbox/doc/html/gjToolbox.VariationalSource.html
 f3ed5d05abab  53039-0443238274     355  toolbox/doc/html/gjToolbox.altIrkGauss.html
-ae62d88437e4  49224-0082003776     258  toolbox/doc/html/gjToolbox.altMcpi.html
+1bb665ea433a  05823-0401272608     262  toolbox/doc/html/gjToolbox.altMcpi.html
 87a3c84460cd  49545-1664084608     222  toolbox/doc/html/gjToolbox.altRkn1210.html
 584795bdb05c  08102-1281690130     176  toolbox/doc/html/gjToolbox.altStormerCowell.html
 f7d30fc6fbde  31122-1234278649     106  toolbox/doc/html/gjToolbox.coeffData.html

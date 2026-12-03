@@ -143,7 +143,11 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %       1/4 period, N = 32   12 iterations   398 evaluations   2.1e-09 m
 %       1/2 period, N = 64   17 iterations  1107 evaluations   9.5e-09 m
 %       one period, N = 96   24 iterations  2330 evaluations   2.1e-08 m
-%     THE LAST ROW IS THE ROUNDING FLOOR, not truncation: over one period
+%     THE LAST ROW IS THE ROUNDING FLOOR, not truncation, and its
+%     ITERATION COUNT IS MACHINE-DEPENDENT: the stagnation stop of D-274
+%     fires where the rounding of the passes lets it, which differs between
+%     CPUs - 24 iterations on one machine, 30 (about 2910 evaluations) on
+%     another, the error inside the same band. Over one period
 %     the error is 1.1e-08 to 7.3e-08 m at each of N = 24, 32, 48, 64, 80,
 %     96 and 128, with no order in N, against a rounding scale
 %     eps*(|R| + w|V| + w^2|A|) of 2.1e-08 m. The longer the segment, the

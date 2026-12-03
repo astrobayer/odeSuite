@@ -10,7 +10,7 @@ function edyn = modelEncke(dyn, mu, opt)
 %   MEASURED, AND NOT THE HEADLINE THE LITERATURE PROMISES. Twelve LEO
 %   orbits with gjToolbox.referenceJ2, the D-278 set, against a Cowell run
 %   of the same model at order 12, h = 5 s; final-position error, RMS over
-%   the twelve, after 1, 7 and 30 days (decisions D-278, D-298):
+%   the twelve, after 1, 7 and 30 days (decisions D-278, D-298, D-308):
 %
 %     order  h      arc    Cowell     Encke,      Encke, 1e-3   Encke,
 %                                     default     (before       never
@@ -27,53 +27,70 @@ function edyn = modelEncke(dyn, mu, opt)
 %       8   120 s   1 d    0.042 m    0.012 m     0.033 m       0.014 m
 %                   7 d    1.8 m      0.13 m      1.5 m         0.54 m
 %                  30 d    33 m       1.7 m       27 m          26 m
-%       8    60 s   1 d    2.5e-5 m   1.0e-5 m    2.4e-5 m      1.1e-5 m
-%                   7 d    1.0e-3 m   1.3e-4 m    1.1e-3 m      2.5e-4 m
+%       8    60 s   1 d    2.5e-5 m   1.0e-5 m    2.5e-5 m      1.1e-5 m
+%                   7 d    1.0e-3 m   1.3e-4 m    1.1e-3 m      2.4e-4 m
 %                  30 d    0.018 m    1.8e-3 m    0.020 m       0.013 m
-%      10    60 s   1 d    6.4e-7 m   5.8e-7 m    1.1e-6 m      7.8e-7 m
-%                   7 d    6.0e-6 m   1.0e-5 m    3.3e-5 m      2.0e-4 m
-%                  30 d    8.6e-5 m   1.6e-4 m    5.8e-4 m      4.8e-3 m
-%      12    30 s   1 d    5.8e-7 m   6.1e-7 m    6.0e-7 m      8.2e-7 m
-%                   7 d    5.3e-6 m   1.0e-5 m    1.6e-5 m      2.0e-4 m
-%                  30 d    2.8e-5 m   1.4e-4 m    3.0e-4 m      4.8e-3 m
+%      10    60 s   1 d    4.8e-7 m   4.6e-7 m    4.2e-7 m      4.6e-7 m
+%                   7 d    5.7e-6 m   3.7e-6 m    9.7e-6 m      5.0e-6 m
+%                  30 d    8.9e-5 m   3.7e-5 m    1.9e-4 m      8.4e-5 m
+%      12    30 s   1 d    4.3e-7 m   4.4e-7 m    4.6e-7 m      4.3e-7 m
+%                   7 d    3.7e-6 m   3.5e-6 m    3.7e-6 m      3.7e-6 m
+%                  30 d    3.0e-5 m   1.9e-5 m    2.1e-5 m      4.7e-5 m
 %
 %   The reference agrees with h = 2.5 s to 7.8e-7 m, 4.2e-6 m and 2.3e-6 m
-%   at the three arc lengths, so the one-day cells at orders 10 and 12 sit
-%   on its floor and say only that the two formulations tie there.
+%   at the three arc lengths, so the one-day and one-week cells at orders 10
+%   and 12 sit on its floor and say only that the formulations tie there.
 %
-%   The gain is real where the METHOD's truncation error dominates - low
+%   The gain is largest where the METHOD's truncation error dominates - low
 %   order, or a step long for the order - and there it GROWS with the arc:
 %   a factor 2.5 to 20 against Cowell over a day, 7 to 30 over a month. At
-%   order 10 and above on a short step it is gone, and over a week or a
-%   month Cowell is ahead by a factor 2 to 5; the earlier text put that down
-%   to the conic's own evaluation error, and the conic agrees with itself
-%   re-osculated 1260 s into the day to 2.8e-7 m at its end, so it may
-%   contribute but is not shown to bind.
+%   order 10 and 12 on a short step it is a factor 1.6 to 2.4 over a month
+%   at the default Tolerance, and a tie where the reference cannot tell.
+%   Before decision D-308 those two rows read the other way, Cowell ahead
+%   by 2 to 5 over a week or a month at every Tolerance (1.6e-4 and
+%   1.4e-4 m at the default, 4.8e-3 m never rectified, after 30 days). The
+%   cause was not the method: the right-hand side depends on time through
+%   the conic, so an error in any term built from it is a force about the
+%   CONIC's position, which once the deviation is large does work on the
+%   orbit - never rectified, energy drifted 2.7e-13 relative in 30 days.
+%   Two such errors were found, both about 1e-16 relative: the conic's own
+%   evaluation (up to 1.3e-15 of the radius) and a sub-ulp bias of the
+%   double |r_ref|^3 in the central difference. gjToolbox.referenceKepler
+%   now finishes a closed conic in double-double and gjToolbox.EnckeSource
+%   forms the difference in double-double; the rows of order 8 and below,
+%   whose errors are the method's, moved by no more than the last digit
+%   shown. gjToolbox.EnckeSource carries the mechanism.
 %
 %   WHY THE DEFAULT IS 0.05 (decision D-298). Rectification exists for the
 %   long arc: never rectified, the deviation grows until it is as large as
-%   the orbit and the high-order rows lose a factor 30 against the default
-%   after a month. Rectified too often, each re-osculation freezes the two
-%   conics' evaluations into the trajectory: at 1e-3, the default before
-%   D-298, about 65 rectifications a day cost up to a factor 16 against
-%   0.05, and at least 1.6 over a week or a month, in every row but
-%   8 / 240 s. 0.05 is never worse than 1e-3 by more than the factor 1.2
-%   of that row, a step far too long for the order; swept over eleven
-%   values from 1e-3 to never in the five rows from order 4 up, it lands
-%   within a factor 2.4 of the best value of every cell. Low orders would
-%   take a larger value and high orders a smaller one, by less than that,
-%   so one default serves. On the single probe orbit of the tests the
-%   ranking is noisier - where the rectifications land moves one arc by
-%   a factor of several - so the choice rests on the twelve. It is also
-%   cheaper: about 2.4 rectifications a day against 65, and 28 % less
-%   wall time over a month at order 4, h = 60 s.
+%   the orbit, and after a month the rows from order 8 up lose a factor 2.3
+%   to 7 against the default. Rectified too often, each re-osculation
+%   freezes the two conics' evaluations into the trajectory: at 1e-3, the
+%   default before D-298, about 65 rectifications a day cost up to a factor
+%   16 against 0.05, and at least 1.6 over a week or a month in every row
+%   but two - 8 / 240 s, a step far too long for the order, where 0.05 is
+%   1.2 worse, and 12 / 30 s, where since D-308 the two tie within 1.1.
+%   Swept over eleven values from 1e-3 to never in the five rows from
+%   order 4 up (D-298), 0.05 landed within a factor 2.4 of the best value
+%   of every cell; swept again after D-308 over 1e-3, 0.01, 0.02, 0.05,
+%   0.1, 0.2 and never in the rows 8 / 60 s, 10 / 60 s and 12 / 30 s, the
+%   30-day optimum is flat from 0.02 to 0.2 and 0.05 is within a factor 1.4
+%   of the best (0.1, 0.1 and 0.2 there). Low orders would take a larger
+%   value, by less than that, so one default serves. On the single probe
+%   orbit of the tests the ranking is noisier - where the rectifications
+%   land moves one arc by a factor of several - so the choice rests on the
+%   twelve. It is also cheaper: about 2.4 rectifications a day against 65,
+%   and, measured at D-298, 28 % less wall time over a month at order 4,
+%   h = 60 s.
 %
-%   SO THE RULE FOR CHOOSING IT: Encke pays when the step is long for the
-%   order, when the order is low, or when the perturbation is small against
-%   the central term and the arc is long; Cowell at order 10 or 12 on a
-%   short step has nothing to gain from it. Decision D-64 records this
-%   against the original specification, which asked for a factor of ten
-%   and did not survive measurement.
+%   SO THE RULE FOR CHOOSING IT: Encke pays most when the step is long for
+%   the order, when the order is low, or when the perturbation is small
+%   against the central term and the arc is long; at order 10 or 12 on a
+%   short step it buys a factor of about two over a month and costs about
+%   nine times Cowell's wall time against gjToolbox.referenceJ2 (see
+%   LIMITATIONS). Decision D-64 records this against the original
+%   specification, which asked for a factor of ten and did not survive
+%   measurement.
 %
 %   THE RESULT IS TRANSPARENT. gjToolbox.propagate converts the initial
 %   state to a deviation on entry and adds the conic back to every reported
@@ -157,10 +174,16 @@ function edyn = modelEncke(dyn, mu, opt)
 %     sol.report();
 %
 %   LIMITATIONS
-%     The conic costs one Kepler solve per acceleration evaluation. Against
-%     a spherical-harmonic field that is invisible; against
-%     gjToolbox.referenceJ2 it roughly doubles the wall time per step, which
-%     is why the accuracy gain above is quoted per STEP and not per second.
+%     The conic costs one Kepler solve per acceleration evaluation, which
+%     since decision D-308 is finished in double-double. MEASURED (R2026a,
+%     Windows, median of seven): one Encke evaluation 33 us, of which the
+%     conic is 23 us, against 0.5 us for gjToolbox.referenceJ2 itself (13
+%     and 8.6 us before D-308); the 30-day probe orbit at order 12,
+%     h = 30 s, default Tolerance, 9.3 s against Cowell's 1.0 s (4.3 s
+%     before). Against a spherical-harmonic field of useful degree the
+%     conic is a small share; against gjToolbox.referenceJ2 it dominates,
+%     which is why the accuracy gain above is quoted per STEP and not per
+%     second.
 %
 %   REFERENCES
 %     Battin, R. H. (1999). An Introduction to the Mathematics and Methods

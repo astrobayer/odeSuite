@@ -432,8 +432,11 @@ classdef tWorkPrecision < matlab.unittest.TestCase
             %   the 35-digit one - measured through the study itself, not
             %   through a copy of its problem. The help says an error below
             %   about 1e-8 m is at the oracle's floor; the oracle was 2.6e-7 m
-            %   off, above the best integrator point, and after decision
-            %   D-270 is 2.0e-9 m. The bound is the stated 1e-8 m.
+            %   off, above the best integrator point, after decision
+            %   D-270 2.0e-9 m, and after D-308 3.5e-9 m - because the
+            %   oracle now returns the 45-digit closed-form state rounded to
+            %   double, and it is this 35-digit integration that sits 3.4e-9
+            %   m from that state. The bound is the stated 1e-8 m.
             truth = [1296465.9301312228 + 7.926254660797119e-11; ...
                 6754706.514128426 - 3.2071385064697266e-10; 0];
             custom = struct('Name', "35-digit", 'ControlName', "none", ...

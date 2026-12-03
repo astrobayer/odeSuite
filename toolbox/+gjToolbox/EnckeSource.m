@@ -13,21 +13,39 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 %   the high derivatives of d, which for a near-Keplerian arc are dominated
 %   by the perturbation rather than by the central term.
 %
-%   THE FORM THAT DOES NOT CANCEL. Subtracting the two central terms
-%   directly,
+%   THE CENTRAL DIFFERENCE IN DOUBLE-DOUBLE (decision D-308). Subtracting
+%   the two central terms in double,
 %       -mu (r/|r|^3 - r_ref/|r_ref|^3),
 %   subtracts two nearly equal vectors of magnitude 8 m/s^2 to get a
 %   difference of order 1e-5 m/s^2 and throws away eleven digits doing it.
-%   With
-%       q = (d . (d - 2 r)) / |r|^2,   so that |r_ref|^2 = |r|^2 (1 + q),
+%   Here r = d + r_ref is formed exactly as a double-double, each term
+%   mu x/|x|^3 is carried to about 1e-31 of 8 m/s^2, and the difference is
+%   rounded once: nothing cancels, at any |d|. The form used before,
+%       (d + F(q) r) / |r_ref|^3,  q = (d . (d - 2 r)) / |r|^2,
 %       F(q) = (1 + q)^(3/2) - 1 = q (3 + 3q + q^2) / (1 + (1 + q)^(3/2)),
-%   the identity
-%       r/|r|^3 - r_ref/|r_ref|^3 = (d + F(q) r) / |r_ref|^3
-%   is exact and evaluates without cancellation, because F is formed from q
-%   and q is formed from d. Measured on the Python mirror at q = 1e-12:
-%   the series gives 1.5000000000003749e-12 against 1.5001333508735115e-12
-%   for the naive (1+q)^(3/2) - 1, four digits recovered, and the gap widens
-%   as q shrinks.
+%   cancels nothing either, and is still the Python mirror's - but in
+%   double its |r_ref|^3 carried a mean relative bias of +6.3e-17 on the
+%   probe orbit (norm(x)^3, 5760 samples, twenty standard errors), and
+%   that bias is not harmless here, as the next paragraph explains.
+%
+%   WHY SUB-ULP ERRORS MATTER IN ENCKE AND NOT IN COWELL (decision D-308).
+%   The right-hand side depends on time through the conic. An error in
+%   any term built from r_ref - the conic's own evaluation, or a biased
+%   |r_ref|^3 - is a force about the CONIC's position rather than the
+%   orbit's. While d is small the two coincide and the error only shows
+%   as itself; once d is a sizeable fraction of the radius it has a
+%   component along the track, does work, and the error grows as t^2 to
+%   t^3. Cowell's roundoff of the same size depends on the position alone
+%   and does no such work. Measured on the probe orbit, J2, never
+%   rectified, order 12, h = 30 s: energy drifted 2.7e-13 relative over 30
+%   days against Cowell's 1e-15, for every step from 5 to 60 s, and the
+%   position was 3.1e-3 m out. With the conic from gjToolbox.referenceKepler
+%   now rounded once from double-double and this difference in
+%   double-double, the twelve-orbit RMS after 30 days is 4.7e-5 m against
+%   4.8e-3 m, and Cowell's 3.0e-5 m. Neither change does it alone: the
+%   difference in double-double with the old conic left it at 5.8e-3 m,
+%   and on the probe orbit the exact conic with the old difference left it
+%   at 3.8e-3 m against 3.1e-3 m.
 %
 %   WHAT THE GRADIENT IS. r_ref(t) does not depend on the state, so
 %   d'' = r'' - r_ref''(t) has the SAME partial derivatives as r'': the
@@ -151,7 +169,7 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 %                                  universal-variable solver would accept.
 %     gjToolbox:encke:degenerate   The total position passed through the
 %                                  centre of attraction, so |r| is zero and
-%                                  q is not defined. Refused rather than
+%                                  r/|r|^3 is not defined. Refused rather than
 %                                  returned as Inf, because an Inf here
 %                                  propagates into the sums and the arc
 %                                  fails several steps later with no
@@ -159,8 +177,9 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 %     gjToolbox:dynamics:notPrepared  accel() before prepare().
 %
 %   ALGORITHM
-%     d'' = a_pert(t, r_ref + d, v_ref + dv) - (mu/|r_ref|^3) (d + F(q) r),
-%     with q and F as above and r = r_ref + d. One Kepler solve per
+%     d'' = a_pert(t, r_ref + d, v_ref + dv) - mu (r/|r|^3 - r_ref/|r_ref|^3),
+%     the difference in double-double about r = r_ref + d formed exactly
+%     (decision D-308). One Kepler solve per
 %     evaluation, which is NOT charged to the force budget because it calls
 %     no force model; the budget is this toolbox's machine-independent count
 %     of force evaluations per step and a conic evaluation is neither.
@@ -272,7 +291,7 @@ classdef EnckeSource < gjToolbox.DynamicsSource
                 error('gjToolbox:encke:degenerate', ...
                     ['The total position |r| is %s at t = %.17g s. There ' ...
                      'is no Encke decomposition through the centre of ' ...
-                     'attraction: q is not defined and returning Inf here ' ...
+                     'attraction: r/|r|^3 is not defined and returning Inf here ' ...
                      'would surface several steps later with no ' ...
                      'attribution back to this evaluation.'], ...
                     gjToolbox.valueSummary(sqrt(rn2)), t);
@@ -289,9 +308,10 @@ classdef EnckeSource < gjToolbox.DynamicsSource
             else
                 aPert = aInner;
             end
-            q = sum(D .* (D - 2 * R), 1) ./ rn2;
-            F = q .* (3 + 3 * q + q .^ 2) ./ (1 + (1 + q) .^ 1.5);
-            A = aPert - (obj.Mu / norm(rRef) ^ 3) * (D + F .* R);
+            % THE CENTRAL DIFFERENCE IN DOUBLE-DOUBLE, about r = D + rRef
+            % formed exactly (decision D-308). See the class help.
+            [Rh, Rl] = iTwoSum(D, rRef);
+            A = aPert - iCentralDifference(Rh, Rl, rRef, obj.Mu);
         end
 
         function tf = hasGradient(obj)
@@ -459,14 +479,13 @@ classdef EnckeSource < gjToolbox.DynamicsSource
             gapNew = iEnergyGap(obj, rNew(:, j0), vNew(:, j0));
 
             % THE TWO CONICS' DIFFERENCE, without cancellation. The
-            % accelerations are differenced through q and F(q) as accel()
-            % does, rather than as two 8.4 m/s^2 vectors; the energy
-            % corrections are added to the velocity difference, where they
-            % are not rounded away against a 7.6 km/s velocity.
+            % accelerations a_refOld - a_refNew are differenced in
+            % double-double as accel() does (decision D-308), so the shifted
+            % window is what accel() would have built on the new conic; the
+            % energy corrections are added to the velocity difference, where
+            % they are not rounded away against a 7.6 km/s velocity.
             dr = rOld - rNew;
-            q = sum(dr .* (dr - 2 * rOld), 1) ./ sum(rOld .^ 2, 1);
-            F = q .* (3 + 3 * q + q .^ 2) ./ (1 + (1 + q) .^ 1.5);
-            dA = -obj.Mu * (dr + F .* rOld) ./ vecnorm(rNew) .^ 3;
+            dA = -iCentralDifference(rOld, zeros(size(rOld)), rNew, obj.Mu);
             dv = (vOld(:, j0) - vNew(:, j0)) + ...
                 (gapOld * vOld(:, j0) - gapNew * vNew(:, j0));
 
@@ -666,11 +685,53 @@ end
 
 % =========================================================================
 function [p, e] = iTwoProd(a, b)
-%ITWOPROD p + e = a * b exactly (Dekker, by splitting).
-p = a * b;
+%ITWOPROD p + e = a .* b exactly (Dekker, by splitting), elementwise.
+p = a .* b;
 [aHi, aLo] = iSplit(a);
 [bHi, bLo] = iSplit(b);
-e = ((aHi * bHi - p) + aHi * bLo + aLo * bHi) + aLo * bLo;
+e = ((aHi .* bHi - p) + aHi .* bLo + aLo .* bHi) + aLo .* bLo;
+end
+
+% =========================================================================
+function C = iCentralDifference(Rh, Rl, rRef, mu)
+%ICENTRALDIFFERENCE mu (r/|r|^3 - rRef/|rRef|^3) in double-double.
+%   r = Rh + Rl is double-double, one column per state; rRef is one double
+%   column or one per state. Every term is carried to about 1e-31 of the
+%   central acceleration and the result is rounded once (decision D-308).
+[ah, al] = iMuOverCube(Rh, Rl, mu);
+[bh, bl] = iMuOverCube(rRef, zeros(size(rRef)), mu);
+[s, e] = iTwoSum(ah, -bh);
+C = s + (e + (al - bl));
+end
+
+% =========================================================================
+function [h, l] = iMuOverCube(xh, xl, mu)
+%IMUOVERCUBE mu x / |x|^3 for each column of a double-double x.
+[p, pe] = iTwoProd(xh, xh);
+pe = pe + 2 * xh .* xl;
+sh = zeros(1, size(xh, 2));
+sl = sh;
+for k = 1:size(xh, 1)
+    [sh, t] = iTwoSum(sh, p(k, :));
+    sl = sl + t + pe(k, :);
+end
+[sh, sl] = iTwoSum(sh, sl);
+r = sqrt(sh);                                   % |x|
+[p, pe] = iTwoProd(r, r);
+rl = ((sh - p) - pe + sl) ./ (2 * r);
+[ch, cl] = iMulDd(sh, sl, r, rl);              % |x|^3
+q = mu ./ ch;                                   % mu / |x|^3
+[p, pe] = iTwoProd(q, ch);
+ql = ((mu - p) - pe - q .* cl) ./ ch;
+[h, l] = iMulDd(xh, xl, q, ql);
+end
+
+% =========================================================================
+function [h, l] = iMulDd(ah, al, bh, bl)
+%IMULDD (ah + al) .* (bh + bl), elementwise with implicit expansion.
+[h, l] = iTwoProd(ah, bh);
+l = l + (ah .* bl + al .* bh);
+[h, l] = iTwoSum(h, l);
 end
 
 % =========================================================================

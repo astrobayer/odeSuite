@@ -31,6 +31,15 @@ THE DERIVATION, because it is the whole argument
 
         d'' = a_pert(t, r_ref + d) - (mu/|r_ref|^3) [ d + F(q) r ].
 
+    SINCE D-308 THE DIFFERENCE IS FORMED EXACTLY INSTEAD.  Cancellation was
+    never the whole story: the conic's evaluation error and a sub-ulp bias
+    in the double |r_ref|^3 act as forces about the CONIC's position, and
+    once d is a sizeable fraction of the radius they do work on the orbit
+    (never-rectified Encke drifted 2.7e-13 in energy over 30 days).  So
+    central_difference() forms mu (r/|r|^3 - r_ref/|r_ref|^3) from r = d +
+    r_ref in 40-digit decimal and rounds once, as the MATLAB does in
+    double-double; f_series stays as the identity's record and its test.
+
 RECTIFICATION WITHOUT A SINGLE FORCE EVALUATION
     Re-osculating at t_b replaces r_ref by a new conic through the TOTAL
     state there, so the new deviation at t_b is exactly zero.  At every
@@ -61,7 +70,7 @@ RECTIFICATION WITHOUT A SINGLE FORCE EVALUATION
     state, so each velocity at j0 is moved along itself onto it - the gap
     formed in high precision (Decimal here, double-double in MATLAB) and
     added to the velocity DIFFERENCE, where it is not rounded away.  The
-    window's acceleration difference is formed through q and F(q).
+    window's acceleration difference is formed exactly (decision D-308).
 
     THE NODE DOES NOT MOVE.  A restart advances the state by M-1 nodes and
     needs that much room ahead of it; this does not, so a rectification in
@@ -137,17 +146,43 @@ class Reference:
         return [-self.mu * x / rn ** 3 for x in r_ref]
 
 
+def central_difference(d, r_ref, mu):
+    """mu (r/|r|^3 - r_ref/|r_ref|^3), r = d + r_ref EXACTLY, in 40 digits.
+
+    The MATLAB forms this in double-double (decision D-308); this is a
+    different route to the same precision. Rounded once, so nothing
+    cancels and no rounding of |r_ref|^3 is biased (the F(q) form above is
+    exact in algebra but, in double, its |r_ref|^3 carried a mean relative
+    bias of 6.3e-17 on the probe orbit, which Encke turns into work).
+    """
+    r = [Decimal(a) + Decimal(b) for a, b in zip(d, r_ref)]
+    return _cd40(r, [Decimal(x) for x in r_ref], mu)
+
+
+def _cd40(r, r_ref, mu):
+    """mu (r/|r|^3 - r_ref/|r_ref|^3) for exact decimal vectors, rounded once."""
+    ctx = getcontext()
+    old = ctx.prec
+    ctx.prec = 40
+    try:
+        def mu_over_cube(x):
+            n2 = sum(e * e for e in x)
+            return [Decimal(mu) * e / (n2 * n2.sqrt()) for e in x]
+        a = mu_over_cube(r)
+        b = mu_over_cube(r_ref)
+        return [float(a[i] - b[i]) for i in range(3)]
+    finally:
+        ctx.prec = old
+
+
 def encke_accel(t, d, dv, ref, pert):
-    """d'' for the deviation, with the cancellation taken out."""
+    """d'' for the deviation, the central difference formed exactly."""
     r_ref, v_ref = ref.at(t)
     r = [a + b for a, b in zip(r_ref, d)]
-    rn2 = _dot(r, r)
-    q = _dot(d, [x - 2.0 * y for x, y in zip(d, r)]) / rn2
-    F = f_series(q)
-    rrefn3 = _norm(r_ref) ** 3
     v = [a + b for a, b in zip(v_ref, dv)]
     ap = pert(t, r, v)
-    return [ap[i] - ref.mu / rrefn3 * (d[i] + F * r[i]) for i in range(3)]
+    cd = central_difference(d, r_ref, ref.mu)
+    return [ap[i] - cd[i] for i in range(3)]
 
 
 def rectify(st, ref, d_now, dv_now, mu=MU_EARTH):
@@ -176,11 +211,11 @@ def rectify(st, ref, d_now, dv_now, mu=MU_EARTH):
         r_old, _ = ref.at(t_j)
         r_new, _ = new_ref.at(t_j)
         d = [r_old[i] - r_new[i] for i in range(3)]
-        q = (_dot(d, [d[i] - 2.0 * r_old[i] for i in range(3)])
-             / _dot(r_old, r_old))
-        F = f_series(q)
-        rn3 = _norm(r_new) ** 3
-        dA.append([-mu * (d[i] + F * r_old[i]) / rn3 for i in range(3)])
+        # a_refOld - a_refNew, by the same exact difference as encke_accel
+        # (decision D-308): r_old = 0 + r_old is the "total" here.
+        cd = _cd40([Decimal(x) for x in r_old],
+                   [Decimal(x) for x in r_new], mu)
+        dA.append([-x for x in cd])
         dr.append(d)
     st.window = [[st.window[j][i] + dA[j][i] for i in range(3)]
                  for j in range(M)]

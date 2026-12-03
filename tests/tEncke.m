@@ -17,10 +17,11 @@ classdef tEncke < matlab.unittest.TestCase
 %     THE GAIN IS REGIME-DEPENDENT. At order 4 with h = 120 s over a day the
 %     mirror measures Cowell 257.1 m against Encke 13.9 m - a factor of 18,
 %     so the specification's ten is met where the METHOD's truncation error
-%     dominates. At order 10 with h = 60 s it is 1.1 in MATLAB at the
-%     default Tolerance and 0.8 unrectified, RMS over twelve orbits
-%     (decisions D-278, D-298; the table is in gjToolbox.modelEncke), so there is
-%     no gain to assert there. tGainOnTheAcceptanceArc therefore asserts the
+%     dominates. At order 10 with h = 60 s it is 1.1 in MATLAB over a day,
+%     on the reference's floor, and 2.4 over a month at the default
+%     Tolerance (1.1 unrectified), RMS over twelve orbits (decisions D-278,
+%     D-298, D-308; the table is in gjToolbox.modelEncke), so there is no
+%     factor of ten to assert there. tGainOnTheAcceptanceArc therefore asserts the
 %     gain AT A NAMED OPERATING POINT and says which one, rather than
 %     claiming it everywhere. Decision D-64.
 %
@@ -82,7 +83,7 @@ classdef tEncke < matlab.unittest.TestCase
     methods (Test, TestTags = {'unit'})
 
         function tSeriesDoesNotCancel(tc)
-            % [UNIT] F(q) holds its digits where the difference loses them.
+            % [UNIT] Encke's difference holds its digits; double's loses them.
             %   The truth is the FIRST-ORDER expansion of the differenced
             %   two-body term, which is correct to O(|d|/|r|) relative - so
             %   the bound below tightens with |d| and a form that stopped
@@ -105,14 +106,15 @@ classdef tEncke < matlab.unittest.TestCase
                 scaleOf = norm(first);
                 % 1e-9 relative: the expansion's own O(|d|/|r|) truncation
                 % is 1.5e-10 at the largest |d| here and falls from there,
-                % so this bounds the SERIES rather than the expansion.
+                % so this bounds the DIFFERENCE rather than the expansion.
+                % It was the F(q) series; it is double-double since D-308.
                 tc.verifyLessThan(norm(series - first) / scaleOf, 1e-9, ...
-                    sprintf('the series lost digits at |d| = %g m', scale));
+                    sprintf('the difference lost digits at |d| = %g m', scale));
                 naiveWorst = max(naiveWorst, norm(naive - first) / scaleOf);
             end
             % The contrast, measured: at |d| = 1e-9 m the mirror puts the
             % naive difference 59 per cent wrong. Anything above 1e-2 says
-            % the cancellation is real and the series is why it is absent.
+            % the cancellation is real and the Encke form is why it is absent.
             tc.verifyGreaterThan(naiveWorst, 1e-2, ...
                 'the naive difference did not cancel, so this test proves nothing');
         end
@@ -373,15 +375,16 @@ classdef tEncke < matlab.unittest.TestCase
             %   (Tolerance 0.5 never fires in a day).
             %   MEASURED (R2026a, Windows): order 10, h = 60 s, Tolerance
             %   1e-3 (the default before D-298): 61 rectifications,
-            %   1.5e-7 m against 5.6e-7 m unrectified - before D-278,
-            %   5.2e-6 m, a factor 9. Order 8,
+            %   3.8e-7 m against 5.7e-7 m unrectified (1.5e-7 m before
+            %   D-308) - before D-278, 5.2e-6 m, a factor 9. Order 8,
             %   h = 120 s, Tolerance 1e-4: 221 rectifications, 0.035 m
             %   against 0.021 m, a factor 1.65 - before, 0.44 m, 21. The
             %   bound 2 is the target D-278 set. The order-10 case sits on
             %   a roundoff floor - each rectification freezes the two
             %   conics' evaluations into the trajectory - so its ratio is
-            %   one draw: over twelve orbits the RMS is 1.1e-6 m rectified
-            %   against 7.8e-7 m without, a factor 1.5.
+            %   one draw: over twelve orbits the RMS is 4.2e-7 m rectified
+            %   against 4.6e-7 m without since D-308 (1.1e-6 against 7.8e-7
+            %   before it).
             span = [0 86400];
             r0 = [tEncke.R0(1); 0; 0];
             inc = deg2rad(89);
@@ -464,6 +467,51 @@ classdef tEncke < matlab.unittest.TestCase
             tc.verifyLessThanOrEqual(err(1), err(3), sprintf( ...
                 'the default gives %.3g m against %.3g m never rectified', ...
                 err(1), err(3)));
+        end
+
+        function tNeverRectifiedConservesEnergy(tc)
+            % [PRECISION] Unrectified Encke keeps J2 energy as Cowell does.
+            %   ORACLE: the J2 problem's own constant of motion,
+            %   E = v^2/2 - mu/r + mu J2 Re^2 (3 z^2/r^2 - 1)/(2 r^3), on
+            %   the probe orbit of tDefaultToleranceHoldsOnALongArc. The
+            %   statistic is max |E - E0|/|E0| over day 15, Encke never
+            %   rectified against Cowell, both order 12, h = 30 s.
+            %   MEASURED (R2026a, Windows): Encke 1.2e-15, Cowell 2.6e-15.
+            %   Before D-308 Encke drifted to a daily mean of 8.2e-14 at
+            %   day 15 and 2.7e-13 at day 30, growing as t^2: the conic's
+            %   evaluation error (about 1e-15 of the radius) and a sub-ulp
+            %   bias of the central difference pulled towards the CONIC's
+            %   position, which once the deviation is as large as the orbit
+            %   does work on it. The bound is twice Cowell's own figure:
+            %   the claim is "at the Cowell level", and the old behaviour
+            %   is thirty times above it (decision D-308).
+            day = 86400;
+            mu = tEncke.Mu;
+            r0 = [tEncke.R0(1); 0; 0];
+            inc = deg2rad(89);
+            v0 = sqrt(mu / r0(1)) * [0; cos(inc); sin(inc)];
+            Re = 6378136.6;
+            J2 = 1.0826359e-3;
+            energy = @(R, V) sum(V .^ 2, 2) / 2 - mu ./ vecnorm(R, 2, 2) ...
+                + mu * J2 * Re ^ 2 ./ (2 * vecnorm(R, 2, 2) .^ 3) .* ...
+                (3 * (R(:, 3) ./ vecnorm(R, 2, 2)) .^ 2 - 1);
+            E0 = energy(r0.', v0.');
+            src = gjToolbox.referenceJ2();
+            opts = gjToolbox.Options(Order = 12, Step = 30);
+            models = {src, gjToolbox.modelEncke(src, mu, R0 = r0, V0 = v0, ...
+                Tolerance = 1e10)};
+            drift = zeros(1, 2);
+            for j = 1:2
+                sol = gjToolbox.propagate(models{j}, [0 15 * day], r0, ...
+                    v0, opts);
+                last = sol.T >= 14 * day;
+                drift(j) = max(abs(energy(sol.R(last, :), ...
+                    sol.V(last, :)) - E0)) / abs(E0);
+            end
+            tc.verifyEqual(sol.Diagnostics.Rectifications, 0);
+            tc.verifyLessThanOrEqual(drift(2), 2 * drift(1), sprintf( ...
+                ['Encke never rectified drifts %.3g in energy over 15 ' ...
+                 'days against Cowell''s %.3g'], drift(2), drift(1)));
         end
     end
 

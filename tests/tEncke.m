@@ -17,11 +17,10 @@ classdef tEncke < matlab.unittest.TestCase
 %     THE GAIN IS REGIME-DEPENDENT. At order 4 with h = 120 s over a day the
 %     mirror measures Cowell 257.1 m against Encke 13.9 m - a factor of 18,
 %     so the specification's ten is met where the METHOD's truncation error
-%     dominates. At order 10 with h = 60 s it is 0.3 in MATLAB, RMS over
-%     twelve orbits - and the conic's own evaluation error, which this
-%     header once gave as the reason, is a quarter of that error and is not
-%     it (decision D-278; the table is in gjToolbox.modelEncke). The cause
-%     is not established. tGainOnTheAcceptanceArc therefore asserts the
+%     dominates. At order 10 with h = 60 s it is 0.6 in MATLAB at the
+%     default Tolerance and 0.8 unrectified, RMS over twelve orbits
+%     (decision D-278; the table is in gjToolbox.modelEncke), so there is
+%     no gain to assert there. tGainOnTheAcceptanceArc therefore asserts the
 %     gain AT A NAMED OPERATING POINT and says which one, rather than
 %     claiming it everywhere. Decision D-64.
 %
@@ -373,15 +372,15 @@ classdef tEncke < matlab.unittest.TestCase
             %   rectified arc is compared with the SAME arc unrectified
             %   (Tolerance 0.5 never fires in a day).
             %   MEASURED (R2026a, Windows): order 10, h = 60 s, default
-            %   Tolerance: 61 rectifications, 1.3e-6 m against 8.5e-7 m
-            %   unrectified, a factor 1.5 - before D-278, 6.0e-6 m, a
-            %   factor 7. Order 8, h = 120 s, Tolerance 1e-4: 221
-            %   rectifications, 0.035 m against 0.021 m, 1.65 - before,
-            %   0.44 m, 21. The bound 2 is the target D-278 set. The
-            %   order-10 case sits on a roundoff floor - every
-            %   rectification freezes the conic's evaluation rounding into
-            %   the next one - so its ratio is one draw: over twelve orbits
-            %   the RMS is 1.7e-6 m rectified against 2.4e-6 m without.
+            %   Tolerance: 61 rectifications, 1.5e-7 m against 5.6e-7 m
+            %   unrectified - before D-278, 5.2e-6 m, a factor 9. Order 8,
+            %   h = 120 s, Tolerance 1e-4: 221 rectifications, 0.035 m
+            %   against 0.021 m, a factor 1.65 - before, 0.44 m, 21. The
+            %   bound 2 is the target D-278 set. The order-10 case sits on
+            %   a roundoff floor - each rectification freezes the two
+            %   conics' evaluations into the trajectory - so its ratio is
+            %   one draw: over twelve orbits the RMS is 1.1e-6 m rectified
+            %   against 7.8e-7 m without, a factor 1.5.
             span = [0 86400];
             r0 = [tEncke.R0(1); 0; 0];
             inc = deg2rad(89);

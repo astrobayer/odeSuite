@@ -56,16 +56,17 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 %       order  2, h =  60 s   160 m     against  13 m
 %       order  4, h =  60 s   0.62 m    against  0.12 m
 %       order  8, h = 120 s   0.033 m   against  0.014 m
-%       order  8, h =  60 s   2.5e-5 m  against  1.1e-5 m
-%       order 10, h =  60 s   1.7e-6 m  against  2.4e-6 m
+%       order  8, h =  60 s   2.4e-5 m  against  1.1e-5 m
+%       order 10, h =  60 s   1.1e-6 m  against  7.8e-7 m
+%       order 12, h =  30 s   6.0e-7 m  against  8.2e-7 m
 %   Before D-278 the sums were re-seeded from the newest node's state, the
 %   least accurate one the table holds, and the same rows read 260 m,
-%   2.0 m, 0.24 m, 1.5e-4 m and 5.4e-6 m. What is left is not the
-%   closed-form shift: a full force-evaluating startup at the same node,
-%   measured in its place, is worse (2.4 m against 0.70 m over six of the
-%   orbits at order 4). At low order a re-osculation costs more than the
-%   smaller deviation gains, and the Tolerance does not reliably buy it
-%   back (order 4: 0.24 m at 1e-4, 0.83 m at 1e-2).
+%   2.0 m, 0.24 m, 1.5e-4 m, 3.0e-6 m and 3.2e-6 m. What is left is not
+%   the closed-form shift: a full force-evaluating startup at the same
+%   node, measured in its place, is worse (2.4 m against 0.70 m over six
+%   of the orbits at order 4). At low order a re-osculation costs more
+%   than the smaller deviation gains, and the Tolerance does not reliably
+%   buy it back (order 4: 0.24 m at 1e-4, 0.83 m at 1e-2).
 %
 %   SYNTAX
 %     src = gjToolbox.EnckeSource(dyn, mu, epoch, r0, v0, tol, mode)
@@ -397,25 +398,20 @@ classdef EnckeSource < gjToolbox.DynamicsSource
             %   accumulated and adds only the change of reference, which is
             %   analytic.
             %
-            %   WHY THE NEW CONIC IS EVALUATED BACKWARDS BY TIME REVERSAL.
-            %   The window's older nodes lie BEFORE the new epoch, and
-            %   gjToolbox.referenceKepler reduces a negative offset by a
-            %   whole period, so dt = -300 s is evaluated as nearly one full
-            %   revolution forward. Re-osculating onto the SAME conic, where
-            %   the window shift is exactly zero, measured up to 5e-14 m/s^2
-            %   that way. Kepler motion is reversible, r(-tau; r0, v0) =
-            %   r(tau; r0, -v0), so the backward offsets are evaluated
-            %   forward from the reversed velocity: at order 10, h = 60 s,
-            %   RMS over three orbits, 1.4e-6 m against 7.4e-6 m.
-            %
-            %   WHY THE TWO STATES AT THE CENTRED NODE ARE PUT ON THEIR
-            %   CONIC'S ENERGY. The shift freezes both conics' evaluations
-            %   at that node into the trajectory, rounding included, and of
-            %   their errors the energy is the one that grows - as
-            %   along-track drift, (3/2) n (delta a) t. Each conic's energy
-            %   is known to rounding from its epoch state, so each velocity
-            %   is scaled along itself onto it: at order 10, h = 60 s, RMS
-            %   over twelve orbits, 1.7e-6 m against 3.7e-6 m without.
+            %   WHY THE ENERGY OF BOTH STATES AT THE CENTRED NODE IS TAKEN
+            %   FROM THE CONIC'S EPOCH STATE. The shift freezes both conics'
+            %   evaluations at that node into the trajectory, rounding
+            %   included, and of their errors the energy is the one that
+            %   grows - as along-track drift, (3/2) n (delta a) t, about
+            %   1e-7 m over a LEO day per unit roundoff of the energy. Each
+            %   conic's energy is fixed by its epoch state, so each velocity
+            %   is moved along itself onto it, with the energy gap formed in
+            %   double-double and the correction added to the velocity
+            %   DIFFERENCE rather than to either velocity, so that it is not
+            %   rounded away again. The window's acceleration difference is
+            %   formed the cancellation-free way accel() uses. Measured at
+            %   order 10, h = 60 s, RMS over twelve orbits: 1.1e-6 m, where
+            %   plain double gives 1.8e-6 m and no energy step 3.4e-6 m.
             arguments
                 obj (1, 1) gjToolbox.EnckeSource
                 state (1, 1) struct
@@ -434,15 +430,26 @@ classdef EnckeSource < gjToolbox.DynamicsSource
             % new conic against itself, which reproduces the old trajectory
             % exactly at the top node and nowhere else.
             j0 = find(C.nodes == 0, 1);            % the centred node
-            [rOld, vOld, aOld] = obj.reference(tNodes);
-            vOld(:, j0) = iOnTheConicsEnergy(obj, rOld(:, j0), vOld(:, j0));
+            [rOld, vOld] = obj.reference(tNodes);
+            gapOld = iEnergyGap(obj, rOld(:, j0), vOld(:, j0));
             obj.ConicR = state.R(:, 1) + rOld(:, end);
             obj.ConicV = state.V(:, 1) + vOld(:, end);
             obj.Epoch = tNodes(end);
             obj.Rectifications = obj.Rectifications + 1;
-            [rNew, vNew, aNew] = iReferenceEitherWay(obj, tNodes);
-            vNew(:, j0) = iOnTheConicsEnergy(obj, rNew(:, j0), vNew(:, j0));
-            dA = aOld - aNew;
+            [rNew, vNew] = obj.reference(tNodes);
+            gapNew = iEnergyGap(obj, rNew(:, j0), vNew(:, j0));
+
+            % THE TWO CONICS' DIFFERENCE, without cancellation. The
+            % accelerations are differenced through q and F(q) as accel()
+            % does, rather than as two 8.4 m/s^2 vectors; the energy
+            % corrections are added to the velocity difference, where they
+            % are not rounded away against a 7.6 km/s velocity.
+            dr = rOld - rNew;
+            q = sum(dr .* (dr - 2 * rOld), 1) ./ sum(rOld .^ 2, 1);
+            F = q .* (3 + 3 * q + q .^ 2) ./ (1 + (1 + q) .^ 1.5);
+            dA = -obj.Mu * (dr + F .* rOld) ./ vecnorm(rNew) .^ 3;
+            dv = (vOld(:, j0) - vNew(:, j0)) + ...
+                (gapOld * vOld(:, j0) - gapNew * vNew(:, j0));
 
             % THE WINDOW KEEPS ITS ROTATION: the sums are carried, not
             % rebuilt, so the slot order they were accumulated in stands.
@@ -457,8 +464,8 @@ classdef EnckeSource < gjToolbox.DynamicsSource
             % relations coreStartup uses for a centred stencil, applied to
             % the change of reference alone, then carried to the newest
             % node by the sums' own recursion.
-            dS = (rOld(:, j0) - rNew(:, j0)) / h ^ 2 - dA * C.aSummed(j0, :).';
-            ds = (vOld(:, j0) - vNew(:, j0)) / h - dA * C.bSummed(j0, :).';
+            dS = dr(:, j0) / h ^ 2 - dA * C.aSummed(j0, :).';
+            ds = dv / h - dA * C.bSummed(j0, :).';
             for j = j0 + 1:M
                 dS = dS + ds + dA(:, j - 1) / 2;
                 ds = ds + (dA(:, j - 1) + dA(:, j)) / 2;
@@ -592,35 +599,65 @@ function varargout = iEvent(src, userFcn, t, r, v)
 end
 
 % =========================================================================
-function [r, v, a] = iReferenceEitherWay(src, t)
-%IREFERENCEEITHERWAY The conic of SRC, with past offsets by time reversal.
-%   The same conic as src.reference(t), but an offset before the epoch is
-%   evaluated FORWARD from the reversed velocity, r(-tau; r0, v0) =
-%   r(tau; r0, -v0) and v(-tau; r0, v0) = -v(tau; r0, -v0), which avoids the
-%   whole-period reduction gjToolbox.referenceKepler applies to a negative
-%   offset and the cancellation that comes with it (decision D-278).
-dt = t - src.Epoch;
-back = dt < 0;
-r = zeros(3, numel(t));
-v = zeros(3, numel(t));
-[r(:, ~back), v(:, ~back)] = gjToolbox.referenceKepler(src.ConicR, ...
-    src.ConicV, dt(~back), src.Mu);
-[r(:, back), vBack] = gjToolbox.referenceKepler(src.ConicR, -src.ConicV, ...
-    -dt(back), src.Mu);
-v(:, back) = -vBack;
-a = -src.Mu * r ./ vecnorm(r) .^ 3;
+function gap = iEnergyGap(src, r, v)
+%IENERGYGAP How far along itself V must move to sit on SRC's energy.
+%   Returns x with E(r, v (1 + x)) = E(ConicR, ConicV) to first order, the
+%   two energies formed in double-double so that the gap is not the
+%   roundoff of two 3e7 J/kg numbers (decision D-278).
+[eHi, eLo] = iEnergy(src.ConicR, src.ConicV, src.Mu);
+[fHi, fLo] = iEnergy(r, v, src.Mu);
+[s, sLo] = iTwoSum(eHi, -fHi);
+gap = (s + (sLo + eLo - fLo)) / (v.' * v);
 end
 
 % =========================================================================
-function v = iOnTheConicsEnergy(src, r, v)
-%IONTHECONICSENERGY Put one evaluated state back on its conic's energy.
-%   The energy of a conic is a constant, known to rounding from its epoch
-%   state; an evaluation whose energy differs carries an evaluation error,
-%   and of all the errors a rectification can freeze into the next conic
-%   an energy error is the only one that GROWS - as along-track drift,
-%   (3/2) n (delta a) t (decision D-278). The velocity is scaled along
-%   itself until the energy is the conic's.
-energy = (src.ConicV.' * src.ConicV) / 2 - src.Mu / norm(src.ConicR);
-v2 = v.' * v;
-v = v * (1 + (energy - (v2 / 2 - src.Mu / norm(r))) / v2);
+function [hi, lo] = iEnergy(r, v, mu)
+%IENERGY v'v/2 - mu/|r| as an unevaluated double-double sum.
+[vv, vvLo] = iSquareSum(v);
+[rr, rrLo] = iSquareSum(r);
+rn = sqrt(rr);
+[p, pLo] = iTwoProd(rn, rn);
+rnLo = ((rr - p) - pLo + rrLo) / (2 * rn);
+recip = mu / rn;
+[p, pLo] = iTwoProd(recip, rn);
+recipLo = ((mu - p) - pLo - recip * rnLo) / rn;
+[hi, lo] = iTwoSum(vv / 2, -recip);
+lo = lo + vvLo / 2 - recipLo;
+end
+
+% =========================================================================
+function [s, e] = iSquareSum(x)
+%ISQUARESUM sum(x.^2) as a double-double.
+s = 0;
+e = 0;
+for k = 1:numel(x)
+    [p, pLo] = iTwoProd(x(k), x(k));
+    [s, t] = iTwoSum(s, p);
+    e = e + t + pLo;
+end
+end
+
+% =========================================================================
+function [s, e] = iTwoSum(a, b)
+%ITWOSUM s + e = a + b exactly (Knuth).
+s = a + b;
+bb = s - a;
+e = (a - (s - bb)) + (b - bb);
+end
+
+% =========================================================================
+function [p, e] = iTwoProd(a, b)
+%ITWOPROD p + e = a * b exactly (Dekker, by splitting).
+p = a * b;
+[aHi, aLo] = iSplit(a);
+[bHi, bLo] = iSplit(b);
+e = ((aHi * bHi - p) + aHi * bLo + aLo * bHi) + aLo * bLo;
+end
+
+% =========================================================================
+function [hi, lo] = iSplit(a)
+%ISPLIT Veltkamp's split into two 26-bit halves.
+c = 134217729 * a;                      % 2^27 + 1
+hi = c - (c - a);
+lo = a - hi;
 end

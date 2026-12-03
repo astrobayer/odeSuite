@@ -18,33 +18,32 @@ function edyn = modelEncke(dyn, mu, opt)
 %         4    60 s   2.3 m       0.62 m            0.12 m
 %         8   240 s   51 m        19 m              20 m
 %         8   120 s   0.042 m     0.033 m           0.014 m
-%         8    60 s   2.5e-5 m    2.5e-5 m          1.1e-5 m
-%        10    60 s   6.4e-7 m    1.7e-6 m          2.4e-6 m
-%        12    30 s   5.8e-7 m    1.7e-6 m          2.3e-6 m
+%         8    60 s   2.5e-5 m    2.4e-5 m          1.1e-5 m
+%        10    60 s   6.4e-7 m    1.1e-6 m          7.8e-7 m
+%        12    30 s   5.8e-7 m    6.0e-7 m          8.2e-7 m
 %
 %   The gain is real where the METHOD's truncation error dominates - low
-%   order, or a step long for the order - and it is absent, or inverted,
-%   at order 10 and above on a short step, where Encke is 2.7 to 4 times
-%   LESS accurate than Cowell with or without rectification. The earlier
-%   text put that down to the conic's own evaluation error, and that does
-%   not hold up: the universal-variable conic agrees with itself
-%   re-osculated 1260 s into the day to 4.1e-7 m at its end, a quarter or
-%   less of the Encke errors in the last two rows (review finding N-008
-%   measured the conic at 3.3e-7 m). The cause there is not established.
+%   order, or a step long for the order - and it is gone at order 10 and
+%   above on a short step, where Encke and Cowell land within a factor
+%   two of each other. The earlier text put that down to the conic's own
+%   evaluation error; the conic agrees with itself re-osculated 1260 s
+%   into the day to 2.8e-7 m at its end, a third to a half of these
+%   errors, so it may contribute but is not shown to bind.
 %
 %   RECTIFICATION COSTS ACCURACY, and the table says how much: at order 8
-%   and above, within a factor 2.4 of the arc never rectified; at order 4
-%   a factor 5, and at order 2 it gives back the whole gain and more. At
-%   order 4 the arc never rectified beat every Tolerance measured - 0.12 m
-%   against 0.83 m at 1e-2, 0.62 m at 1e-3 and 0.24 m at 1e-4 - on this
-%   one-day arc, over which a Tolerance of 0.5 never fires.
+%   and above, at most a factor 2.4 against the arc never rectified; at
+%   order 4 a factor 5, and at order 2 it gives back the whole gain and
+%   more. At order 4 the arc never rectified beat every Tolerance
+%   measured - 0.12 m against 0.83 m at 1e-2, 0.62 m at 1e-3 and 0.24 m
+%   at 1e-4 - on this one-day arc, over which a Tolerance of 0.5 never
+%   fires.
 %
 %   SO THE RULE FOR CHOOSING IT: Encke pays when the step is long for the
 %   order, when the order is low, or when the perturbation is small against
 %   the central term and the arc is long; Cowell at order 10 or 12 on a
-%   short step was the more accurate here and has nothing to gain from
-%   it. Decision D-64 records this against the original specification,
-%   which asked for a factor of ten and did not survive measurement.
+%   short step has nothing to gain from it. Decision D-64 records this
+%   against the original specification, which asked for a factor of ten
+%   and did not survive measurement.
 %
 %   THE RESULT IS TRANSPARENT. gjToolbox.propagate converts the initial
 %   state to a deviation on entry and adds the conic back to every reported

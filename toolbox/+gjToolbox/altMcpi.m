@@ -95,8 +95,10 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %                                    events, variational columns, an Encke
 %                                    reference, a seeded startup, or a
 %                                    dynamics bound natively.
-%     gjToolbox:altMcpi:picard       The iteration did not reach
-%                                    opts.CorrectorTol in its cap. The
+%     gjToolbox:altMcpi:picard       The iteration neither reached
+%                                    opts.CorrectorTol nor stagnated at the
+%                                    rounding of its own update (decision
+%                                    D-274) in its cap of 200. The
 %                                    message names the segment and the last
 %                                    correction; the cure is a shorter
 %                                    segment or a higher degree, never a
@@ -158,6 +160,21 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %     real, not because it is important, and NO TEST GUARDS IT: a 2.6 per
 %     cent difference is below any band worth asserting, so removing these
 %     two lines would pass the whole suite (decision D-205).
+%
+%     THE ITERATION STOPS ON EITHER OF TWO TESTS (decision D-274). The
+%     correction max|R(k+1) - R(k)|, |V(k+1) - V(k)| is below
+%     opts.CorrectorTol * max|R|; or it has made no new minimum for two
+%     passes and that minimum is within 16 times the rounding scale of one
+%     update, eps*(max|R| + w*max|V| + w^2*max|A|). The second is what ends
+%     a segment of a period or more, where that scale exceeds
+%     CorrectorTol * max|R|: measured over a period at N = 96 the
+%     correction stops falling at 23 iterations and the first test alone
+%     took 48 (4658 evaluations) and REFUSED 1.1 periods at N = 64 as
+%     divergent. A segment whose correction stalls above the floor is
+%     still refused. Why the scale has no sqrt(N) in it: the stall level
+%     measured FALLS with N, 5.5e-08 m at N = 12 to 1.2e-08 m at N = 128
+%     over one period, because it is set by how fast the iteration
+%     contracts rather than by the length of the sums in P.
 %
 %   LIMITATIONS
 %     No events, no variational columns, no Encke, no restart, no native
@@ -385,6 +402,8 @@ for k = 1:steps
     V = v + a * span;
 
     converged = false;
+    best = Inf;
+    stalled = 0;
     for it = 1:cap
         A = iNodeAccel(iterDyn, tNodes, R, V, parallelNodes, dyn);
         Vnew = v + w * (A * P.');
@@ -394,6 +413,28 @@ for k = 1:steps
         R = Rnew;
         V = Vnew;
         if delta <= tol * scale
+            converged = true;
+            break
+        end
+        % STAGNATION AT THE UPDATE'S OWN ROUNDING IS CONVERGENCE (decision
+        % D-274). On a segment of a period or more the correction stops
+        % falling at a few times eps*(|R| + w|V| + w^2|A|) - the rounding
+        % of the two integrations and of the force, which for a long segment
+        % exceeds tol*max|R| - and a test against tol*max|R| alone then
+        % either spends dozens of iterations on noise or refuses a converged
+        % segment. So the iteration also stops once the correction has made
+        % no new minimum for iStallCount() iterations AND that minimum lies
+        % within iStallFactor() of the rounding scale; a segment that stops
+        % contracting anywhere above that is still refused below.
+        if delta < best
+            best = delta;
+            stalled = 0;
+        else
+            stalled = stalled + 1;
+        end
+        floorScale = eps * (max(abs(R), [], 'all') + ...
+            abs(w) * max(abs(V), [], 'all') + w ^ 2 * max(abs(A), [], 'all'));
+        if stalled >= iStallCount() && best <= iStallFactor() * floorScale
             converged = true;
             break
         end
@@ -490,11 +531,37 @@ end
 % =========================================================================
 function cap = iPicardCap()
 %IPICARDCAP The iteration cap, in one place.
-%   MEASURED: 9 iterations over an eighth of a period and 23 over a whole
-%   one, from the first-order warm start. 200 is far above anything a
+%   MEASURED: 9 iterations over an eighth of a period and 26 over a whole
+%   one at N = 96, from the first-order warm start and with the stagnation
+%   test of decision D-274 ending it at the rounding floor. 200 is far
+%   above anything a
 %   converging segment needs, which is the point - the cap is there to end
 %   a NON-converging one, not to bound a slow one.
 cap = 200;
+end
+
+% =========================================================================
+function k = iStallCount()
+%ISTALLCOUNT Iterations without a new minimum that mean "stagnated" (D-274).
+%   TWO, measured: a contracting iteration makes a new minimum every pass -
+%   its correction shrinks by a factor of about three per pass on a period-
+%   long segment - so two passes in a row without one happen only once the
+%   correction is rounding noise.
+k = 2;
+end
+
+% =========================================================================
+function c = iStallFactor()
+%ISTALLFACTOR How far above the rounding scale a stalled minimum may sit.
+%   The rounding scale is eps*(max|R| + w*max|V| + w^2*max|A|), the size of
+%   the rounding the two integrations and the force put into one update.
+%   MEASURED on a circular LEO orbit, 200 iterations per segment from 1/8 to
+%   1.1 periods and N = 12 to 128: the median of the last hundred
+%   corrections lies at 0.8 to 2.6 times that scale and the largest at 8.9
+%   (N = 12, one period, where the contraction is slowest). Sixteen is the
+%   worst median times six; a segment that is NOT converging stalls orders
+%   of magnitude higher and is still refused (decision D-274).
+c = 16;
 end
 
 % =========================================================================

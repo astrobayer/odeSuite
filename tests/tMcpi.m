@@ -166,6 +166,38 @@ classdef tMcpi < matlab.unittest.TestCase
                 'this run was serial and must say so');
         end
 
+        function tAPeriodLongSegmentStopsAtTheRoundoffFloor(tc)
+            % [PROPERTY] STAGNATION AT THE UPDATE'S ROUNDING IS CONVERGENCE
+            % (decision D-274). On a segment of a period or more the
+            % correction stops falling at a few times eps*(|R| + w|V| +
+            % w^2|A|), which exceeds CorrectorTol*max|R|, so the old test
+            % against the latter spent dozens of iterations on noise or
+            % refused a converged segment. ORACLE: the iteration count,
+            % which a replay of the documented iteration shows reaches the
+            % floor at 23 to 25. MEASURED after the fix: 26 iterations over
+            % one period at N = 96 (48 before), and 26 and 28 over 1.1
+            % periods at N = 64 and 96 (before: gjToolbox:altMcpi:picard,
+            % and 188). The band is 35: the measured 26 to 28 plus the two
+            % stall passes and margin, and below the 48 the old test took.
+            p = tMcpi.period();
+            cases = [1, 96; 1.1, 64; 1.1, 96];
+            for k = 1:size(cases, 1)
+                span = cases(k, 1) * p;
+                try
+                    sol = tMcpi.arc([0 span], span, cases(k, 2));
+                catch ME
+                    tc.verifyFail(sprintf(['%.1f periods at N = %d: a ' ...
+                        'converged segment was refused with %s'], ...
+                        cases(k, 1), cases(k, 2), ME.identifier));
+                    continue
+                end
+                worst = sol.Diagnostics.Picard.WorstIterations;
+                tc.verifyLessThanOrEqual(worst, 35, sprintf( ...
+                    '%.1f periods at N = %d: %d iterations', ...
+                    cases(k, 1), cases(k, 2), worst));
+            end
+        end
+
         function tRaisingTheDegreeConvergesToTheRoundoffFloor(tc)
             % [PROPERTY] AND THEN STOPS, which is stated rather than
             % asserted through. Over a quarter period: 5.2e-08 m at N = 12,
@@ -250,6 +282,13 @@ classdef tMcpi < matlab.unittest.TestCase
                 tMcpi.R0, [0; 0], base, Degree = 32), 'gjToolbox:altMcpi:state');
             tc.verifyError(@() gjToolbox.altMcpi(model, [0 5400], ...
                 tMcpi.R0, v0, "coarse", Degree = 32), 'gjToolbox:altMcpi:options');
+            % A SEGMENT THAT DOES NOT CONTRACT IS STILL REFUSED, which is
+            % what the stagnation test of decision D-274 must not have
+            % given away: three periods at N = 32 stalls far above the
+            % rounding scale and ends in the cap.
+            tc.verifyError(@() gjToolbox.altMcpi(model, [0 3 * tMcpi.period()], ...
+                tMcpi.R0, v0, gjToolbox.Options('Step', 3 * tMcpi.period()), ...
+                Degree = 32), 'gjToolbox:altMcpi:picard');
             tc.verifyError(@() gjToolbox.mcpiTables(7), ...
                 'gjToolbox:mcpiTables:degree');
             tc.verifyError(@() gjToolbox.mcpiTables(200), ...

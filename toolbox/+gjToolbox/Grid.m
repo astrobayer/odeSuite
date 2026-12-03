@@ -468,7 +468,12 @@ classdef Grid
                      'directly for %s.'], string(plain));
             end
             ls = leapseconds();
-            past = ls.Date <= plain;
+            % A LEAP SECOND COUNTS FROM THE END OF ITS DAY. leapseconds()
+            % dates each one by the day it is inserted at the END of
+            % (23:59:60), so "Date <= epoch" gave the whole insertion day
+            % the new offset: 37 s on 2016-12-31 where IERS says 36 s, a
+            % one-second epoch error (decision D-260).
+            past = ls.Date + days(1) <= plain;
             adjustment = seconds(0);
             if any(past)
                 adjustment = ls.CumulativeAdjustment(find(past, 1, 'last'));

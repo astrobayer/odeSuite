@@ -274,6 +274,29 @@ classdef tGrid < matlab.unittest.TestCase
             tc.verifyLessThan(abs(seconds(back.Epoch - epoch)), ...
                 tGrid.datetimeTolerance());
         end
+
+        function tLeapSecondCountsFromTheEndOfItsDay(tc)
+            % [PRECISION] TAI - UTC on and after an insertion day.
+            %   ORACLE: IERS Bulletin C. The leap second is inserted at
+            %   23:59:60 of its day, so TAI - UTC is 36 s throughout
+            %   2016-12-31 and 37 s from 2017-01-01 00:00; 10 s throughout
+            %   1972-06-30 and 11 s from 1972-07-01. utcToTai gave the whole
+            %   insertion day the new offset, a 1 s epoch error, and no test
+            %   epoch fell on such a day (decision D-260). Integers, so the
+            %   tolerance is zero.
+            cases = {datetime(2016, 12, 31, 12, 0, 0), 36; ...
+                datetime(2016, 12, 31, 23, 59, 59), 36; ...
+                datetime(2017, 1, 1, 0, 0, 0), 37; ...
+                datetime(1972, 6, 30, 12, 0, 0), 10; ...
+                datetime(1972, 6, 30, 23, 59, 59), 10; ...
+                datetime(1972, 7, 1, 0, 0, 0), 11};
+            for i = 1:size(cases, 1)
+                utc = cases{i, 1};
+                got = seconds(gjToolbox.Grid.utcToTai(utc) - utc);
+                tc.verifyEqual(got, cases{i, 2}, sprintf('TAI - UTC at %s', ...
+                    string(utc)));
+            end
+        end
     end
 
     % =====================================================================

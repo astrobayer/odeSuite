@@ -128,6 +128,10 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %                                    names the time and the arc, because an
 %                                    off-by-one in a caller's grid is the
 %                                    usual cause and the two numbers say so.
+%                                    The ends admit the rounding of a time,
+%                                    4*eps*max(|t|, h) as in
+%                                    gjToolbox.Solution.eval, at any offset;
+%                                    NaN is outside (decision D-306).
 %     Every identifier gjToolbox.internal.corePlan and gjToolbox.mcpiTables document
 %     is reachable through this function and is not restated here.
 %
@@ -199,14 +203,19 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %     which the previous segment already evaluated.
 %
 %     AND IT BUYS LESS THAN IT LOOKS LIKE IT SHOULD, which is measured here
-%     rather than assumed. Against a CONSTANT first iterate it saves
-%     NOTHING on a circular arc - 12 iterations and 1589 evaluations either
-%     way - and 2.6 per cent on an e = 0.7 orbit: 2484 evaluations against
-%     2550 at N = 32, with the worst iteration count unchanged at 14. It is
-%     kept because the acceleration is already in hand and the saving is
-%     real, not because it is important, and NO TEST GUARDS IT: a 2.6 per
-%     cent difference is below any band worth asserting, so removing these
-%     two lines would pass the whole suite (decision D-205).
+%     rather than assumed. Against a CONSTANT first iterate, at N = 32, it
+%     saves NOTHING on a circular arc - 12 iterations and 1589 evaluations
+%     either way over 5400 s at 1350 s segments - and on an e = 0.7 orbit
+%     between 2 and 9 per cent, MORE FOR SHORTER SEGMENTS but not
+%     monotonically (decision D-309). Over one period, segments of P/2,
+%     P/4, P/8, P/16, P/24 and P/32 save 2.3, 2.0, 2.6, 6.4, 3.6 and 8.9
+%     per cent (2484 evaluations against 2550 at P/8); over a day, segments
+%     of 600 to 1800 s save 4.5 to 7.6 per cent. The worst iteration count
+%     moves by one at most. It is kept because the acceleration is already
+%     in hand and the saving is real, not because it is important, and NO
+%     TEST GUARDS IT: a saving of a few per cent that wanders with the
+%     segment length is below any band worth asserting, so removing these
+%     two lines would pass the whole suite (decisions D-205, D-309).
 %
 %     THE ITERATION STOPS ON EITHER OF TWO TESTS (decision D-274). The
 %     correction max|R(k+1) - R(k)|, |V(k+1) - V(k)| is below
@@ -653,9 +662,19 @@ if ~history.HasDense
 end
 first = history.T(1);
 last = history.T(end);
+segMax = max(abs(diff(history.T)));
 k = (0:T.N);
 for q = 1:K
-    if tq(q) < min(first, last) - 1e-9 || tq(q) > max(first, last) + 1e-9
+    % THE SLACK IS THE ROUNDING OF THE TIMES INVOLVED, gjToolbox.Solution.eval's
+    % 4*eps*max(|t|, |h|), not a fixed 1e-9 s (decision D-306). A caller's
+    % query differs from a node by the few roundings that produced it, each
+    % up to eps*|t|/2. At an offset of 1e8 s the spacing of doubles is
+    % 1.5e-8 s, so 1e-9 s admitted nothing and t_end + 1 ulp was refused,
+    % while at offset 0 it admitted 2e6 ulps. NOT FINITE IS OUTSIDE: NaN
+    % passed both comparisons.
+    slack = 4 * eps * max(abs(tq(q)), segMax);
+    if ~isfinite(tq(q)) || tq(q) < min(first, last) - slack || ...
+            tq(q) > max(first, last) + slack
         error('gjToolbox:altMcpi:outsideArc', ...
             'Time %.17g s is outside the arc [%.17g, %.17g] s.', ...
             tq(q), first, last);
@@ -703,6 +722,13 @@ if T(end) >= T(1)
     seg = find(T <= t, 1, 'last');
 else
     seg = find(T >= t, 1, 'last');
+end
+% A TIME INSIDE THE SLACK BEFORE THE FIRST NODE FINDS NO NODE AT OR BEFORE
+% IT, and max([], 1) is empty, not 1: such a query failed inside MATLAB's
+% matrix product instead of answering with the first segment (decision
+% D-306).
+if isempty(seg)
+    seg = 1;
 end
 seg = min(max(seg, 1), numel(T) - 1);
 end

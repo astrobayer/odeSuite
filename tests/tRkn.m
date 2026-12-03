@@ -490,6 +490,69 @@ classdef tRkn < matlab.unittest.TestCase
             tc.verifyEqual(d.AbsTol, 1e-9, 'the documented default');
         end
 
+        function tAStepClippedToANodeIsNeverRefused(tc)
+            % [CONTRACT] stepFloor MEANS "NO PROGRESS IS POSSIBLE", and a
+            % step clipped to a node always makes progress: it ends on the
+            % node by assignment (decision D-306). An unclipped step landing
+            % a few ulps short of a node left a remainder below the floor
+            % of 16*eps*5400 = 1.9e-11 s, and the run was refused.
+            % ORACLE: a model that is exactly zero (error estimate 0, the
+            % controller grows by its clamp of 5) except a 1e20 kick at the
+            % stage-10 time of chosen attempts (error 6.5e14 at RelTol
+            % 1e-15, it shrinks by its clamp of 0.1) - which drives the
+            % controller down a path found by replaying its arithmetic, and
+            % the exact answer is r0 + v0 t. Measured: path A lands
+            % 9.1e-12 s short of 2400 s and the old code refused it; path B
+            % takes a clipped step of 5.5e-12 s. Both now finish with the
+            % exact state at the exact node times.
+            c10 = gjToolbox.rknData().c(10);
+            r0 = [7e6; 0; 0];
+            v0 = [0; 7.5e3; 0];
+            opts = gjToolbox.Options(Step = 600, RelTol = 1e-15);
+            paths = { ...
+                [0 600; 360 240; 504 96; 561.6 38.39999999999998; ...
+                 1175.9999999999998 24.000000000000227; ...
+                 1560.0000000000036 239.99999999999636], ...
+                [0 600; 0 60; 0 6; 600 600; 660 300; 840 360; 1056 144; ...
+                 1560.0000000000023 239.99999999999773]};
+            for p = 1:2
+                kicked = paths{p};
+                marks = kicked(:, 1) + c10 * kicked(:, 2);
+                dyn = gjToolbox.Dynamics(@(t, r, ~) tRkn.kick(t, r, marks), ...
+                    FiniteDifferenceFallback = false);
+                sol = gjToolbox.altRkn1210(dyn, [0 5400], r0, v0, opts);
+                what = sprintf('path %d', p);
+                tc.verifyEqual(sol.Diagnostics.Steps.Rejected, ...
+                    size(kicked, 1), [what ': every kick hit, the path held']);
+                tc.verifyEqual(sol.T(:), (0:600:5400).', [what ': nodes']);
+                tc.verifyEqual(sol.R(end, :), (r0 + 5400 * v0).', ...
+                    'AbsTol', 1e-6, [what ': r0 + v0 t']);
+            end
+            tc.verifyLessThan(sol.Diagnostics.Steps.Min, 16 * eps * 5400, ...
+                'path B took a clipped step below the floor');
+        end
+
+        function tTheStepFloorScalesWithTheTimesOfTheArc(tc)
+            % [CONTRACT] THE FLOOR IS THE SPACING OF DOUBLES AT THE ARC'S
+            % TIMES (decision D-306). At an offset of 1e8 s that spacing is
+            % 1.5e-8 s, and a floor of 16*eps*span = 1.9e-11 s let the
+            % controller ask for steps that t + h could not represent.
+            % ORACLE: the floor the refusal names, against 16*eps*1e8.
+            try
+                gjToolbox.altRkn1210(tRkn.twoBody(), 1e8 + [0 600], ...
+                    tRkn.R0, tRkn.velocity(), gjToolbox.Options(Step = 60, ...
+                    RelTol = 1e-300, AbsTol = 1e-300));
+                tc.verifyFail('a tolerance of 1e-300 must be refused');
+            catch err
+                tc.verifyEqual(err.identifier, 'gjToolbox:altRkn1210:stepFloor');
+                named = regexp(err.message, 'resolution of (\S+) s', ...
+                    'tokens', 'once');
+                tc.verifyNotEmpty(named, 'the message names the floor');
+                tc.verifyGreaterThanOrEqual(str2double(named{1}), ...
+                    0.999 * 16 * eps * 1e8, 'the floor at the arc''s times');
+            end
+        end
+
         function tTheBudgetIsRefusedBeforeItIsSpent(tc)
             % [CONTRACT] D-200: gjToolbox.internal.corePlanLayout compares its own
             % prediction against MaxForceEvals, and that prediction is the
@@ -556,6 +619,28 @@ classdef tRkn < matlab.unittest.TestCase
             J = [zeros(3), eye(3); -eye(3), zeros(3)];
             tc.verifyLessThan(max(abs(Phi.' * J * Phi - J), [], 'all'), ...
                 1e-9, 'the symplectic defect of Phi');
+        end
+
+        function tTheArcIsAsAccurateAtAnOffsetOf1e8Seconds(tc)
+            % [PRECISION] EPOCH INVARIANCE (decision D-306). Two-body
+            % physics does not read t, so the same arc 1e8 s from the epoch
+            % must be as accurate as at 0. It was not: the state was stepped
+            % by h while t rounded to the spacing of doubles, 1.5e-8 s there.
+            % ORACLE: gjToolbox.referenceKepler over the arc's own span.
+            % Measured at RelTol 1e-13, 5400 s: reporting step 5400 s, 3.1e-8
+            % m (old code 9.6e-5 m) against 2.8e-8 m at offset 0; step 600
+            % s, 1.9e-8 m (old 3.6e-5 m) against 2.1e-8 m. Asserted at 1e-6
+            % m: thirty times the healthy figure, 36 below the defect.
+            for h = [5400 600]
+                opts = gjToolbox.Options(Order = 8, Step = h, ...
+                    RelTol = 1e-13, AbsTol = 1e-13);
+                sol = gjToolbox.altRkn1210(tRkn.twoBody(), 1e8 + [0 5400], ...
+                    tRkn.R0, tRkn.velocity(), opts);
+                truth = gjToolbox.referenceKepler(tRkn.R0, tRkn.velocity(), ...
+                    sol.T(end) - sol.T(1), tRkn.Mu);
+                tc.verifyLessThan(norm(sol.R(end, :).' - truth(:)), 1e-6, ...
+                    sprintf('end error at offset 1e8 s, step %g s', h));
+            end
         end
 
         function tTheLocalErrorEstimateIsInMetresAndReal(tc)
@@ -654,6 +739,14 @@ classdef tRkn < matlab.unittest.TestCase
         function dyn = twoBody()
             %TWOBODY The shipped reference model, with analytic gradients.
             dyn = gjToolbox.referenceTwoBody(tRkn.Mu);
+        end
+
+        function a = kick(t, r, marks)
+            %KICK Zero, except 1e20 at the listed stage times (D-306).
+            a = zeros(size(r));
+            if any(abs(t - marks) <= 1e-9)
+                a(:) = 1e20;
+            end
         end
 
         function v0 = velocity()

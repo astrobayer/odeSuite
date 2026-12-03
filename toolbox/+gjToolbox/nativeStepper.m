@@ -18,13 +18,16 @@ function varargout = nativeStepper(command, varargin)
 %     gjToolbox.nativeStepper("require")
 %     entry = gjToolbox.nativeStepper("model")
 %     entry = gjToolbox.nativeStepper("model", tEnd)
+%     entry = gjToolbox.nativeStepper("modelStep", w2, F, tStep)
 %     A     = gjToolbox.nativeStepper("accel", entry, t, R, V)
 %     out   = gjToolbox.nativeStepper("run", state, coeff, entry, ...
 %                 iters, steps)
+%     out   = gjToolbox.nativeStepper("run", state, coeff, entry, ...
+%                 iters, steps, sides)
 %
 %   INPUTS
-%     command  string [1 x 1]  "available", "require", "model", "accel" or
-%                              "run".
+%     command  string [1 x 1]  "available", "require", "model",
+%                              "modelStep", "accel" or "run".
 %     varargin                 The remaining arguments. For "model": tEnd
 %                              double [1x1], s, optional - the model is then
 %                              SERVED ONLY UP TO t = tEnd and refuses every
@@ -39,7 +42,16 @@ function varargout = nativeStepper(command, varargin)
 %                              aPredict, bPredictStep, aCorrect, bCorrect,
 %                              which gjToolbox.coeffTables returns among its
 %                              other rows; entry struct [1x1]; iters double
-%                              [1x1]; steps double [1x1].
+%                              [1x1]; steps double [1x1]; sides double [1x3],
+%                              optional, [tOpen tClose sign] as
+%                              gjToolbox.Dynamics.breakpointSides returns
+%                              them: a sample at tClose is asked at tClose -
+%                              sign*4 ulp and one at tOpen at tOpen + sign*4
+%                              ulp, as accel() asks (decision D-302). For
+%                              "modelStep": w2, F, tStep double [1x1], the
+%                              step fixture x'' = -w2 x + F H(t - tStep),
+%                              y'' = -w2 y, z'' = -w2 z with H(0) = 1, ONE
+%                              object like the served window, for tNative.
 %
 %   OUTPUTS
 %     varargout  For "available", tf logical [1x1]. For "require", nothing:
@@ -51,6 +63,7 @@ function varargout = nativeStepper(command, varargin)
 %                should use. The served-until variant is ONE object: asking
 %                for it again moves the end of the window for every holder,
 %                which a fixture may do and a real model must not. For
+%                "modelStep", an entry struct of the same four fields. For
 %                "accel", A double [n x m]. For "run", out struct [1x1] with
 %                fields R, V, A (each double [n*m x steps]); Gap double [1 x
 %                steps], m, the largest |r_corr - r_pred| each committed step

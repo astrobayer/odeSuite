@@ -221,6 +221,11 @@ static int run_arc(gj_state *st, const gj_native_entry *entry, long steps,
     spec.histV = histV;
     spec.histA = histA;
     spec.histGap = histGap;
+    /* No declared restart on this arc: NaN sides leave every t as it is
+     * (decision D-302). */
+    spec.side_open = NAN;
+    spec.side_close = NAN;
+    spec.side_sign = 1.0;
 
     status = gj_arc_run(&spec, &report);
 

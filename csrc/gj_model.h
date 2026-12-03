@@ -116,4 +116,31 @@ static inline int gj_model_j2_gradient(double t, const double *r, const double *
     return 0;
 }
 
+/* THE STEP FIXTURE (decision D-302): x'' = -w^2 x + F H(t - t_step), y'' = -w^2 y,
+ * z'' = -w^2 z, the C twin of tests/tGjPropagate.m's stepSource and with its
+ * convention, H(0) = 1. It is the one fixture here that READS t, and it reads it
+ * in a comparison, so a sample asked exactly at t_step answers one branch only:
+ * the instrument for which side of a declared restart a native arc asks on. */
+typedef struct {
+    double w2;      /* w^2, 1/s^2 */
+    double force;   /* F, m/s^2 */
+    double t_step;  /* s */
+} gj_model_step_ctx;
+
+static inline int gj_model_step(double t, const double *R, const double *V,
+                                double *A, int n, int m, void *user)
+{
+    const gj_model_step_ctx *c = (const gj_model_step_ctx *)user;
+    const double push = (t >= c->t_step) ? c->force : 0.0;
+    int col, i;
+    (void)V;
+    for (col = 0; col < m; ++col) {
+        for (i = 0; i < n; ++i) {
+            A[(size_t)col * n + i] = -c->w2 * R[(size_t)col * n + i];
+        }
+        A[(size_t)col * n] += push;
+    }
+    return 0;
+}
+
 #endif /* GJ_MODEL_H */

@@ -13,9 +13,14 @@ function T = mcpiTables(N)
 %   closed forms - a cosine table, the bidiagonal Chebyshev integration
 %   recurrence, and the discrete transform whose inverse the CGL points give
 %   in closed form - so there is no system, no inverse and no conditioning to
-%   lose. Measured: cond(P) is 7.2e1 at N = 8 and 9.2e3 at N = 96, eight
-%   orders better than the thing R2 was written about, and P integrates every
-%   monomial of degree below N to 3e-16 (decision D-204).
+%   lose. P ITSELF IS SINGULAR, by construction: its first row is the
+%   integral from -1 to -1, zero to roundoff (5.8e-19 at N = 96), so cond(P)
+%   reads 2e17 to 7e18 and says nothing. The number that does is the
+%   condition of P(2:end, 2:end), the map from the values after the first
+%   node to the integral at those nodes: 7.2e1 at N = 8, 9.2e3 at N = 96 and
+%   1.6e4 at N = 128 (decision D-277), eight orders better than the thing
+%   R2 was written about; and P integrates every monomial of degree below N
+%   to 3e-16 (decision D-204).
 %
 %   SYNTAX
 %     T = gjToolbox.mcpiTables(N)

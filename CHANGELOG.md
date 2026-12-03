@@ -8,6 +8,67 @@ This file is the *only* narrative record of version history; the version
 number itself lives exclusively in `toolbox/+gjToolbox/versionInfo.m` (design decision
 D-10), and `buildtool check` fails if any source file hard-codes one.
 
+## [0.10.0] - 2026-12-03
+
+The rest of the numerics review of 0.9.0 (decisions D-263 to D-295). New
+refusals make this a MINOR release: input that used to be answered silently
+wrong now raises a documented error.
+
+### Changed (numbers move)
+- Dense output (`Solution.eval`, `Options.OutputTimes`, events, interpolating
+  reseeds) evaluates each Lagrange basis integral by Gauss-Legendre
+  quadrature instead of Horner in raw powers: exact on polynomials to 4 ulp at
+  every order (was up to 1540 ulp at orders 11-14). Values shift at roundoff
+  level at every order, by up to 6e-8 m at order 14. (D-264)
+- Dense output in the first M - 1 intervals of an arc or segment starts from
+  the node at or after the query: 0.6x the interior error, was 6-20x. (D-263)
+- `referenceKepler`: period reduction by `round`, a cancellation-free Lagrange
+  g, a bracketed Newton, a dimensionally correct hyperbolic starter, and alpha
+  and the period in double-double. One LEO day is now 2e-9 m from a 35-digit
+  truth (was 2.6e-7 m); no refusals up to e = 0.999 or for hyperbolas.
+  Outputs move by up to 4e-13 relative, toward the truth. (D-266 to D-268,
+  D-270)
+- `altIrkGauss` carries its state compensated: one LEO day 6.1e-7 m, was
+  2.0e-6 m. (D-273)
+- `altMcpi` stops when the iteration stagnates at its rounding floor; a period
+  costs 26 iterations, was 48, and 1.1 periods at N = 64 no longer fails.
+  `Diagnostics.LteMax` reports the truncation of the expansion. (D-274, D-276)
+- Encke rectification shifts the sums at the centred node instead of
+  re-seeding from the newest. (D-278)
+- `invariants` scales a vector component by the vector (|h|, mu for the
+  Laplace vector); a `Scale` option for user quantities. (D-292)
+- `compare` fits the along-track exponent on backward arcs. (D-293)
+- `selectStep` recommends a step that divides the span. (D-287)
+- A source breakpoint outside the arc is dropped, not stepped to. (D-279)
+- A backward centred StencilSpan covers every evaluation. (D-280)
+- Under `Variational = "stm"` the gradient probe runs once. (D-295)
+
+### Added (refusals)
+- `gjToolbox:plan:restartSpacing`: restarts that cannot fit their stencil.
+  (D-281)
+- `gjToolbox:solution:restartStart`: `Solution.restart` from a time other
+  than the arc's end. (D-282)
+- Non-finite times refused by `eval`, `stm`, `sensitivity` and the plan;
+  `eval([])` returns 0-by-n. (D-283)
+- `Grid.fromSpan` refuses a misfit above the span's own roundoff;
+  `gjToolbox:grid:epoch` for a NaN or NaT epoch. (D-284, D-285)
+- Kernel guards: `coreStep` past the grid, a corrector cap below one pass,
+  empty states. (D-285)
+- `Options`: CorrectorTol, MaxCorrectorIters, MaxForceEvals, Order,
+  CorrectorIters and OutputTimes validated. (D-286, D-291)
+- `gjToolbox:selectStep:mu`, `gjToolbox:variational:notPrepared`,
+  `gjToolbox:budget:count`, `gjToolbox:reference:mu`, and CorrectorTol /
+  pass-count refusals in `altIrkGauss`, `altMcpi`, `altStormerCowell`.
+  (D-287 to D-290, D-269, D-277)
+- `propagateBatch` reads a 1-by-n row as one member, as `propagate` does.
+  (D-289)
+
+### Fixed (text)
+- Accuracy and cost claims restated to measured numbers: `workPrecision`,
+  `referenceJ2Secular`, `altIrkGauss`, `altMcpi`, `mcpiTables`, `modelEncke`,
+  `coreEvents` (two roots in one step are missed), `coreReseed`, `coreLte`,
+  `coeffGenerate`. (D-270, D-271, D-273, D-275, D-277, D-278, D-294)
+
 ## [0.9.1] - 2026-12-03
 
 Corrected results found by a numerics review (decisions D-259 to D-262).

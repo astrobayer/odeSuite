@@ -9592,6 +9592,11 @@ circular LEO orbit, against the exact solution:
 | 1/2 period | 64 | 16 | 1040 | 4.077e-09 m |
 | one period | 96 | 23 | 2231 | 4.775e-09 m |
 
+*Superseded 2026-12-03 by D-275:* these were the prototype's numbers. The MATLAB
+integrator, after its stopping test was fixed (D-274) and measured against an exact
+truth, gives 7.3e-10 / 3.7e-09 / 7.3e-09 / 2.7e-08 m at 227 / 398 / 1042 / 2524
+evaluations; the one-period row is the rounding floor. See 5a.3bq.
+
 Gauss-Jackson over the same full period at `h = 60` s costs **190**
 evaluations. **2231 against 190 is 11.7x**, which lands inside the component
 text's own "5-15x MORE force evaluations" and is the number the help and the
@@ -13460,6 +13465,191 @@ OK, units audit OK; `buildtool doc` regenerated `info.xml` and 71 pages.`
 gates + mirror and the theory build green. Merged as `b983630` (PR #109); the
 release workflow published `v0.9.1`. The CI `Full` tier was not dispatched.
 
+## 5a.3bq THE REST OF THE NUMERICS REVIEW, D-263 TO D-295
+## *(2026-12-03)*
+
+*After 0.9.1 the owner: "fix the rest". Every remaining finding of the review of
+`45478e1` - High, Medium and Low - is in this round; the suspected ones (S-*) are
+not, except S-004, which is the mechanism N-008 needs. SCOPE, FROZEN before any
+code, with the decision each finding becomes:*
+
+| Decision | Finding(s) | What |
+|---|---|---|
+| D-263 | N-004 | dense output in the arc's first M - 1 intervals |
+| D-264 | N-005 | interpolant roundoff at orders 11-14 |
+| D-265 | L-002 | the boundary-interval and event-timing tests |
+| D-266 | N-007 | `referenceKepler` at negative dt and high e |
+| D-267 | R-008 | `referenceKepler` Newton safeguarded |
+| D-268 | R-009 | the hyperbolic starter's units |
+| D-269 | R-012 | `referenceKepler` mu validated |
+| D-270 | N-010 | `workPrecision`'s floor and its oracle |
+| D-271 | N-014 | `referenceJ2Secular`'s stated accuracy |
+| D-272 | L-003 | the J2 constant pinned by a test |
+| D-273 | N-006 | `altIrkGauss` state update and its one-day claim |
+| D-274 | R-003 | `altMcpi` stopping test |
+| D-275 | N-009 | `altMcpi` accuracy table |
+| D-276 | N-016 | `altMcpi` reports truncation |
+| D-277 | N-018, N-019, R-007 (Stormer-Cowell) | IRK and MCPI help numbers; zero corrector passes |
+| D-278 | N-008 (S-004) | Encke rectification accuracy |
+| D-279 | R-001 | a breakpoint outside the span |
+| D-280 | R-002 | backward centred StencilSpan |
+| D-281 | R-004 | restarts that do not fit the stencil |
+| D-282 | R-005 | `Solution.restart` start time |
+| D-283 | R-006 (Solution, plan) | non-finite times |
+| D-284 | N-011 | span misfit tolerance |
+| D-285 | R-014, R-016 to R-019, R-007 (kernel) | kernel and grid input guards |
+| D-286 | R-007 (Options) | corrector and budget options validated |
+| D-287 | R-010 | `selectStep` recommends a runnable step |
+| D-288 | R-011 | "stm+params" before prepare |
+| D-289 | R-013 | `propagateBatch` row-vector state |
+| D-290 | R-015 | `Budget.count` of a non-finite number |
+| D-291 | R-020, R-006 (Options) | Order, CorrectorIters and OutputTimes types |
+| D-292 | N-012 | invariant drift scale |
+| D-293 | N-013 | `compare` on a backward arc |
+| D-294 | N-015, N-017, N-020, N-021 | help corrections: events, reseed, LTE, coefficients |
+| D-295 | L-004 | the gradient probe under "stm" |
+
+*How:* six file groups with no file in common, each fixed in its own worktree and
+merged here, one commit per decision. Every new test was run against the unfixed
+source (or a planted fault where the finding was text) and failed there.
+
+**THE DECISIONS, AS MEASURED (Tier A, R2026a Update 4, Windows).**
+
+*Dense output.* **D-264:** `coreInterpolant` no longer runs Horner on the monomial
+tables and differences them; it integrates each Lagrange basis function from the
+base node by Gauss-Legendre quadrature, ceil((M+1)/2) points, exact for those
+polynomials, the nodes and weights literals checked against 80-digit values, every
+product in a fixed elementwise order (D-244 holds). On exact polynomials: r <= 2.5
+eps and v <= 3.9 eps at every order, was up to 656 / 1540 eps at orders 11-14. The
+tables stay the exact record and a test holds the quadrature to them. Dense output
+moves by roundoff at every order (1 ulp at order 8, up to 6e-08 m at order 14);
+nodes and A are bit-identical. **D-263:** the window is unchanged, the integral
+starts from the stored node at or after the query rather than from the window's
+far end; first-interval / interior ratio 0.72 / 0.65 / 0.56 at orders 4 / 8 / 12,
+was 5.8 / 12 / 20. Storing the centred startup's pre-arc accelerations was
+measured (12 -> 5.9 alone) and not taken. **D-265:** the boundary test now uses the
+arc's own first and last intervals (0.60 and 1.00, was 12.2); event timing held to
+the L4 1e-9 s (measured 9.1e-13 s; a planted 10 ns bias now fails).
+
+*The oracles.* **D-266:** `referenceKepler` reduces by `round`, and g is
+(sigma0 chi^2 C + r0 chi (1 - zS)) / sqrt(mu): energy drift at e = 0.9 8.3e-15, was
+1.4e-12. **D-267:** Newton keeps a closed bracket and bisects when it leaves it: 0
+refusals of 301 at e = 0.99 and 0.999 (were 27 and 6); the help's iteration counts
+are the measured maxima (9 at e = 0.9, not 7). **D-268:** the hyperbolic starter's
+denominator is sigma0 + sgn sqrt(-a)(1 - r0 alpha): 3 to 7 steps, no refusals (15 of
+30 refused). **D-269:** mu is checked as in `referenceTwoBody`,
+`gjToolbox:reference:mu`. **D-270:** the 2.6e-07 m "floor" of `workPrecision` was
+`referenceKepler`'s own, from alpha = 1/a and the k P reduction rounded in double;
+both are now carried in double-double and 1 - zS is formed as sin(sqrt z)/sqrt z:
+one LEO day 2.0e-09 m from the 35-digit truth, 8.3e-16 on the 110-digit set. The
+study's best point is 3.3e-08 m (order 10, h = 60 s); order 12 at h = 60 s is 6.6e-08
+m, not the 3.3e-07 m it used to report. `referenceKepler` outputs move by at most
+4.2e-13 relative, toward the truth. **D-271:** `referenceJ2Secular`'s node rate is
+4.2e-3 to 4.7e-3 relative with osculating inputs and 5e-4 to 1e-3 with day-averaged
+ones; the help says so. **D-272:** a test pins `referenceJ2`'s (mu, Re, J2) bitwise.
+*Owed, not decided here:* the constants look like a mixed set (S-002: IERS GM and J2
+with an EGM2008 radius) and the J2 citation may be wrong; checked from memory only,
+so nothing was changed.
+
+*The alternatives.* **D-273:** `altIrkGauss` carries [r; v] as hi + lo with a
+two-sum: one LEO day 6.1e-07 m at s = 6, h = 60 s, was 2.0e-06 m. The claim 4.6e-07 m
+is not met; the remainder is roundoff (it is not monotone in s or h, and a tighter
+Newton tolerance changes nothing), and the help states 6.1e-07 m and a 1e-07 to
+7e-07 m band. **D-274:** `altMcpi` also stops when two passes bring no new minimum
+within 16 eps times the state scale (16 from the measured stall, 0.8 to 8.9 times the
+scale over 1/8 to 1.1 periods and N = 12 to 128; a sqrt(N) floor has the wrong
+shape): one period 26 iterations / 2524 evaluations, was 48 / 4658. **D-275:** the
+table re-measured against a 60-digit Kepler truth: 7.3e-10 / 3.7e-09 / 7.3e-09 /
+2.7e-08 m; the last row is the rounding floor. (That truth also shows the review's
+35-digit LEO truth drifting by 4e-14 m/s.) **D-276:** `Diagnostics.LteMax` is the
+largest |c_(N-1)| + |c_N| of the position expansion, m: 40 m for a true 1.67 m at
+N = 12, 7.7e-09 m at N = 96. **D-277:** CorrectorTol outside (0, 1) refused by the
+IRK and MCPI integrators; a Stormer-Cowell pass count that is not a positive integer
+refused (MaxCorrectorIters = Inf used to hang); the symplectic defect is one ulp of
+J, 2.2e-16; `mcpiTables`' condition number is that of P(2:end, 2:end).
+
+*The planner and driver.* **D-279:** source breakpoints outside nodes 0..N are
+dropped with their kinds (a source may declare a day's edges for a shorter arc);
+those AT node 0 or N are kept, since the side binding reads them. **D-280:** the
+centred StencilSpan is [min(tspan) - half |h|, max(tspan) + half |h|].
+**D-281:** a restart needs M - 1 nodes before the next boundary or N, else
+`gjToolbox:plan:restartSpacing` before any force evaluation. **D-282:**
+`Solution.restart` refuses a span not starting at the node of `Sums.Node`.
+**D-283:** non-finite times are outside: `solution:outside`, `plan:outputTimes`;
+`eval([])` is 0-by-n. **D-284:** `stepsInSpan` tolerates 4 eps max|tspan| / |h|
+steps, the roundoff of the span (a 2 ms misfit at 30 days is now refused). **D-285:**
+`coreStep` refuses a LastNode past the grid and a corrector cap that is not a whole
+number >= 1; `Grid` refuses a non-finite breakpoint and a NaN/NaT epoch
+(`gjToolbox:grid:epoch`); `propagate` and `coreStartup` refuse an empty state; the
+startup's non-convergence message counts its own evaluations.
+*Owed:* a restart inside the startup's reach is still dropped silently (window
+edges there are refused); `coreStepNative` has no LastNode check.
+
+*Options and utilities.* **D-286, D-291:** `Options` refuses a CorrectorTol that is
+not positive and finite, a MaxCorrectorIters that is not a whole number >= 1, a NaN
+or negative MaxForceEvals, a non-real or non-double Order or CorrectorIters, and
+non-finite OutputTimes. **D-287:** `selectStep` snaps every candidate to
+arc / round(arc / h), scales the default steps with the arc when no period exists,
+and validates Mu: the help example now runs. **D-288:** "stm+params" on an
+unprepared dynamics is refused, `gjToolbox:variational:notPrepared`. **D-289:**
+`propagateBatch` reads a 1-by-n row as one member, as `propagate` does.
+**D-290:** `Budget.count` refuses a non-finite, negative or fractional increment,
+`gjToolbox:budget:count`. **D-292:** `invariants` scales h's components by |h| and
+the Laplace vector's by mu (drift 1.5e-15 on exact orbits, was up to 31); a new
+`Scale` option for user quantities. **D-293:** `compare` fits on |t - t0|.
+**D-294:** help: two crossings in one step are missed (coreEvents, Options);
+"interpolate" refines and does not coarsen (coreReseed); the LTE factor at order 8
+is 3.70 (coreLte); the top moment is a choice, the shipped rows Euler-Maclaurin's
+(coeffGenerate). **D-295:** the gradient probe runs once per dynamics value.
+
+*Count predicted before the run:* default 1006 + 85 = **1091**, `Full` **1118**, 51
+classes. **The prediction missed by two:** the run counted 1089. The per-class
+difference against 0.9.1's CI run accounts for every point; `tReference` gained 8
+and not the 10 its group reported - the group's own list sums to 8. The prediction
+was the reported total, not the list, and the list was right. Corrected: **1089**
+default, **1116** `Full`.
+
+*First merged run:* 1088 / 1089, NOT GREEN - `tEncke/tRectificationKeepsTheAccuracy`
+(1.99e-06 m rectified against 5.63e-07 m unrectified, bound 2x). The two groups were
+each green alone: D-278 was measured against the old `referenceKepler`, and D-266 /
+D-270 changed the conic it re-osculates onto.
+
+*Encke.* **D-278:** the suspected mechanism S-004 was WRONG - the top-row summed
+coefficients equal the corrector rows, so the old re-seed was the startup relation.
+What it was fed was the fault: the newest node's state, the least accurate one the
+table holds (3.1e-08 m/s against 1.4e-09 m/s at the centred node, order 8, h = 120
+s), frozen into each new conic. `rectify` now shifts the window by the conic
+acceleration difference (formed through q and F(q), cancellation-free) and SHIFTS
+the sums by the summed relations of that difference at the centred node, carried to
+the newest node by their own recursion; each conic's energy gap at the centred node
+is taken in double-double and applied to the velocity DIFFERENCE. Still no force
+evaluation and no moved node; a force-evaluating startup at the node was measured
+and is worse. Re-measured on the merged tree, after the interaction above: the
+probe at order 10, h = 60 s, default Tolerance, 1.51e-07 m rectified against
+5.63e-07 m unrectified (was 6.0e-06 m); order 8, h = 120 s, Tolerance 1e-4,
+0.0349 m against 0.0211 m (was 0.438 m). The time reversal the first version needed
+against the old `referenceKepler` is gone - with the new one it changed no printed
+digit. `modelEncke`'s table is now Cowell / Encke default / Encke never rectified, as
+12-orbit RMS; the "conic binds" claim is withdrawn. Non-rectifying Encke runs are
+bit-identical. *Owed, for a decision:* at orders 2 and 4 rectifying at the default
+Tolerance still costs a factor 12 and 5 against never rectifying; the default is the
+owner's to choose.
+
+*Verdict (local, R2026a Update 4, Windows), on the merged tree after the rework:*
+`run_gjToolbox` **1089 / 1089** GREEN, 0 failed, 0 incomplete, 51 of 51 classes,
+manifest OK (285 files), static OK, warnings none, 88.6 s, as corrected;
+`run_gjToolbox("Full", true)` **1116 / 1116** GREEN, 93.9 s. Python mirror 170 OK
+(12 skipped), doc_sync OK, units audit OK; `buildtool doc` regenerated `info.xml` and
+71 pages. Every new test failed on its group's unfixed source; D-278's again on the
+merged tree. CI is owed. Released as 0.10.0 (MINOR: new refusals).
+
+*Also owed, found while fixing and outside the frozen scope:* `altMcpi` dense output
+is about 20x less accurate than its nodes on period-long segments (6.2e-07 m against
+2.7e-08 m; suspected `Ca` built from cos(i acos(tau))); the review's probe classes
+whose expectations the decisions changed (D-271, D-275, D-288, D-289, D-292) and the
+review's 35-digit LEO truth (4e-14 m/s drift) are scratch material, not in the
+repository.
+
 ---
 
 ## 5a.4 Errata found while building L0
@@ -13572,6 +13762,7 @@ release workflow published `v0.9.1`. The CI `Full` tier was not dispatched.
 | **0.8.0** | The interface review: names a user can guess, D-247..D-256 | - | ☑ **GREEN on CI 2026-12-02, run 46776310706 on `3489592` (MATLAB gate 997 / 997 as predicted, 51 classes, gate wall 162.5 s, job 3.6 min on A8; static gates + mirror, theory), merged as `ca59aa9` (PR #105, 2026-12-02)** · local tier green 2026-12-02 · `run_gjToolbox` 997 / 997, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK (283 files), static OK, warnings none, GATE GREEN, as predicted, 84.0 s; `run_gjToolbox("Full", true)` 1024 / 1024, GREEN, as predicted, 74.9 s (R2026a Update 4, Windows); Python mirror 169 OK, doc_sync OK, the MATLAB generator and `make_doc_html.py` agree on 69 pages · the first run read 995 / 997: `tToolboxMetadata` x2, `info.xml` not regenerated after the version step (`gjToolboxBuild.writeInfoXml`), fixed · `Solution` RColumns / VColumns / ColumnMap / ClosedWindows; `Options` case-insensitive names, signature file, `"centered"`, no `Verbose`; `propagateBatch(..., Verbose =)`; `altIrkGauss(..., opts, Stages =)`, `altMcpi(..., opts, Degree =)`; `modelEncke` mu required, `selectStep` Mu warns when omitted; `propagate:tspan`; comments in present tense · D-256 (core kernels to `private/`) OWED · siblings: NonGravForces #167 (test-only) merged as `3b7797f`; orbitintegration #62 (its D-90, 4.0.1) CI quick tier 506 / 506 GREEN against `ca59aa9`, its full tier pending, its PDF job red on a tutorial record owed since its D-89 · `versionInfo` 0.7.2 -> 0.8.0, ReleaseDate 2026-12-02 · predicted 997 default, 51 classes, 1024 Full |
 | **0.9.0** | The kernels are `gjToolbox.internal`; `Plan.preview` and `Plan.context` public, D-257, D-258 | - | ☑ **GREEN on CI 2026-12-02, run 46845606025 on `278133e` (MATLAB gate 1001 / 1001 as predicted, 51 classes, gate wall 162.7 s, job 3.6 min on A8; static gates + mirror, theory), merged as `f866114` (PR #107, 2026-12-02)** · local tier green 2026-12-02 · `run_gjToolbox` 1001 / 1001, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK, static OK, warnings none, GATE GREEN, as predicted, 82.9 s; `Full` 1028 / 1028 GREEN, as predicted, 73.0 s (R2026a Update 4, Windows); mirror 169 OK, doc_sync OK, 70 pages reproduced by `make_doc_html.py` · first run 1000 / 1001, a criterion defect in a new `tPlan` test (a 60 s step on a 1 rad/s mock), fixed · `units_audit.py` and the `doc_sync` self-test follow `+internal` · siblings: orbitintegration #64 (its D-92 `Plan.context`, D-93 `verbose` progress, 4.1.0) merged as `9ad60a5`, its full tier 508 / 508 GREEN against `f866114`; NonGravForces unchanged · discharges D-256 · `versionInfo` 0.8.0 -> 0.9.0 · predicted 1001 default, 51 classes, 1028 Full |
 | **0.9.1** | The numerics review's critical findings: leap-second day, backward side binding, dense output across a restart, the velocity path tested, D-259..D-262 | - | ☑ **GREEN on CI 2026-12-03, run 47133966262 on `38512e3` (MATLAB gate 1006 / 1006 as predicted, 51 of 51 classes, warnings none, gate wall 164.9 s, job 3.7 min on A8; static gates + mirror, theory), merged as `b983630` (PR #109, 2026-12-03), released as `v0.9.1`** · local tier green 2026-12-03 · `run_gjToolbox` 1006 / 1006, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK (285 files), static OK, warnings none, GATE GREEN, as predicted, 91.8 s (R2026a Update 4, Windows); mirror 169 OK, doc_sync OK · `Full` 1033 / 1033 GREEN, as predicted · every new test fault-injected (6 faulty trees) · `versionInfo` 0.9.0 -> 0.9.1 · predicted 1006 default, 51 classes, 1033 Full |
+| **0.10.0** | The rest of the numerics review: dense output, the oracles, the alternatives, Encke, planner and option guards, D-263..D-295 | - | ◐ **local tier green 2026-12-03, CI owed** · `run_gjToolbox` 1089 / 1089, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK (285 files), static OK, warnings none, GATE GREEN, 88.6 s; `Full` 1116 / 1116 GREEN (R2026a Update 4, Windows); mirror 170 OK, doc_sync OK · predicted 1091 and MISSED by two (a group's reported total, not its list), corrected to 1089 before the green run · first merged run 1088 / 1089, an Encke / `referenceKepler` interaction, reworked (D-278) · `versionInfo` 0.9.1 -> 0.10.0 · 1089 default, 51 classes, 1116 Full |
 | **0.3.0** | The gradient check probes the caller's state, D-237 | - | ☑ **GREEN on CI 2026-11-18, run 44231062245 on `e761a4f` (MATLAB gate, static gates, theory), merged as `67c3488` (PR #89)**; first CI run 969/969 but NOT GREEN on 2 x `fdGradient` from the new size test's gradient-less source, fixed · `gjToolbox.Dynamics(..., ProbeState = [r; v])` · `versionInfo` 0.2.1 -> 0.3.0, ReleaseDate 2026-11-18 · predicted 969 default, 996 `Full`, 49 classes |
 | **#31.4** | The native binding | - | ☑ **GREEN on BOTH CI tiers AND BOTH LOCAL TIERS 2026-09-14 on `371b0ac`, D-145 and D-147**: CI default `787 / 787` (run 34895623820) and `Full` `803 / 803` (run 34895661530); local default `787 / 787` and `Full` `803 / 803`; all four `gate : GREEN` and all four predicted exactly (D-144); 35 of 35 classes, 226 files · decisions D-132 to D-147 (§5a.3i) · `Binding = "native"` steps every span of a run in C, per run and never per span (D-134); the C step reports the predictor-corrector gap and the contraction factor (D-135); the budget is charged with what the kernel spent (D-136); `Plan.Engine` (D-137); Encke, variational, `OutputFcn`, `"auto"` and a finite `Budget` ceiling refused by name · `gjToolbox.coreStepNative`, `tests/nativeJ2Source.m`, `tNative` 9 -> 22 · every new check fault-injected, and the unbuilt branches run for the first time anywhere (D-143) · **the first local verdict since `c339f50`, on `main` `ec3b112` before the round: `773 / 773` and `789 / 789` (D-132)** · the ulp band from 8 to 2 on an association experiment, holding at 1.00 on both machines (D-141, D-147) · **`doc/theory.pdf` built through `buildtool doc` with a real `pdflatex` for the first time, D-105 discharged (D-146)** · **findings, not fixed here: `propagate` locates events only in the last step of each segment (D-142); `.gitignore` trailing comments disable six patterns (D-147); the mirror's Kepler round trip fails under Windows Python (D-144)** · still owed: the `tStep` MEX-ceiling column (D-109, five observations), the D-100 lint rule |
 | **D-142** | Events over the whole arc | - | ☑ **GREEN on BOTH CI tiers AND BOTH LOCAL TIERS 2026-09-15 on `ddca67c`, D-156**: CI default `792 / 792` (run 34939669030) and `Full` `808 / 808` (run 34939727368); local default `792 / 792` and `Full` `808 / 808`; all four `gate : GREEN` and all four predicted exactly (D-155); 35 of 35 classes, 226 files · decisions D-152 to D-156 (§5a.3k), PR #39, **not yet merged** · `propagate` examines every interval of the reported arc - startup, stepped spans, restart stencils - once per node and identically for both engines (D-153); a terminal event ends the run at the node closing its step, the span stepped again and charged (D-154) · `coreEvents` scan form, `tEvents` 7 -> 12 · every new test fails on `main`, and eight planted defects each fire, one of them only after its test was strengthened (D-155) · events cost x1.03 on the MATLAB engine and x1.63 on the native one, one day at 60 s (D-155) |

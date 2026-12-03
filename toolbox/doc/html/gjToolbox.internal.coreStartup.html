@@ -114,8 +114,9 @@
                                      wrong by tens of orbit radii.
     gjToolbox:startup:seed           MODE is "seeded" and the supplied
                                      stencil is missing or the wrong size.
-    gjToolbox:startup:size           R0 and V0 disagree, or the grid is
-                                     too short for the stencil.
+    gjToolbox:startup:size           R0 and V0 disagree or are empty, or
+                                     the grid is too short for the
+                                     stencil.
 </pre>
 <h2>ALGORITHM</h2>
 <pre>    1. Guess the stencil states with a fixed-step RK4, outward from node 0
@@ -173,7 +174,7 @@
 
   See also GJTOOLBOX.INTERNAL.CORESTEP, GJTOOLBOX.INTERNAL.CORERESEED,
   GJTOOLBOX.COEFFTABLES.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.9.1 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.10.0 (2026-12-03)</p>
 </div>
 </body>
 </html>

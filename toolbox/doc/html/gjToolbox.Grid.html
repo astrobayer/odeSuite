@@ -150,7 +150,11 @@
                                    grid built by fromSeconds, which has
                                    none. Reporting NaT would be worse.
     gjToolbox:grid:segment         The segment index is outside 1..S.
-    gjToolbox:grid:outsideSpan     A breakpoint lies outside [0, N*h].
+    gjToolbox:grid:outsideSpan     A breakpoint lies outside [0, N*h], or
+                                   is not finite.
+    gjToolbox:grid:epoch           fromMjd was given a non-finite MJD, or
+                                   fromUTC a NaT. A grid with no absolute
+                                   epoch is built by fromSeconds.
 </pre>
 <h2>WARNINGS</h2>
 <pre>    gjToolbox:grid:breakpointSnapped  A breakpoint was not on a node and
@@ -212,7 +216,7 @@
     Technical Note 36, chapter 10, for TAI and the time scales.
 
   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.INTERNAL.COREPLAN, GJTOOLBOX.OPTIONS.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.9.1 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.10.0 (2026-12-03)</p>
 </div>
 </body>
 </html>

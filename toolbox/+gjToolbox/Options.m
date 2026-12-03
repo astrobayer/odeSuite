@@ -56,7 +56,8 @@ classdef Options
 %                                      stored as "centred". Onesided is the
 %                                      normal case in real processing and
 %                                      costs about one digit.
-%     CorrectorIters     (1)           1 = PECE, 2 = PECEC, or "auto".
+%     CorrectorIters     (1)           1 = PECE, 2 = PECEC, or "auto"; a
+%                                      real, finite double (decision D-291).
 %                                      WITH ANALYTIC GRADIENTS THE
 %                                      CONTRACTION CAN BE PREDICTED rather
 %                                      than measured: theta ~ h^2 |gamma*|
@@ -71,8 +72,10 @@ classdef Options
 %     MaxCorrectorIters  double  (4)   The cap on corrector passes under
 %                                      CorrectorIters = "auto"; a numeric
 %                                      CorrectorIters is the exact count and
-%                                      this cap is not read.
-%     CorrectorTol       double  (8*eps)  Relative.
+%                                      this cap is not read. A finite
+%                                      integer >= 1 (decision D-286).
+%     CorrectorTol       double  (8*eps)  Relative; one positive, finite
+%                                      number (decision D-286).
 %     RelTol             double  (1e-10)  ADAPTIVE INTEGRATORS ONLY.
 %     AbsTol             double  (1e-9)   Per-step error tolerance, relative
 %                                      and absolute, for a method that
@@ -95,13 +98,19 @@ classdef Options
 %                                      Called once at every node of the
 %                                      arc; a terminal event ends the run
 %                                      at the node closing its step. See
-%                                      gjToolbox.propagate.
+%                                      gjToolbox.propagate. A crossing is
+%                                      found by a SIGN CHANGE between two
+%                                      nodes, so two crossings inside one
+%                                      step are missed without a word, and
+%                                      three are reported as one (decision
+%                                      D-294, gjToolbox.internal.coreEvents).
 %     OutputTimes        double  ([])   Evaluate the solution at these
 %                                      offsets, s, as the run passes them;
 %                                      the answers are kept in sol.Output
 %                                      whatever OutputSelection keeps, and
 %                                      equal eval at those times (decision
-%                                      D-190).
+%                                      D-190). Finite and real (decision
+%                                      D-291).
 %     OutputSelection    ("all")        "all" | "final" | "nodes" | an index
 %                                      vector. THE MEMORY POLICY: a 30-day
 %                                      5 s arc with m = 13 is 174 MB if you
@@ -117,7 +126,9 @@ classdef Options
 %                                      determination run accumulate normal
 %                                      equations without materialising the
 %                                      trajectory.
-%     MaxForceEvals      double  (Inf)
+%     MaxForceEvals      double  (Inf)  The ceiling on force evaluations:
+%                                      an integer >= 0, or Inf for none.
+%                                      NaN is refused (decision D-286).
 %     Parallel           string  ("off")  "off" | "batch" | "nodes".
 %                                      "batch" parallelises over ARCS, in
 %                                      gjToolbox.propagateBatch. NEVER over
@@ -146,7 +157,8 @@ classdef Options
 %     disp              Print only the non-defaults. INPUTS none.
 %
 %   ERRORS
-%     gjToolbox:options:order      Order is outside 2..14 or not an integer.
+%     gjToolbox:options:order      Order is not a real double integer in
+%                                  2..14.
 %     gjToolbox:options:step       Step is not one real, finite, nonzero
 %                                  number: zero, NaN, Inf, empty, complex,
 %                                  or more than one element.
@@ -155,9 +167,15 @@ classdef Options
 %                                  a string-valued option is not one of its
 %                                  documented values; or OutputSelection is
 %                                  neither one of its names nor a vector of
-%                                  strictly increasing non-negative integers.
-%     gjToolbox:options:tolerance  RelTol or AbsTol is not one positive,
-%                                  finite real number.
+%                                  strictly increasing non-negative integers;
+%                                  MaxCorrectorIters is not a finite integer
+%                                  >= 1; MaxForceEvals is not an integer
+%                                  >= 0 or Inf; CorrectorIters is neither
+%                                  "auto" nor a real, finite integer >= 1;
+%                                  or OutputTimes holds a NaN, an Inf or a
+%                                  complex time.
+%     gjToolbox:options:tolerance  RelTol, AbsTol or CorrectorTol is not one
+%                                  positive, finite real number.
 %     gjToolbox:options:epoch      Epoch is neither a datetime, a TAI MJD,
 %                                  nor NaT.
 %     gjToolbox:options:handle     Events or OutputFcn is not a function
@@ -323,8 +341,11 @@ classdef Options
         function validate(obj)
             %VALIDATE Everything that is SELF-CONTAINED, and nothing else.
             [kMin, kMax] = gjToolbox.orderRange();
-            if ~(isnumeric(obj.Order) && isscalar(obj.Order) && ...
-                    isfinite(obj.Order) && obj.Order == fix(obj.Order) && ...
+            % A REAL DOUBLE (decision D-291): 8+1i passed the comparisons
+            % on its real part and int8(8) met MATLAB:mixedClasses later.
+            if ~(isa(obj.Order, 'double') && isscalar(obj.Order) && ...
+                    isreal(obj.Order) && isfinite(obj.Order) && ...
+                    obj.Order == fix(obj.Order) && ...
                     obj.Order >= kMin && obj.Order <= kMax)
                 error('gjToolbox:options:order', ...
                     ['Order must be an integer in [%d, %d]; got %s. It ' ...
@@ -353,14 +374,31 @@ classdef Options
             iTolerance(obj.RelTol, 'RelTol');
             iTolerance(obj.AbsTol, 'AbsTol');
 
+            % THE CORRECTOR AND BUDGET OPTIONS (decision D-286). Every
+            % integrator reads them, so a value outside the documented domain
+            % is refused here: CorrectorTol = Inf or 1 stopped Newton after
+            % one pass (57.5 m off after an hour, silently), 0 or NaN ended
+            % in a refusal telling the caller to halve the step, a
+            % MaxCorrectorIters of 0.5 ran no corrector at all, and a
+            % MaxForceEvals of NaN made every budget comparison false.
+            iCorrectorTol(obj.CorrectorTol);
+            iCount(obj.MaxCorrectorIters, 'MaxCorrectorIters', 1, false, ...
+                'It caps the corrector passes under CorrectorIters = "auto".');
+            iCount(obj.MaxForceEvals, 'MaxForceEvals', 0, true, ...
+                'Inf, the default, is no ceiling.');
+
             iMember(obj.Startup, ["centred", "onesided", "seeded"], ...
                 'Startup');
             iMember(obj.Variational, ["none", "stm", "params", ...
                 "stm+params"], 'Variational');
             iMember(obj.Parallel, ["off", "batch", "nodes"], 'Parallel');
 
-            if ~(isnumeric(obj.CorrectorIters) && ...
+            % A REAL, FINITE DOUBLE or "auto" (decision D-291): Inf and 2+1i
+            % were accepted and failed inside the stepper.
+            if ~(isa(obj.CorrectorIters, 'double') && ...
                     isscalar(obj.CorrectorIters) && ...
+                    isreal(obj.CorrectorIters) && ...
+                    isfinite(obj.CorrectorIters) && ...
                     obj.CorrectorIters >= 1 && ...
                     obj.CorrectorIters == fix(obj.CorrectorIters)) && ...
                     ~(isstring(obj.CorrectorIters) && ...
@@ -386,6 +424,18 @@ classdef Options
                      'datetime understood as TAI (decision Q5). Use ' ...
                      'gjToolbox.Grid.utcToTai for a UTC instant.'], ...
                     string(obj.Epoch.TimeZone));
+            end
+
+            % OUTPUT TIMES ARE FINITE REAL NUMBERS (decision D-291). NaN or
+            % Inf used to reach the run and come back as an all-NaN row.
+            % Whether they lie in the span depends on the span, so
+            % gjToolbox.internal.corePlanLayout checks that.
+            ot = obj.OutputTimes;
+            if ~(isnumeric(ot) && isreal(ot) && all(isfinite(ot(:))) && ...
+                    (isempty(ot) || isvector(ot)))
+                error('gjToolbox:options:value', ...
+                    ['OutputTimes must be empty or a vector of finite real ' ...
+                     'times, s; got %s.'], gjToolbox.valueSummary(ot));
             end
 
             iHandle(obj.Events, 3, 'Events');
@@ -465,6 +515,40 @@ if ~(isnumeric(value) && isscalar(value) && isreal(value) && ...
         ['%s must be one positive, finite real tolerance; got %s. It is ' ...
          'read by adaptive integrators only.'], name, ...
         gjToolbox.valueSummary(value));
+end
+end
+
+% =========================================================================
+function iCorrectorTol(value)
+%ICORRECTORTOL The corrector tolerance: one positive, finite real number.
+%   Inf or a tolerance near one accepts the first pass whatever it
+%   achieved; zero or NaN can never be met and ends in a refusal that
+%   blames the step (decision D-286).
+if ~(isnumeric(value) && isscalar(value) && isreal(value) && ...
+        isfinite(value) && value > 0)
+    error('gjToolbox:options:tolerance', ...
+        ['CorrectorTol must be one positive, finite real tolerance; got ' ...
+         '%s. It is the relative size of a corrector update below which ' ...
+         'the iteration stops.'], gjToolbox.valueSummary(value));
+end
+end
+
+% =========================================================================
+function iCount(value, name, least, infOk, purpose)
+%ICOUNT A count option: one real integer >= least, or Inf where allowed.
+%   NaN IS REFUSED BY NAME: every comparison against NaN is false, so a NaN
+%   cap is no cap and a NaN count runs no pass (decision D-286).
+whole = isnumeric(value) && isscalar(value) && isreal(value) && ...
+    ~isnan(value) && value >= least && ...
+    ((isfinite(value) && value == fix(value)) || (infOk && value == Inf));
+if ~whole
+    if infOk
+        what = sprintf('an integer >= %d, or Inf', least);
+    else
+        what = sprintf('a finite integer >= %d', least);
+    end
+    error('gjToolbox:options:value', '%s must be %s; got %s. %s', ...
+        name, what, gjToolbox.valueSummary(value), purpose);
 end
 end
 

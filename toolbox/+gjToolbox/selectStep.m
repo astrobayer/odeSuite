@@ -18,7 +18,10 @@ function rec = selectStep(dyn, tspan, r0, v0, targetAccuracy, opt)
 %   uses
 %       globalError ~ (T/h) * lte * (1 + (T / P)^2 / 2)
 %   with P the orbital period when one can be inferred from the state and
-%   the amplification term dropped when it cannot. That second factor is
+%   the amplification term dropped when it cannot - an unbound state, or
+%   one that is not three-dimensional, in which case the default probe
+%   steps are scaled by the arc instead of the period (decision D-287).
+%   That second factor is
 %   what separates a one-hour arc from a thirty-day one, and leaving it out
 %   would recommend a step size that is correct for the probe and an order
 %   of magnitude optimistic for the run.
@@ -39,13 +42,20 @@ function rec = selectStep(dyn, tspan, r0, v0, targetAccuracy, opt)
 %                                     derived rather than fixed: eight
 %                                     values logarithmically spaced over the
 %                                     range a stability argument allows.
+%                                     EVERY CANDIDATE IS SNAPPED to the
+%                                     nearest step that divides the arc,
+%                                     arc/round(arc/h), so that the
+%                                     recommendation runs on TSPAN as it
+%                                     stands; the table reports the snapped
+%                                     steps (decision D-287).
 %     Probe           double [1 x 1]  Fraction of the arc to integrate.
 %                                     Default 0.02, at least one period.
 %     Mu              double [1 x 1]  For the period estimate, m^3/s^2.
 %                                     Defaults to EMPTY, not to Earth:
 %                                     omitting it uses 3.986004418e14 and
 %                                     WARNS, as gjToolbox.invariants does
-%                                     (decisions D-70, D-253).
+%                                     (decisions D-70, D-253). Given, it is
+%                                     one positive, finite real number.
 %
 %   OUTPUTS
 %     rec  table [R x 7]  Sorted by cost. Variables:
@@ -63,6 +73,8 @@ function rec = selectStep(dyn, tspan, r0, v0, targetAccuracy, opt)
 %
 %   ERRORS
 %     gjToolbox:selectStep:target  TARGETACCURACY is not positive and finite.
+%     gjToolbox:selectStep:mu      MU is given and is not one positive,
+%                                  finite real number (decision D-287).
 %     gjToolbox:selectStep:probe   The probe fraction is outside (0, 1].
 %     gjToolbox:selectStep:none    No candidate met the target. The message
 %                                  names the best achieved and by how much
@@ -94,8 +106,9 @@ function rec = selectStep(dyn, tspan, r0, v0, targetAccuracy, opt)
 %     THE PROBE COST IS REPORTED, AND IT IS NOT SMALL. Measured on the
 %     documented example - one day, default Orders and Steps, 32 candidates -
 %     the probe spends 18681 force evaluations against the cheapest
-%     candidate's predicted 675 for the WHOLE arc, and 2525 for the
-%     recommended one.
+%     candidate's predicted 674 for the WHOLE arc, and 1652 for the
+%     recommended one, order 12 at h = 113.24 s (measured with the snapped
+%     steps of decision D-287).
 %
 %     The reason is structural: the probe integrates Probe of the arc at
 %     EVERY candidate pair, so its cost grows as
@@ -138,6 +151,13 @@ if ~(isfinite(targetAccuracy) && targetAccuracy > 0)
         'The target accuracy must be a positive finite number of metres; got %s.', ...
         gjToolbox.valueSummary(targetAccuracy));
 end
+% A NEGATIVE OR ZERO MU made every state read as unbound and the probe
+% steps infinite (decision D-287).
+if ~isempty(opt.Mu) && ~(isreal(opt.Mu) && isfinite(opt.Mu) && opt.Mu > 0)
+    error('gjToolbox:selectStep:mu', ...
+        'Mu must be one positive, finite real number, m^3/s^2; got %s.', ...
+        gjToolbox.valueSummary(opt.Mu));
+end
 if ~(opt.Probe > 0 && opt.Probe <= 1)
     error('gjToolbox:selectStep:probe', ...
         'The probe fraction must lie in (0, 1]; got %s.', ...
@@ -162,8 +182,20 @@ if isempty(steps)
     % which is where an eighth-order stencil still spans a smooth arc; the
     % lower end is a five-hundredth, below which the cost is absurd before
     % the accuracy is interesting.
-    steps = logspace(log10(period / 500), log10(period / 20), 8);
+    %
+    % WITHOUT A PERIOD THE ARC IS THE SCALE (decision D-287): an unbound
+    % or non-three-dimensional state has P = Inf, and Inf / 500 is no step.
+    scale = period;
+    if ~isfinite(scale)
+        scale = arcLength;
+    end
+    steps = logspace(log10(scale / 500), log10(scale / 20), 8);
 end
+% SNAPPED TO DIVIDE THE ARC (decision D-287). A logspace value such as
+% 113.166 s does not divide 86400 s, and gjToolbox.propagate refuses the
+% recommendation with gjToolbox:grid:incommensurate. The snapped step is the
+% nearest one that does, arc/round(arc/h), at least one step per arc.
+steps = unique(arcLength ./ max(round(arcLength ./ abs(steps)), 1), 'stable');
 
 rows = cell(0, 1);
 probeEvals = 0;

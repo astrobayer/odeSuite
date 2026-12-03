@@ -49,6 +49,7 @@
     [C, drift, stats] = gjToolbox.invariants(sol, fcn)
     [C, drift, stats] = gjToolbox.invariants(fcn, T, R, V)
     [...] = gjToolbox.invariants(..., Mu = mu, Omega = w, Names = names)
+    [...] = gjToolbox.invariants(..., Scale = s)
 </pre>
 <h2>INPUTS</h2>
 <pre>    sol    gjToolbox.Solution [1 x 1]  An arc. With no FCN the built-in
@@ -73,16 +74,32 @@
                            "c1".."cq".
     Vectorized logical [1 x 1]  Whether FCN accepts matrix arguments.
                            Default true.
+    Scale  double [1 x q] or [1 x 1]  What each column's drift is
+                           relative to; positive and finite. Default:
+                           for the built-ins, the PHYSICAL scale of each
+                           quantity (below); for a user quantity, the
+                           magnitude of its own first sample. PASS IT FOR
+                           A VECTOR-VALUED USER QUANTITY - its norm - since
+                           a component that starts near zero is rounding
+                           noise, and noise is no scale (decision D-292).
 </pre>
 <h2>OUTPUTS</h2>
 <pre>    C      double [N x q]  The quantity at every node.
-    drift  double [N x q]  Change from the first sample, RELATIVE to
-                           |C(1,:)|, or ABSOLUTE in any column whose first
-                           sample is exactly zero. v1.8's rule: a
-                           cross-track momentum component that starts at
-                           zero has no relative change to report, and
-                           dividing by it turns a healthy diagnostic into
-                           Inf.
+    drift  double [N x q]  Change from the first sample, RELATIVE to the
+                           column's scale, or ABSOLUTE in any column whose
+                           scale is exactly zero. v1.8's rule: a
+                           quantity with no size has no relative change to
+                           report, and dividing by zero turns a healthy
+                           diagnostic into Inf. THE BUILT-INS ARE SCALED
+                           PHYSICALLY (decision D-292): Energy by |E(1)|;
+                           |h| and every component of h by |h(1)|; every
+                           component of the Laplace-Runge-Lenz vector A by
+                           MU, so that its drift is the drift of the
+                           eccentricity vector; Jacobi by its own first
+                           sample. Scaling a component by ITSELF made a
+                           near-equatorial orbit's hx, which starts at
+                           rounding noise, drift by 19 on an arc exact to
+                           1e-15, and a near-circular orbit's Ax by 31.
     stats  struct [1 x 1]  Fields, each 1-by-q:
              .MaxDrift        max |drift|
              .RmsDrift        root mean square of drift
@@ -94,7 +111,9 @@
 </pre>
 <h2>ERRORS</h2>
 <pre>    gjToolbox:invariants:input    The argument forms do not match any of
-                                  the three documented syntaxes.
+                                  the three documented syntaxes, or
+                                  SCALE is not positive, finite and one
+                                  per column.
     gjToolbox:invariants:size     T, R and V disagree in length, or R and
                                   V are not 3-wide.
     gjToolbox:invariants:fcnSize  FCN returned a different width at
@@ -140,7 +159,7 @@
 
   See also GJTOOLBOX.REFERENCEINVARIANTS, GJTOOLBOX.COMPARE,
   GJTOOLBOX.SOLUTION.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.9.1 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.10.0 (2026-12-03)</p>
 </div>
 </body>
 </html>

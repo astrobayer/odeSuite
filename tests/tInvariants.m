@@ -175,6 +175,65 @@ classdef tInvariants < matlab.unittest.TestCase
                 stats.SecularPValue <= 1), ...
                 'a p-value outside [0, 1] means the tail is wrong');
         end
+
+        function tAVectorComponentIsScaledByTheVector(tc)
+            % [PRECISION] Every built-in drifts at the arc's own error on a
+            %   circular orbit, inclined (hx starts at rounding noise) or
+            %   equatorial (Ay, Az start at noise or zero) (decision D-292).
+            %   ORACLE: two-body conservation - the arc is GJ12 at h = 30 s,
+            %   whose energy and |h| drift measure 1.2e-15 and 7.3e-16 over
+            %   a day. MEASURED before the fix: hx 19 and Ay, Az 31 on the
+            %   inclined orbit, Ax 11 on the equatorial one; after, every
+            %   column below 1e-12 (largest measured 1.6e-14, A/mu). TOL
+            %   1e-12: three orders above the measured floor, ten below the
+            %   defect.
+            mu = tInvariants.Mu;
+            a = 6.878e6;
+            v = sqrt(mu / a);
+            th = 0.4;
+            phi = 0.1;
+            Rx = [1 0 0; 0 cos(th) -sin(th); 0 sin(th) cos(th)];
+            states = {Rx * [a * cos(phi); a * sin(phi); 0], ...
+                Rx * [-v * sin(phi); v * cos(phi); 0]; [a; 0; 0], [0; v; 0]};
+            opts = gjToolbox.Options(Order = 12, Step = 30);
+            for k = 1:2
+                sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(mu), ...
+                    [0 86400], states{k, 1}, states{k, 2}, opts);
+                [~, ~, s] = gjToolbox.invariants(sol, Mu = mu);
+                tc.verifyLessThan(max(s.MaxDrift), 1e-12, ...
+                    strjoin(s.Names + "=" + compose('%.3g', s.MaxDrift)));
+            end
+        end
+
+        function tAUserVectorTakesItsScale(tc)
+            % [PRECISION] A user's vector quantity, h = r x v on an exact
+            %   Kepler arc, with Scale = |h(1)| (decision D-292). ORACLE:
+            %   referenceKepler, which conserves h to about 1e-15 relative.
+            %   MEASURED: MaxDrift(hx) = 7.0 scaled by hx(1) = -4.8e-7 (the
+            %   default, kept for a scalar quantity) and 3e-15 with the
+            %   Scale. TOL 1e-12, as above.
+            mu = tInvariants.Mu;
+            a = 6.878e6;
+            v = sqrt(mu / a);
+            th = 0.4;
+            phi = 0.1;
+            Rx = [1 0 0; 0 cos(th) -sin(th); 0 sin(th) cos(th)];
+            r0 = Rx * [a * cos(phi); a * sin(phi); 0];
+            v0 = Rx * [-v * sin(phi); v * cos(phi); 0];
+            t = linspace(0, 86400, 721);
+            [R, V] = gjToolbox.referenceKepler(r0, v0, t, mu);
+            [~, ~, s] = gjToolbox.invariants(@(t, r, v) cross(r, v), ...
+                t, R, V, Names = ["hx", "hy", "hz"], ...
+                Scale = norm(cross(r0, v0)));
+            tc.verifyLessThan(max(s.MaxDrift), 1e-12);
+            tc.verifyTrue(all(s.Relative));
+            tc.verifyError(@() gjToolbox.invariants(@(t, r, v) ...
+                cross(r, v), t, R, V, Scale = [1 2]), ...
+                'gjToolbox:invariants:input');
+            tc.verifyError(@() gjToolbox.invariants(@(t, r, v) ...
+                cross(r, v), t, R, V, Scale = 0), ...
+                'gjToolbox:invariants:input');
+        end
     end
 
     % =====================================================================

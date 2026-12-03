@@ -35,7 +35,10 @@ classdef tInterpolant < matlab.unittest.TestCase
 %     The consistency test is asserted on the COEFFICIENTS, not by finite
 %     differences. v is dr/dt by construction here, so differencing would
 %     measure the differencing: the optimal central-difference step gives
-%     about 1e-11 relative and the identity is exact.
+%     about 1e-11 relative and the identity is exact. The interpolant
+%     computes the integrals by Gauss quadrature rather than from those
+%     coefficients (decision D-264), so a second test ties the two: the
+%     quadrature reproduces the tables to the tables' own roundoff.
 %
 %   EXAMPLE
 %     runtests('tInterpolant', 'Tag', 'precision')
@@ -53,6 +56,10 @@ classdef tInterpolant < matlab.unittest.TestCase
 
     properties (TestParameter)
         anyOrder = num2cell(2:14);
+        % [order, step in s]: a step per order at which truncation, not
+        % roundoff, sets the interpolant's interior error (D-263).
+        truncationCase = struct('order4', [4 60], 'order8', [8 60], ...
+            'order12', [12 180]);
     end
 
     methods (TestClassSetup)
@@ -100,6 +107,45 @@ classdef tInterpolant < matlab.unittest.TestCase
             end
         end
 
+        function tQuadratureIsTheExactTables(tc, anyOrder)
+            % [PROPERTY] The Gauss quadrature computes the frozen integrals.
+            %   ORACLE: the exact-rational interpolant tables of
+            %   gjToolbox.coeffTables, evaluated here by Horner. With the
+            %   window set to the identity, r and v at a query ARE the double
+            %   and single integrals of each basis polynomial from the base,
+            %   so the quadrature of decision D-264 must agree with the tables
+            %   to within the tables' OWN evaluation roundoff, bounded as
+            %   8 * eps * (number of coefficients) * sum |c_d| |x|^d at the
+            %   two ends. A wrong node, weight or point count misses by the
+            %   quadrature's truncation, which is O(1) of the integral.
+            C = gjToolbox.coeffTables(anyOrder);
+            M = C.M;
+            for j = [0, C.nodes(end)]
+                sigma = (C.nodes(1) - j):0.37:(C.nodes(end) - j);
+                state = struct('Aw', eye(M), 'Slot', M, 'n', M, 'm', 1, ...
+                    'M', M, 'h', 1, 'R', zeros(M, 1), 'V', zeros(M, 1));
+                [R, V] = gjToolbox.internal.coreInterpolant(state, C, sigma, ...
+                    Base = j);
+                for q = 1:numel(sigma)
+                    x = j + sigma(q);
+                    [Px, bPx] = tInterpolant.horner(C.interpB, x);
+                    [Pj, bPj] = tInterpolant.horner(C.interpB, j);
+                    [Qx, bQx] = tInterpolant.horner(C.interpA, x);
+                    [Qj, bQj] = tInterpolant.horner(C.interpA, j);
+                    D = size(C.interpA, 2);
+                    tolP = 8 * eps * D * (bPx + bPj);
+                    tolQ = 8 * eps * D * (bQx + bQj + abs(sigma(q)) * bPj);
+                    tc.verifyLessThanOrEqual(abs(V(:, 1, q) - (Px - Pj)), tolP, ...
+                        sprintf('order %d, base %d, sigma %g: v', anyOrder, j, ...
+                        sigma(q)));
+                    tc.verifyLessThanOrEqual( ...
+                        abs(R(:, 1, q) - (Qx - Qj - sigma(q) * Pj)), tolQ, ...
+                        sprintf('order %d, base %d, sigma %g: r', anyOrder, j, ...
+                        sigma(q)));
+                end
+            end
+        end
+
         function tNodesAreReproducedExactly(tc)
             % [PROPERTY] At sigma = 0, to the BIT, with no snapping.
             [state, C] = tInterpolant.keplerState(8, 60, 20);
@@ -141,11 +187,82 @@ classdef tInterpolant < matlab.unittest.TestCase
             tc.verifyEqual(Vc, Va, 'AbsTol', 0);
         end
 
+        function tExactForPolynomialsToRoundoffAtEveryOrder(tc, anyOrder)
+            % [PRECISION] Exact node data on a polynomial the method
+            %   reproduces exactly (degree order - 1), so every bit of error
+            %   is roundoff. ORACLE: the closed-form double integral.
+            %   Measured at most 2.5 eps relative in r and 3.9 eps in v over
+            %   orders 2 to 14 with the quadrature of decision D-264; the
+            %   monomial tables it replaced measured 12 to 656 eps in r and
+            %   111 to 1540 eps in v at orders 11 to 14. The bound, 16 eps,
+            %   is four times the worst measured value; the old evaluation
+            %   exceeded it in v at every order from 11 to 14.
+            [er, ev] = tInterpolant.polynomialError(anyOrder);
+            tc.verifyLessThan(er, 16 * eps, sprintf('r: %.1f eps', er / eps));
+            tc.verifyLessThan(ev, 16 * eps, sprintf('v: %.1f eps', ev / eps));
+        end
+
+        function tArcFirstIntervalIsWithinTwiceTheInterior(tc, truncationCase)
+            % [PRECISION] P-15 at the arc's FIRST interval, through the code
+            %   eval and Options.OutputTimes share. ORACLE: a circular
+            %   oscillator's exact node data, so the error is the
+            %   interpolant's alone. Steps where truncation, not roundoff,
+            %   sets the interior error. Measured first/interior: 0.72 at
+            %   order 4 (h 60 s), 0.65 at order 8 (h 60 s), 0.56 at order 12
+            %   (h 180 s); before decision D-263 integrated from the far end
+            %   of the window, 5.8, 12 and 20. The bound is P-15's own 2.
+            order = truncationCase(1);
+            [first, interior] = tInterpolant.oscillatorIntervalErrors(order, ...
+                truncationCase(2));
+            tc.verifyLessThan(first, 2 * interior, sprintf( ...
+                'order %d: first %.3g m, interior %.3g m', order, first, interior));
+        end
+
         function tBoundaryIntervalIsWithinTwiceTheInterior(tc)
-            % [PRECISION] The direct regression for defect F-02.
+            % [PRECISION] The direct regression for defect F-02, at the
+            %   ARC'S OWN first and last intervals (decision D-265).
+            %   ORACLE: exact Kepler node data (e = 0.1) on a step that
+            %   divides the period, so the interval one period later or
+            %   earlier sits at the SAME orbital phase, in the interior: the
+            %   comparison removes the phase dependence an eccentric orbit
+            %   has, and what remains is the stencil's position. Order 8.
+            %   Measured first/same-phase 0.60 (3.2e-13 relative) and
+            %   last/same-phase 1.00; before decision D-263, 12 at the first.
+            %   The bound is P-15's own 2.
+            mu = tInterpolant.Mu;
+            r0 = tInterpolant.R0;
+            v0 = tInterpolant.velocity();
+            a = 1 / (2 / norm(r0) - dot(v0, v0) / mu);
+            period = 2 * pi * sqrt(a ^ 3 / mu);
+            perPeriod = 110;
+            h = period / perPeriod;
+            N = 2 * perPeriod;
+            C = gjToolbox.coeffTables(8);
+            g = gjToolbox.Grid.fromSeconds(h, N);
+            [R, V] = gjToolbox.referenceKepler(r0, v0, (0:N) * h, mu);
+            A = -mu * R ./ vecnorm(R) .^ 3;
+            s = [0.1 0.3 0.5 0.7 0.9];
+            interval = @(i) (i - 1 + s) * h;          % i-th interval, 1-based
+            worst = @(i) max(vecnorm(gjToolbox.Solution.interpolateRows(g, C, ...
+                (0:N).', R.', V.', A.', interval(i), 0, N).' - ...
+                gjToolbox.referenceKepler(r0, v0, interval(i), mu))) / norm(r0);
+            first = worst(1);
+            last = worst(N);
+            tc.verifyLessThan(first, 2 * worst(1 + perPeriod), sprintf( ...
+                'first interval %.3e against %.3e one period on', first, ...
+                worst(1 + perPeriod)));
+            tc.verifyLessThan(last, 2 * worst(N - perPeriod), sprintf( ...
+                'last interval %.3e against %.3e one period back', last, ...
+                worst(N - perPeriod)));
+        end
+
+        function tWindowEdgeIsWithinTwiceItsCentre(tc)
+            % [PRECISION] Two positions of ONE window, inside an arc.
             %   Measured on the Python mirror: 8.7e-13 at the window's edge
             %   against 6.7e-13 in its centre, a ratio of 1.29 against
-            %   P-15's 2 and v1.8's 200.
+            %   P-15's 2 and v1.8's 200. It says nothing about the arc's
+            %   first interval, which tBoundaryIntervalIsWithinTwiceTheInterior
+            %   reads (decision D-265).
             order = 8;
             h = 60;
             [state, C] = tInterpolant.keplerState(order, h, 20);
@@ -265,6 +382,72 @@ classdef tInterpolant < matlab.unittest.TestCase
             state = gjToolbox.internal.coreStep(dyn, g, state, C, LastNode = 25, ...
                 Collect = false);
             state.T = g.offset(state.Node);
+        end
+
+        function [y, bound] = horner(rows, x)
+            %HORNER Every row of ROWS (ascending) at X, and sum |c_d| |x|^d.
+            y = zeros(size(rows, 1), 1);
+            bound = y;
+            for d = size(rows, 2):-1:1
+                y = y * x + rows(:, d);
+                bound = bound * abs(x) + abs(rows(:, d));
+            end
+        end
+
+        function [first, interior, last] = oscillatorIntervalErrors(order, h)
+            %OSCILLATORINTERVALERRORS Worst position error per interval of a
+            %   one-period circular oscillator, from EXACT node data, at five
+            %   points in every interval: the first, the median interior
+            %   (more than M intervals from either end) and the last.
+            w = 2 * pi / 5400;
+            x0 = 7e6;
+            C = gjToolbox.coeffTables(order);
+            N = round(5400 / h);
+            g = gjToolbox.Grid.fromSeconds(h, N);
+            tn = (0:N).' * h;
+            R = x0 * [cos(w * tn), sin(w * tn)];
+            V = x0 * w * [-sin(w * tn), cos(w * tn)];
+            tq = reshape(((0:N - 1).' + [0.1 0.25 0.5 0.75 0.9]).' * h, 1, []);
+            r = gjToolbox.Solution.interpolateRows(g, C, (0:N).', R, V, ...
+                -w ^ 2 * R, tq, 0, N);
+            er = vecnorm(r - x0 * [cos(w * tq.'), sin(w * tq.')], 2, 2);
+            worst = accumarray(floor(tq / h).' + 1, er, [N 1], @max);
+            first = worst(1);
+            last = worst(end);
+            interior = median(worst(C.M + 1:N - C.M));
+        end
+
+        function [er, ev] = polynomialError(order)
+            %POLYNOMIALERROR Worst relative error of dense output on a
+            %   polynomial acceleration of degree ORDER - 1, from EXACT node
+            %   data, at three points in every interval of a 3M-step arc.
+            C = gjToolbox.coeffTables(order);
+            h = 60;
+            N = 3 * C.M;
+            g = gjToolbox.Grid.fromSeconds(h, N);
+            c = 1 ./ (1:order);
+            T = N * h;
+            [Rn, Vn, An] = tInterpolant.polynomial((0:N).' * h, c, T);
+            tq = ((0:N - 1).' + [0.1 0.5 0.9]).';
+            tq = tq(:).' * h;
+            [r, v] = gjToolbox.Solution.interpolateRows(g, C, (0:N).', ...
+                Rn, Vn, An, tq, 0, N);
+            [Rt, Vt] = tInterpolant.polynomial(tq.', c, T);
+            er = max(abs(r - Rt)) / max(abs(Rt));
+            ev = max(abs(v - Vt)) / max(abs(Vt));
+        end
+
+        function [R, V, A] = polynomial(t, c, T)
+            %POLYNOMIAL a = sum c_j (t/T)^(j-1), and its exact integrals.
+            A = zeros(numel(t), 1);
+            V = A;
+            R = A;
+            for j = 1:numel(c)
+                p = j - 1;
+                A = A + c(j) * (t / T) .^ p;
+                V = V + c(j) * T * (t / T) .^ (p + 1) / (p + 1);
+                R = R + c(j) * T ^ 2 * (t / T) .^ (p + 2) / ((p + 1) * (p + 2));
+            end
         end
 
         function r = truthR(t, degree)

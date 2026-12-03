@@ -388,6 +388,41 @@ classdef tGjPropagate < matlab.unittest.TestCase
                 [1; 2]), 'gjToolbox:propagate:state');
         end
 
+        function tAnEmptyStateIsRefusedByName(tc)
+            % [CONTRACT] No state, no arc, and the error says so (D-285).
+            %   Measured before: gjToolbox:startup:noConvergence from inside
+            %   the run, with the advice to halve the step.
+            tc.verifyError(@() gjToolbox.propagate( ...
+                gjToolbox.referenceTwoBody(), [0 600], [], [], 60), ...
+                'gjToolbox:propagate:state');
+        end
+
+        function tABreakpointOutsideTheSpanDoesNotMoveTheArc(tc)
+            % [CONTRACT] The run's span is the caller's (D-279).
+            %   ORACLE: the same run with only the breakpoint inside the
+            %   span declared, to the bit, both ways. A source declaring a
+            %   day's bucket edges for a shorter arc is legitimate; the edges
+            %   the arc never reaches used to become boundaries the stepper
+            %   ran to. Measured before: [0 5400] declaring 9000 s ended at
+            %   9000 s with 151 rows, not 91, and [5400 0] declaring -600 s
+            %   ended at -600 s.
+            [r0, v0] = tGjPropagate.stepTruth(0);
+            [r1, v1] = tGjPropagate.stepTruth(5400);
+            runs = {[0 5400], r0, v0, 60; [5400 0], r1, v1, -60};
+            for k = 1:2
+                [span, r, v, h] = runs{k, :};
+                opts = gjToolbox.Options(Order = 8, Step = h);
+                wide = gjToolbox.propagate(tGjPropagate.stepSource( ...
+                    [-600 1800 9000]), span, r, v, opts);
+                only = gjToolbox.propagate(tGjPropagate.stepSource(1800), ...
+                    span, r, v, opts);
+                tc.verifyEqual(wide.T([1 end]).', span, 'AbsTol', 0);
+                tc.verifyEqual(numel(wide.T), 91);
+                tc.verifyEqual(wide.R, only.R, 'AbsTol', 0, ...
+                    'an out-of-span breakpoint changed the arc');
+            end
+        end
+
         function tATspanOfOutputTimesIsRefusedAndRedirected(tc)
             % [CONTRACT] ode113 reads a longer tspan as output times; here
             %   tspan is the arc's two ends and the output times are an
@@ -619,17 +654,22 @@ classdef tGjPropagate < matlab.unittest.TestCase
     % =====================================================================
     methods (Static)
 
-        function src = stepSource()
+        function src = stepSource(breaks)
             %STEPSOURCE x'' = -w^2 x + F H(t - 1800), y'' = -w^2 y, z'' =
             %   -w^2 z, with the step DECLARED as a restart. w = 2 pi / 5400
             %   s, F = 1e-3 m/s^2. The gradient is the exact one, so no
-            %   fallback warning fires.
+            %   fallback warning fires. BREAKS, optional, are the declared
+            %   restarts; 1800 s by default.
+            arguments
+                breaks (1, :) double = 1800
+            end
             w = 2 * pi / 5400;
             src = gjToolbox.FunctionHandleSource( ...
                 @(t, R, V) -w ^ 2 * R + [1e-3 * (t >= 1800); 0; 0], ...
                 StateSize = 3, ...
                 Gradient = @(t, r, v) deal(-w ^ 2 * eye(3), zeros(3)), ...
-                Breakpoints = 1800, BreakpointKinds = "restart");
+                Breakpoints = breaks, ...
+                BreakpointKinds = repmat("restart", 1, numel(breaks)));
         end
 
         function [r, v] = stepTruth(t)

@@ -50,14 +50,34 @@
 
   RECTIFICATION IS ANALYTIC AND COSTS NOTHING (decision D-63). When
   |d|/|r_ref| passes Tolerance the conic is re-osculated at the CURRENT
-  node, and the stored window is rebuilt in closed form:
+  node, and the stored window is carried across in closed form:
       A_new(t_j) = A_old(t_j) + a_refOld(t_j) - a_refNew(t_j)
-  with the two running sums re-seeded from the exact startup relations at
-  zero deviation. The node does not move, no force model is called, and
-  the TOTAL trajectory is continuous across it - so a rectification is
-  not a breakpoint and needs no restart. Measured on the mirror: identical
+  with the two running sums SHIFTED by the summed relations of the same
+  change of reference, written at the window's centred node (decision
+  D-278). The node does not move, no force model is called, and the
+  TOTAL trajectory is continuous across it - so a rectification is not a
+  breakpoint and needs no restart. Measured on the mirror: identical
   force-evaluation counts with rectification on and off, 2958 against
   2958.
+
+  RECTIFICATION IS NOT ACCURACY-NEUTRAL, and how far it is not was
+  measured (D-278). One LEO day with gjToolbox.referenceJ2 against a
+  Cowell run at order 12, h = 5 s, RMS over twelve orbits, Tolerance
+  1e-3 against the same arcs unrectified:
+      order  2, h =  60 s   160 m     against  13 m
+      order  4, h =  60 s   0.62 m    against  0.12 m
+      order  8, h = 120 s   0.033 m   against  0.014 m
+      order  8, h =  60 s   2.4e-5 m  against  1.1e-5 m
+      order 10, h =  60 s   1.1e-6 m  against  7.8e-7 m
+      order 12, h =  30 s   6.0e-7 m  against  8.2e-7 m
+  Before D-278 the sums were re-seeded from the newest node's state, the
+  least accurate one the table holds, and the same rows read 260 m,
+  2.0 m, 0.24 m, 1.5e-4 m, 3.0e-6 m and 3.2e-6 m. What is left is not
+  the closed-form shift: a full force-evaluating startup at the same
+  node, measured in its place, is worse (2.4 m against 0.70 m over six
+  of the orbits at order 4). At low order a re-osculation costs more
+  than the smaller deviation gains, and the Tolerance does not reliably
+  buy it back (order 4: 0.24 m at 1e-4, 0.83 m at 1e-2).
 </pre>
 <h2>SYNTAX</h2>
 <pre>    src = gjToolbox.EnckeSource(dyn, mu, epoch, r0, v0, tol, mode)
@@ -104,7 +124,7 @@
                  floor double [1x1], m/s^2.
     triggered    Is |d|/|r_ref| past Tolerance. INPUTS t double [1x1], R
                  double [n x m]. OUTPUT tf logical [1x1].
-    rectify      Re-osculate and rebuild the table analytically. INPUTS
+    rectify      Re-osculate and carry the table across. INPUTS
                  state struct [1x1], grid gjToolbox.Grid, C struct [1x1].
                  OUTPUTS obj, state.
     release      Tear down the inner dynamics too.
@@ -161,7 +181,7 @@
 
   See also GJTOOLBOX.MODELENCKE, GJTOOLBOX.REFERENCEKEPLER,
   GJTOOLBOX.DYNAMICS.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.9.1 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.10.0 (2026-12-03)</p>
 </div>
 </body>
 </html>

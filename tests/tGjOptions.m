@@ -242,6 +242,72 @@ classdef tGjOptions < matlab.unittest.TestCase
             end
         end
 
+        function tCorrectorAndBudgetOptionsAreValidated(tc)
+            % [CONTRACT] CorrectorTol, MaxCorrectorIters and MaxForceEvals
+            %   are refused outside their documented domains (decision
+            %   D-286). ORACLE: the help - a positive finite tolerance, a
+            %   finite integer cap >= 1, an integer ceiling >= 0 or Inf.
+            %   MEASURED before the fix: each value below was accepted;
+            %   CorrectorTol = Inf ran one Newton pass in altIrkGauss, 57.5 m
+            %   off after an hour; MaxCorrectorIters = 0.5 under "auto" ran
+            %   no corrector and reported LteMax = 0; MaxForceEvals = NaN
+            %   switched the ceiling off. No tolerance: a refusal is exact.
+            for tol = {Inf, 0, -1, NaN, 1e-9i, [1e-15 1e-15], "x"}
+                tc.verifyError(@() gjToolbox.Options(CorrectorTol = tol{1}), ...
+                    'gjToolbox:options:tolerance', ...
+                    gjToolbox.valueSummary(tol{1}));
+            end
+            for m = {0, -1, 0.5, 1.5, NaN, Inf, 2i, [2 3]}
+                tc.verifyError(@() gjToolbox.Options( ...
+                    CorrectorIters = "auto", MaxCorrectorIters = m{1}), ...
+                    'gjToolbox:options:value', gjToolbox.valueSummary(m{1}));
+            end
+            for m = {NaN, -1, 1.5, -Inf, "x", [1 2], 5i}
+                tc.verifyError(@() gjToolbox.Options(MaxForceEvals = m{1}), ...
+                    'gjToolbox:options:value', gjToolbox.valueSummary(m{1}));
+            end
+            % The documented good values, the defaults among them.
+            tc.verifyEqual(gjToolbox.Options(CorrectorTol = 1e-12) ...
+                .CorrectorTol, 1e-12);
+            tc.verifyEqual(gjToolbox.Options(MaxCorrectorIters = 1) ...
+                .MaxCorrectorIters, 1);
+            for m = [0, 10, Inf]
+                tc.verifyEqual(gjToolbox.Options(MaxForceEvals = m) ...
+                    .MaxForceEvals, m);
+            end
+        end
+
+        function tOrderItersAndOutputTimesAreRealAndFinite(tc)
+            % [CONTRACT] Order and CorrectorIters are real doubles, the
+            %   iteration count finite; OutputTimes are finite real times
+            %   (decision D-291). ORACLE: the documented domains. MEASURED
+            %   before the fix: Order = 8+1i and int8(8), CorrectorIters =
+            %   Inf and 2+1i were accepted and failed later inside the run
+            %   under foreign identifiers; OutputTimes = NaN or Inf came back
+            %   from gjToolbox.propagate as an all-NaN output row. No
+            %   tolerance: a refusal is exact.
+            for k = {8 + 1i, int8(8), single(8)}
+                tc.verifyError(@() gjToolbox.Options(Order = k{1}), ...
+                    'gjToolbox:options:order', gjToolbox.valueSummary(k{1}));
+            end
+            for k = {Inf, 2 + 1i, int8(2), NaN}
+                tc.verifyError(@() gjToolbox.Options(CorrectorIters = k{1}), ...
+                    'gjToolbox:options:value', gjToolbox.valueSummary(k{1}));
+            end
+            for t = {NaN, Inf, -Inf, [0 NaN 60], [10 20i], [10 20; 30 40], "x"}
+                tc.verifyError(@() gjToolbox.Options(OutputTimes = t{1}), ...
+                    'gjToolbox:options:value', gjToolbox.valueSummary(t{1}));
+            end
+            % The documented good values.
+            tc.verifyEqual(gjToolbox.Options(Order = 12).Order, 12);
+            tc.verifyEqual(gjToolbox.Options(CorrectorIters = 2) ...
+                .CorrectorIters, 2);
+            for t = {[], [0 30 60], [0; 30; 60], -45}
+                tc.verifyEqual(gjToolbox.Options(OutputTimes = t{1}) ...
+                    .OutputTimes, t{1});
+            end
+        end
+
         function tZonedEpochIsRefused(tc)
             % [CONTRACT] MATLAB has no TAI zone; a zone means a civil scale.
             tc.verifyError(@() gjToolbox.Options( ...

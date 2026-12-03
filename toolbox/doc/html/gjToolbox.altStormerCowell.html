@@ -93,6 +93,14 @@
                                             bound natively. The message
                                             names which, and says to use
                                             gjToolbox.propagate.
+    gjToolbox:altStormerCowell:correctorIters
+                                            The corrector pass count -
+                                            opts.CorrectorIters, or
+                                            opts.MaxCorrectorIters under
+                                            "auto" - is not a positive
+                                            integer. Zero would run the
+                                            predictor alone (decision
+                                            D-277).
     Every identifier gjToolbox.internal.corePlan, gjToolbox.coeffTables and
     gjToolbox.internal.coreStartup document is reachable through this function and
     is not restated here.
@@ -162,7 +170,7 @@
 
   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.COMPARE, GJTOOLBOX.INTERNAL.CORESTEP,
   GJTOOLBOX.COEFFTABLES.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.9.1 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.10.0 (2026-12-03)</p>
 </div>
 </body>
 </html>

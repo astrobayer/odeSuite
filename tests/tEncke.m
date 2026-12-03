@@ -17,10 +17,10 @@ classdef tEncke < matlab.unittest.TestCase
 %     THE GAIN IS REGIME-DEPENDENT. At order 4 with h = 120 s over a day the
 %     mirror measures Cowell 257.1 m against Encke 13.9 m - a factor of 18,
 %     so the specification's ten is met where the METHOD's truncation error
-%     dominates. At order 8 with h = 60 s it is 0.3: the answer returned is
-%     r_ref + d, so the analytic conic's own evaluation error (3.2e-6 m over
-%     a day) enters at full magnitude, and a high-order run on a short step
-%     is already below it. tGainOnTheAcceptanceArc therefore asserts the
+%     dominates. At order 10 with h = 60 s it is 0.6 in MATLAB at the
+%     default Tolerance and 0.8 unrectified, RMS over twelve orbits
+%     (decision D-278; the table is in gjToolbox.modelEncke), so there is
+%     no gain to assert there. tGainOnTheAcceptanceArc therefore asserts the
 %     gain AT A NAMED OPERATING POINT and says which one, rather than
 %     claiming it everywhere. Decision D-64.
 %
@@ -140,12 +140,14 @@ classdef tEncke < matlab.unittest.TestCase
                 CorrectorIters = 1);
             never = tEncke.arc(opts, [0 21600], 1);
             often = tEncke.arc(opts, [0 21600], 1e-3);
-            % 10 m over six hours. The mirror measures 2.03 m between
-            % the two, against an order-4 truncation error of 23.7 m at
-            % this step: the arcs differ only in which conic carried the
-            % position, so they must agree better than either agrees with
-            % the truth, and a departure large against 23.7 m would mean
-            % the rebuilt table is not the same table.
+            % 10 m over six hours. MATLAB and the mirror both measure
+            % 0.36 m between the two (2.03 m before decision D-278 shifted
+            % the sums instead of re-seeding them), against an order-4
+            % truncation error of 23.7 m at this step: the arcs differ
+            % only in which conic carried the position, so they must agree
+            % better than either agrees with the truth, and a departure
+            % large against 23.7 m would mean the rebuilt table is not the
+            % same table.
             tc.verifyLessThan(norm(often.R(end, :) - never.R(end, :)), 10, ...
                 'rectification moved the trajectory');
             tc.verifyEqual(often.T, never.T, 'AbsTol', 0);
@@ -359,6 +361,56 @@ classdef tEncke < matlab.unittest.TestCase
                 cow.Diagnostics.ForceEvals.total, 0.05, ...
                 'the gain was bought with force evaluations, not for free');
             tc.verifyGreaterThan(enc.Diagnostics.Rectifications, 0);
+        end
+
+        function tRectificationKeepsTheAccuracy(tc)
+            % [PRECISION] Re-osculating costs at most a factor 2 (D-278).
+            %   ORACLE: a Cowell run of the same J2 model at order 12,
+            %   h = 5 s, one LEO day at 89 deg inclination - the case of
+            %   review finding N-008; it agrees with h = 10 s to 1.2e-7 m,
+            %   seven times below the smallest error judged here. Each
+            %   rectified arc is compared with the SAME arc unrectified
+            %   (Tolerance 0.5 never fires in a day).
+            %   MEASURED (R2026a, Windows): order 10, h = 60 s, default
+            %   Tolerance: 61 rectifications, 1.5e-7 m against 5.6e-7 m
+            %   unrectified - before D-278, 5.2e-6 m, a factor 9. Order 8,
+            %   h = 120 s, Tolerance 1e-4: 221 rectifications, 0.035 m
+            %   against 0.021 m, a factor 1.65 - before, 0.44 m, 21. The
+            %   bound 2 is the target D-278 set. The order-10 case sits on
+            %   a roundoff floor - each rectification freezes the two
+            %   conics' evaluations into the trajectory - so its ratio is
+            %   one draw: over twelve orbits the RMS is 1.1e-6 m rectified
+            %   against 7.8e-7 m without, a factor 1.5.
+            span = [0 86400];
+            r0 = [tEncke.R0(1); 0; 0];
+            inc = deg2rad(89);
+            v0 = sqrt(tEncke.Mu / r0(1)) * [0; cos(inc); sin(inc)];
+            src = gjToolbox.referenceJ2();
+            truth = gjToolbox.propagate(src, span, r0, v0, ...
+                gjToolbox.Options(Order = 12, Step = 5, ...
+                OutputSelection = "final"));
+            cases = [10 60 1e-3; 8 120 1e-4];
+            for k = 1:size(cases, 1)
+                opts = gjToolbox.Options(Order = cases(k, 1), ...
+                    Step = cases(k, 2), OutputSelection = "final");
+                err = zeros(1, 2);
+                count = zeros(1, 2);
+                tols = [cases(k, 3), 0.5];
+                for j = 1:2
+                    sol = gjToolbox.propagate(gjToolbox.modelEncke(src, ...
+                        tEncke.Mu, R0 = r0, V0 = v0, Tolerance = tols(j)), ...
+                        span, r0, v0, opts);
+                    err(j) = norm(sol.R(end, :) - truth.R(end, :));
+                    count(j) = sol.Diagnostics.Rectifications;
+                end
+                tc.verifyGreaterThan(count(1), 50, ...
+                    'the tolerance was meant to fire through the day');
+                tc.verifyEqual(count(2), 0);
+                tc.verifyLessThanOrEqual(err(1), 2 * err(2), sprintf( ...
+                    ['order %d, h = %g s: %d rectifications give %.3g m ' ...
+                     'against %.3g m without'], cases(k, 1), cases(k, 2), ...
+                    count(1), err(1), err(2)));
+            end
         end
     end
 

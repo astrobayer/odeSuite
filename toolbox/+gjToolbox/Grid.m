@@ -139,7 +139,11 @@ classdef Grid
 %                                    grid built by fromSeconds, which has
 %                                    none. Reporting NaT would be worse.
 %     gjToolbox:grid:segment         The segment index is outside 1..S.
-%     gjToolbox:grid:outsideSpan     A breakpoint lies outside [0, N*h].
+%     gjToolbox:grid:outsideSpan     A breakpoint lies outside [0, N*h], or
+%                                    is not finite.
+%     gjToolbox:grid:epoch           fromMjd was given a non-finite MJD, or
+%                                    fromUTC a NaT. A grid with no absolute
+%                                    epoch is built by fromSeconds.
 %
 %   WARNINGS
 %     gjToolbox:grid:breakpointSnapped  A breakpoint was not on a node and
@@ -369,6 +373,15 @@ classdef Grid
                      '61000 spends 16 of its 53 bits on the day number.'], ...
                     numel(mjd));
             end
+            % A GRID WITH NO INSTANT IS fromSeconds, and says so. A NaN MJD
+            % built a grid whose epoch was NaT without being asked to
+            % (decision D-285).
+            if ~all(isfinite(mjd))
+                error('gjToolbox:grid:epoch', ...
+                    ['The MJD must be finite; got %s. A grid with no ' ...
+                     'absolute epoch is gjToolbox.Grid.fromSeconds.'], ...
+                    gjToolbox.valueSummary(mjd));
+            end
             if isscalar(mjd)
                 mjd = [floor(mjd), mjd - floor(mjd)];
             end
@@ -395,6 +408,11 @@ classdef Grid
                 h (1, 1) double
                 N (1, 1) double
                 opt.Breakpoints (1, :) double = []
+            end
+            if isnat(utc)
+                error('gjToolbox:grid:epoch', ...
+                    ['The UTC epoch is NaT. A grid with no absolute epoch ' ...
+                     'is gjToolbox.Grid.fromSeconds (decision D-285).']);
             end
             epoch = gjToolbox.Grid.utcToTai(utc);
             g = gjToolbox.Grid(epoch, h, N, Breakpoints = opt.Breakpoints);
@@ -612,11 +630,19 @@ classdef Grid
             end
             ratio = width / h;
             N = round(ratio);
-            % RELATIVE, at 1e-9, and the tolerance is on the RATIO because
-            % that is the dimensionless quantity being tested. A residual in
-            % seconds would make the criterion depend on the units the
-            % caller happened to work in.
-            if N < 1 || abs(ratio - N) > 1e-9 * max(1, abs(ratio))
+            % THE ROUNDOFF OF THE SPAN, IN STEPS, AND NOTHING MORE (decision
+            % D-284). The tolerance is on the RATIO, the dimensionless
+            % quantity being tested. It bounds the error a whole-step span
+            % can carry, in steps: the two ends rounded to doubles,
+            % eps/2*|tspan(i)| each, so eps*max|tspan|/|h| together; the
+            % subtraction, eps/2*|width|/|h| <= eps*max|tspan|/|h|; h
+            % rounded and the quotient rounded, eps/2*|ratio| each, so
+            % eps*|width|/|h| <= 2*eps*max|tspan|/|h| together. That sums
+            % to 4*eps*max|tspan|/|h|. The former 1e-9*max(1, |ratio|)
+            % grew with N: at 30 days of 5 s steps it let a 2 ms misfit
+            % through and truncated the span to the whole steps.
+            tol = 4 * eps * max(abs(tspan)) / abs(h);
+            if N < 1 || abs(ratio - N) > tol
                 nLo = max(floor(ratio), 1);
                 nHi = max(ceil(ratio), nLo + 1);
                 error('gjToolbox:grid:incommensurate', ...
@@ -640,12 +666,14 @@ classdef Grid
             end
             ends = sort(gjToolbox.Grid.nodeTime(origin, [0, N], h));
             tol = 4 * eps * max(abs(bp), abs(h));
-            outside = bp < ends(1) - tol | bp > ends(2) + tol;
+            % NOT FINITE IS OUTSIDE. NaN failed both comparisons and was
+            % "snapped by NaN s" out of the list with a warning (D-285).
+            outside = ~isfinite(bp) | bp < ends(1) - tol | bp > ends(2) + tol;
             if any(outside)
                 error('gjToolbox:grid:outsideSpan', ...
-                    ['Breakpoint %.17g s lies outside the span [%.17g ' ...
-                     '%.17g]. A breakpoint outside the arc is a planning ' ...
-                     'mistake, not something to clamp.'], ...
+                    ['Breakpoint %.17g s is not a time inside the span ' ...
+                     '[%.17g %.17g]. A breakpoint outside the arc is a ' ...
+                     'planning mistake, not something to clamp.'], ...
                     bp(find(outside, 1)), ends(1), ends(2));
             end
             [d, dLo] = gjToolbox.Grid.twoSum(bp, -origin);

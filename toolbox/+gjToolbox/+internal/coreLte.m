@@ -21,9 +21,10 @@ function est = coreLte(rPred, rCorr, vPred, vCorr, C, h)
 %       lte = vCorrect / (rPredict - rCorrect) * (r_corr - r_pred)
 %
 %   and on an acceleration of degree order+1 that identity is EXACT, not
-%   asymptotic. Using rCorrect/(rPredict - rCorrect) instead is wrong by a
-%   factor of six at order 8 - large enough to matter and small enough to
-%   look plausible.
+%   asymptotic. Using rCorrect/(rPredict - rCorrect) instead is wrong by
+%   the factor vCorrect/rCorrect, which from C.errorConst is 3.70 at order
+%   8, 6.33 at order 2 and 3.40 at order 14 (decision D-294) - large enough
+%   to matter and small enough to look plausible.
 %
 %   THE VELOCITY ESTIMATE IS AN UPPER BOUND, NOT THE LEADING TERM. In the
 %   summed form the corrected VELOCITY is one order more accurate than the

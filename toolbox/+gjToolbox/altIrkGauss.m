@@ -59,7 +59,8 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %             Default 6, which is order 12: at s = 4 the method costs 21
 %             evaluations per step for the order the summed kernel reaches
 %             with 2, so the default sits where the extra cost buys the
-%             accuracy that justifies it (4.6e-07 m over a day).
+%             accuracy that justifies it: 6.1e-07 m over a LEO day at
+%             h = 60 s, which is the arithmetic floor (see ACCURACY).
 %
 %   OUTPUTS
 %     sol    gjToolbox.Solution [1 x 1]  The same type gjToolbox.propagate
@@ -104,6 +105,13 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %                                       Stages.
 %     gjToolbox:altIrkGauss:options     The fifth argument is not a
 %                                       gjToolbox.Options.
+%     gjToolbox:altIrkGauss:correctorTol
+%                                       opts.CorrectorTol is not a real
+%                                       number in (0, 1). Inf or 1 would
+%                                       accept one Newton pass as
+%                                       converged; 0, a negative number or
+%                                       NaN could never be met (decision
+%                                       D-277).
 %     gjToolbox:altIrkGauss:unsupported An option or a model asked for a
 %                                       feature this method does not
 %                                       implement: events, the PARAMETER
@@ -157,9 +165,10 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %     SYMPLECTICITY is at roundoff and not merely small: with Phi assembled
 %     exactly - the one-step map of a Runge-Kutta method on a LINEAR
 %     problem is its own Jacobian, so 2n unit initial conditions give Phi
-%     with no differencing - max|Phi'*J*Phi - J| lies between 2.7e-18 and
-%     1.1e-16 over s = 2 to 8 and two step sizes, with det(Phi) = 1 to the
-%     last bit or two.
+%     with no differencing - max|Phi'*J*Phi - J| lies between 0 and
+%     2.2e-16, one ulp of J's unit entries, over s = 2 to 8, h = 0.1 and
+%     0.5 and two linear problems, with |det(Phi) - 1| at most 2.2e-16
+%     (decision D-277; the 1.1e-16 once quoted was the Python mirror's).
 %
 %     NO LOCAL ERROR ESTIMATE EXISTS HERE, and the diagnostics say so with
 %     NaN rather than a plausible number. Gauss-Legendre collocation is not
@@ -246,12 +255,35 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %     doubles the s = 2 cost. The converged answer is unaffected: the
 %     Jacobian enters only the iteration matrix.
 %
+%     THE STATE IS CARRIED AS hi + lo (decision D-273). The update
+%     y_(n+1) = y_n + h sum_i b_i F_i is an error-free two-sum, and the
+%     low part of the velocity enters the position increment, because a
+%     velocity rounded once per step turns into along-track position for
+%     the rest of the arc. Measured over one circular LEO day against the
+%     exact solution (Kepler's equation in 60-digit arithmetic, from the
+%     exact double initial state): 6.14e-07 m at s = 6, h = 60, against
+%     2.03e-06 m with the update rounded once.
+%
+%     WHAT IS LEFT IS THE ARITHMETIC FLOOR, NOT TRUNCATION, and it is not
+%     monotone in h. Same day, same truth: s = 6 reads 1.32e-07, 6.14e-07
+%     and 8.50e-08 m at h = 30, 60 and 120 s; s = 4, 5, 7 and 8 at h = 60
+%     read 2.05e-07, 4.06e-07, 3.75e-07 and 1.04e-07 m. The order-12
+%     truncation at h = 60 is 2^12 below the 8.5e-08 m of h = 120, so all
+%     of these are the rounding of the force evaluations and of the stage
+%     solve, a random walk whose realisation changes with the step; the
+%     Python mirror, which rounds differently, reads 5.0e-08 m at s = 6,
+%     h = 60. Tightening opts.CorrectorTol to 1e-16 changes nothing
+%     (6.9e-07 m). Quote the band, 1e-07 to 7e-07 m per day, not a digit.
+%
 %     THE FINAL SWEEP WAS MEASURED, NOT ASSUMED. Over one day at h = 60 it
-%     changes nothing at s = 3 (1.101e-02 m either way) and is worth 4.6x
-%     at s = 6 (4.63e-07 m against 2.13e-06 m): without it the leftover
-%     Newton correction dominates and the method stops delivering its own
-%     order. Kept uniformly, because a branch on s would make the answer
-%     depend on the stage count in a way no caller could predict.
+%     changes nothing at s = 3 (1.101e-02 m either way) and nothing
+%     measurable at s = 6 (6.14e-07 m with it, 5.24e-07 m without, both
+%     at the floor; the 4.6x once quoted here was the uncompensated
+%     update's floor). It is kept because the stage accelerations the
+%     dense output and the state transition matrix read must be those of
+%     the CONVERGED stages, and uniformly, because a branch on s would make
+%     the answer depend on the stage count in a way no caller could
+%     predict.
 %
 %     THE DENSE OUTPUT IS THE COLLOCATION POLYNOMIAL ITSELF, from the
 %     interpB and interpA rows gjToolbox.irkData already ships:
@@ -402,6 +434,21 @@ function iRefuseOptions(opts)
 %   SmoothnessMonitor, EstimateError - are not refused, because refusing
 %   them would stop one option set from serving both integrators; the help
 %   names them and tests/tIrkGauss.m proves they change nothing.
+% THE NEWTON TOLERANCE IS CHECKED HERE, where it is read (decision D-277).
+% Inf or anything at or above 1 accepts the first correction and returns
+% one Newton pass as converged, silently - 57.5 m off after one hour at
+% s = 6, h = 60; zero, a negative number or NaN can never be met and ended
+% in a message telling the caller to halve a step that was not the problem.
+tol = opts.CorrectorTol;
+if ~(isnumeric(tol) && isscalar(tol) && isreal(tol) && isfinite(tol) && ...
+        tol > 0 && tol < 1)
+    error('gjToolbox:altIrkGauss:correctorTol', ...
+        ['opts.CorrectorTol is the relative tolerance simplified Newton ' ...
+         'stops at and must be a real number in (0, 1); got %s. At or ' ...
+         'above 1 the first pass is accepted as converged, and zero, a ' ...
+         'negative number or NaN can never be met. The default is 8*eps.'], ...
+        gjToolbox.valueSummary(tol));
+end
 if ~isempty(opts.Events)
     iUnsupported("Events", ...
         "locating an event needs the refinement machinery the summed " + ...
@@ -524,6 +571,8 @@ Ah(:, 1) = a;
 % conditional sample below still accumulates correctly.
 worstTheta = NaN;
 taken = 0;
+% The low part of the state [r; v], kept by the two-sum below (D-273).
+yLo = zeros(2 * n, 1);
 
 E = ones(1, s);
 for k = 1:N
@@ -618,9 +667,11 @@ for k = 1:N
             tol * max(scale, 1), h, s);
     end
 
-    % ONE MORE SWEEP, over the CONVERGED stages. Measured: worth nothing at
-    % s = 3 and 4.6x at s = 6, because without it the leftover Newton
-    % correction dominates and the method stops delivering its own order.
+    % ONE MORE SWEEP, over the CONVERGED stages, so that the dense output
+    % and the variational columns read the accelerations of the stages the
+    % step actually used. Measured over one day at h = 60: nothing at s = 3
+    % and nothing above the roundoff floor at s = 6 once the update is
+    % compensated (decision D-273; ALGORITHM in the help).
     %
     % AND IT IS WHERE THE STAGE JACOBIANS COME FROM, at no extra force
     % evaluation: gjToolbox.Dynamics charges accelAndGradient exactly what
@@ -648,7 +699,22 @@ for k = 1:N
     if wantDense
         Sa(:, :, k) = F(n + 1:end, :);
     end
-    y1 = y0 + h * (F * bT);
+    % THE STATE IS CARRIED AS hi + lo AND ADVANCED BY AN ERROR-FREE SUM
+    % (decision D-273). y0 + h*(F*bT) rounded once per step lost half an ulp
+    % of the velocity at every node, and a velocity error made at node k
+    % grows into along-track position through the rest of the arc: 2.03e-06
+    % m over one LEO day at s = 6, h = 60, a roundoff floor that a larger
+    % step LOWERED. Knuth's two-sum keeps the rounding error of the addition
+    % exactly, and the low part of the velocity enters the position
+    % increment as h*vLo because the weights sum to one - the stages
+    % themselves are formed from the high part, where the low part's effect
+    % on the force is below roundoff of the acceleration.
+    dy = h * (F * bT);
+    dy(1:n) = dy(1:n) + h * yLo(n + 1:end);
+    dy = dy + yLo;
+    y1 = y0 + dy;
+    back = y1 - y0;
+    yLo = (y0 - (y1 - back)) + (dy - back);
     r = y1(1:n);
     v = y1(n + 1:end);
 

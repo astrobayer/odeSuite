@@ -129,7 +129,13 @@
                                    arc and must not move because
                                    validation was switched on; it is
                                    reported here so the exclusion is
-                                   readable rather than silent.
+                                   readable rather than silent. THE
+                                   CHECK RUNS ONCE PER DYNAMICS VALUE: a
+                                   second prepare() of one that has
+                                   passed it - the variational wrapper
+                                   re-prepares its inner dynamics - does
+                                   not repeat it, so 4n is the whole
+                                   cost (decision D-295).
 </pre>
 <h2>METHODS</h2>
 <pre>    Dynamics      Constructor. INPUTS src (function_handle or
@@ -293,7 +299,7 @@
 
   See also GJTOOLBOX.DYNAMICSSOURCE, GJTOOLBOX.BUDGET,
   GJTOOLBOX.MODELVARIATIONAL.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.9.1 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.10.0 (2026-12-03)</p>
 </div>
 </body>
 </html>

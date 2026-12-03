@@ -510,6 +510,28 @@ classdef tIrkGauss < matlab.unittest.TestCase
                 'gjToolbox:altIrkGauss:state');
         end
 
+        function tANewtonToleranceOutsideTheUnitIntervalIsRefused(tc)
+            % [CONTRACT] R4 on opts.CorrectorTol, where this integrator
+            % reads it (decision D-277). Inf or 1 accepted one Newton pass
+            % as converged - 57.5 m off after one hour at s = 6, h = 60,
+            % against 1.0e-08 m at the default - and 0, -1 and NaN ended in
+            % gjToolbox:altIrkGauss:newton telling the caller to halve a
+            % step that was not the problem. ORACLE: the documented domain,
+            % a relative tolerance in (0, 1). A value gjToolbox.Options
+            % itself refuses never reaches this integrator, and that case
+            % is skipped: the check here is the integrator's own.
+            for tol = [Inf, 1, 0, -1, NaN]
+                try
+                    opts = gjToolbox.Options(Step = 60, CorrectorTol = tol);
+                catch
+                    continue
+                end
+                tc.verifyError(@() tIrkGauss.kepler([0 600], 6, 60, opts), ...
+                    'gjToolbox:altIrkGauss:correctorTol', ...
+                    sprintf('CorrectorTol = %g', tol));
+            end
+        end
+
         function tNewtonNonConvergenceErrorsRatherThanReturning(tc)
             % [CONTRACT] R4: an unconverged stage returned quietly would be
             % a plausible-looking trajectory that solves nothing the caller
@@ -747,6 +769,35 @@ classdef tIrkGauss < matlab.unittest.TestCase
                 'cond(Phi) agrees too');
         end
 
+        function tOneDayIsAtTheArithmeticFloor(tc)
+            % [PRECISION] THE STATE UPDATE IS AN ERROR-FREE SUM (decision
+            % D-273). ORACLE: the exact two-body solution from the exact
+            % double initial conditions, at one day, from Kepler's equation
+            % in 60-digit decimal arithmetic and confirmed to every digit by
+            % an independent order-40 Taylor integration in the same
+            % arithmetic (tIrkGauss.dayTruth). MEASURED over the five runs
+            % below (s = 4, 6, 8 at h = 60; s = 6 at h = 30, 120): 2.0e-07,
+            % 6.1e-07, 1.0e-07, 1.3e-07, 8.5e-08 m, median 1.3e-07; with
+            % the update rounded once per step 2.3e-06, 2.0e-06, 1.0e-06,
+            % 2.4e-06, 6.9e-07 m, median 2.0e-06. Every one of these is
+            % ROUNDOFF - the order-12 truncation at h = 60 is 2^12 below
+            % the h = 120 figure - and its realisation changes with the
+            % step, so a single run is a draw and the assertion is on the
+            % MEDIAN: 5e-07, 3.8x the measured median and 4x below the
+            % uncompensated one.
+            cases = [4 60; 6 60; 8 60; 6 30; 6 120];
+            truth = tIrkGauss.dayTruth();
+            err = zeros(1, size(cases, 1));
+            for k = 1:size(cases, 1)
+                sol = tIrkGauss.kepler([0 86400], cases(k, 1), cases(k, 2));
+                r = sol.R(end, :);
+                err(k) = norm([(r(1) - truth(1)) - truth(2), ...
+                    (r(2) - truth(3)) - truth(4), r(3)]);
+            end
+            tc.verifyLessThan(median(err), 5e-7, sprintf( ...
+                'one-day errors %s m', mat2str(err, 3)));
+        end
+
         function tItAgreesWithTheSummedKernelFromFourStages(tc)
             % [PRECISION] AND THE RESIDUAL PAST s = 4 IS THE SUMMED
             % KERNEL'S OWN ERROR, not a disagreement. D-97, one day at
@@ -859,6 +910,19 @@ classdef tIrkGauss < matlab.unittest.TestCase
         function v = velocity()
             %VELOCITY The circular velocity at R0.
             v = [0; sqrt(tIrkGauss.Mu / tIrkGauss.A); 0];
+        end
+
+        function hilo = dayTruth()
+            %DAYTRUTH The two-body position at t = 86400 s, as hi + lo.
+            %   From r0 = [A; 0; 0] and v0 = tIrkGauss.velocity(), both
+            %   EXACT doubles, mu = tIrkGauss.Mu: [x_hi, x_lo, y_hi, y_lo]
+            %   in metres, z = 0. Solved by Kepler's equation in 60-digit
+            %   decimal arithmetic and confirmed to the last printed digit
+            %   by an order-40 Taylor-series integration in the same
+            %   arithmetic, so the oracle carries no error at 1e-12 m
+            %   (decision D-273).
+            hilo = [1296465.9301312263, -7.316372928338357e-11, ...
+                6754706.514128425, -1.0619329153884923e-11];
         end
 
         function sol = keplerStm(span, stages)

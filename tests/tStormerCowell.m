@@ -399,6 +399,31 @@ classdef tStormerCowell < matlab.unittest.TestCase
                 [1; 2], 60), 'gjToolbox:altStormerCowell:state');
         end
 
+        function tACorrectorPassCountThatIsNotOneIsRefused(tc)
+            % [CONTRACT] R4 on the pass count (decision D-277). Under
+            % CorrectorIters = "auto" this formulation runs
+            % MaxCorrectorIters passes, and 0 or -1 used to run the
+            % predictor alone - 8.6e-04 m after one hour against 2.5e-05 m,
+            % 142 evaluations against 198, silently - while NaN or 1.5
+            % silently meant one pass. ORACLE: the documented domain, a
+            % positive integer. A value gjToolbox.Options itself refuses
+            % never reaches this integrator, and that case is skipped:
+            % the check here is the integrator's own, for what does.
+            for m = [0, -1, NaN, 1.5, Inf]
+                try
+                    opts = gjToolbox.Options(Order = 8, Step = 60, ...
+                        CorrectorIters = "auto", MaxCorrectorIters = m);
+                catch
+                    continue
+                end
+                tc.verifyError(@() gjToolbox.altStormerCowell( ...
+                    gjToolbox.referenceTwoBody(), [0 600], ...
+                    tStormerCowell.R0, tStormerCowell.velocity(), opts), ...
+                    'gjToolbox:altStormerCowell:correctorIters', ...
+                    sprintf('MaxCorrectorIters = %g', m));
+            end
+        end
+
         function tTheFifthArgumentMustBeAStepSizeOrAnOptions(tc)
             % [CONTRACT] Trailing name-value pairs are gjToolbox.propagate's
             % interface. Accepting them here would mean two parsers to keep

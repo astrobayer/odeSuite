@@ -13,9 +13,11 @@ function src = referenceJ2(mu, Re, J2)
 %   over a short one does not.
 %
 %   THERE IS NO CLOSED-FORM SOLUTION. The secular rates in
-%   gjToolbox.referenceJ2Secular are first-order in J2 and are correct to
-%   about 1e-3 relative over a day; they are for property tests, never for
-%   an accuracy tolerance. The accuracy oracle for a J2 arc is a converged
+%   gjToolbox.referenceJ2Secular are first-order in J2: the nodal rate is
+%   good to about 1e-3 relative over a day from mean elements and to about
+%   5e-3 from osculating ones (decision D-271); they are for property
+%   tests, never for an accuracy tolerance. The accuracy oracle for a J2
+%   arc is a converged
 %   run of this same integrator at a much smaller step, which is what the
 %   convergence tests use.
 %

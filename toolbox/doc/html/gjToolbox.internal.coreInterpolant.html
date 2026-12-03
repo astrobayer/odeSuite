@@ -27,25 +27,42 @@
   through the last order+1 accelerations, and
       v(j+s) = v(j) + h   int_j^(j+s) P
       r(j+s) = r(j) + h s v(j) + h^2 int int P
-  so v is EXACTLY dr/dt by construction rather than by agreement. Both
-  integrals are polynomials in the query point whose ordinate-basis
-  coefficients are precomputed in gjToolbox.coeffTables, so an evaluation
-  is two polynomial evaluations and one matrix multiply.
+  so v is EXACTLY dr/dt by construction rather than by agreement. With
+  P = sum_k a_k L_k over the Lagrange basis L_k of the window, both
+  integrals are weighted sums of the window's accelerations:
+      int_j^(j+s) L_k        = s   int_0^1 L_k(j + s t) dt
+      int_j^(j+s) (j+s-u) L_k = s^2 int_0^1 (1-t) L_k(j + s t) dt
+  and the integrands are polynomials of degree at most M, which
+  ceil((M+1)/2)-point Gauss-Legendre quadrature integrates EXACTLY. So
+  an evaluation is the basis at a few points and one contraction.
 
-  THE TABLES INTEGRATE FROM THE STENCIL'S ZERO, and the base node is not
-  generally there. Rather than ship a second table per base, the
-  difference of two evaluations of the SAME polynomial is used:
-      int_j^(j+s) L_k = P_k(j+s) - P_k(j)
-  and likewise, with the extra -s*P_k(j) that the double integral's
-  change of base contributes. One table, any base.
+  NOT THE MONOMIAL TABLES, AND THAT IS THE ROUNDOFF (decision D-264).
+  gjToolbox.coeffTables carries both integrals as polynomials in the raw
+  stencil index, and this function evaluated them by Horner and
+  differenced two evaluations to move the base. In powers of up to x^16
+  that cancels: on polynomials the method is exact for, it lost up to 656
+  eps in r and 1540 eps in v at orders 11 to 14. The basis in product
+  form is accurate to a few ulps anywhere in the window and the Gauss
+  weights are positive, so the same probe now measures at most 2.5 eps in
+  r and 3.9 eps in v at every order from 2 to 14. The tables remain the
+  exact-rational record the quadrature reproduces (tInterpolant).
 
   MEASURED, on the Python mirror, order 8, h = 60 s, two-body:
     node reproduction at s = 0 is EXACT, to the bit, with no snapping;
     accuracy against Kepler truth is 6.7e-13 relative in the window's
-    central interval and 8.7e-13 in its last - a ratio of 1.29, against
-    P-15's requirement of 2 and v1.8's 200;
+    central interval and 8.7e-13 in its last - a ratio of 1.29 between
+    two POSITIONS OF ONE WINDOW, against v1.8's 200;
     the same arc at epoch 0 and epoch 7.5e8 s gives BIT-IDENTICAL
     interpolated values, which is the direct regression for defect F-01.
+
+  P-15 AT THE ARC'S ENDS IS THE CALLER'S BASE, NOT THIS FUNCTION'S WINDOW.
+  In an arc's first M - 1 intervals no window can end at the node after
+  the query; integrating from the window's end anyway measured 5.8x the
+  interior error at order 4, 12x at order 8 and 20x at order 12.
+  gjToolbox.Solution.interpolateRows therefore passes Base = the node
+  after the query, whose stored state it hands in, and the first interval
+  measures 0.72, 0.65 and 0.56 of the interior, the last 1.00 to 1.05 (decision
+  D-263; oscillator, exact node data, h = 60, 60 and 180 s).
 </pre>
 <h2>SYNTAX</h2>
 <pre>    [R, V, A] = gjToolbox.internal.coreInterpolant(state, C, sigma)
@@ -79,12 +96,13 @@
                                          allowed.
 </pre>
 <h2>ALGORITHM</h2>
-<pre>    Queries are evaluated together: the two polynomial coefficient sets
-    are contracted against the whole window once per output, so K
-    queries cost one contraction and not K. The contraction is summed
-    over the window in a fixed order rather than handed to BLAS, whose
-    kernel and summation order depend on K and on the CPU, so a batched
-    call equals K single calls bitwise on every machine.
+<pre>    Queries are evaluated together: the basis is evaluated at every
+    query's Gauss points at once, and the two weighted sums are
+    contracted against the whole window once per output, so K queries
+    cost one contraction and not K. The quadrature and the contraction
+    are summed in a fixed order rather than handed to BLAS, whose kernel
+    and summation order depend on K and on the CPU, so a batched call
+    equals K single calls bitwise on every machine (decision D-244).
 
     NO TOLERANCE IS SCALED BY ABSOLUTE TIME ANYWHERE IN THIS FUNCTION.
     The range check is in STEPS, which is dimensionless. That is defect
@@ -103,7 +121,7 @@
 
   See also GJTOOLBOX.INTERNAL.CORESTEP, GJTOOLBOX.COEFFTABLES,
   GJTOOLBOX.INTERNAL.COREEVENTS.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.9.1 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.10.0 (2026-12-03)</p>
 </div>
 </body>
 </html>

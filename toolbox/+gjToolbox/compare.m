@@ -61,8 +61,11 @@ function cmp = compare(a, b, opt)
 %   ALGORITHM
 %     Resample both, difference, rotate the difference into RTN with
 %     gjToolbox.frames using A's state, then summarise. The exponent is a
-%     straight line through log|along-track| against log(t - t0), over the
-%     samples where both are positive.
+%     straight line through log|along-track| against log|t - t0|, t0 the
+%     first comparison time - by default A's first node, the start of its
+%     arc in either direction - over the samples where both are positive.
+%     |t - t0| AND NOT t - t0, so that a backward arc is fitted at all
+%     (decision D-293).
 %
 %   EXAMPLE
 %     coarse = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
@@ -236,8 +239,11 @@ function [p, resid] = iExponent(tq, e)
 %   that agree exactly have no error to take a logarithm of, and returning
 %   0 there would read as "the error is constant" rather than "there is no
 %   error".
+% THE ELAPSED TIME IS |t - t0| (decision D-293). On a backward arc t - t0
+% is negative at every sample, "dt > 0" dropped them all, and the exponent
+% came back NaN - "there is no error" - beside a 3.66 m difference.
 t0 = tq(1);
-dt = tq - t0;
+dt = abs(tq - t0);
 keep = dt > 0 & e > 0 & isfinite(e);
 if sum(keep) < 3
     p = NaN;

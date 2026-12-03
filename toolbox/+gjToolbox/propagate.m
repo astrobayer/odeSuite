@@ -63,7 +63,8 @@ function sol = propagate(dyn, tspan, r0, v0, varargin)
 %                                       longer vector is refused rather
 %                                       than read as output times, as ode113
 %                                       would; those are opts.OutputTimes.
-%     gjToolbox:propagate:state         r0 and v0 disagree in size.
+%     gjToolbox:propagate:state         r0 and v0 disagree in size, or are
+%                                       empty.
 %     gjToolbox:grid:incommensurate     Raised by the planner, before any
 %                                       force evaluation.
 %     gjToolbox:plan:budget             The predicted cost exceeds
@@ -270,6 +271,12 @@ if numel(r0) ~= numel(v0)
     error('gjToolbox:propagate:state', ...
         'r0 has %d elements and v0 has %d; they must match.', ...
         numel(r0), numel(v0));
+end
+% AN EMPTY STATE IS NO ARC. It used to reach the startup and die there, as
+% non-convergence with the advice to halve the step (decision D-285).
+if isempty(r0)
+    error('gjToolbox:propagate:state', ...
+        'r0 and v0 are empty; the state needs at least one component.');
 end
 n = numel(r0);
 end

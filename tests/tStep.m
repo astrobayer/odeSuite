@@ -299,6 +299,35 @@ classdef tStep < matlab.unittest.TestCase
                 CorrectorIters = "maybe"), 'gjToolbox:step:corrector');
         end
 
+        function tATargetPastTheGridIsRefused(tc)
+            % [CONTRACT] The stepper stays on the grid it was given (D-285).
+            %   Measured before: LastNode = 1000 on a 100-step grid was
+            %   stepped to, silently past the span the grid describes. A
+            %   fractional node is not a node either.
+            [dyn, g, C, state] = tStep.setup(8, 60, 100);
+            tc.verifyError(@() gjToolbox.internal.coreStep(dyn, g, state, C, ...
+                LastNode = 1000, Collect = false), 'gjToolbox:step:node');
+            tc.verifyError(@() gjToolbox.internal.coreStep(dyn, g, state, C, ...
+                LastNode = 50.5, Collect = false), 'gjToolbox:step:node');
+            [~, out] = gjToolbox.internal.coreStep(dyn, g, state, C, ...
+                LastNode = 100, Collect = false);
+            tc.verifyEqual(out.Nodes(end), 100);
+        end
+
+        function tACorrectorCapBelowOnePassIsRefused(tc)
+            % [CONTRACT] The cap is a whole number of passes (D-285).
+            %   Under "auto" MaxCorrectorIters is the loop bound, and 0.5
+            %   ran ZERO corrector passes: a predictor-only step whose error
+            %   estimate read 0 m. Measured before through propagate on an
+            %   order-8 Kepler arc at 60 s: LteMax = 0 m. Inf is no cap.
+            [dyn, g, C, state] = tStep.setup(8, 60, 100);
+            for cap = [0.5 2.5 Inf]
+                tc.verifyError(@() gjToolbox.internal.coreStep(dyn, g, state, C, ...
+                    CorrectorIters = "auto", MaxCorrectorIters = cap), ...
+                    'gjToolbox:step:corrector');
+            end
+        end
+
         function tOutputFcnCanStopTheRun(tc)
             % [CONTRACT] Streaming, and a clean halt at the fifth step.
             %   The callback lets a precise-orbit-determination run

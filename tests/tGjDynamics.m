@@ -284,6 +284,34 @@ classdef tGjDynamics < matlab.unittest.TestCase
                 'the probe cost moved; D-55 fixes it at 4n');
         end
 
+        function tTheGradientProbeRunsOnceUnderStm(tc)
+            % [CONTRACT] Every evaluation of the user's acceleration is on
+            %   the Budget or in GradientProbeEvals, with Variational =
+            %   "stm" as without it (decisions D-55, D-295). ORACLE: an
+            %   independent counter around the handle, one tick per column.
+            %   MEASURED before the fix: under "stm" the planner and the
+            %   VariationalSource each prepared the inner dynamics and each
+            %   ran the 4n = 12 evaluation probe, so the handle saw 24
+            %   evaluations more than ForceEvals.total; after, 12, as
+            %   without "stm". No tolerance: counts are exact.
+            mu = 3.986004418e14;
+            two = gjToolbox.referenceTwoBody(mu).prepare(struct());
+            for mode = ["none", "stm"]
+                counter = callCounter(Inf);
+                f = gjToolbox.FunctionHandleSource( ...
+                    @(t, R, V) iCounted(counter, two, t, R, V), ...
+                    StateSize = 3, Vectorized = "on", ...
+                    Gradient = @(t, r, v) two.gradient(t, r, v));
+                sol = gjToolbox.propagate(f, [0 3600], ...
+                    [6878e3; 1e5; 2e5], [100; 5.4e3; 5.3e3], ...
+                    gjToolbox.Options(Order = 8, Step = 30, ...
+                    Variational = mode));
+                tc.verifyEqual(counter.Count, ...
+                    sol.Diagnostics.ForceEvals.total + 12, ...
+                    sprintf('Variational = "%s"', mode));
+            end
+        end
+
         function tASignErrorInATinyDadvIsStillCaught(tc)
             % [CONTRACT] Having allowed the quotient's roundoff, does
             %   anything still fail? A negated block does, at thirty times
@@ -865,4 +893,13 @@ end
 function M = iSkew(M)
 %ISKEW Make a symmetric matrix asymmetric, so a transpose becomes visible.
 M(1, 3) = M(1, 3) + 0.5 * abs(M(1, 1)) + 1;
+end
+
+% =========================================================================
+function A = iCounted(counter, src, t, R, V)
+%ICOUNTED The source's acceleration, one counter tick per column.
+for k = 1:size(R, 2)
+    counter.tick();
+end
+A = src.accel(t, R, V);
 end

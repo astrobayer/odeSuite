@@ -118,7 +118,13 @@ classdef Dynamics
 %                                    arc and must not move because
 %                                    validation was switched on; it is
 %                                    reported here so the exclusion is
-%                                    readable rather than silent.
+%                                    readable rather than silent. THE
+%                                    CHECK RUNS ONCE PER DYNAMICS VALUE: a
+%                                    second prepare() of one that has
+%                                    passed it - the variational wrapper
+%                                    re-prepares its inner dynamics - does
+%                                    not repeat it, so 4n is the whole
+%                                    cost (decision D-295).
 %
 %   METHODS
 %     Dynamics      Constructor. INPUTS src (function_handle or
@@ -389,7 +395,16 @@ classdef Dynamics
                 iRequireEntry(obj.Source, obj.StateSize);
             end
             obj = obj.bind();
-            if obj.ValidateGradient && obj.GradientMode == "analytic"
+            % ONCE, NOT ONCE PER PREPARE (decision D-295). Under
+            % Variational = "stm" the planner prepares this dynamics and the
+            % VariationalSource wrapping it prepares it again; the second
+            % probe repeated the first at the same state and left another 4n
+            % evaluations neither on the Budget nor in GradientProbeEvals.
+            % A nonzero GradientProbeEvals is the record that this value
+            % has passed the check; the gradient it checked is code, and a
+            % second context does not change it.
+            if obj.ValidateGradient && obj.GradientMode == "analytic" && ...
+                    obj.GradientProbeEvals == 0
                 obj = obj.validateGradient(obj.GradientTolerance);
             end
         end

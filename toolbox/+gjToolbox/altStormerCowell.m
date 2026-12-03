@@ -82,6 +82,14 @@ function sol = altStormerCowell(dyn, tspan, r0, v0, opt)
 %                                             bound natively. The message
 %                                             names which, and says to use
 %                                             gjToolbox.propagate.
+%     gjToolbox:altStormerCowell:correctorIters
+%                                             The corrector pass count -
+%                                             opts.CorrectorIters, or
+%                                             opts.MaxCorrectorIters under
+%                                             "auto" - is not a positive
+%                                             integer. Zero would run the
+%                                             predictor alone (decision
+%                                             D-277).
 %     Every identifier gjToolbox.internal.corePlan, gjToolbox.coeffTables and
 %     gjToolbox.internal.coreStartup document is reachable through this function and
 %     is not restated here.
@@ -238,6 +246,31 @@ if opts.Startup == "seeded"
     iUnsupported("Startup = ""seeded""", ...
         "there is nothing to seed: an ordinate run stores no sums");
 end
+iCorrectorPasses(opts);
+end
+
+% =========================================================================
+function iters = iCorrectorPasses(opts)
+%ICORRECTORPASSES The fixed corrector count, refused unless it is one.
+%   A numeric CorrectorIters is the count; under "auto" the count is
+%   MaxCorrectorIters, because the ordinate run is a FIXED-COUNT comparison
+%   at the summed kernel's cost. Zero or a negative count used to run the
+%   predictor alone - 8.6e-04 m after one hour instead of 2.5e-05 m, with
+%   nothing said - and NaN or 1.5 silently meant one pass (decision D-277).
+iters = opts.CorrectorIters;
+name = "CorrectorIters";
+if ~isnumeric(iters)
+    iters = opts.MaxCorrectorIters;
+    name = "MaxCorrectorIters (CorrectorIters is ""auto"")";
+end
+if ~(isnumeric(iters) && isscalar(iters) && isreal(iters) && ...
+        isfinite(iters) && iters >= 1 && iters == fix(iters))
+    error('gjToolbox:altStormerCowell:correctorIters', ...
+        ['opts.%s is the number of corrector passes per step and must be ' ...
+         'a positive integer; got %s. Zero would run the predictor ' ...
+         'alone, and a fraction or NaN would silently mean one pass.'], ...
+        name, gjToolbox.valueSummary(iters));
+end
 end
 
 % =========================================================================
@@ -354,12 +387,10 @@ slot = state.Slot;
 node = state.Node;
 R = state.R;
 V = state.V;
-iters = opts.CorrectorIters;
-if ~isnumeric(iters)
-    % "auto" is a summed-kernel convergence loop; here the fixed count is
-    % what makes the two runs cost the same, which is the whole comparison.
-    iters = opts.MaxCorrectorIters;
-end
+% "auto" is a summed-kernel convergence loop; here the fixed count is what
+% makes the two runs cost the same, which is the whole comparison. The
+% count was validated before the run (decision D-277).
+iters = iCorrectorPasses(opts);
 stepDyn = dyn.withPhase(gjToolbox.Phase.Predictor);
 correctorDyn = dyn.withPhase(gjToolbox.Phase.Corrector);
 outputFcn = opts.OutputFcn;

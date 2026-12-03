@@ -217,10 +217,50 @@ classdef tInterpolant < matlab.unittest.TestCase
         end
 
         function tBoundaryIntervalIsWithinTwiceTheInterior(tc)
-            % [PRECISION] The direct regression for defect F-02.
+            % [PRECISION] The direct regression for defect F-02, at the
+            %   ARC'S OWN first and last intervals (decision D-265).
+            %   ORACLE: exact Kepler node data (e = 0.1) on a step that
+            %   divides the period, so the interval one period later or
+            %   earlier sits at the SAME orbital phase, in the interior: the
+            %   comparison removes the phase dependence an eccentric orbit
+            %   has, and what remains is the stencil's position. Order 8.
+            %   Measured first/same-phase 0.60 (3.2e-13 relative) and
+            %   last/same-phase 1.00; before decision D-263, 12 at the first.
+            %   The bound is P-15's own 2.
+            mu = tInterpolant.Mu;
+            r0 = tInterpolant.R0;
+            v0 = tInterpolant.velocity();
+            a = 1 / (2 / norm(r0) - dot(v0, v0) / mu);
+            period = 2 * pi * sqrt(a ^ 3 / mu);
+            perPeriod = 110;
+            h = period / perPeriod;
+            N = 2 * perPeriod;
+            C = gjToolbox.coeffTables(8);
+            g = gjToolbox.Grid.fromSeconds(h, N);
+            [R, V] = gjToolbox.referenceKepler(r0, v0, (0:N) * h, mu);
+            A = -mu * R ./ vecnorm(R) .^ 3;
+            s = [0.1 0.3 0.5 0.7 0.9];
+            interval = @(i) (i - 1 + s) * h;          % i-th interval, 1-based
+            worst = @(i) max(vecnorm(gjToolbox.Solution.interpolateRows(g, C, ...
+                (0:N).', R.', V.', A.', interval(i), 0, N).' - ...
+                gjToolbox.referenceKepler(r0, v0, interval(i), mu))) / norm(r0);
+            first = worst(1);
+            last = worst(N);
+            tc.verifyLessThan(first, 2 * worst(1 + perPeriod), sprintf( ...
+                'first interval %.3e against %.3e one period on', first, ...
+                worst(1 + perPeriod)));
+            tc.verifyLessThan(last, 2 * worst(N - perPeriod), sprintf( ...
+                'last interval %.3e against %.3e one period back', last, ...
+                worst(N - perPeriod)));
+        end
+
+        function tWindowEdgeIsWithinTwiceItsCentre(tc)
+            % [PRECISION] Two positions of ONE window, inside an arc.
             %   Measured on the Python mirror: 8.7e-13 at the window's edge
             %   against 6.7e-13 in its centre, a ratio of 1.29 against
-            %   P-15's 2 and v1.8's 200.
+            %   P-15's 2 and v1.8's 200. It says nothing about the arc's
+            %   first interval, which tBoundaryIntervalIsWithinTwiceTheInterior
+            %   reads (decision D-265).
             order = 8;
             h = 60;
             [state, C] = tInterpolant.keplerState(order, h, 20);

@@ -44,6 +44,10 @@ function plan = corePlanLayout(dyn, grid, opts)
 %                                       boundary or the arc's last node.
 %                                       Raised before any force evaluation
 %                                       (decision D-281).
+%     gjToolbox:plan:restartInStartup   A declared restart lies after the
+%                                       arc's first node and at or before
+%                                       the startup's last, where the
+%                                       startup steps over it (D-299).
 %     gjToolbox:plan:breakpointKind     A prepared source's
 %                                       BreakpointKinds do not describe
 %                                       its Breakpoints: wrong length, or
@@ -436,11 +440,28 @@ function iCheckRestarts(breakNodes, modes, grid, opts)
 %   - must lie at b+M-1 or later. Closer to the end the run died mid-arc in
 %   gjToolbox:startup:size; closer to the next boundary in
 %   gjToolbox:step:node, whose message speaks of backward arcs. Either way
-%   the force evaluations before it were paid for (decision D-281). Restarts
-%   at or before the startup's reach are dropped by the driver, and one at
-%   the last node rebuilds nothing, so neither is checked.
+%   the force evaluations before it were paid for (decision D-281). One at the
+%   last node rebuilds nothing and is not checked.
+%
+%   A RESTART INSIDE THE STARTUP'S REACH IS REFUSED, as a window edge there
+%   is. The startup reports nodes up to its reach before the first boundary,
+%   so the driver used to DROP such a restart and integrate its jump as if
+%   the force were smooth - silently losing the order the declaration was
+%   made to keep. One AT the arc's first node is kept: it rebuilds nothing,
+%   and the side binding reads it (decisions D-261, D-279, D-299).
 C = gjToolbox.coeffTables(opts.Order);
 reached = iStartupReach(C, opts);
+inside = breakNodes(modes == "restart" & breakNodes > 0 & breakNodes <= reached);
+if ~isempty(inside)
+    b = min(inside);
+    error('gjToolbox:plan:restartInStartup', ...
+        ['A restart is declared at node %d (%.17g s), and the %s startup ' ...
+         'reports every node up to %d before the run reaches a boundary, ' ...
+         'so it would step over the restart and integrate the jump as if ' ...
+         'the force were smooth. Start the arc at the restart, or after ' ...
+         'node %d, or use a smaller step.'], ...
+        b, grid.offset(b), opts.Startup, reached, reached);
+end
 nodes = reshape(unique(breakNodes), 1, []);
 live = unique(breakNodes(modes == "restart" & breakNodes > reached & ...
     breakNodes < grid.N));

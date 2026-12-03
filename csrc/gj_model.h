@@ -58,7 +58,7 @@ static inline int gj_model_j2(double t, const double *R, const double *V,
                               double *A, int n, int m, void *user)
 {
     const double mu = 3.986004418e14;
-    const double Re = 6378136.3;
+    const double Re = 6378136.6;
     const double J2 = 1.0826359e-3;
     const double k = 1.5 * J2 * mu * Re * Re;
     int c;
@@ -86,7 +86,7 @@ static inline int gj_model_j2_gradient(double t, const double *r, const double *
                                        double *Gr, double *Gv, double *Gp, int p, void *user)
 {
     const double mu = 3.986004418e14;
-    const double Re = 6378136.3;
+    const double Re = 6378136.6;
     const double J2 = 1.0826359e-3;
     const double k = 1.5 * J2 * mu * Re * Re;
     double rn, r2, z, f, c[3], dfdr[3], rn3, rn5, kk;

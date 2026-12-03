@@ -2254,7 +2254,7 @@ class TestEncke(unittest.TestCase):
     """
 
     MU = 3.986004418e14
-    RE = 6378136.3
+    RE = 6378136.6
     J2 = 1.0826359e-3
     R0 = [6878e3, 0.0, 0.0]
 
@@ -2462,7 +2462,7 @@ class TestNativeKernel(unittest.TestCase):
     independence that makes the comparison evidence.
     """
 
-    MU, RE, J2 = 3.986004418e14, 6378136.3, 1.0826359e-3
+    MU, RE, J2 = 3.986004418e14, 6378136.6, 1.0826359e-3
     CSRC = rc.REPO_ROOT / "csrc"
     EPS = 2.220446049250313e-16
 

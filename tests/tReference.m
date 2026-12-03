@@ -475,16 +475,14 @@ classdef tReference < matlab.unittest.TestCase
             %   D-272). THE LITERALS AND WHERE THEY COME FROM:
             %     mu = 3.986004418e14 m^3/s^2, IERS Conventions (2010),
             %       table 1.1, GM of the Earth;
-            %     J2 = 1.0826359e-3, the same table's dynamical form factor
-            %       (referenceJ2's help attributes it to EGM2008, whose own
-            %       value is 1.0826262e-3 - the citation, not the number, is
-            %       what is off);
-            %     Re = 6378136.3 m, the EGM2008 reference radius - IERS table
-            %       1.1 gives 6378136.6 m. The set is mixed (review S-002);
-            %       this test pins what the fixture IS, so that changing it
-            %       is a decision, and does not choose between the sources.
+            %     J2 = 1.0826359e-3, the same table's dynamical form factor,
+            %       zero tide;
+            %     Re = 6378136.6 m, the same table's a_E, zero tide.
+            %   One set from one table (decision D-297). Until that decision
+            %   Re was EGM2008's 6378136.3 m and the help credited J2 to
+            %   EGM2008, whose own J2 differs (review S-002).
             mu = 3.986004418e14;
-            Re = 6378136.3;
+            Re = 6378136.6;
             J2 = 1.0826359e-3;
             pinned = gjToolbox.referenceJ2(mu, Re, J2).prepare(struct());
             fixture = gjToolbox.referenceJ2().prepare(struct());

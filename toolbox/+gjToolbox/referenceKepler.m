@@ -8,14 +8,19 @@ function [r, v, info] = referenceKepler(r0, v0, dt, mu, opt)
 %   are exact constants of the motion and the solver touches neither.
 %
 %   MEASURED ACCURACY, in MATLAB, against truths it does not share code
-%   with (decisions D-266 to D-270):
-%     110-digit states from two independent formulations: 8.3e-16
-%     relative over seven states and arcs up to ten days, 2.2e-15 at
-%     e = 0.999 run backwards;
-%     a 35-digit integration of the one-day 6878 km circular LEO arc:
-%     2.0e-9 m at the end, 3e-16 of the radius;
+%   with (decisions D-266 to D-270, D-308):
+%     a CLOSED conic is the 45-digit state rounded to double: equal in every
+%     component on four LEO conics at 12343 times each over 30 days, and
+%     on the two 110-digit states at e = 0.999 run backwards (2.2e-15
+%     relative before D-308);
+%     a 35-digit integration of the one-day 6878 km circular LEO arc is
+%     3.5e-9 m from it at the end - the integration's own distance from
+%     the closed form, which two 45-digit formulations agree on;
+%     an OPEN conic: 8.3e-16 relative against 110-digit states, from the
+%     double finish;
 %     energy conserved to 2.6e-15 relative and angular momentum to
-%     3.4e-15 over five days for e from 0 to 1.5.
+%     3.4e-15 over five days for e from 0 to 1.5 (before D-308; at
+%     e = 0.9 over +-1e6 s now 5.2e-15 and 4.2e-16).
 %   A round trip (dt, then -dt from the rounded result) closes to 4e-13 of
 %   the radius for e <= 1 and 1.3e-11 at e = 1.5. That is the conditioning
 %   of the return leg, which starts from a state rounded to double, and not
@@ -81,9 +86,26 @@ function [r, v, info] = referenceKepler(r0, v0, dt, mu, opt)
 %     double it put the one-day LEO state 2.6e-7 m off, more than a
 %     Gauss-Jackson run's own error there. Both are formed from the exact
 %     double inputs to about 1e-31 relative by error-free products and sums,
-%     and the reduction subtracts k periods in the same precision; the
-%     solve inside the reduced revolution, whose error does not grow, stays
-%     in double (decision D-270).
+%     and the reduction subtracts k periods in the same precision
+%     (decision D-270).
+%
+%     A CLOSED CONIC IS FINISHED IN DOUBLE-DOUBLE TOO (decision D-308).
+%     Newton runs in double; then the residual of the universal Kepler
+%     equation at that chi, every term double-double, gives one more
+%     correction, and the Lagrange coefficients and the state are formed
+%     from the corrected chi in double-double and rounded once. The
+%     Stumpff functions are their sixteen-term series there, which the
+%     reduction to |z| <= pi^2 keeps to below 1e-24. MEASURED: on four LEO
+%     conics, 12343 times each over 30 days, every component equals the
+%     45-digit state rounded to double; before, the error was up to 9.3e-9
+%     m (1.3e-15 of the radius). The double solve was accurate enough for
+%     an oracle; it was not for gjToolbox.EnckeSource, where the conic's
+%     evaluation error acts as a force about the conic's position and does
+%     work on the orbit once the deviation is large. Open conics keep the
+%     double finish and the accuracy quoted above. The cost, measured
+%     (median of seven): 23 us for one time per call against 8.6 us
+%     before, and 0.85 us per time in a call over many times against 0.47
+%     us, where the finish runs on all times at once.
 %
 %     The Stumpff functions C(z) = (1 - cos sqrt z)/z and
 %     S(z) = (sqrt z - sin sqrt z)/z^1.5 both cancel catastrophically near
@@ -203,6 +225,11 @@ revolutions = zeros(1, K);
 % ONE PERIOD, COMPUTED ONCE. alpha is a constant of the motion, so the
 % reduction below costs nothing per query.
 nearParabolic = 1e-8;
+dd = [];
+tRedHi = zeros(1, K);
+tRedLo = zeros(1, K);
+slope = zeros(1, K);
+polish = false(1, K);
 shape = alpha * r0n;
 closed = shape > nearParabolic;
 parabolic = abs(shape) <= nearParabolic;
@@ -215,6 +242,9 @@ if closed
     [den, denLo] = iDdMul(sqmuHi, sqmuLo, alpha, alphaLo);
     [den, denLo] = iDdMul(den, denLo, sa, saLo);
     [period, periodLo] = iDdDiv(2 * pi, 2.4492935982947064e-16, den, denLo);
+    % The constants of the double-double polish below (decision D-308).
+    dd = iPolishConstants(r0, v0, r0n, r0nLo, alpha, alphaLo, sqmuHi, ...
+        sqmuLo);
 end
 
 for q = 1:K
@@ -236,6 +266,9 @@ for q = 1:K
         % lemma once k ~= 0, since then tq and p agree to within P/2.
         [p, pe] = iTwoProd(revolutions(q), period);
         tRed = ((tq - p) - pe) - revolutions(q) * periodLo;
+        % ...and kept to double-double for the polish (decision D-308).
+        [tRedHi(q), tRedLo(q)] = iTwoSum(tq - p, ...
+            -(pe + revolutions(q) * periodLo));
     else
         tRed = tq;
     end
@@ -325,6 +358,16 @@ for q = 1:K
             opt.MaxIter);
     end
 
+    if closed
+        % THE CLOSED CONIC IS FINISHED IN DOUBLE-DOUBLE (decision D-308),
+        % for every time at once after this loop: one Newton correction of
+        % chi from the residual in double-double, then the Lagrange
+        % coefficients in double-double, rounded once.
+        chiOut(q) = chi;
+        slope(q) = fp;
+        polish(q) = true;
+        continue
+    end
     z = alpha * chi * chi;
     [c, ~, w] = iStumpff(z);
     fLag = 1 - chi * chi * c / r0n;
@@ -344,6 +387,11 @@ for q = 1:K
     r(:, q) = rq;
     v(:, q) = fDot * r0 + gDot * v0;
     chiOut(q) = chi;
+end
+
+if any(polish)
+    [r(:, polish), v(:, polish), chiOut(polish)] = iPolish(dd, ...
+        chiOut(polish), slope(polish), tRedHi(polish), tRedLo(polish));
 end
 
 info = struct('Iterations', iterations, 'Chi', chiOut, 'Alpha', alpha, ...
@@ -376,6 +424,142 @@ else
     c = (cosh(sz) - 1) / (-z);
     s = (sinh(sz) - sz) / sz ^ 3;
     w = sinh(sz) / sz;
+end
+end
+
+% =========================================================================
+function dd = iPolishConstants(r0, v0, r0n, r0nLo, alpha, alphaLo, ...
+    sqmuHi, sqmuLo)
+%IPOLISHCONSTANTS The conic's constants in double-double, formed once.
+[rv, rvLo] = iDdDot(r0, v0);
+[sg, sgLo] = iDdDiv(rv, rvLo, sqmuHi, sqmuLo);
+[ar, arLo] = iDdMul(alpha, alphaLo, r0n, r0nLo);
+[om, omLo] = iDdAdd(1, 0, -ar, -arLo);
+dd = struct('r0', r0, 'v0', v0, 'r0n', [r0n r0nLo], 'alpha', ...
+    [alpha alphaLo], 'sqmu', [sqmuHi sqmuLo], 'sigma0', [sg sgLo], ...
+    'oneMinusAR', [om omLo]);
+end
+
+% =========================================================================
+function [r, v, chiHi] = iPolish(dd, chi, fp, tRedHi, tRedLo)
+%IPOLISH The closed conic at reduced times (rows), to about 1e-30 relative.
+%   WHY (decision D-308). The double solve is right to about 1e-15 of the
+%   radius, and that was enough for an oracle. It is not enough for the
+%   reference conic of gjToolbox.EnckeSource: there the conic's evaluation
+%   error enters the force as a pull towards the CONIC's position, not the
+%   orbit's, and once the deviation is a sizeable fraction of the radius it
+%   does work on the orbit. Never-rectified Encke drifted in energy by
+%   2.7e-13 relative over 30 days and lost 3e-3 m against Cowell through
+%   it. So the closed branch, whose |z| <= pi^2 after the nearest-period
+%   reduction, finishes in double-double: the residual of Kepler's
+%   equation at the double chi gives one Newton correction, and the
+%   Lagrange coefficients are formed from the corrected chi, every term
+%   double-double, rounded once at the end.
+ah = dd.alpha(1); al = dd.alpha(2);
+[c2, c2l] = iTwoProd(chi, chi);
+[z, zl] = iDdMul(ah, al, c2, c2l);
+[C, Cl, S, Sl] = iStumpffDd(z, zl);
+% F = chi^2 C sigma0 + (1 - alpha r0n) chi^3 S + r0n chi - sqrt(mu) tRed
+[t1, t1l] = iDdMul(c2, c2l, C, Cl);
+[t1, t1l] = iDdMul(t1, t1l, dd.sigma0(1), dd.sigma0(2));
+[c3, c3l] = iDdMul(c2, c2l, chi, 0);
+[t2, t2l] = iDdMul(c3, c3l, S, Sl);
+[t2, t2l] = iDdMul(t2, t2l, dd.oneMinusAR(1), dd.oneMinusAR(2));
+[t3, t3l] = iDdMul(dd.r0n(1), dd.r0n(2), chi, 0);
+[t4, t4l] = iDdMul(dd.sqmu(1), dd.sqmu(2), tRedHi, tRedLo);
+[F, Fl] = iDdAdd(t1, t1l, t2, t2l);
+[F, Fl] = iDdAdd(F, Fl, t3, t3l);
+[F, ~] = iDdAdd(F, Fl, -t4, -t4l);
+delta = -F ./ fp;
+[chiHi, chiLo] = iFastTwoSum(chi, delta);
+% C, S and W = 1 - z S at the corrected chi. dz is about 1e-16 of z, so
+% the first-order term with a double derivative is exact to 1e-32.
+dz = 2 * ah * chi .* delta;
+[dC, dS] = iStumpffSlope(z);
+[C, Cl] = iDdAdd(C, Cl, dC .* dz, 0);
+[S, Sl] = iDdAdd(S, Sl, dS .* dz, 0);
+[z, zl] = iDdAdd(z, zl, dz, 0);
+[W, Wl] = iDdMul(z, zl, S, Sl);
+[W, Wl] = iDdAdd(1, 0, -W, -Wl);
+[c2, c2l] = iDdMul(chiHi, chiLo, chiHi, chiLo);
+[c2C, c2Cl] = iDdMul(c2, c2l, C, Cl);
+% f = 1 - chi^2 C / r0n,  g = (sigma0 chi^2 C + r0n chi W) / sqrt(mu)
+[f, fl] = iDdDiv(c2C, c2Cl, dd.r0n(1), dd.r0n(2));
+[f, fl] = iDdAdd(1, 0, -f, -fl);
+[g1, g1l] = iDdMul(dd.sigma0(1), dd.sigma0(2), c2C, c2Cl);
+[cW, cWl] = iDdMul(chiHi, chiLo, W, Wl);
+[g2, g2l] = iDdMul(dd.r0n(1), dd.r0n(2), cW, cWl);
+[g, gl] = iDdAdd(g1, g1l, g2, g2l);
+[g, gl] = iDdDiv(g, gl, dd.sqmu(1), dd.sqmu(2));
+[r, rl] = iDdCombine(f, fl, g, gl, dd.r0, dd.v0);
+[rr, rrl] = iDdNorm2(r, rl);
+[rn, rnl] = iDdSqrt(rr, rrl);
+% fd = -sqrt(mu) chi W / (r0n |r|),  gd = 1 - chi^2 C / |r|
+[den, denl] = iDdMul(dd.r0n(1), dd.r0n(2), rn, rnl);
+[fd, fdl] = iDdMul(dd.sqmu(1), dd.sqmu(2), cW, cWl);
+[fd, fdl] = iDdDiv(-fd, -fdl, den, denl);
+[gd, gdl] = iDdDiv(c2C, c2Cl, rn, rnl);
+[gd, gdl] = iDdAdd(1, 0, -gd, -gdl);
+[v, vl] = iDdCombine(fd, fdl, gd, gdl, dd.r0, dd.v0);
+r = r + rl;
+v = v + vl;
+end
+
+% =========================================================================
+function [C, Cl, S, Sl] = iStumpffDd(z, zl)
+%ISTUMPFFDD C(z) and S(z) in double-double by their series, |z| <= pi^2.
+%   Horner in x = -z, sixteen terms: the first one dropped is below
+%   pi^32/35! = 8e-25 of the sum, under the 1e-17 this exists for.
+persistent invF
+if isempty(invF)
+    invF = zeros(40, 2);                 % row n + 1 holds 1/n!
+    invF(1, :) = [1 0];
+    for n = 1:39
+        [invF(n + 1, 1), invF(n + 1, 2)] = iDdDiv(invF(n, 1), ...
+            invF(n, 2), n, 0);
+    end
+end
+N = 16;
+x = -z;
+xl = -zl;
+C = invF(2 * N + 3, 1); Cl = invF(2 * N + 3, 2);
+S = invF(2 * N + 4, 1); Sl = invF(2 * N + 4, 2);
+for k = N - 1:-1:0
+    [C, Cl] = iDdMul(C, Cl, x, xl);
+    [C, Cl] = iDdAdd(C, Cl, invF(2 * k + 3, 1), invF(2 * k + 3, 2));
+    [S, Sl] = iDdMul(S, Sl, x, xl);
+    [S, Sl] = iDdAdd(S, Sl, invF(2 * k + 4, 1), invF(2 * k + 4, 2));
+end
+end
+
+% =========================================================================
+function [dC, dS] = iStumpffSlope(z)
+%ISTUMPFFSLOPE dC/dz and dS/dz in double; they only scale a 1e-16 step.
+dC = -1 / 24 + z / 360 - z .^ 2 / 13440;
+dS = -1 / 120 + z / 2520 - z .^ 2 / 120960;
+for k = find(abs(z) >= 0.1)
+    [c, s] = iStumpff(z(k));
+    dC(k) = (1 - z(k) * s - 2 * c) / (2 * z(k));
+    dS(k) = (c - 3 * s) / (2 * z(k));
+end
+end
+
+% =========================================================================
+function [r, rl] = iDdCombine(f, fl, g, gl, a, b)
+%IDDCOMBINE f a + g b for double 3-vectors a, b and rows f, g; 3-by-K.
+[p, pl] = iDdMul(f, fl, a, 0);
+[s, sl] = iDdMul(g, gl, b, 0);
+[r, rl] = iDdAdd(p, pl, s, sl);
+end
+
+% =========================================================================
+function [hi, lo] = iDdNorm2(x, xl)
+%IDDNORM2 |x|^2 of each column of a double-double 3-by-K array.
+hi = 0;
+lo = 0;
+for k = 1:3
+    [p, pl] = iDdMul(x(k, :), xl(k, :), x(k, :), xl(k, :));
+    [hi, lo] = iDdAdd(hi, lo, p, pl);
 end
 end
 
@@ -452,10 +636,10 @@ end
 % =========================================================================
 function [p, e] = iTwoProd(a, b)
 %ITWOPROD p + e = a * b exactly (Dekker), by halving each mantissa.
-p = a * b;
+p = a .* b;
 [ah, al] = iSplit(a);
 [bh, bl] = iSplit(b);
-e = ((ah * bh - p) + ah * bl + al * bh) + al * bl;
+e = ((ah .* bh - p) + ah .* bl + al .* bh) + al .* bl;
 end
 
 % =========================================================================
@@ -468,25 +652,40 @@ end
 
 % =========================================================================
 function [hi, lo] = iDdAdd(xh, xl, yh, yl)
-%IDDADD (xh + xl) + (yh + yl).
-[s, e] = iTwoSum(xh, yh);
-[hi, lo] = iFastTwoSum(s, e + (xl + yl));
+%IDDADD (xh + xl) + (yh + yl). ITWOSUM and IFASTTWOSUM written out: this
+%   and IDDMUL are the inner loop of the double-double polish, and the
+%   calls cost more than the arithmetic (decision D-308).
+s = xh + yh;
+bb = s - xh;
+t = ((xh - (s - bb)) + (yh - bb)) + (xl + yl);
+hi = s + t;
+lo = t - (hi - s);
 end
 
 % =========================================================================
 function [hi, lo] = iDdMul(xh, xl, yh, yl)
-%IDDMUL (xh + xl) * (yh + yl).
-[p, e] = iTwoProd(xh, yh);
-[hi, lo] = iFastTwoSum(p, e + (xh * yl + xl * yh));
+%IDDMUL (xh + xl) * (yh + yl), elementwise. ITWOPROD, ISPLIT and
+%   IFASTTWOSUM written out, for the reason given at IDDADD.
+p = xh .* yh;
+c = 134217729 * xh;
+ah = c - (c - xh);
+al = xh - ah;
+c = 134217729 * yh;
+bh = c - (c - yh);
+bl = yh - bh;
+t = (((ah .* bh - p) + ah .* bl + al .* bh) + al .* bl) + ...
+    (xh .* yl + xl .* yh);
+hi = p + t;
+lo = t - (hi - p);
 end
 
 % =========================================================================
 function [hi, lo] = iDdDiv(xh, xl, yh, yl)
 %IDDDIV (xh + xl) / (yh + yl), one correction of the double quotient.
-q = xh / yh;
+q = xh ./ yh;
 [p, e] = iTwoProd(q, yh);
-resid = (((xh - p) - e) + xl) - q * yl;
-[hi, lo] = iFastTwoSum(q, resid / yh);
+resid = (((xh - p) - e) + xl) - q .* yl;
+[hi, lo] = iFastTwoSum(q, resid ./ yh);
 end
 
 % =========================================================================
@@ -494,7 +693,7 @@ function [hi, lo] = iDdSqrt(xh, xl)
 %IDDSQRT sqrt(xh + xl), one Newton correction of the double root.
 s = sqrt(xh);
 [p, e] = iTwoProd(s, s);
-[hi, lo] = iFastTwoSum(s, (((xh - p) - e) + xl) / (2 * s));
+[hi, lo] = iFastTwoSum(s, (((xh - p) - e) + xl) ./ (2 * s));
 end
 
 % =========================================================================

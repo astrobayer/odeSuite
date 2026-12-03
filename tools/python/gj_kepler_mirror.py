@@ -91,6 +91,7 @@ def propagate(r0, v0, dt, mu=MU_EARTH, tol=1e-14, max_iter=60):
     # a whole revolution out; with it chi never leaves one revolution.
     revs = 0
     dt_red = dt
+    dt_red_d = D(dt)
     if closed:
         period_d = ctx.divide(
             ctx.multiply(D(2), PI),
@@ -103,7 +104,8 @@ def propagate(r0, v0, dt, mu=MU_EARTH, tol=1e-14, max_iter=60):
         # (decision D-266).
         x = dt / period
         revs = math.copysign(math.floor(abs(x) + 0.5), x)
-        dt_red = float(ctx.subtract(D(dt), ctx.multiply(D(revs), period_d)))
+        dt_red_d = ctx.subtract(D(dt), ctx.multiply(D(revs), period_d))
+        dt_red = float(dt_red_d)
 
     if closed:
         chi = sqmu * abs(alpha) * dt_red
@@ -168,6 +170,14 @@ def propagate(r0, v0, dt, mu=MU_EARTH, tol=1e-14, max_iter=60):
             f"universal anomaly did not converge at dt = {dt}: "
             f"last relative Newton step {rel:.3g}")
 
+    if closed:
+        # A CLOSED CONIC IS FINISHED IN 40 DIGITS (decision D-308): Newton
+        # on the universal Kepler equation from the double chi, then the
+        # Lagrange coefficients, rounded once. The MATLAB does this in
+        # double-double; this is a different route to the same precision.
+        r, v, chi = _finish40(ctx, r0, v0, mu, alpha_d, r0n_d, dt_red_d, chi)
+        return r, v, chi, iters
+
     z = alpha * chi * chi
     c, s = stumpff(z)
     ff = 1 - chi * chi * c / r0n
@@ -181,6 +191,58 @@ def propagate(r0, v0, dt, mu=MU_EARTH, tol=1e-14, max_iter=60):
     gd = 1 - chi * chi * c / rn
     v = [fd * a + gd * b for a, b in zip(r0, v0)]
     return r, v, chi, iters
+
+
+def _finish40(ctx, r0, v0, mu, alpha_d, r0n_d, dt_red_d, chi):
+    """The closed conic at a reduced time in 40-digit decimal (D-308).
+    Every operator below runs in CTX, not the default 28-digit context."""
+    with decimal.localcontext(ctx):
+        return _finish40_in(ctx, r0, v0, mu, alpha_d, r0n_d, dt_red_d, chi)
+
+
+def _finish40_in(ctx, r0, v0, mu, alpha_d, r0n_d, dt_red_d, chi):
+    """Body of _finish40, inside the 40-digit context."""
+    r0d = [D(x) for x in r0]
+    v0d = [D(x) for x in v0]
+    sqmu = ctx.sqrt(D(mu))
+    sigma0 = ctx.divide(_dot40(ctx, r0, v0), sqmu)
+    one_ar = ctx.subtract(D(1), ctx.multiply(alpha_d, r0n_d))
+    x = D(chi)
+    for _ in range(3):
+        c, s = _stumpff40(ctx, ctx.multiply(alpha_d, x * x))
+        z = ctx.multiply(alpha_d, x * x)
+        f = (x * x * c * sigma0 + one_ar * x * x * x * s + r0n_d * x
+             - sqmu * dt_red_d)
+        fp = (x * x * c + sigma0 * x * (1 - z * s) + r0n_d * (1 - z * c))
+        x = ctx.subtract(x, ctx.divide(f, fp))
+    z = ctx.multiply(alpha_d, x * x)
+    c, s = _stumpff40(ctx, z)
+    w = 1 - z * s
+    ff = 1 - x * x * c / r0n_d
+    gg = (sigma0 * x * x * c + r0n_d * x * w) / sqmu
+    r = [ff * a + gg * b for a, b in zip(r0d, v0d)]
+    rn = ctx.sqrt(sum(e * e for e in r))
+    fd = -sqmu * x * w / (r0n_d * rn)
+    gd = 1 - x * x * c / rn
+    v = [fd * a + gd * b for a, b in zip(r0d, v0d)]
+    return [float(e) for e in r], [float(e) for e in v], float(x)
+
+
+def _stumpff40(ctx, z):
+    """C(z) and S(z) by their series in the context's precision; the
+    reduction keeps |z| <= pi^2, where 30 terms are below 1e-50."""
+    c = D(0)
+    s = D(0)
+    fact2 = D(2)                         # (2k + 2)!
+    fact3 = D(6)                         # (2k + 3)!
+    power = D(1)
+    for k in range(30):
+        c += ctx.divide(power, fact2)
+        s += ctx.divide(power, fact3)
+        power = ctx.multiply(power, -z)
+        fact2 = fact2 * (2 * k + 3) * (2 * k + 4)
+        fact3 = fact3 * (2 * k + 4) * (2 * k + 5)
+    return c, s
 
 
 def _one_minus_zs(z, s):

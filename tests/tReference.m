@@ -150,9 +150,12 @@ classdef tReference < matlab.unittest.TestCase
             %   reduction, and the eccentric-anomaly Kepler equation), which
             %   agree to 1e-85, from these exact double inputs (numerics
             %   review of 45478e1, probe testKeplerNegativeTimeHighEcc.).
-            %   Measured 4.4e-12 relative before decision D-266 and 6.0e-15
-            %   after. 5e-14 sits a decade above the fixed value and two
-            %   below the defect, so it separates them with room each way.
+            %   Measured 4.4e-12 relative before decision D-266, 6.0e-15
+            %   after it, 2.2e-15 after D-270, and since D-308, which
+            %   finishes a closed conic in double-double, 0: both states
+            %   are the 110-digit truth rounded to double. 5e-16 is a
+            %   relative rounding of each component with room, and four
+            %   times below the D-270 value it now separates from.
             rows = [ ...
                 -294000, -512687660.67546552, -118338913.37008078, ...
                 1200.3741605298358, 131.40073477320428; ...
@@ -165,9 +168,9 @@ classdef tReference < matlab.unittest.TestCase
                     tReference.Mu);
                 rt = [rows(k, 2:3).'; 0];
                 vt = [rows(k, 4:5).'; 0];
-                tc.verifyLessThanOrEqual(norm(r - rt) / norm(rt), 5e-14, ...
+                tc.verifyLessThanOrEqual(norm(r - rt) / norm(rt), 5e-16, ...
                     sprintf('position at dt = %g', rows(k, 1)));
-                tc.verifyLessThanOrEqual(norm(v - vt) / norm(vt), 5e-14, ...
+                tc.verifyLessThanOrEqual(norm(v - vt) / norm(vt), 5e-16, ...
                     sprintf('velocity at dt = %g', rows(k, 1)));
             end
         end
@@ -182,8 +185,11 @@ classdef tReference < matlab.unittest.TestCase
             %   double the oracle drifted with the arc - 2.0e-8 m at one
             %   period, 2.6e-7 m at one day, more than a Gauss-Jackson run's
             %   own error there. In double-double it is 2.0e-9 m at worst and
-            %   does not grow (decision D-270). 5e-9 m is that worst with
-            %   room, and fifty times below the defect at one day.
+            %   does not grow (decision D-270). Since D-308 the oracle is
+            %   the 45-digit closed form rounded to double, and this truth
+            %   is 3.4e-9 m from that at one day (3.5e-9 m measured): the
+            %   bound now measures the truth more than the oracle. 5e-9 m
+            %   is kept, fifty times below the defect at one day.
             mu = tReference.Mu;
             r0 = [6878000; 0; 0];
             v0 = [0; 7612.6839890225301; 0];

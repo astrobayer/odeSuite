@@ -86,7 +86,7 @@ function study = workPrecision(opt)
 %                                  last of those is DELIBERATELY BELOW WHAT
 %                                  THE SWEEP CAN DO: on the built-in
 %                                  one-day arc the best Gauss-Jackson
-%                                  point is 3.3e-8 m (order 10, h = 60 s),
+%                                  point is 3.2e-8 m (order 10, h = 60 s),
 %                                  and halving the step to 30 s RAISES
 %                                  every order to 1.5e-7 to 2.5e-7 m as
 %                                  the integrator's own roundoff grows
@@ -158,12 +158,14 @@ function study = workPrecision(opt)
 %     The evaluation counts are EXACT: they are counters, not measurements,
 %     and two runs of the same study on any machine return the same integers.
 %     The errors are exact to the accuracy of the truth function - for the
-%     built-in problem that is gjToolbox.referenceKepler, which is 2.0e-9 m
-%     from a 35-digit integration at the end of the one-day arc, so an
-%     error reported below about 1e-8 m is at the oracle's own floor and
-%     says more about the oracle than about the integrator. Every
-%     Gauss-Jackson point of the default study sits above that, the best
-%     at 3.3e-8 m, and agrees with the 35-digit truth to within it. Before
+%     built-in problem that is gjToolbox.referenceKepler, which since
+%     decision D-308 returns the 45-digit closed-form state rounded to
+%     double (two independent formulations agree), 4e-10 m at the end of
+%     the one-day arc; a 35-digit integration used before as the truth is
+%     itself 3.4e-9 m from that state there. So an error reported below
+%     about 1e-8 m says more about the truth than about the integrator.
+%     Every Gauss-Jackson point of the default study sits above that, the
+%     best at 3.2e-8 m (3.3e-8 m against the oracle before D-308). Before
 %     decision D-270 the oracle itself was 2.6e-7 m off there, from the
 %     double rounding of 1/a, and it, not the integrator, set the floor:
 %     order 12 at h = 60 s read 3.3e-7 m against an error of 6.6e-8 m.

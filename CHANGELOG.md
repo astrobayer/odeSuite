@@ -8,6 +8,33 @@ This file is the *only* narrative record of version history; the version
 number itself lives exclusively in `toolbox/+gjToolbox/versionInfo.m` (design decision
 D-10), and `buildtool check` fails if any source file hard-codes one.
 
+## [0.11.0] - 2026-12-03
+
+The owner's rulings on 0.10.0 and its loose ends (decisions D-296 to D-302).
+
+### Changed (numbers move)
+- `referenceJ2` and `referenceJ2Secular` default to one cited constant set,
+  IERS Conventions (2010) table 1.1: the reference radius is 6378136.6 m (was
+  EGM2008's 6378136.3 m). J2 Re^2 moves by 9.4e-8 relative. (D-297)
+- Encke's default rectification Tolerance is 0.05 (was 1e-3), chosen by
+  measurement over 1, 7 and 30 days: 2-16x more accurate on long arcs and
+  about 28 per cent cheaper; `EnckeSource.DefaultTolerance` holds it. (D-298)
+- `mcpiTables` builds the Chebyshev table from integers: `altMcpi`'s dense
+  output is now as accurate as its nodes (was 12-22x worse), and its nodes
+  move by rounding. (D-300)
+
+### Fixed
+- The native engine evaluated the closing node of a declared restart at
+  exactly t, so a forward arc through a restart was 14.8 m off at h = 60 s
+  (O(h)); it now takes each segment's own side as the MATLAB engine does.
+  (D-302)
+
+### Added
+- `gjToolbox:plan:restartInStartup`: a declared restart inside the
+  startup's reach, which the driver used to drop silently. (D-299)
+- `coreStepNative` refuses a LastNode past the grid. (D-301)
+- `Dynamics.breakpointSides()`, read-only. (D-302)
+
 ## [0.10.0] - 2026-12-03
 
 The rest of the numerics review of 0.9.0 (decisions D-263 to D-295). New

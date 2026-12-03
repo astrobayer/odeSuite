@@ -13671,7 +13671,81 @@ default, 4 as proposed. Fix the loose ends".*
 | D-301 | `coreStepNative` refuses a LastNode past the grid, as `coreStep` does (D-285). |
 | D-302 | The native engine's side of a declared restart on a backward arc (S-001). |
 
-*Each is recorded as measured below when the round is.*
+**AS MEASURED (Tier A, R2026a Update 4, Windows).**
+
+**D-296:** nothing to change; the option stays as D-292 built it.
+
+**D-297:** read from the source this time, not from memory: IERS Conventions
+(2010) chapter 1, table 1.1 gives GM = 3.986004418e14 m^3/s^2 (TCG-compatible), a_E =
+6378136.6 m and J2 = 1.0826359e-3, the latter two zero-tide (Groten 2004). The fixture
+had EGM2008's 6378136.3 m beside IERS's J2, and its help credited that J2 to EGM2008.
+`referenceJ2`, `referenceJ2Secular`, `csrc/gj_model.h`, the Python mirror, example 7
+and D-272's pinning test now carry the IERS radius; J2 Re^2 moves by 9.4e-08
+relative. Every J2 class, the native comparison (still 1.00 ulp) and `tRegression`
+pass unchanged. Example 16's own two-body-plus-J2 function keeps its EGM2008 pair: it
+is a consistent set and the page compares that model only with itself.
+
+**D-298:** the default is **0.05** (was 1e-3), held once as
+`EnckeSource.DefaultTolerance` and read by `modelEncke`. Measured over 1, 7 and 30
+days on the twelve D-278 orbits against Cowell order 12 at h = 5 s (checked by
+halving), sweeping 1e-4 to "never": never rectifying is 20 to 30x worse than 0.05 at
+30 days; 0.05 beats the old 1e-3 by 2 to 16x everywhere except two cells (a tie at
+order 12 over one day, on the reference's floor, and 1.2x worse at 8 / 240 s over 30
+days, a step far too long for the order), and is within 2.4x of the best tolerance in
+every swept cell. The best value drifts mildly with order (0.1 to 0.2 at low order,
+0.03 at high), by at most 2x - not enough for an order-dependent default. It
+rectifies about 2.4 times a day instead of 65, and a 30-day arc is about 28 per cent
+cheaper in wall time. *Also measured:* at orders 10 and 12 on short steps Cowell beats
+Encke by 2 to 5x over 7 and 30 days at every tolerance; the help says so.
+
+**D-299:** a restart at a node in (0, reach] - reach max(C.nodes) centred, M - 1
+one-sided - is refused with `gjToolbox:plan:restartInStartup` before any evaluation.
+One at node 0 and an "interpolate" breakpoint inside the reach are kept. No existing
+test declared such a restart. The new test fails on the old planner.
+
+**D-300:** the cause was `mcpiTables` building T_i(tau_j) as cos(i acos(tau_j)): the
+rounding of tau_j through acos, times i, gave entries up to 6.8e-14 off at N = 96,
+systematically, and Tx Ca missed the identity by 7.5e-14. The table is now built
+from the integer i(N - j), folded to [0, pi/4] before one rounding: residual 1.3e-15.
+Between-node / node error: 22 / 12 / 22 / 14x before, 2.2 / 1.2 / 1.0 / 0.94x after,
+for 1/8 to one period. The nodes move by rounding (P is built from the same table);
+D-275's table is re-measured: 6.0e-10 / 2.1e-09 / 9.5e-09 / 2.1e-08 m, one period 24
+iterations / 2330 evaluations. The Python mirror builds the table the same way with
+its own code; D-205's warm-start figures did not move.
+
+**D-301:** `coreStepNative` refuses a LastNode that is not a whole node or lies past
+the grid, `gjToolbox:step:node`, as `coreStep` does.
+
+**D-302 - S-001 WAS REAL, AND FORWARD, NOT BACKWARD.** The C arc evaluated the
+closing restart node at exactly t, with no side at all; a model with H(0) = 1 then
+gave the forward closing segment the post-step branch: 14.8 m at h = 60 s and 7.4 m at
+30 s, O(h), where the MATLAB engine gives 6.4e-08 m. Backward was right only because
+of that convention. The arc spec now carries [SideOpen SideClose SideSign], applied
+in `arc_accel` exactly as `Dynamics.onOwnSide` applies them; `coreStepNative` reads
+them through a new read-only `Dynamics.breakpointSides()`. Native now equals the
+MATLAB engine to 1e-4 ulp at h = +-60 and +-30 s. A test-only native step model
+(`gj_model_step`, the gateway's `modelStep`, `tests/nativeStepSource.m`) makes it
+testable. Runs without restarts, and the MATLAB engine, are bit-identical.
+
+**D-303 - FOUND, NOT DECIDED.** `Solution.eval` on an `altMcpi` solution interpolates
+the segment-boundary nodes with the Gauss-Jackson stencil (D-207): on a day at 1350 s
+segments `eval(40000)` is 1.5e+05 m off while `altMcpi`'s own dense output at that time
+is 2.0e-06 m off - silently, before and after D-300. D-207 made eval work on Picard
+runs on purpose (substitutability), so a refusal would amend it; the alternative is
+to store the Chebyshev expansion in the Solution and let eval use it. The owner's.
+
+*Also found:* the machine's saved MATLAB path (`toolbox/local/pathdef.m`) puts a
+worktree at 0.9.0 (`.claude/worktrees/vigilant-payne-fcd9b8`) ahead of the
+repository, and `gjToolboxSetup` skips folders already on the path, so a bare setup
+here leaves that worktree first and builds ITS native kernel. Test verdicts were not
+affected - every test class puts the repository's `toolbox` first through a
+`PathFixture` - but the repository's kernel was not rebuilt for D-297's C change until
+a run started from `restoredefaultpath`. Every run of this round's verdict does. The
+saved path is the owner's to change.
+
+*Count predicted before the run:* default 1089 + 5 = **1094**, `Full` **1121**, 51
+classes: `tPlan` +1, `tNative` +2, `tMcpi` +1, `tEncke` +1. Released as 0.11.0
+(MINOR: a changed default and new refusals).
 
 ---
 

@@ -18,36 +18,66 @@
   rather than the trajectory itself. gjToolbox.EnckeSource carries the
   theory and the cancellation-free form.
 
-  MEASURED, AND NOT THE HEADLINE THE LITERATURE PROMISES. One LEO day
-  with gjToolbox.referenceJ2, against a Cowell run of the same model at
-  order 12, h = 5 s; final-position error, RMS over twelve orbits
-  (decision D-278):
+  MEASURED, AND NOT THE HEADLINE THE LITERATURE PROMISES. Twelve LEO
+  orbits with gjToolbox.referenceJ2, the D-278 set, against a Cowell run
+  of the same model at order 12, h = 5 s; final-position error, RMS over
+  the twelve, after 1, 7 and 30 days (decisions D-278, D-298):
 
-      order  h      Cowell      Encke, default    Encke, never
-                                Tolerance         rectified
-        2    60 s   71 m        160 m             13 m
-        4    60 s   2.3 m       0.62 m            0.12 m
-        8   240 s   51 m        19 m              20 m
-        8   120 s   0.042 m     0.033 m           0.014 m
-        8    60 s   2.5e-5 m    2.4e-5 m          1.1e-5 m
-       10    60 s   6.4e-7 m    1.1e-6 m          7.8e-7 m
-       12    30 s   5.8e-7 m    6.0e-7 m          8.2e-7 m
+    order  h      arc    Cowell     Encke,      Encke, 1e-3   Encke,
+                                    default     (before       never
+                                    (0.05)      D-298)        rectified
+      2    60 s   1 d    71 m       26 m        160 m         14 m
+                  7 d    21 km      1.2 km      8.0 km        4.2 km
+                 30 d    440 km     22 km       150 km        310 km
+      4    60 s   1 d    2.3 m      0.12 m      0.62 m        0.12 m
+                  7 d    87 m       2.9 m       30 m          15 m
+                 30 d    1.6 km     50 m        540 m         1.1 km
+      8   240 s   1 d    51 m       16 m        19 m          20 m
+                  7 d    2.2 km     270 m       260 m         1.5 km
+                 30 d    40 km      5.6 km      4.7 km        47 km
+      8   120 s   1 d    0.042 m    0.012 m     0.033 m       0.014 m
+                  7 d    1.8 m      0.13 m      1.5 m         0.54 m
+                 30 d    33 m       1.7 m       27 m          26 m
+      8    60 s   1 d    2.5e-5 m   1.0e-5 m    2.4e-5 m      1.1e-5 m
+                  7 d    1.0e-3 m   1.3e-4 m    1.1e-3 m      2.5e-4 m
+                 30 d    0.018 m    1.8e-3 m    0.020 m       0.013 m
+     10    60 s   1 d    6.4e-7 m   5.8e-7 m    1.1e-6 m      7.8e-7 m
+                  7 d    6.0e-6 m   1.0e-5 m    3.3e-5 m      2.0e-4 m
+                 30 d    8.6e-5 m   1.6e-4 m    5.8e-4 m      4.8e-3 m
+     12    30 s   1 d    5.8e-7 m   6.1e-7 m    6.0e-7 m      8.2e-7 m
+                  7 d    5.3e-6 m   1.0e-5 m    1.6e-5 m      2.0e-4 m
+                 30 d    2.8e-5 m   1.4e-4 m    3.0e-4 m      4.8e-3 m
+
+  The reference agrees with h = 2.5 s to 7.8e-7 m, 4.2e-6 m and 2.3e-6 m
+  at the three arc lengths, so the one-day cells at orders 10 and 12 sit
+  on its floor and say only that the two formulations tie there.
 
   The gain is real where the METHOD's truncation error dominates - low
-  order, or a step long for the order - and it is gone at order 10 and
-  above on a short step, where Encke and Cowell land within a factor
-  two of each other. The earlier text put that down to the conic's own
-  evaluation error; the conic agrees with itself re-osculated 1260 s
-  into the day to 2.8e-7 m at its end, a third to a half of these
-  errors, so it may contribute but is not shown to bind.
+  order, or a step long for the order - and there it GROWS with the arc:
+  a factor 2.5 to 20 against Cowell over a day, 7 to 30 over a month. At
+  order 10 and above on a short step it is gone, and over a week or a
+  month Cowell is ahead by a factor 2 to 5; the earlier text put that down
+  to the conic's own evaluation error, and the conic agrees with itself
+  re-osculated 1260 s into the day to 2.8e-7 m at its end, so it may
+  contribute but is not shown to bind.
 
-  RECTIFICATION COSTS ACCURACY, and the table says how much: at order 8
-  and above, at most a factor 2.4 against the arc never rectified; at
-  order 4 a factor 5, and at order 2 it gives back the whole gain and
-  more. At order 4 the arc never rectified beat every Tolerance
-  measured - 0.12 m against 0.83 m at 1e-2, 0.62 m at 1e-3 and 0.24 m
-  at 1e-4 - on this one-day arc, over which a Tolerance of 0.5 never
-  fires.
+  WHY THE DEFAULT IS 0.05 (decision D-298). Rectification exists for the
+  long arc: never rectified, the deviation grows until it is as large as
+  the orbit and the high-order rows lose a factor 30 against the default
+  after a month. Rectified too often, each re-osculation freezes the two
+  conics' evaluations into the trajectory: at 1e-3, the default before
+  D-298, about 65 rectifications a day cost up to a factor 16 against
+  0.05, and at least 1.6 over a week or a month, in every row but
+  8 / 240 s. 0.05 is never worse than 1e-3 by more than the factor 1.2
+  of that row, a step far too long for the order; swept over eleven
+  values from 1e-3 to never in the five rows from order 4 up, it lands
+  within a factor 2.4 of the best value of every cell. Low orders would
+  take a larger value and high orders a smaller one, by less than that,
+  so one default serves. On the single probe orbit of the tests the
+  ranking is noisier - where the rectifications land moves one arc by
+  a factor of several - so the choice rests on the twelve. It is also
+  cheaper: about 2.4 rectifications a day against 65, and 28 % less
+  wall time over a month at order 4, h = 60 s.
 
   SO THE RULE FOR CHOOSING IT: Encke pays when the step is long for the
   order, when the order is low, or when the perturbation is small against
@@ -66,7 +96,7 @@
 <pre>    edyn = gjToolbox.modelEncke(dyn, mu, R0 = r0, V0 = v0)
     edyn = gjToolbox.modelEncke(dyn, mu, R0 = r0, V0 = v0, Epoch = t0)
     edyn = gjToolbox.modelEncke(dyn, mu, R0 = r0, V0 = v0, ...
-               Tolerance = 1e-3, Perturbation = "direct")
+               Tolerance = 0.05, Perturbation = "direct")
 </pre>
 <h2>INPUTS</h2>
 <pre>    dyn   gjToolbox.Dynamics | gjToolbox.DynamicsSource | function_handle
@@ -87,10 +117,15 @@
                           at zero; an arc starting elsewhere passes its
                           own tspan(1).
     Tolerance double [1 x 1]  Rectification threshold on |d|/|r_ref|.
-                          Default 1e-3. Rectification is analytic and
-                          costs no force evaluation (decision D-63); it
-                          does cost accuracy, by the table above
-                          (decision D-278).
+                          Default 0.05, which is
+                          gjToolbox.EnckeSource.DefaultTolerance and was
+                          chosen by the table above (decision D-298; it
+                          was 1e-3 before). Rectification is analytic
+                          and costs no force evaluation (decision D-63);
+                          each one costs a little accuracy, which is
+                          why firing it less often is better on every
+                          arc measured, until the deviation is left to
+                          grow unchecked (decision D-278).
     Perturbation string [1 x 1]  "derived" (default) - DYN returns the
                           TOTAL acceleration and the point-mass term is
                           removed inside; "direct" - DYN returns the
@@ -145,7 +180,7 @@
 
   See also GJTOOLBOX.ENCKESOURCE, GJTOOLBOX.PROPAGATE,
   GJTOOLBOX.MODELVARIATIONAL, GJTOOLBOX.REFERENCEKEPLER.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.10.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.11.0 (2026-12-03)</p>
 </div>
 </body>
 </html>

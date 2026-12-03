@@ -98,7 +98,7 @@ def _iteration_matrix(A, J, h, n):
 
 
 def irk_step(accel, gradient, t, r, v, h, T, cnt, a0=None,
-             max_iter=MAX_ITER, tol=TOL):
+             max_iter=MAX_ITER, tol=TOL, lo=None):
     """One fixed-step collocation step.
 
     Returns (r_next, v_next, stage_A, a_next): the state at t + h, the s stage
@@ -115,6 +115,11 @@ def irk_step(accel, gradient, t, r, v, h, T, cnt, a0=None,
     RAISES on non-convergence. An unconverged stage returned quietly would be a
     plausible-looking trajectory that solves nothing the caller asked for, which
     is the failure rule R4 exists to forbid.
+
+    LO, WHEN GIVEN, IS THE LOW PART OF [r; v] and is updated IN PLACE
+    (decision D-273): the state is carried as hi + lo and advanced by Knuth's
+    error-free two-sum, exactly as gjToolbox.altIrkGauss does. A single step
+    from lo = 0 is bitwise the uncompensated update.
     """
     n = len(r)
     s = T["stages"]
@@ -188,7 +193,18 @@ def irk_step(accel, gradient, t, r, v, h, T, cnt, a0=None,
         cnt.accel += 1
         F[i, :n] = Vi
         F[i, n:] = Ai
-    y1 = y0 + h * (b @ F)
+    dy = h * (b @ F)
+    if lo is None:
+        y1 = y0 + dy
+    else:
+        # The two-sum of gjToolbox.altIrkGauss, line for line (D-273): the
+        # velocity's low part enters the position increment as h*vLo because
+        # the weights sum to one.
+        dy[:n] = dy[:n] + h * lo[n:]
+        dy = dy + lo
+        y1 = y0 + dy
+        back = y1 - y0
+        lo[:] = (y0 - (y1 - back)) + (dy - back)
     r1, v1 = y1[:n], y1[n:]
     a1 = accel(t + h, r1, v1)
     cnt.accel += 1
@@ -209,9 +225,10 @@ def integrate(accel, gradient, stages, t0, r0, v0, h, n_steps, keep=False):
     a = accel(t0, r, v)
     cnt.accel += 1
     hist = []
+    lo = np.zeros(2 * len(r))           # the low part of [r; v] (D-273)
     for k in range(n_steps):
         r, v, stage_a, a = irk_step(accel, gradient, t0 + k * h, r, v, h, T,
-                                    cnt, a0=a)
+                                    cnt, a0=a, lo=lo)
         if keep:
             hist.append((t0 + (k + 1) * h, r.copy(), v.copy(), a.copy(),
                          stage_a.copy()))

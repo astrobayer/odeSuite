@@ -516,6 +516,28 @@ class TestIrkGauss(unittest.TestCase):
                                               h, nsteps)
         self.assertLess(np.linalg.norm(ri - rs) / np.linalg.norm(rs), 1e-10)
 
+    def test_the_compensated_update_reaches_the_arithmetic_floor(self):
+        """[PRECISION] Decision D-273: [r; v] is carried as hi + lo and
+        advanced by a two-sum. ORACLE: the exact two-body position after one
+        day from these exact double initial conditions, by Kepler's equation
+        in 60-digit decimal arithmetic (confirmed by an order-40 Taylor
+        integration), as hi + lo. Measured at h = 60 over s = 4, 6, 8:
+        5.3e-07, 5.0e-08, 2.0e-07 m (median 2.0e-07) against 8.1e-07,
+        4.8e-07, 2.5e-06 m (median 8.1e-07) with the update rounded once.
+        Both are roundoff draws - order 8 to 16 at h = 60 truncates far
+        below them - so the band is on the MEDIAN, 4e-07, twice each side.
+        """
+        accel, grad, r0, v0 = self.kepler()
+        truth = (1296465.9301312263, -7.316372928338357e-11,
+                 6754706.514128425, -1.0619329153884923e-11)
+        errs = []
+        for s in (4, 6, 8):
+            r, _, _, _ = gj_irk_mirror.integrate(accel, grad, s, 0.0, r0, v0,
+                                                 60.0, 1440)
+            errs.append(math.hypot((r[0] - truth[0]) - truth[1],
+                                   (r[1] - truth[2]) - truth[3]))
+        self.assertLess(sorted(errs)[1], 4e-7, f"one-day errors {errs}")
+
     def test_the_dense_output_closes_on_both_ends_of_the_step(self):
         """[METAMORPHIC] Two ways of asking for the same two states.
 

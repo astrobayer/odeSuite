@@ -39,10 +39,19 @@ function [R, V, A] = coreInterpolant(state, C, sigma, opt)
 %   MEASURED, on the Python mirror, order 8, h = 60 s, two-body:
 %     node reproduction at s = 0 is EXACT, to the bit, with no snapping;
 %     accuracy against Kepler truth is 6.7e-13 relative in the window's
-%     central interval and 8.7e-13 in its last - a ratio of 1.29, against
-%     P-15's requirement of 2 and v1.8's 200;
+%     central interval and 8.7e-13 in its last - a ratio of 1.29 between
+%     two POSITIONS OF ONE WINDOW, against v1.8's 200;
 %     the same arc at epoch 0 and epoch 7.5e8 s gives BIT-IDENTICAL
 %     interpolated values, which is the direct regression for defect F-01.
+%
+%   P-15 AT THE ARC'S ENDS IS THE CALLER'S BASE, NOT THIS FUNCTION'S WINDOW.
+%   In an arc's first M - 1 intervals no window can end at the node after
+%   the query; integrating from the window's end anyway measured 5.8x the
+%   interior error at order 4, 12x at order 8 and 20x at order 12.
+%   gjToolbox.Solution.interpolateRows therefore passes Base = the node
+%   after the query, whose stored state it hands in, and the first interval
+%   measures 0.72, 0.65 and 0.56 of the interior, the last 1.00 to 1.05 (decision
+%   D-263; oscillator, exact node data, h = 60, 60 and 180 s).
 %
 %   SYNTAX
 %     [R, V, A] = gjToolbox.internal.coreInterpolant(state, C, sigma)

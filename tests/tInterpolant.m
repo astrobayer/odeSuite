@@ -56,6 +56,10 @@ classdef tInterpolant < matlab.unittest.TestCase
 
     properties (TestParameter)
         anyOrder = num2cell(2:14);
+        % [order, step in s]: a step per order at which truncation, not
+        % roundoff, sets the interpolant's interior error (D-263).
+        truncationCase = struct('order4', [4 60], 'order8', [8 60], ...
+            'order12', [12 180]);
     end
 
     methods (TestClassSetup)
@@ -196,6 +200,22 @@ classdef tInterpolant < matlab.unittest.TestCase
             tc.verifyLessThan(ev, 16 * eps, sprintf('v: %.1f eps', ev / eps));
         end
 
+        function tArcFirstIntervalIsWithinTwiceTheInterior(tc, truncationCase)
+            % [PRECISION] P-15 at the arc's FIRST interval, through the code
+            %   eval and Options.OutputTimes share. ORACLE: a circular
+            %   oscillator's exact node data, so the error is the
+            %   interpolant's alone. Steps where truncation, not roundoff,
+            %   sets the interior error. Measured first/interior: 0.72 at
+            %   order 4 (h 60 s), 0.65 at order 8 (h 60 s), 0.56 at order 12
+            %   (h 180 s); before decision D-263 integrated from the far end
+            %   of the window, 5.8, 12 and 20. The bound is P-15's own 2.
+            order = truncationCase(1);
+            [first, interior] = tInterpolant.oscillatorIntervalErrors(order, ...
+                truncationCase(2));
+            tc.verifyLessThan(first, 2 * interior, sprintf( ...
+                'order %d: first %.3g m, interior %.3g m', order, first, interior));
+        end
+
         function tBoundaryIntervalIsWithinTwiceTheInterior(tc)
             % [PRECISION] The direct regression for defect F-02.
             %   Measured on the Python mirror: 8.7e-13 at the window's edge
@@ -330,6 +350,29 @@ classdef tInterpolant < matlab.unittest.TestCase
                 y = y * x + rows(:, d);
                 bound = bound * abs(x) + abs(rows(:, d));
             end
+        end
+
+        function [first, interior, last] = oscillatorIntervalErrors(order, h)
+            %OSCILLATORINTERVALERRORS Worst position error per interval of a
+            %   one-period circular oscillator, from EXACT node data, at five
+            %   points in every interval: the first, the median interior
+            %   (more than M intervals from either end) and the last.
+            w = 2 * pi / 5400;
+            x0 = 7e6;
+            C = gjToolbox.coeffTables(order);
+            N = round(5400 / h);
+            g = gjToolbox.Grid.fromSeconds(h, N);
+            tn = (0:N).' * h;
+            R = x0 * [cos(w * tn), sin(w * tn)];
+            V = x0 * w * [-sin(w * tn), cos(w * tn)];
+            tq = reshape(((0:N - 1).' + [0.1 0.25 0.5 0.75 0.9]).' * h, 1, []);
+            r = gjToolbox.Solution.interpolateRows(g, C, (0:N).', R, V, ...
+                -w ^ 2 * R, tq, 0, N);
+            er = vecnorm(r - x0 * [cos(w * tq.'), sin(w * tq.')], 2, 2);
+            worst = accumarray(floor(tq / h).' + 1, er, [N 1], @max);
+            first = worst(1);
+            last = worst(end);
+            interior = median(worst(C.M + 1:N - C.M));
         end
 
         function [er, ev] = polynomialError(order)

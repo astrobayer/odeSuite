@@ -273,6 +273,28 @@ classdef tBatch < matlab.unittest.TestCase
                 tBatch.Span, R0, V0(:, 1:2), 60), id, 'width');
             tc.verifyError(@() gjToolbox.propagateBatch(tBatch.model(), ...
                 tBatch.Span, zeros(3, 0), zeros(3, 0), 60), id, 'empty');
+            tc.verifyError(@() gjToolbox.propagateBatch(tBatch.model(), ...
+                tBatch.Span, R0(1:2, :), V0(1:2, :), 60), id, 'rows');
+        end
+
+        function tARowStateIsOneMemberAsInPropagate(tc)
+            % [CONTRACT] A 1-by-3 R0 for a 3-D model is ONE member, read as
+            %   gjToolbox.propagate reads a row (decision D-289). ORACLE: the
+            %   single propagate call with the same row, bit for bit.
+            %   MEASURED before the fix: the row was read as three 1-D
+            %   members - member 1 a one-column radial fall, members 2 and 3
+            %   failed in the startup with only a memberFailed warning.
+            %   Matching propagate rather than refusing keeps one rule for
+            %   a state across the two entry points.
+            [R0, V0] = tBatch.members(1);
+            [sols, s] = gjToolbox.propagateBatch(tBatch.model(), ...
+                tBatch.Span, R0.', V0.', 60);
+            one = gjToolbox.propagate(tBatch.model(), tBatch.Span, ...
+                R0.', V0.', 60);
+            tc.verifyEqual(s.Members, 1);
+            tc.verifyEmpty(s.Failed);
+            tc.verifyEqual(sols{1}.R, one.R, 'AbsTol', 0);
+            tc.verifyEqual(sols{1}.V, one.V, 'AbsTol', 0);
         end
 
         function tABadOptionsArgumentIsRefused(tc)

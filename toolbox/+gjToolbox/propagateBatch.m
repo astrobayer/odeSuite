@@ -50,7 +50,11 @@ function [sols, summary] = propagateBatch(dyn, tspan, R0, V0, opts, nv)
 %     dyn    gjToolbox.Dynamics | gjToolbox.DynamicsSource | function_handle
 %            The model, CONSTRUCTED ONCE and shared by every member.
 %     tspan  double [1 x 2]  Offsets in seconds from opts.Epoch.
-%     R0     double [n x K]  Initial positions, m. One COLUMN per member.
+%     R0     double [n x K]  Initial positions, m. One COLUMN per member;
+%                            n is the model's StateSize. A 1-by-n ROW,
+%                            n > 1, is one member, read as
+%                            gjToolbox.propagate reads a row (decision
+%                            D-289).
 %     V0     double [n x K]  Initial velocities, m/s. Same size as R0.
 %     h      double [1 x 1]  Step size, s, shared by every member.
 %     opts   gjToolbox.Options [1 x 1] or [1 x K]  One option set shared by
@@ -83,8 +87,10 @@ function [sols, summary] = propagateBatch(dyn, tspan, R0, V0, opts, nv)
 %                .WallTime     double   seconds for the whole batch.
 %
 %   ERRORS
-%     gjToolbox:propagateBatch:members  R0 and V0 disagree in size, or
-%                                       there are no members.
+%     gjToolbox:propagateBatch:members  R0 and V0 disagree in size; R0
+%                                       has neither StateSize rows nor is
+%                                       one 1-by-StateSize row; or there
+%                                       are no members.
 %     gjToolbox:propagateBatch:options  The fifth argument is neither a step
 %                                       size nor a gjToolbox.Options; an
 %                                       options array is neither scalar nor
@@ -172,13 +178,13 @@ arguments
 end
 
 wall = tic;
-K = iCheckMembers(R0, V0);
-each = iOptionsFor(opts, K);
 if isa(dyn, 'gjToolbox.Dynamics')
     model = dyn;
 else
     model = gjToolbox.Dynamics(dyn);
 end
+[R0, V0, K] = iCheckMembers(R0, V0, model.StateSize);
+each = iOptionsFor(opts, K);
 
 parallel = iBatchLevel(each);
 verbose = nv.Verbose;
@@ -205,12 +211,27 @@ summary = iSummarise(sols, useParallel, workers, toc(wall));
 end
 
 % =========================================================================
-function K = iCheckMembers(R0, V0)
+function [R0, V0, K] = iCheckMembers(R0, V0, n)
 %ICHECKMEMBERS One column per member, and the two matrices must agree.
+%   THE ROWS ARE THE STATE (decision D-289). A 1-by-3 R0 for a 3-D model was
+%   read as THREE one-dimensional members: the first came back a radial
+%   fall, the others failed with a warning. gjToolbox.propagate reads a row
+%   as one state, so a 1-by-n row with n = StateSize > 1 is one member here
+%   too; any other row count is refused.
 if ~isequal(size(R0), size(V0))
     error('gjToolbox:propagateBatch:members', ...
         ['R0 is %s and V0 is %s; they must match, one COLUMN per ' ...
          'member.'], mat2str(size(R0)), mat2str(size(V0)));
+end
+if n > 1 && isequal(size(R0), [1 n])
+    R0 = R0.';
+    V0 = V0.';
+end
+if ~isempty(R0) && size(R0, 1) ~= n
+    error('gjToolbox:propagateBatch:members', ...
+        ['R0 is %s, and the model is %d-dimensional: R0 must have %d ' ...
+         'rows, one COLUMN per member, or be one 1-by-%d row.'], ...
+        mat2str(size(R0)), n, n, n);
 end
 K = size(R0, 2);
 if K == 0 || isempty(R0)

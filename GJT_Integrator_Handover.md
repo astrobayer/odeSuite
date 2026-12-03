@@ -9592,6 +9592,11 @@ circular LEO orbit, against the exact solution:
 | 1/2 period | 64 | 16 | 1040 | 4.077e-09 m |
 | one period | 96 | 23 | 2231 | 4.775e-09 m |
 
+*Superseded 2026-12-03 by D-275:* these were the prototype's numbers. The MATLAB
+integrator, after its stopping test was fixed (D-274) and measured against an exact
+truth, gives 7.3e-10 / 3.7e-09 / 7.3e-09 / 2.7e-08 m at 227 / 398 / 1042 / 2524
+evaluations; the one-period row is the rounding floor. See 5a.3bq.
+
 Gauss-Jackson over the same full period at `h = 60` s costs **190**
 evaluations. **2231 against 190 is 11.7x**, which lands inside the component
 text's own "5-15x MORE force evaluations" and is the number the help and the

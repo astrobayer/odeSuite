@@ -52,6 +52,9 @@ STALL = 1e-10
 
 def propagate(r0, v0, dt, mu=MU_EARTH, tol=1e-14, max_iter=60):
     """Universal-variable Kepler propagation. Returns (r, v, chi, iters)."""
+    if not (math.isfinite(mu) and mu > 0):
+        # The MATLAB raises gjToolbox:reference:mu here (decision D-269).
+        raise ValueError(f"mu must be positive and finite; got {mu}")
     r0n = math.sqrt(sum(x * x for x in r0))
     v2 = sum(x * x for x in v0)
     sqmu = math.sqrt(mu)

@@ -49,6 +49,7 @@ function [r, v, info] = referenceKepler(r0, v0, dt, mu, opt)
 %
 %   ERRORS
 %     gjToolbox:reference:size          R0 or V0 is not 3-by-1.
+%     gjToolbox:reference:mu            MU is not a positive finite scalar.
 %     gjToolbox:reference:degenerate    |r0| is zero, or the state is not
 %                                       finite. There is no orbit through
 %                                       the centre of attraction.
@@ -127,6 +128,15 @@ if numel(r0) ~= 3 || numel(v0) ~= 3
     error('gjToolbox:reference:size', ...
         ['Kepler motion is three-dimensional: R0 and V0 must be 3-by-1; ' ...
          'got %d and %d elements.'], numel(r0), numel(v0));
+end
+% MU IS CHECKED LIKE REFERENCETWOBODY CHECKS IT (decision D-269). A
+% negative mu returned a finite, real and meaningless state without a word,
+% and zero or NaN surfaced as noConvergence, which blames the iteration for
+% an input that has no orbit at all.
+if ~(isfinite(mu) && isreal(mu) && mu > 0)
+    error('gjToolbox:reference:mu', ...
+        'MU must be a positive finite scalar in m^3/s^2; got %s.', ...
+        gjToolbox.valueSummary(mu));
 end
 if ~all(isfinite([r0; v0])) || ~all(isfinite(dt))
     error('gjToolbox:reference:degenerate', ...

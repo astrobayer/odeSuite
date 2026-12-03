@@ -374,6 +374,20 @@ classdef tReference < matlab.unittest.TestCase
                 [NaN; 0; 0], v0, 1), 'gjToolbox:reference:degenerate');
         end
 
+        function tKeplerRefusesANonPositiveMu(tc)
+            % [CONTRACT] mu <= 0, NaN or Inf is refused as mu, not solved.
+            %   The same refusal gjToolbox.referenceTwoBody makes. A
+            %   negative mu used to return a finite state silently, and zero
+            %   or NaN came back as noConvergence, which blamed the
+            %   iteration for an input with no orbit (decision D-269).
+            r0 = [7e6; 0; 0];
+            v0 = [0; 7.5e3; 0];
+            for mu = [-tReference.Mu, 0, NaN, Inf]
+                tc.verifyError(@() gjToolbox.referenceKepler(r0, v0, 60, ...
+                    mu), 'gjToolbox:reference:mu', sprintf('mu = %g', mu));
+            end
+        end
+
         function tKeplerRefusesAnUnconvergedAnswer(tc)
             % [CONTRACT] An oracle never returns something it did not solve.
             [r0, v0] = tReference.initialState(0.9);

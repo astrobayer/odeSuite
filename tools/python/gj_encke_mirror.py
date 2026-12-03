@@ -55,14 +55,13 @@ RECTIFICATION WITHOUT A SINGLE FORCE EVALUATION
     where the centred row is 1.4e-9 m/s off.  Each rectification froze it
     into the next conic, and a velocity error grows along track.
 
-    TWO ROUNDING DETAILS THAT DECIDE THE HIGH-ORDER END.  The new conic is
-    evaluated at the window's older nodes by TIME REVERSAL, r(-tau; r0, v0)
-    = r(tau; r0, -v0), because the Kepler solver reduces a negative offset
-    by a whole period, evaluating dt = -300 s as nearly a full revolution
-    forward; re-osculating onto the same conic, where the shift is exactly
-    zero, measured (in MATLAB) up to 5e-14 m/s^2 in the window that way.
-    And the two states at j0 are put back on their conic's energy, because
-    the energy is the one error a rectification freezes in that GROWS.
+    THE ROUNDING THAT DECIDES THE HIGH-ORDER END.  The shift freezes both
+    conics' evaluations at j0 into the trajectory, and of their errors the
+    energy is the one that grows.  Each conic's energy is fixed by its epoch
+    state, so each velocity at j0 is moved along itself onto it - the gap
+    formed in high precision (Decimal here, double-double in MATLAB) and
+    added to the velocity DIFFERENCE, where it is not rounded away.  The
+    window's acceleration difference is formed through q and F(q).
 
     THE NODE DOES NOT MOVE.  A restart advances the state by M-1 nodes and
     needs that much room ahead of it; this does not, so a rectification in
@@ -75,6 +74,7 @@ Generated 2026-09-11 by Claude (Anthropic).
 from __future__ import annotations
 
 import math
+from decimal import Decimal, getcontext
 
 import gj_kepler_mirror as KEP
 import gj_kernel_mirror as K
@@ -119,22 +119,18 @@ class Reference:
         r, v, _, _ = KEP.propagate(self.r0, self.v0, dt, self.mu)
         return list(r), list(v)
 
-    def at_either_way(self, t):
-        """As at(t), but an offset before t0 by time reversal (D-278)."""
-        dt = t - self.t0
-        if dt >= 0.0:
-            return self.at(t)
-        self.kepler_calls += 1
-        r, v, _, _ = KEP.propagate(self.r0, [-x for x in self.v0], -dt,
-                                   self.mu)
-        return list(r), [-x for x in v]
+    def energy_gap(self, r, v):
+        """x such that v (1 + x) sits on this conic's energy (D-278)."""
+        getcontext().prec = 40
 
-    def on_energy(self, r, v):
-        """V scaled along itself onto this conic's energy (D-278)."""
-        energy = _dot(self.v0, self.v0) / 2.0 - self.mu / _norm(self.r0)
-        v2 = _dot(v, v)
-        k = 1.0 + (energy - (v2 / 2.0 - self.mu / _norm(r))) / v2
-        return [x * k for x in v]
+        def energy(rr, vv):
+            vd = [Decimal(x) for x in vv]
+            rd = [Decimal(x) for x in rr]
+            return (sum(x * x for x in vd) / 2
+                    - Decimal(self.mu) / sum(x * x for x in rd).sqrt())
+
+        gap = energy(self.r0, self.v0) - energy(r, v)
+        return float(gap / sum(Decimal(x) * Decimal(x) for x in v))
 
     def accel(self, r_ref):
         rn = _norm(r_ref)
@@ -175,26 +171,32 @@ def rectify(st, ref, d_now, dv_now, mu=MU_EARTH):
     new_ref = Reference(t_b, r_tot, v_tot, mu)
 
     # ---- the window shifts by the difference of the two conics -----------
-    dA = []
+    dA, dr = [], []
     for t_j in t_nodes:
         r_old, _ = ref.at(t_j)
-        r_new, _ = new_ref.at_either_way(t_j)
-        a_old = ref.accel(r_old)
-        a_new = new_ref.accel(r_new)
-        dA.append([a_old[i] - a_new[i] for i in range(3)])
+        r_new, _ = new_ref.at(t_j)
+        d = [r_old[i] - r_new[i] for i in range(3)]
+        q = (_dot(d, [d[i] - 2.0 * r_old[i] for i in range(3)])
+             / _dot(r_old, r_old))
+        F = f_series(q)
+        rn3 = _norm(r_new) ** 3
+        dA.append([-mu * (d[i] + F * r_old[i]) / rn3 for i in range(3)])
+        dr.append(d)
     st.window = [[st.window[j][i] + dA[j][i] for i in range(3)]
                  for j in range(M)]
 
     # ---- the sums shift, by the centred relation at j0 --------------------
     r_old, v_old = ref.at(t_nodes[j0])
-    v_old = ref.on_energy(r_old, v_old)
-    r_new, v_new = new_ref.at_either_way(t_nodes[j0])
-    v_new = new_ref.on_energy(r_new, v_new)
+    r_new, v_new = new_ref.at(t_nodes[j0])
+    x_old = ref.energy_gap(r_old, v_old)
+    x_new = new_ref.energy_gap(r_new, v_new)
+    dv = [(v_old[i] - v_new[i]) + (x_old * v_old[i] - x_new * v_new[i])
+          for i in range(3)]
     aS = C["aSummed"][j0]
     bS = C["bSummed"][j0]
-    dS = [(r_old[i] - r_new[i]) / h ** 2
+    dS = [dr[j0][i] / h ** 2
           - math.fsum(aS[j] * dA[j][i] for j in range(M)) for i in range(3)]
-    ds = [(v_old[i] - v_new[i]) / h
+    ds = [dv[i] / h
           - math.fsum(bS[j] * dA[j][i] for j in range(M)) for i in range(3)]
     for j in range(j0 + 1, M):
         dS = [dS[i] + ds[i] + dA[j - 1][i] / 2.0 for i in range(3)]

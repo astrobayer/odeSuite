@@ -84,6 +84,9 @@ classdef Solution
 %     .Contraction, .StartupIterations, .StartupNodes, .Rectifications,
 %     .WallTime, .DiscontinuitiesFlagged, .DiscontinuityTimes, .CondPhi and
 %     .Warnings.
+%       .LteMax and .LteMean are the TRAJECTORY's local truncation error,
+%       m: the variational columns, in other units, are not in them
+%       (decision D-305).
 %       .Contraction is the worst corrector contraction factor MEASURED, and
 %       NaN when none could be: theta is sampled only while the iteration is
 %       still contracting above roundoff, so one corrector iteration never

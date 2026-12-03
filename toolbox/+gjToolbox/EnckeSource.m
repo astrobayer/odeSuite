@@ -39,14 +39,33 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 %
 %   RECTIFICATION IS ANALYTIC AND COSTS NOTHING (decision D-63). When
 %   |d|/|r_ref| passes Tolerance the conic is re-osculated at the CURRENT
-%   node, and the stored window is rebuilt in closed form:
+%   node, and the stored window is carried across in closed form:
 %       A_new(t_j) = A_old(t_j) + a_refOld(t_j) - a_refNew(t_j)
-%   with the two running sums re-seeded from the exact startup relations at
-%   zero deviation. The node does not move, no force model is called, and
-%   the TOTAL trajectory is continuous across it - so a rectification is
-%   not a breakpoint and needs no restart. Measured on the mirror: identical
+%   with the two running sums SHIFTED by the summed relations of the same
+%   change of reference, written at the window's centred node (decision
+%   D-278). The node does not move, no force model is called, and the
+%   TOTAL trajectory is continuous across it - so a rectification is not a
+%   breakpoint and needs no restart. Measured on the mirror: identical
 %   force-evaluation counts with rectification on and off, 2958 against
 %   2958.
+%
+%   RECTIFICATION IS NOT ACCURACY-NEUTRAL, and how far it is not was
+%   measured (D-278). One LEO day with gjToolbox.referenceJ2 against a
+%   Cowell run at order 12, h = 5 s, RMS over twelve orbits, Tolerance
+%   1e-3 against the same arcs unrectified:
+%       order  2, h =  60 s   160 m     against  13 m
+%       order  4, h =  60 s   0.62 m    against  0.12 m
+%       order  8, h = 120 s   0.033 m   against  0.014 m
+%       order  8, h =  60 s   2.5e-5 m  against  1.1e-5 m
+%       order 10, h =  60 s   1.7e-6 m  against  2.4e-6 m
+%   Before D-278 the sums were re-seeded from the newest node's state, the
+%   least accurate one the table holds, and the same rows read 260 m,
+%   2.0 m, 0.24 m, 1.5e-4 m and 5.4e-6 m. What is left is not the
+%   closed-form shift: a full force-evaluating startup at the same node,
+%   measured in its place, is worse (2.4 m against 0.70 m over six of the
+%   orbits at order 4). At low order a re-osculation costs more than the
+%   smaller deviation gains, and the Tolerance does not reliably buy it
+%   back (order 4: 0.24 m at 1e-4, 0.83 m at 1e-2).
 %
 %   SYNTAX
 %     src = gjToolbox.EnckeSource(dyn, mu, epoch, r0, v0, tol, mode)
@@ -93,7 +112,7 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 %                  floor double [1x1], m/s^2.
 %     triggered    Is |d|/|r_ref| past Tolerance. INPUTS t double [1x1], R
 %                  double [n x m]. OUTPUT tf logical [1x1].
-%     rectify      Re-osculate and rebuild the table analytically. INPUTS
+%     rectify      Re-osculate and carry the table across. INPUTS
 %                  state struct [1x1], grid gjToolbox.Grid, C struct [1x1].
 %                  OUTPUTS obj, state.
 %     release      Tear down the inner dynamics too.
@@ -355,13 +374,48 @@ classdef EnckeSource < gjToolbox.DynamicsSource
         end
 
         function [obj, state] = rectify(obj, state, grid, C)
-            %RECTIFY Re-osculate, and rebuild the table in closed form.
+            %RECTIFY Re-osculate, and carry the table across in closed form.
             %   NO FORCE EVALUATION AND NO MOVED NODE. The window is shifted
-            %   by the difference of the two conics' own accelerations,
-            %   which is exact, and the sums are re-seeded from the startup
-            %   relations at a deviation that is now exactly zero. The total
+            %   by the difference of the two conics' own accelerations, and
+            %   the two running sums are SHIFTED, not re-seeded: they move
+            %   by the summed relations of that same difference, written at
+            %   the CENTRED node of the window (decision D-278). The total
             %   trajectory is continuous across this, which is why it is not
             %   a breakpoint.
+            %
+            %   WHY NOT RE-SEED FROM THE TOP NODE. The state the kernel
+            %   reports at the newest node comes from the corrector row,
+            %   the one-sided end of the stencil, and its velocity is the
+            %   least accurate thing the table knows: at order 8, h = 120 s
+            %   on two-body it is 3.1e-8 m/s off where the centred row is
+            %   1.4e-9 m/s off. Re-seeding the sums from it - what this
+            %   method did before D-278 - froze that error into the new
+            %   conic at every rectification, and a velocity error grows
+            %   along track for the rest of the arc: 0.44 m against 0.021 m
+            %   with none on a J2 day at order 8, h = 120 s, Tolerance
+            %   1e-4. Shifting the sums keeps everything the table has
+            %   accumulated and adds only the change of reference, which is
+            %   analytic.
+            %
+            %   WHY THE NEW CONIC IS EVALUATED BACKWARDS BY TIME REVERSAL.
+            %   The window's older nodes lie BEFORE the new epoch, and
+            %   gjToolbox.referenceKepler reduces a negative offset by a
+            %   whole period, so dt = -300 s is evaluated as nearly one full
+            %   revolution forward. Re-osculating onto the SAME conic, where
+            %   the window shift is exactly zero, measured up to 5e-14 m/s^2
+            %   that way. Kepler motion is reversible, r(-tau; r0, v0) =
+            %   r(tau; r0, -v0), so the backward offsets are evaluated
+            %   forward from the reversed velocity: at order 10, h = 60 s,
+            %   RMS over three orbits, 1.4e-6 m against 7.4e-6 m.
+            %
+            %   WHY THE TWO STATES AT THE CENTRED NODE ARE PUT ON THEIR
+            %   CONIC'S ENERGY. The shift freezes both conics' evaluations
+            %   at that node into the trajectory, rounding included, and of
+            %   their errors the energy is the one that grows - as
+            %   along-track drift, (3/2) n (delta a) t. Each conic's energy
+            %   is known to rounding from its epoch state, so each velocity
+            %   is scaled along itself onto it: at order 10, h = 60 s, RMS
+            %   over twelve orbits, 1.7e-6 m against 3.7e-6 m without.
             arguments
                 obj (1, 1) gjToolbox.EnckeSource
                 state (1, 1) struct
@@ -371,46 +425,60 @@ classdef EnckeSource < gjToolbox.DynamicsSource
             M = state.M;
             n = state.n;
             m = state.m;
+            h = state.h;
             nodes = state.Node - (M - 1):state.Node;
             tNodes = grid.offset(nodes);
-
-            % THE WINDOW IN CANONICAL OLDEST-FIRST ORDER. It is rebuilt
-            % unrotated because the sums are re-seeded from scratch here, so
-            % there is no bit-for-bit continuation to preserve.
-            W = reshape(state.Aw(:, mod(state.Slot + (0:M - 1), M) + 1), ...
-                n, m, M);
 
             % BOTH CONICS ARE READ BEFORE EITHER IS REPLACED. Taking the
             % velocity after ConicR has been overwritten would osculate the
             % new conic against itself, which reproduces the old trajectory
             % exactly at the top node and nowhere else.
+            j0 = find(C.nodes == 0, 1);            % the centred node
             [rOld, vOld, aOld] = obj.reference(tNodes);
+            vOld(:, j0) = iOnTheConicsEnergy(obj, rOld(:, j0), vOld(:, j0));
             obj.ConicR = state.R(:, 1) + rOld(:, end);
             obj.ConicV = state.V(:, 1) + vOld(:, end);
             obj.Epoch = tNodes(end);
             obj.Rectifications = obj.Rectifications + 1;
-            [~, ~, aNew] = obj.reference(tNodes);
+            [rNew, vNew, aNew] = iReferenceEitherWay(obj, tNodes);
+            vNew(:, j0) = iOnTheConicsEnergy(obj, rNew(:, j0), vNew(:, j0));
+            dA = aOld - aNew;
 
+            % THE WINDOW KEEPS ITS ROTATION: the sums are carried, not
+            % rebuilt, so the slot order they were accumulated in stands.
             % ONLY COLUMN 1. A variational column is a partial derivative
             % with respect to the state, and the conic does not depend on
             % the state, so those columns are untouched by a change of
             % reference.
-            W(:, 1, :) = W(:, 1, :) + reshape(aOld - aNew, n, 1, M);
+            slots = mod(state.Slot + (0:M - 1), M) + 1;   % oldest first
+            state.Aw(1:n, slots) = state.Aw(1:n, slots) + dA;
 
-            R = state.R;
-            V = state.V;
-            R(:, 1) = 0;
-            V(:, 1) = 0;
-            flat = reshape(W, n * m, M);
-            h = state.h;
-            sTop = V / h - reshape(flat * C.bSummed(M, :).', n, m);
-            STop = R / h ^ 2 - reshape(flat * C.aSummed(M, :).', n, m);
-            state.Aw = flat;
-            state.Slot = M;
-            state.R = R;
-            state.V = V;
-            state.sHalf = gjToolbox.compensated.init(sTop - W(:, :, M) / 2);
-            state.S = gjToolbox.compensated.init(STop);
+            % THE SHIFT OF THE SUMS, written at the centred node j0 by the
+            % relations coreStartup uses for a centred stencil, applied to
+            % the change of reference alone, then carried to the newest
+            % node by the sums' own recursion.
+            dS = (rOld(:, j0) - rNew(:, j0)) / h ^ 2 - dA * C.aSummed(j0, :).';
+            ds = (vOld(:, j0) - vNew(:, j0)) / h - dA * C.bSummed(j0, :).';
+            for j = j0 + 1:M
+                dS = dS + ds + dA(:, j - 1) / 2;
+                ds = ds + (dA(:, j - 1) + dA(:, j)) / 2;
+            end
+            shiftS = zeros(n, m);
+            shiftHalf = zeros(n, m);
+            shiftS(:, 1) = dS;
+            shiftHalf(:, 1) = ds - dA(:, M) / 2;
+            state.S = gjToolbox.compensated.add(state.S, shiftS);
+            state.sHalf = gjToolbox.compensated.add(state.sHalf, shiftHalf);
+
+            % THE REPORTED DEVIATION AT THE NODE IS ZERO, because the new
+            % conic was built through the total there. It is a report, not
+            % state: the sums carry the deviation, and the half-ulp the new
+            % conic's state was rounded by is in them already. An exact
+            % zero is also what the startup's resolution guard reads as
+            % "no scale to judge a step against", which a resumed arc
+            % starting here relies on.
+            state.R(:, 1) = 0;
+            state.V(:, 1) = 0;
         end
 
         function obj = withConic(obj, other, shift)
@@ -521,4 +589,38 @@ function varargout = iEvent(src, userFcn, t, r, v)
 %IEVENT Shift one event evaluation into total coordinates.
 [rRef, vRef] = src.reference(t);
 [varargout{1:nargout}] = userFcn(t, r + rRef, v + vRef);
+end
+
+% =========================================================================
+function [r, v, a] = iReferenceEitherWay(src, t)
+%IREFERENCEEITHERWAY The conic of SRC, with past offsets by time reversal.
+%   The same conic as src.reference(t), but an offset before the epoch is
+%   evaluated FORWARD from the reversed velocity, r(-tau; r0, v0) =
+%   r(tau; r0, -v0) and v(-tau; r0, v0) = -v(tau; r0, -v0), which avoids the
+%   whole-period reduction gjToolbox.referenceKepler applies to a negative
+%   offset and the cancellation that comes with it (decision D-278).
+dt = t - src.Epoch;
+back = dt < 0;
+r = zeros(3, numel(t));
+v = zeros(3, numel(t));
+[r(:, ~back), v(:, ~back)] = gjToolbox.referenceKepler(src.ConicR, ...
+    src.ConicV, dt(~back), src.Mu);
+[r(:, back), vBack] = gjToolbox.referenceKepler(src.ConicR, -src.ConicV, ...
+    -dt(back), src.Mu);
+v(:, back) = -vBack;
+a = -src.Mu * r ./ vecnorm(r) .^ 3;
+end
+
+% =========================================================================
+function v = iOnTheConicsEnergy(src, r, v)
+%IONTHECONICSENERGY Put one evaluated state back on its conic's energy.
+%   The energy of a conic is a constant, known to rounding from its epoch
+%   state; an evaluation whose energy differs carries an evaluation error,
+%   and of all the errors a rectification can freeze into the next conic
+%   an energy error is the only one that GROWS - as along-track drift,
+%   (3/2) n (delta a) t (decision D-278). The velocity is scaled along
+%   itself until the energy is the conic's.
+energy = (src.ConicV.' * src.ConicV) / 2 - src.Mu / norm(src.ConicR);
+v2 = v.' * v;
+v = v * (1 + (energy - (v2 / 2 - src.Mu / norm(r))) / v2);
 end

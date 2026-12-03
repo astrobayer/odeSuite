@@ -62,6 +62,27 @@ classdef tGjDynamics < matlab.unittest.TestCase
     % =====================================================================
     methods (Test, TestTags = {'contract'})
 
+        function tAFusedSourceWithoutAGradientIsNotFused(tc)
+            % [CONTRACT] Fused means evaluate() supplies the analytic
+            %   partials (D-304). A fused source without them made
+            %   accelAndGradient ask evaluate() for partials its gradient()
+            %   refuses, gjToolbox:dynamics:noGradient on the first call;
+            %   the fallback's partials now come unfused, and agree with
+            %   the analytic source to its 1e-8 relative cost (decision Q2).
+            warning('off', 'gjToolbox:dynamics:fdGradient');
+            restore = onCleanup(@() warning('on', ...
+                'gjToolbox:dynamics:fdGradient'));                    %#ok<NASGU>
+            r = [7e6; 1e5; -2e5];
+            v = [10; 7400; 3];
+            fd = gjToolbox.Dynamics(fusedStepSource(Gradient = false));
+            tc.verifyFalse(fd.Fused);
+            tc.verifyEqual(fd.GradientMode, "finiteDifference");
+            [~, Gr] = fd.prepare(struct()).accelAndGradient(0, r, v);
+            % 1e-14 is 1e-8 of w^2 = 1.35e-6, the fallback's documented cost.
+            tc.verifyEqual(Gr, -fusedStepSource.W ^ 2 * eye(3), 'AbsTol', 1e-14);
+            tc.verifyTrue(gjToolbox.Dynamics(fusedStepSource()).Fused);
+        end
+
         function tConformanceHarnessAcceptsTheShippedSources(tc)
             % [CONTRACT] Every source this toolbox ships conforms.
             sources = {mockDynamicsSource(), ...
@@ -667,6 +688,49 @@ classdef tGjDynamics < matlab.unittest.TestCase
 
     % =====================================================================
     methods (Test, TestTags = {'property'})
+
+        function tASidedDynamicsAnswersEveryOutputOnItsOwnSide(tc)
+            % [PROPERTY] accelAndGradient on a breakpoint side (D-304).
+            %   ORACLE: the source's own branch on that side - its exact
+            %   -k I and -c I - and accel() of the same Dynamics, to the bit.
+            %   fusedStepSource jumps A, Gr and Gv at 1800 s. Asked at
+            %   1800 s with the closing side set, the fused path returned
+            %   the opening branch's A, 0.074 m/s^2 off, and every path its
+            %   Gr (2.7e-09 off) and Gv (1e-05 off), the fallback's too:
+            %   its handle holds the Dynamics bound before any side was
+            %   set. Measured after: exact on the analytic paths; the
+            %   fallback within 1.5e-17 (Gr) and 2.4e-14 (Gv) of its
+            %   branch. Bounds: the analytic paths exact; the fallback 1e-15
+            %   on Gr and 1e-12 on Gv, 66x and 42x its measured roundoff and
+            %   2.7e6x and 1e7x under the jumps it must resolve.
+            warning('off', 'gjToolbox:dynamics:fdGradient');
+            restore = onCleanup(@() warning('on', ...
+                'gjToolbox:dynamics:fdGradient'));                    %#ok<NASGU>
+            r = [7e6; 1e5; -2e5];
+            v = [10; 7400; 3];
+            srcs = {fusedStepSource(), fusedStepSource(Fused = false), ...
+                fusedStepSource(Fused = false, Gradient = false)};
+            tolR = [0, 0, 1e-15];
+            tolV = [0, 0, 1e-12];
+            for k = 1:3
+                dyn = gjToolbox.Dynamics(srcs{k}).prepare(struct());
+                tc.verifyEqual(dyn.Fused, k == 1);
+                for closing = [true, false]
+                    if closing
+                        d = dyn.withBreakpointSides(NaN, 1800, 1);
+                        [kk, cc] = fusedStepSource.branch(1799);
+                    else
+                        d = dyn.withBreakpointSides(1800, NaN, 1);
+                        [kk, cc] = fusedStepSource.branch(1801);
+                    end
+                    [A, Gr, Gv] = d.accelAndGradient(1800, r, v);
+                    what = sprintf('path %d, closing %d', k, closing);
+                    tc.verifyEqual(A, d.accel(1800, r, v), 'AbsTol', 0, what);
+                    tc.verifyEqual(Gr, -kk * eye(3), 'AbsTol', tolR(k), what);
+                    tc.verifyEqual(Gv, -cc * eye(3), 'AbsTol', tolV(k), what);
+                end
+            end
+        end
 
         function tFiniteDifferenceFallbackMatchesTheAnalyticGradient(tc)
             % [PROPERTY] Six significant digits, which is the documented

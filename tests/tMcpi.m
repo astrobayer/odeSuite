@@ -365,6 +365,26 @@ classdef tMcpi < matlab.unittest.TestCase
             end
         end
 
+        function tLongSegmentsAnswerThroughTheExpansionNotEval(tc)
+            % [CONTRACT] What a Picard run offers between its nodes (decision
+            % D-303). ORACLE: gjToolbox.referenceKepler, 2e-09 m at a LEO
+            % day (decision D-270). A day at 1350 s segments, N = 32: eval
+            % used to interpolate the segment boundaries with the
+            % Gauss-Jackson stencil and was 1.5e+05 m off at 40000 s,
+            % silently; Options.OutputTimes answers from the expansion,
+            % measured 2.0e-06 m there. Bound 1e-04 m: 50x the measured
+            % value, 1.5e9x below what eval returned.
+            tq = 40000;
+            sol = gjToolbox.altMcpi(tMcpi.model(), [0 86400], tMcpi.R0, ...
+                tMcpi.velocity(), gjToolbox.Options(Step = 1350, ...
+                OutputTimes = tq), Degree = 32);
+            truth = gjToolbox.referenceKepler(tMcpi.R0, tMcpi.velocity(), ...
+                tq, tMcpi.Mu);
+            err = norm(sol.Output.R(1, :).' - truth);
+            tc.verifyLessThan(err, 1e-4, sprintf('Output error %.3g m', err));
+            tc.verifyError(@() sol.eval(tq), 'gjToolbox:solution:formulation');
+        end
+
         function tTheSolutionIsMarkedAndRefusesToBeResumed(tc)
             % [CONTRACT] The marker is what stops restart() handing this
             % final state to the summed kernel, which would then continue an
@@ -381,17 +401,16 @@ classdef tMcpi < matlab.unittest.TestCase
             tc.verifyEqual(sol.Coefficients.Order, 8, 'the stencil order');
             tc.verifyEqual(string(sol.Coefficients.Source), ...
                 "gjToolbox.coeffData", 'the stencil provenance');
-            % AND eval WORKS, on an arc with enough nodes to build the
-            % stencil from. THAT PRECONDITION IS NOT THIS METHOD'S: the
-            % Gauss-Jackson interpolant needs M rows whoever produced them,
-            % and a three-node arc cannot be evaluated from any integrator.
-            % It bites here more often because coarse segments are the whole
-            % point of Picard iteration, which is why the help recommends
-            % the second output instead.
+            % AND eval IS REFUSED, on a fine arc as on a coarse one
+            % (decision D-303, amending D-207): the Gauss-Jackson stencil
+            % through segment boundaries is not this method's interpolant,
+            % and whether the segments are short enough for it cannot be
+            % read from the rows.
             fine = tMcpi.arc([0 1200], 60, 16);
-            tc.verifySize(fine.eval(630), [1 3], 'eval on a full stencil');
+            tc.verifyError(@() fine.eval(630), ...
+                'gjToolbox:solution:formulation', 'eval on a fine arc');
             tc.verifyError(@() sol.eval(630), ...
-                'gjToolbox:solution:noHistory');
+                'gjToolbox:solution:formulation', 'eval on a coarse arc');
             tc.verifyError(@() sol.restart(tMcpi.model(), [2700 5400]), ...
                 'gjToolbox:solution:formulation');
             text = evalc('sol.report()');

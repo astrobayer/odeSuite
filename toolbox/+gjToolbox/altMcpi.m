@@ -67,6 +67,10 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %            returns, one row per grid node. sol.Sums.Formulation is
 %            "picard", which stops gjToolbox.Solution.restart from resuming
 %            it with the summed kernel and names the method in sol.report.
+%            sol.eval REFUSES it (decision D-303): the rows are segment
+%            boundaries, and a stencil through them was 1.5e+05 m off on a
+%            day at 1350 s segments where the expansion is 2e-06 m. Between
+%            the nodes, ask through OutputTimes or the second output.
 %     dense  function_handle  [r, v, a] = dense(tq): THE CHEBYSHEV EXPANSION
 %            of the segment containing each tq, in K-by-n rows like
 %            gjToolbox.Solution.eval. Asking for it makes the run store the
@@ -76,11 +80,8 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %     READ      Step - as the SEGMENT length, see ALGORITHM - Epoch,
 %               CorrectorTol, Parallel = "nodes", OutputSelection,
 %               OutputTimes, OutputFcn, MaxForceEvals, and Order, which
-%               names the INTERPOLATION STENCIL gjToolbox.Solution.eval will
-%               use and has nothing to do with the Chebyshev degree N
-%               (decision D-207). Putting N there instead made eval fail on
-%               a default run, because eval builds the Gauss-Jackson node
-%               interpolant and no such stencil exists above order 14.
+%               has nothing to do with the Chebyshev degree N (decision
+%               D-207); since D-303 no eval reads it from a Picard run.
 %     REFUSED   Events, every Variational mode, Startup = "seeded", an Encke
 %               reference, a dynamics bound natively. Each errors.
 %     NOT READ  CorrectorIters, MaxCorrectorIters, EstimateError,

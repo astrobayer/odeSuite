@@ -175,7 +175,8 @@ classdef Solution
 %                                    solution the summed kernel did not
 %                                    produce, or two solutions from
 %                                    different formulations; or eval() was
-%                                    given a solution whose order is above
+%                                    given a Chebyshev-Picard solution
+%                                    (decision D-303), or one whose order is above
 %                                    gjToolbox.orderRange, which only a
 %                                    collocation run reaches and which the
 %                                    Gauss-Jackson stencil cannot be built
@@ -320,6 +321,24 @@ classdef Solution
             % which reaches 16. Refusing here names the formulation and the
             % alternative; letting coeffTables refuse would report a bad
             % order for a run whose order is perfectly good.
+            % A PICARD SOLUTION IS REFUSED. Its rows are segment boundaries,
+            % and Chebyshev-Picard exists to make segments LONG: on a day at
+            % 1350 s segments the Gauss-Jackson stencil through those rows was
+            % 1.5e+05 m off at a query where altMcpi's own expansion is 2e-06
+            % m off - silently. Whether a given run's segments are short enough
+            % cannot be read from the rows, so the stencil is never offered;
+            % the expansion answers through altMcpi's second output and
+            % Options.OutputTimes (decision D-303, amending D-207).
+            if iFormulationOf(obj.Sums) == "picard"
+                error('gjToolbox:solution:formulation', ...
+                    ['eval cannot answer for a Chebyshev-Picard ' ...
+                     'solution: its rows are segment boundaries, and the ' ...
+                     'Gauss-Jackson stencil through them is not the ' ...
+                     'method''s interpolant - on long segments it is ' ...
+                     'wrong by kilometres. Ask gjToolbox.altMcpi for the ' ...
+                     'times through Options.OutputTimes, or take its ' ...
+                     'second output, the dense output of the expansion.']);
+            end
             [~, orderMax] = gjToolbox.orderRange();
             if obj.Coefficients.Order > orderMax
                 error('gjToolbox:solution:formulation', ...

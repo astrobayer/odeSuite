@@ -13,8 +13,12 @@ function s = valueSummary(x)
 %     x   any     [any]      The value that failed validation.
 %
 %   OUTPUTS
-%     s   char    [1 x c]    Compact description, at most 60 characters, e.g.
-%                            'Inf', '0', '[3x1 double]', '"abc"', 'a struct'.
+%     s   char    [1 x c]    Compact description, e.g. 'Inf', '0',
+%                            '[3x1 double]', '"abc"', 'a struct 1x1'. Text,
+%                            numbers and function handles are clipped to
+%                            40, 24 and 48 characters; a class name is not
+%                            clipped, so an object's summary is as long as
+%                            its class name plus its size.
 %
 %   ERRORS
 %     (none) This function never errors; it is used while constructing an

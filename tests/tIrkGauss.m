@@ -630,8 +630,11 @@ classdef tIrkGauss < matlab.unittest.TestCase
             tc.verifyTrue(isnan(d.LteMean), 'LteMean');
             tc.verifyTrue(isnan(d.DiscontinuitiesFlagged), 'smoothness');
             tc.verifyEqual(d.Rectifications, 0);
-            tc.verifyEqual(d.StartupNodes, 0, ...
-                'collocation is self-starting: no startup nodes at all');
+            % ONE, AS EVERY SELF-STARTING INTEGRATOR REPORTS IT (decision
+            % D-318): the count is the nodes the run holds before its
+            % first step, and collocation holds the initial node.
+            tc.verifyEqual(d.StartupNodes, 1, ...
+                'collocation is self-starting: the initial node only');
         end
 
         function tTheCostIsOneNodeEvaluationAndWholeStageSweeps(tc)
@@ -704,8 +707,11 @@ classdef tIrkGauss < matlab.unittest.TestCase
             % beyond it. Extrapolating off the end is the one use of a dense
             % output that looks like interpolation and is not, so it is
             % refused by name rather than served.
+            % THE IDENTIFIER NAMES THIS CONDITION ALONE (decision D-316):
+            % :outsideArc, as altMcpi raises it, and not the :denseSpan
+            % that once also meant "no dense output stored".
             [~, dense] = tIrkGauss.kepler([0 600], 4, 60);
-            id = 'gjToolbox:altIrkGauss:denseSpan';
+            id = 'gjToolbox:altIrkGauss:outsideArc';
             tc.verifyError(@() dense(-1), id, 'before the arc');
             tc.verifyError(@() dense(601), id, 'after the arc');
             % AND BOTH ENDS ARE INSIDE, to the roundoff of a node: a

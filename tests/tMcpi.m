@@ -418,6 +418,18 @@ classdef tMcpi < matlab.unittest.TestCase
             tc.verifySubstring(text, 'picard');
             tc.verifySubstring(text, 'degree 16');
         end
+
+        function tTheDiagnosticsCarryCondPhiAsNaN(tc)
+            % [CONTRACT] Decision D-318. gjToolbox.Solution documents
+            % Diagnostics.CondPhi as present for every integrator, NaN
+            % without transition columns. A Picard run refuses them, so
+            % the field is there and says "not measured".
+            sol = tMcpi.arc([0 2700], 1350, 16);
+            c = sol.Diagnostics.CondPhi;
+            tc.verifyTrue(isnan(c.Final), 'Final');
+            tc.verifyTrue(isnan(c.Max), 'Max');
+            tc.verifySize(c.Closed, [1 0], 'no window ever closed');
+        end
     end
 
     % =====================================================================

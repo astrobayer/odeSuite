@@ -14,8 +14,8 @@ function sol = altRkn1210(dyn, tspan, r0, v0, opt)
 %       different - and an error in any of that machinery cannot cancel.
 %     2 IT CHOOSES ITS OWN STEP. On an eccentric arc the cost of a fixed
 %       step is set by perigee and paid everywhere; here the step control
-%       reports what the arc actually needed, which is the measurement L8's
-%       crossover claim is built on.
+%       reports what the arc actually needed, which is the measurement the
+%       one-step versus multistep crossover in tests/tRkn.m is built on.
 %
 %   WHAT IT IS NOT. It is not faster than gjToolbox.propagate on the arcs
 %   this toolbox is for. A near-circular LEO arc at fixed accuracy costs the
@@ -49,7 +49,10 @@ function sol = altRkn1210(dyn, tspan, r0, v0, opt)
 %     r0     double [n x 1]  Initial position, m.
 %     v0     double [n x 1]  Initial velocity, m/s.
 %     h      double [1 x 1]  REPORTING step, s. A shorthand for
-%                            gjToolbox.Options(Step = h).
+%                            gjToolbox.Options(Step = h). Of the four
+%                            alternatives, altRkn1210 and altStormerCowell
+%                            take a bare step here; altIrkGauss and altMcpi
+%                            refuse one (decision D-321).
 %     opts   gjToolbox.Options [1 x 1]  The full option set. Name-value
 %                            trailing arguments are NOT accepted here, as in
 %                            gjToolbox.altStormerCowell: a comparison builds
@@ -64,6 +67,9 @@ function sol = altRkn1210(dyn, tspan, r0, v0, opt)
 %          sol.Sums.Formulation is "rkn", which is what stops
 %          gjToolbox.Solution.restart from resuming it with the summed kernel
 %          and what makes sol.report name the right method.
+%          sol.Coefficients describes the Gauss-Jackson INTERPOLANT of order
+%          opts.Order that eval and OutputTimes read, so its Source is
+%          "gjToolbox.coeffData" (decision D-318).
 %
 %   OPTIONS
 %     READ      Step - as the REPORTING step, see ALGORITHM - RelTol, AbsTol,
@@ -77,13 +83,12 @@ function sol = altRkn1210(dyn, tspan, r0, v0, opt)
 %               reference, Startup = "seeded", a dynamics bound natively, and
 %               a velocity-dependent model. Each errors; none is ignored.
 %     NOT READ  CorrectorIters, MaxCorrectorIters, CorrectorTol,
-%               EstimateError, Startup otherwise, Parallel, Verbose. A
-%               one-step method has no corrector to iterate and no startup to
+%               EstimateError, Startup otherwise, Parallel. A one-step
+%               method has no corrector to iterate and no startup to
 %               choose, its error estimate is the embedded pair and is always
-%               on because the step control reads it, Parallel belongs to
-%               gjToolbox.propagateBatch, which parallelises over ARCS and
-%               works on this integrator unchanged, and nothing in this
-%               toolbox prints from library code.
+%               on because the step control reads it, and Parallel belongs
+%               to gjToolbox.propagateBatch, which parallelises over ARCS and
+%               works on this integrator unchanged.
 %
 %   ERRORS
 %     gjToolbox:altRkn1210:state         r0 and v0 disagree in size.
@@ -255,9 +260,9 @@ if opts.Variational ~= "none"
 end
 [R0, V0] = gjToolbox.VariationalSource.initialState(map, r0, v0);
 
-[history, diag] = iRun(dyn, plan, R0, V0, opts, startEvals);
-diag.WallTime = toc(wall);
-sol = iAssemble(plan, history, diag, opts, dyn, n);
+[history, diagnostics] = iRun(dyn, plan, R0, V0, opts, startEvals);
+diagnostics.WallTime = toc(wall);
+sol = iAssemble(plan, history, diagnostics, opts, dyn, n);
 end
 
 % =========================================================================
@@ -392,7 +397,7 @@ error('gjToolbox:altRkn1210:velocityDependent', ...
 end
 
 % =========================================================================
-function [history, diag] = iRun(dyn, plan, R0, V0, opts, startEvals)
+function [history, diagnostics] = iRun(dyn, plan, R0, V0, opts, startEvals)
 %IRUN The adaptive loop, node by node. The only loop in this file.
 grid = plan.Grid;
 N = grid.N;
@@ -533,7 +538,7 @@ history = struct('T', Th(1:kept), 'Nodes', nodes(1:kept), ...
     'Stages', stages);
 
 [flagged, flagTimes] = iMonitor(history, opts);
-diag = struct( ...
+diagnostics = struct( ...
     'ForceEvals', struct('total', dyn.Budget.total - startEvals, ...
         'byPhase', dyn.Budget.byPhase), ...
     'LteMax', lteMax, ...
@@ -667,7 +672,7 @@ end
 end
 
 % =========================================================================
-function sol = iAssemble(plan, history, diag, opts, dyn, n)
+function sol = iAssemble(plan, history, diagnostics, opts, dyn, n)
 %IASSEMBLE The same Solution gjToolbox.propagate builds, MARKED.
 C = gjToolbox.coeffTables(opts.Order);
 
@@ -720,11 +725,11 @@ sol = gjToolbox.Solution(struct( ...
     'ColumnMap', plan.ColumnMap, ...
     'Sums', sums, ...
     'Coefficients', struct('Order', C.order, 'M', C.M, ...
-        'Nodes', C.nodes, 'Source', "gjToolbox.rknData"), ...
+        'Nodes', C.nodes, 'Source', "gjToolbox.coeffData"), ...
     'Options', opts, ...
     'Plan', plan, ...
     'Dynamics', dyn.snapshot(), ...
-    'Diagnostics', diag, ...
+    'Diagnostics', diagnostics, ...
     'Output', output, ...
     'Events', struct('T', zeros(1, 0), 'R', [], 'V', [], ...
         'Index', zeros(1, 0))));

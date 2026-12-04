@@ -27,8 +27,9 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %   step n wrote - and a Runge-Kutta stage reads the stage before it. Picard
 %   iteration reads only the PREVIOUS iterate, so the N+1 evaluations of one
 %   iteration can run at once, and opts.Parallel = "nodes" runs them that
-%   way. With a force model costing milliseconds and workers to spare, 12x
-%   the evaluations at 1/16 the wall clock is a trade worth having.
+%   way. With a force model costing milliseconds and workers to spare,
+%   several times the evaluations (the two ratios above) spread over N+1
+%   workers is a trade worth having.
 %
 %   AND ITS DENSE OUTPUT IS THE BEST HERE, at no extra cost. The iteration
 %   converges to a Chebyshev expansion of the whole segment, so the
@@ -36,8 +37,7 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %   was solved for. That is the second return value, and it is as accurate
 %   between the nodes as at them: one period at N = 96, 2.0e-08 m at the
 %   worst of fourteen times between nodes against 2.1e-08 m at the end node
-%   (decision D-300; it was 4.2e-07 m, 16x, before gjToolbox.mcpiTables
-%   built its transform from integers).
+%   (decision D-300).
 %
 %   SYNTAX
 %     sol = gjToolbox.altMcpi(dyn, tspan, r0, v0)
@@ -54,6 +54,9 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %     v0     double [n x 1]  Initial velocity, m/s.
 %     opts   gjToolbox.Options [1 x 1]  The full option set. A number is
 %            refused here rather than read as a step size (decision D-252).
+%            Of the four alternatives, altRkn1210 and altStormerCowell take
+%            a bare step h in this position; altIrkGauss and altMcpi refuse
+%            one (decision D-321).
 %
 %   NAME-VALUE ARGUMENTS
 %     Degree  double [1 x 1]  Chebyshev degree N per segment, 8 to 128.
@@ -78,10 +81,11 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %
 %   OPTIONS
 %     READ      Step - as the SEGMENT length, see ALGORITHM - Epoch,
-%               CorrectorTol, Parallel = "nodes", OutputSelection,
-%               OutputTimes, OutputFcn, MaxForceEvals, and Order, which
-%               has nothing to do with the Chebyshev degree N (decision
-%               D-207); since D-303 no eval reads it from a Picard run.
+%               CorrectorTol (the Picard tolerance), Parallel = "nodes",
+%               OutputSelection, OutputTimes, OutputFcn, MaxForceEvals,
+%               and Order, which only labels sol.Coefficients and has
+%               nothing to do with the Chebyshev degree N (decisions D-207,
+%               D-303: sol.eval refuses a Picard run).
 %     REFUSED   Events, every Variational mode, Startup = "seeded", an Encke
 %               reference, a dynamics bound natively. Each errors.
 %     NOT READ  CorrectorIters, MaxCorrectorIters, EstimateError,
@@ -119,13 +123,15 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %                                    that silently ignores the only option
 %                                    this method exists for would report a
 %                                    wall clock that means nothing.
-%     gjToolbox:altMcpi:noDense      eval was asked for a time but the run
-%                                    stored no segment expansions. Ask for
-%                                    the second output, or set
-%                                    opts.OutputTimes; either makes the run
+%     gjToolbox:altMcpi:noDense      The dense output was asked for a time
+%                                    but the run stored no segment
+%                                    expansions. A guard: the second output
+%                                    and opts.OutputTimes both make the run
 %                                    keep them.
-%     gjToolbox:altMcpi:outsideArc   eval was asked for a time outside the
-%                                    arc that was integrated. The message
+%     gjToolbox:altMcpi:outsideArc   The dense output (the second return
+%                                    value) or opts.OutputTimes was asked
+%                                    for a time outside the arc that was
+%                                    integrated. The message
 %                                    names the time and the arc, because an
 %                                    off-by-one in a caller's grid is the
 %                                    usual cause and the two numbers say so.
@@ -163,8 +169,7 @@ function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
 %     Worst error between nodes against the error at the nodes, over 96
 %     angle-midpoints of the node intervals, for the four rows above:
 %     4.4e-09 against 2.0e-09 m, 3.8e-09 against 3.1e-09, 1.2e-08 against
-%     1.2e-08, 2.4e-08 against 2.5e-08 - ratios 2.2, 1.2, 1.0 and 0.9. They
-%     were 22, 12, 22 and 14 while the transform was built through acos.
+%     1.2e-08, 2.4e-08 against 2.5e-08 - ratios 2.2, 1.2, 1.0 and 0.9.
 %
 %     THE TRUNCATION IS REPORTED, in metres (decision D-276).
 %     Diagnostics.LteMax is the largest, over segments and position
@@ -371,10 +376,10 @@ if opts.Parallel == "nodes" && ~iHavePool()
         ['opts.Parallel is "nodes" but no parallel pool is available - ' ...
          'the Parallel Computing Toolbox is absent, or no pool could be ' ...
          'started. This is refused rather than run serially: this method ' ...
-         'costs about twelve times what gjToolbox.propagate costs in ' ...
-         'evaluations, so a serial run of it reports a wall clock that ' ...
-         'means nothing. Use "off" and gjToolbox.propagate, or start a ' ...
-         'pool.']);
+         'costs 2.7 times what gjToolbox.propagate costs in evaluations ' ...
+         'at equal accuracy (decision D-208), so a serial run of it ' ...
+         'reports a wall clock that means nothing. Use "off" and ' ...
+         'gjToolbox.propagate, or start a pool.']);
 end
 end
 
@@ -519,7 +524,7 @@ for k = 1:steps
             ['The Picard iteration did not reach %.3e in %d iterations ' ...
              'on the segment starting at t = %.17g s: last correction ' ...
              '%.3e. The segment of %.17g s is too long for degree %d on ' ...
-             'this model - shorten opts.Step or raise N. A larger cap ' ...
+             'this model - shorten opts.Step or raise Degree. A larger cap ' ...
              'only spends evaluations on an iteration that is not ' ...
              'contracting.'], tol * scale, cap, tStart, delta, h, N);
     end
@@ -568,6 +573,7 @@ diagnostics = struct( ...
     'WallTime', 0, ...
     'DiscontinuitiesFlagged', NaN, ...
     'DiscontinuityTimes', zeros(1, 0), ...
+    'CondPhi', struct('Final', NaN, 'Closed', zeros(1, 0), 'Max', NaN), ...
     'Picard', struct('WorstIterations', worstIters, ...
         'TotalIterations', totalIters, 'Degree', N, ...
         'Parallel', parallelNodes), ...
@@ -774,7 +780,7 @@ else
     Yv = [];
 end
 
-% "picard" IS A FIFTH FORMULATION. It stores no sums and no window: what a
+% "picard" IS A FORMULATION OF ITS OWN. It stores no sums and no window: what a
 % continuation needs is the final state and the degree, which is a fresh
 % call. gjToolbox.Solution.restart refuses it for that reason.
 sums = struct('Formulation', "picard", 'Node', history.Steps, ...

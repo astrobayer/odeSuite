@@ -18,12 +18,15 @@ classdef Comparison
 %   when it is drifting, because a wrong semi-major axis is a wrong mean
 %   motion and the phase error accumulates on top of the position error.
 %   Fitting the exponent turns "the error is large" into "the error is large
-%   FOR THIS REASON" - it is how the 930x defect in v1.8 was found.
+%   FOR THIS REASON" - it is how the 930x defect of the predecessor toolbox
+%   was found.
 %
 %   SYNTAX
 %     cmp = gjToolbox.compare(solA, solB)
 %     s   = cmp.series()
 %     cmp.plot()
+%     cmp.plot(ax)
+%     text = cmp.report()
 %
 %   PROPERTIES
 %     T          double [N x 1]  Comparison times, s from the epoch.
@@ -66,8 +69,15 @@ classdef Comparison
 %     depending on when it was asked.
 %
 %   EXAMPLE
+%     mu = 3.986004418e14;
+%     r0 = [6878e3; 0; 0];
+%     v0 = [0; sqrt(mu / 6878e3); 0];
+%     solA = gjToolbox.propagate(gjToolbox.referenceTwoBody(mu), ...
+%         [0 3600], r0, v0, gjToolbox.Options(Step = 30));
+%     solB = gjToolbox.propagate(gjToolbox.referenceTwoBody(mu), ...
+%         [0 3600], r0, v0, gjToolbox.Options(Step = 120));
 %     cmp = gjToolbox.compare(solA, solB);
-%     disp(cmp.Stats.MaxPosition)
+%     disp(cmp.Stats.MaxPosition)             % metres, A minus B
 %     cmp.plot();
 %
 %   REFERENCES
@@ -153,7 +163,7 @@ classdef Comparison
         function out = report(obj)
             %REPORT One call that says how far apart the two arcs are.
             lines = strings(0, 1);
-            lines(end + 1) = "Gauss-Jackson comparison";
+            lines(end + 1) = "Arc comparison, A minus B";
             lines(end + 1) = sprintf("  %d sample(s) over [%.17g %.17g] s", ...
                 numel(obj.T), obj.T(1), obj.T(end));
             lines(end + 1) = sprintf("  position  max %.4g m, rms %.4g m", ...

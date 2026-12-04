@@ -22,13 +22,21 @@ classdef Solution
 %     sol = gjToolbox.Solution(fields)
 %     [r, v, a] = sol.eval(tq)
 %     Phi = sol.stm(t1, t2)
+%     S = sol.sensitivity(t)
+%     inv = sol.invariants()
+%     inv = sol.invariants(mu)
+%     sol.report()
 %     rep = sol.report()
+%     sol = sol.append(other)
+%     sol2 = sol.restart(dyn, tspan)
+%     sol.export(filename)
 %
 %   PROPERTIES
 %     Grid           gjToolbox.Grid [1 x 1]  The time grid of the run.
 %     T              double [N x 1]  Node times, s, on the axis of opts.Epoch.
 %     Nodes          double [N x 1]  The grid node of every row.
-%     R, V, A        double [N x n]  Trajectory: column 1 of the state.
+%     R, V, A        double [N x n]  Trajectory: column 1 of the state, in
+%                                    m, m/s and m/s^2.
 %     RColumns       double [n x m x N]  Position of EVERY state column (the
 %                                    trajectory, then the variational
 %                                    columns), or empty.
@@ -92,12 +100,15 @@ classdef Solution
 %       still contracting above roundoff, so one corrector iteration never
 %       yields one. NaN is "not measured", never "zero" (D-233).
 %       .CondPhi is cond(Phi) where it is inverted: .Final at the last node,
-%       .Closed at each window closing, and .Max; NaN without transition
-%       columns.
+%       .Closed at each window closing, and .Max. It is present for every
+%       integrator, NaN without transition columns (decision D-318).
 %       .Rectifications counts how often an Encke run re-osculated its
 %       conic; zero for every other formulation.
-%       .StartupNodes is how many leading rows of T came from the startup
-%       stencil (or, for a restart, the one join node) rather than a step.
+%       .StartupNodes is how many nodes the run held before its first
+%       step: the startup stencil's for the summed and ordinate forms, the
+%       one join node for a restart, and 1 for a self-starting integrator
+%       (altIrkGauss, altMcpi, altRkn1210), whose first node is the
+%       initial state (decision D-318).
 %       An adaptive integrator adds .Steps (.Taken, .Rejected, .Min and .Max
 %       of |h|, decision D-200); a Picard run adds .Picard
 %       (.WorstIterations, .TotalIterations, .Degree, .Parallel, D-204).
@@ -130,7 +141,12 @@ classdef Solution
 %                  Phi(t,t0) (Phi(t_j,t0) \ S(t_j)) after it closed at t_j
 %                  (L3.3, decision D-187).
 %     invariants   Two-body invariants along the arc. INPUT mu double [1x1],
-%                  optional. OUTPUT inv struct [1x1].
+%                  m^3/s^2, optional, default the Earth's GM of
+%                  gjToolbox.internal.earthConstants (3.986004418e14).
+%                  OUTPUT inv struct [1x1], the fields of
+%                  gjToolbox.referenceInvariants: Energy, AngularMomentum,
+%                  EnergyDrift, MomentumDrift, SemiMajorAxis, Eccentricity,
+%                  EccentricityVect.
 %     report       A formatted numerical health report. INPUTS none. OUTPUT
 %                  rep string [1x1] when requested, otherwise printed. ONE
 %                  call that tells a user whether to trust the run. It
@@ -141,20 +157,31 @@ classdef Solution
 %                  restart and a fresh run from the last state both are.
 %                  That row is dropped. OUTPUT sol.
 %     restart      Continue from the stored sums. INPUTS dyn
-%                  gjToolbox.Dynamics [1x1], tspan double [1x2] on the same
+%                  gjToolbox.Dynamics [1x1] (a constructed Dynamics; a bare
+%                  handle or source is not wrapped here), tspan double [1x2] on the same
 %                  axis, starting where this arc ends - at the node its
 %                  sums were stored at, or it is refused. OUTPUT sol, whose
 %                  first row is the join node. Refused for a run that
 %                  carried sensitivity columns.
 %     export       Write to .mat or .csv. INPUT filename string [1x1].
-%                  OUTPUT none.
+%                  OUTPUT none. A .mat file holds the whole Solution as
+%                  the variable "solution". A .csv file holds the
+%                  trajectory only, one row per node: t (s), then x, y, z
+%                  (m) and vx, vy, vz (m/s) for as many of the n
+%                  components as there are (n <= 3); no acceleration,
+%                  events or epoch.
 %
 %   ERRORS
 %     gjToolbox:solution:fields      A required field is missing; Nodes does
 %                                    not have one entry per row; or, built
 %                                    without Nodes, a row of T is not a node
 %                                    of Grid.
-%     gjToolbox:solution:noStm       stm() on a run without Variational.
+%     gjToolbox:solution:noStm       stm() on a run that carried no state
+%                                    transition columns (Variational
+%                                    "none" or "params").
+%     gjToolbox:solution:noSensitivity  sensitivity() on a run that
+%                                    carried no sensitivity columns
+%                                    (decision D-316).
 %     gjToolbox:solution:noHistory   A method needs .RColumns and the
 %                                    output policy dropped it, or eval() needs a
 %                                    contiguous node history and the rows
@@ -170,7 +197,10 @@ classdef Solution
 %                                    or step, or a first row that is not
 %                                    this arc's last node, or a position
 %                                    that does not match there.
-%     gjToolbox:solution:export      An unsupported file extension.
+%     gjToolbox:solution:export      An unsupported file extension, or a
+%                                    .csv of a state with more than three
+%                                    components, which its x, y, z
+%                                    columns cannot name (decision D-316).
 %     gjToolbox:solution:formulation restart() or append() was given a
 %                                    solution the summed kernel did not
 %                                    produce, or two solutions from
@@ -212,6 +242,10 @@ classdef Solution
 %     parameter that closed at one node in one call.
 %
 %   EXAMPLE
+%     mu = 3.986004418e14;
+%     r0 = [6878e3; 0; 0];
+%     v0 = [0; sqrt(mu / 6878e3); 0];
+%     dyn = gjToolbox.referenceTwoBody(mu);
 %     sol = gjToolbox.propagate(dyn, [0 86400], r0, v0);
 %     sol.report();
 %     [r, v] = sol.eval(0:10:86400);
@@ -417,7 +451,7 @@ classdef Solution
             end
             map = obj.ColumnMap;
             if isempty(map.Parameter)
-                error('gjToolbox:solution:noStm', ...
+                error('gjToolbox:solution:noSensitivity', ...
                     ['This run carried no sensitivity columns: ' ...
                      'Variational was "%s".'], obj.Options.Variational);
             end
@@ -451,13 +485,13 @@ classdef Solution
             end
         end
 
-        function inv = invariants(obj, mu)
+        function invariantSet = invariants(obj, mu)
             %INVARIANTS Two-body energy and angular momentum along the arc.
             arguments
                 obj (1, 1) gjToolbox.Solution
                 mu (1, 1) double = gjToolbox.internal.earthConstants().Mu
             end
-            inv = gjToolbox.referenceInvariants(obj.R.', obj.V.', mu);
+            invariantSet = gjToolbox.referenceInvariants(obj.R.', obj.V.', mu);
         end
 
         function out = report(obj)
@@ -481,92 +515,10 @@ classdef Solution
                 lines(end + 1) = sprintf("  epoch %s TAI", ...
                     string(obj.Grid.Epoch, 'yyyy-MM-dd HH:mm:ss.SSS'));
             end
-            lines(end + 1) = sprintf("  force evaluations %d", ...
-                d.ForceEvals.total);
-            fields = string(fieldnames(d.ForceEvals.byPhase)).';
-            for f = fields
-                if d.ForceEvals.byPhase.(f) > 0
-                    lines(end + 1) = sprintf("    %-12s %8d", f, ...
-                        d.ForceEvals.byPhase.(f));               %#ok<AGROW>
-                end
-            end
-            lines(end + 1) = sprintf( ...
-                "  local error  max %.3g m, mean %.3g m", d.LteMax, ...
-                d.LteMean);
-            % NOT MEASURED IS NOT ZERO, AND THE REASON IS READABLE FROM
-            % THE RUN. theta is sampled only while the corrector is still
-            % contracting above roundoff, so with one corrector iteration
-            % there is never a second correction to form a ratio with, and
-            % with more there may be none left above the floor. Printing a
-            % bare 0 for either invited the best possible reading of the
-            % least informative outcome (decision D-233). Rule R3: derive
-            % the words from what the run holds.
-            if isnan(d.Contraction)
-                why = iWhyNoContraction( ...
-                    iFormulationOf(obj.Sums), obj.Options.CorrectorIters);
-                lines(end + 1) = sprintf("  contraction  not measured%s", ...
-                    why);
-            else
-                lines(end + 1) = sprintf("  contraction  %.3g%s", ...
-                    d.Contraction, gjToolbox.internal.ternary(d.Contraction > 0.5, ...
-                    "   WEAK - the step is large for this order", ""));
-            end
-            lines(end + 1) = sprintf("  startup      %d iterations", ...
-                d.StartupIterations);
-            if isfield(d, 'Picard')
-                % A PICARD RUN'S COST IS ITS ITERATION COUNT, and the
-                % startup line above says 0 because there is no startup
-                % (decision D-204).
-                lines(end + 1) = sprintf("  picard       %d iterations " + ...
-                    "worst, %d total, degree %d%s", ...
-                    d.Picard.WorstIterations, d.Picard.TotalIterations, ...
-                    d.Picard.Degree, gjToolbox.internal.ternary(d.Picard.Parallel, ...
-                    ", nodes in parallel", ""));
-            end
-            if isfield(d, 'Steps')
-                % AN ADAPTIVE RUN'S COST IS ITS STEP COUNT, not the grid's
-                % (decision D-200). Reading "1440 nodes" off the header and
-                % assuming 1440 steps is exactly the mistake this line stops.
-                lines(end + 1) = sprintf("  steps        %d taken, %d " + ...
-                    "rejected, h in [%.4g, %.4g] s", d.Steps.Taken, ...
-                    d.Steps.Rejected, d.Steps.Min, d.Steps.Max);
-            end
-            if d.Rectifications > 0
-                lines(end + 1) = sprintf( ...
-                    "  rectified    %d time(s), analytically", ...
-                    d.Rectifications);
-            end
-            if ~isempty(obj.Output.T)
-                lines(end + 1) = sprintf("  output       %d time(s) of %d " + ...
-                    "requested", numel(obj.Output.T), ...
-                    numel(obj.Options.OutputTimes));
-            end
-            if isfield(d, 'CondPhi') && isfinite(d.CondPhi.Final)
-                lines(end + 1) = sprintf( ...
-                    "  cond(Phi)    final %.3g, worst %.3g", ...
-                    d.CondPhi.Final, d.CondPhi.Max);
-            end
-            if d.DiscontinuitiesFlagged > 0
-                lines(end + 1) = sprintf( ...
-                    "  SMOOTHNESS   %d undeclared discontinuity flag(s)", ...
-                    d.DiscontinuitiesFlagged);
-                if isfield(d, 'DiscontinuityTimes') && ...
-                        ~isempty(d.DiscontinuityTimes)
-                    lines(end + 1) = sprintf( ...
-                        "               the first at %.17g s", ...
-                        d.DiscontinuityTimes(1));
-                end
-            end
-            if ~isempty(obj.Events.T)
-                lines(end + 1) = sprintf("  events       %d located", ...
-                    numel(obj.Events.T));
-            end
-            if ~isempty(d.Warnings)
-                lines(end + 1) = "  warnings";
-                for w = d.Warnings(:).'
-                    lines(end + 1) = "    " + w;                 %#ok<AGROW>
-                end
-            end
+            % ROWS, as lines(end + 1) grows them from strings(0, 1).
+            lines = [reshape(lines, 1, []), ...
+                reshape(iCostLines(obj, d), 1, []), ...
+                reshape(iHealthLines(obj, d), 1, [])];
             lines(end + 1) = sprintf("  wall time    %.3g s", d.WallTime);
 
             text = strjoin(lines, newline);
@@ -583,102 +535,8 @@ classdef Solution
                 obj (1, 1) gjToolbox.Solution
                 other (1, 1) gjToolbox.Solution
             end
-            % A FORMULATION MISMATCH IS A CATEGORY ERROR, and it is
-            % checked before contiguity because two such arcs CAN meet
-            % smoothly in time and space and still be two different
-            % integrators' answers. The joined Solution would carry one
-            % window and claim the other's provenance. Decision D-87.
-            mine = iFormulationOf(obj.Sums);
-            theirs = iFormulationOf(other.Sums);
-            if mine ~= theirs
-                error('gjToolbox:solution:formulation', ...
-                    ['These arcs were produced by different ' ...
-                     'formulations, "%s" and "%s". append() joins one ' ...
-                     'integrator''s arc to its own continuation; the ' ...
-                     'result here would be a trajectory neither kernel ' ...
-                     'computed, carrying one of the two windows.'], ...
-                    mine, theirs);
-            end
-            % ONE AXIS AND ONE STEP, OR THE JOINED ROWS MEAN NOTHING. The
-            % joined Solution keeps this arc's grid, and every later eval()
-            % reads the other arc's rows through it (D-159).
-            sameAxis = (isnat(obj.Grid.Epoch) && isnat(other.Grid.Epoch)) || ...
-                (~isnat(obj.Grid.Epoch) && ~isnat(other.Grid.Epoch) && ...
-                obj.Grid.Epoch == other.Grid.Epoch);
-            if ~sameAxis || other.Grid.Step ~= obj.Grid.Step
-                error('gjToolbox:solution:discontinuous', ...
-                    ['The arcs are not on one axis with one step: epochs ' ...
-                     '%s and %s, steps %.17g s and %.17g s. append joins an ' ...
-                     'arc to its own continuation, whose times are on the ' ...
-                     'same axis and whose nodes are the same step apart.'], ...
-                    iEpochText(obj.Grid.Epoch), iEpochText(other.Grid.Epoch), ...
-                    obj.Grid.Step, other.Grid.Step);
-            end
-            % AT THE JOIN NODE: the second arc's first row is this arc's last
-            % node, which every run - a restart included - reports (D-160).
-            gap = other.T(1) - obj.T(end);
-            if abs(gap) > 4 * eps * max(abs(obj.T(end)), abs(obj.Grid.Step))
-                error('gjToolbox:solution:discontinuous', ...
-                    ['The second arc starts at %.17g s and the first ' ...
-                     'ends at %.17g s, a gap of %.3g s. append joins ' ...
-                     'CONTIGUOUS arcs at the node they share; it does not ' ...
-                     'interpolate across a hole.'], other.T(1), obj.T(end), ...
-                    gap);
-            end
-            jump = norm(other.R(1, :) - obj.R(end, :));
-            scale = max(norm(obj.R(end, :)), realmin);
-            if jump / scale > 1e-9
-                error('gjToolbox:solution:discontinuous', ...
-                    ['The two arcs meet in time but not in space: the ' ...
-                     'position jumps by %.3g m, which is %.3g relative. ' ...
-                     'Joining them would produce a trajectory neither ' ...
-                     'run computed.'], jump, jump / scale);
-            end
-            fields = struct();
-            for f = ["Grid", "ColumnMap", "Coefficients", "Options", ...
-                    "Plan", "Dynamics"]
-                fields.(f) = obj.(f);
-            end
-            fields.T = [obj.T; other.T(2:end)];
-            % INTEGER ARITHMETIC, NOT A ROUNDING: the other arc's nodes,
-            % counted on from this arc's last one.
-            fields.Nodes = [obj.Nodes; ...
-                obj.Nodes(end) + (other.Nodes(2:end) - other.Nodes(1))];
-            fields.R = [obj.R; other.R(2:end, :)];
-            fields.V = [obj.V; other.V(2:end, :)];
-            fields.A = [obj.A; other.A(2:end, :)];
-            if isempty(obj.RColumns) || isempty(other.RColumns)
-                fields.RColumns = [];
-                fields.VColumns = [];
-            else
-                fields.RColumns = cat(3, obj.RColumns, ...
-                    other.RColumns(:, :, 2:end));
-                fields.VColumns = cat(3, obj.VColumns, other.VColumns(:, :, 2:end));
-            end
-            fields.Sums = other.Sums;
-            fields.ClosedWindows = obj.ClosedWindows;
-            shift = obj.Nodes(end) - other.Nodes(1);
-            for f = ["Parameter", "Node", "Time", "Cond"]
-                add = other.ClosedWindows.(f);
-                if f == "Node"
-                    add = add + shift;
-                end
-                fields.ClosedWindows.(f) = [obj.ClosedWindows.(f), add];
-            end
-            fields.ClosedWindows.S = [obj.ClosedWindows.S, other.ClosedWindows.S];
-            fields.Restarts = struct( ...
-                'Node', [obj.Restarts.Node; other.Restarts.Node + shift], ...
-                'A', [obj.Restarts.A; other.Restarts.A]);
-            fields.Output = obj.Output;
-            for f = ["T", "R", "V", "A"]
-                fields.Output.(f) = [obj.Output.(f); other.Output.(f)];
-            end
-            fields.ClosedWindows.Phi = cat(3, obj.ClosedWindows.Phi, ...
-                other.ClosedWindows.Phi);
-            fields.Events = iJoinEvents(obj.Events, other.Events);
-            fields.Diagnostics = iJoinDiagnostics(obj.Diagnostics, ...
-                other.Diagnostics);
-            obj = gjToolbox.Solution(fields);
+            iCheckJoin(obj, other);
+            obj = gjToolbox.Solution(iJoinFields(obj, other));
         end
 
         function sol = restart(obj, dyn, tspan)
@@ -786,15 +644,25 @@ classdef Solution
             [~, ~, ext] = fileparts(filename);
             switch lower(ext)
                 case ".mat"
-                    solution = obj;                               %#ok<NASGU>
+                    solution = obj;
                     save(filename, 'solution');
                 case ".csv"
                     names = ["t", "x", "y", "z", "vx", "vy", "vz"];
                     n = size(obj.R, 2);
+                    % THE COLUMNS ARE NAMED FOR THREE COMPONENTS AT MOST
+                    % (decision D-316); a longer state used to fail inside
+                    % the name indexing below with MATLAB:badsubscript.
+                    if n > 3
+                        error('gjToolbox:solution:export', ...
+                            ['A .csv names its columns x, y, z and vx, vy, ' ...
+                             'vz, so it holds a state of at most three ' ...
+                             'components; this one has %d. Export to .mat, ' ...
+                             'which keeps the whole Solution.'], n);
+                    end
                     keep = [1, 1 + (1:n), 4 + (1:n)];
-                    T = array2table([obj.T, obj.R, obj.V], ...
+                    rows = array2table([obj.T, obj.R, obj.V], ...
                         'VariableNames', cellstr(names(keep(1:1 + 2 * n))));
-                    writetable(T, filename);
+                    writetable(rows, filename);
                 otherwise
                     error('gjToolbox:solution:export', ...
                         ['Only .mat and .csv are supported; got "%s". A ' ...
@@ -981,8 +849,8 @@ function [r, v, a] = iInterpolate(sol, tq)
 % ROWS ARE READ THROUGH THE NODES THEY RECORD, and nothing assumes row 1 is
 % node 0 (D-159). Every history propagate stores begins at its own grid's
 % node 0 - a resumed arc included, since it reports its join node (D-160). A
-% history that does not, tSolution builds one, is read through its record
-% here. The window is M consecutive ROWS, so it is M
+% history that does not begin at node 0 (tSolution builds one) is read
+% through its record here. The window is M consecutive ROWS, so it is M
 % consecutive NODES only when the rows are contiguous, and that is checked
 % rather than assumed.
 nodes = sol.Nodes;
@@ -1089,10 +957,8 @@ if isfield(a, 'CondPhi') && isfield(b, 'CondPhi')
         'Closed', [a.CondPhi.Closed, b.CondPhi.Closed], ...
         'Max', max([a.CondPhi.Max, b.CondPhi.Max]));
 end
-% AN ADAPTIVE RUN'S STEP RECORD (D-200): the counts add, the extremes are
-% the extremes of the two. A joined arc whose step count came from one half
-% alone would understate the cost of exactly the runs this field exists to
-% explain.
+% A PICARD RUN'S ITERATION RECORD (D-204): the worst of the two, the
+% totals added, the second arc's degree.
 if isfield(a, 'Picard') && isfield(b, 'Picard')
     d.Picard = struct( ...
         'WorstIterations', max(a.Picard.WorstIterations, ...
@@ -1102,6 +968,10 @@ if isfield(a, 'Picard') && isfield(b, 'Picard')
         'Degree', b.Picard.Degree, ...
         'Parallel', a.Picard.Parallel || b.Picard.Parallel);
 end
+% AN ADAPTIVE RUN'S STEP RECORD (D-200): the counts add, the extremes are
+% the extremes of the two. A joined arc whose step count came from one half
+% alone would understate the cost of exactly the runs this field exists to
+% explain.
 if isfield(a, 'Steps') && isfield(b, 'Steps')
     d.Steps = struct('Taken', a.Steps.Taken + b.Steps.Taken, ...
         'Rejected', a.Steps.Rejected + b.Steps.Rejected, ...
@@ -1203,3 +1073,209 @@ switch form
         why = "";
 end
 end
+
+% =========================================================================
+function lines = iCostLines(obj, d)
+%ICOSTLINES The report lines on what the run spent and how it converged.
+lines = strings(0, 1);
+lines(end + 1) = sprintf("  force evaluations %d", ...
+    d.ForceEvals.total);
+fields = string(fieldnames(d.ForceEvals.byPhase)).';
+for f = fields
+    if d.ForceEvals.byPhase.(f) > 0
+        lines(end + 1) = sprintf("    %-12s %8d", f, ...
+            d.ForceEvals.byPhase.(f));               %#ok<AGROW>
+    end
+end
+lines(end + 1) = sprintf( ...
+    "  local error  max %.3g m, mean %.3g m", d.LteMax, ...
+    d.LteMean);
+% NOT MEASURED IS NOT ZERO, AND THE REASON IS READABLE FROM
+% THE RUN. theta is sampled only while the corrector is still
+% contracting above roundoff, so with one corrector iteration
+% there is never a second correction to form a ratio with, and
+% with more there may be none left above the floor. Printing a
+% bare 0 for either invited the best possible reading of the
+% least informative outcome (decision D-233). Rule R3: derive
+% the words from what the run holds.
+if isnan(d.Contraction)
+    why = iWhyNoContraction( ...
+        iFormulationOf(obj.Sums), obj.Options.CorrectorIters);
+    lines(end + 1) = sprintf("  contraction  not measured%s", ...
+        why);
+else
+    lines(end + 1) = sprintf("  contraction  %.3g%s", ...
+        d.Contraction, gjToolbox.internal.ternary(d.Contraction > 0.5, ...
+        "   WEAK - the step is large for this order", ""));
+end
+lines(end + 1) = sprintf("  startup      %d iterations", ...
+    d.StartupIterations);
+if isfield(d, 'Picard')
+    % A PICARD RUN'S COST IS ITS ITERATION COUNT, and the
+    % startup line above says 0 because there is no startup
+    % (decision D-204).
+    lines(end + 1) = sprintf("  picard       %d iterations " + ...
+        "worst, %d total, degree %d%s", ...
+        d.Picard.WorstIterations, d.Picard.TotalIterations, ...
+        d.Picard.Degree, gjToolbox.internal.ternary(d.Picard.Parallel, ...
+        ", nodes in parallel", ""));
+end
+if isfield(d, 'Steps')
+    % AN ADAPTIVE RUN'S COST IS ITS STEP COUNT, not the grid's
+    % (decision D-200). Reading "1440 nodes" off the header and
+    % assuming 1440 steps is exactly the mistake this line stops.
+    lines(end + 1) = sprintf("  steps        %d taken, %d " + ...
+        "rejected, h in [%.4g, %.4g] s", d.Steps.Taken, ...
+        d.Steps.Rejected, d.Steps.Min, d.Steps.Max);
+end
+if d.Rectifications > 0
+    lines(end + 1) = sprintf( ...
+        "  rectified    %d time(s), analytically", ...
+        d.Rectifications);
+end
+if ~isempty(obj.Output.T)
+    lines(end + 1) = sprintf("  output       %d time(s) of %d " + ...
+        "requested", numel(obj.Output.T), ...
+        numel(obj.Options.OutputTimes));
+end
+end
+
+% =========================================================================
+function lines = iHealthLines(obj, d)
+%IHEALTHLINES The report lines on conditioning, smoothness, events and
+%   warnings, each printed only when the run has something to say.
+lines = strings(0, 1);
+if isfield(d, 'CondPhi') && isfinite(d.CondPhi.Final)
+    lines(end + 1) = sprintf( ...
+        "  cond(Phi)    final %.3g, worst %.3g", ...
+        d.CondPhi.Final, d.CondPhi.Max);
+end
+if d.DiscontinuitiesFlagged > 0
+    lines(end + 1) = sprintf( ...
+        "  SMOOTHNESS   %d undeclared discontinuity flag(s)", ...
+        d.DiscontinuitiesFlagged);
+    if isfield(d, 'DiscontinuityTimes') && ...
+            ~isempty(d.DiscontinuityTimes)
+        lines(end + 1) = sprintf( ...
+            "               the first at %.17g s", ...
+            d.DiscontinuityTimes(1));
+    end
+end
+if ~isempty(obj.Events.T)
+    lines(end + 1) = sprintf("  events       %d located", ...
+        numel(obj.Events.T));
+end
+if ~isempty(d.Warnings)
+    lines(end + 1) = "  warnings";
+    for w = d.Warnings(:).'
+        lines(end + 1) = "    " + w;                 %#ok<AGROW>
+    end
+end
+end
+
+% =========================================================================
+function iCheckJoin(obj, other)
+%ICHECKJOIN Refuse an OTHER that does not continue OBJ: formulation, axis
+%   and step, the join node in time, the position there.
+% A FORMULATION MISMATCH IS A CATEGORY ERROR, and it is
+% checked before contiguity because two such arcs CAN meet
+% smoothly in time and space and still be two different
+% integrators' answers. The joined Solution would carry one
+% window and claim the other's provenance. Decision D-87.
+mine = iFormulationOf(obj.Sums);
+theirs = iFormulationOf(other.Sums);
+if mine ~= theirs
+    error('gjToolbox:solution:formulation', ...
+        ['These arcs were produced by different ' ...
+         'formulations, "%s" and "%s". append() joins one ' ...
+         'integrator''s arc to its own continuation; the ' ...
+         'result here would be a trajectory neither kernel ' ...
+         'computed, carrying one of the two windows.'], ...
+        mine, theirs);
+end
+% ONE AXIS AND ONE STEP, OR THE JOINED ROWS MEAN NOTHING. The
+% joined Solution keeps this arc's grid, and every later eval()
+% reads the other arc's rows through it (D-159).
+sameAxis = (isnat(obj.Grid.Epoch) && isnat(other.Grid.Epoch)) || ...
+    (~isnat(obj.Grid.Epoch) && ~isnat(other.Grid.Epoch) && ...
+    obj.Grid.Epoch == other.Grid.Epoch);
+if ~sameAxis || other.Grid.Step ~= obj.Grid.Step
+    error('gjToolbox:solution:discontinuous', ...
+        ['The arcs are not on one axis with one step: epochs ' ...
+         '%s and %s, steps %.17g s and %.17g s. append joins an ' ...
+         'arc to its own continuation, whose times are on the ' ...
+         'same axis and whose nodes are the same step apart.'], ...
+        iEpochText(obj.Grid.Epoch), iEpochText(other.Grid.Epoch), ...
+        obj.Grid.Step, other.Grid.Step);
+end
+% AT THE JOIN NODE: the second arc's first row is this arc's last
+% node, which every run - a restart included - reports (D-160).
+gap = other.T(1) - obj.T(end);
+if abs(gap) > 4 * eps * max(abs(obj.T(end)), abs(obj.Grid.Step))
+    error('gjToolbox:solution:discontinuous', ...
+        ['The second arc starts at %.17g s and the first ' ...
+         'ends at %.17g s, a gap of %.3g s. append joins ' ...
+         'CONTIGUOUS arcs at the node they share; it does not ' ...
+         'interpolate across a hole.'], other.T(1), obj.T(end), ...
+        gap);
+end
+jump = norm(other.R(1, :) - obj.R(end, :));
+scale = max(norm(obj.R(end, :)), realmin);
+if jump / scale > 1e-9
+    error('gjToolbox:solution:discontinuous', ...
+        ['The two arcs meet in time but not in space: the ' ...
+         'position jumps by %.3g m, which is %.3g relative. ' ...
+         'Joining them would produce a trajectory neither ' ...
+         'run computed.'], jump, jump / scale);
+end
+end
+
+% =========================================================================
+function fields = iJoinFields(obj, other)
+%IJOINFIELDS The fields of the joined Solution; the join row is OBJ's.
+fields = struct();
+for f = ["Grid", "ColumnMap", "Coefficients", "Options", ...
+        "Plan", "Dynamics"]
+    fields.(f) = obj.(f);
+end
+fields.T = [obj.T; other.T(2:end)];
+% INTEGER ARITHMETIC, NOT A ROUNDING: the other arc's nodes,
+% counted on from this arc's last one.
+fields.Nodes = [obj.Nodes; ...
+    obj.Nodes(end) + (other.Nodes(2:end) - other.Nodes(1))];
+fields.R = [obj.R; other.R(2:end, :)];
+fields.V = [obj.V; other.V(2:end, :)];
+fields.A = [obj.A; other.A(2:end, :)];
+if isempty(obj.RColumns) || isempty(other.RColumns)
+    fields.RColumns = [];
+    fields.VColumns = [];
+else
+    fields.RColumns = cat(3, obj.RColumns, ...
+        other.RColumns(:, :, 2:end));
+    fields.VColumns = cat(3, obj.VColumns, other.VColumns(:, :, 2:end));
+end
+fields.Sums = other.Sums;
+fields.ClosedWindows = obj.ClosedWindows;
+shift = obj.Nodes(end) - other.Nodes(1);
+for f = ["Parameter", "Node", "Time", "Cond"]
+    add = other.ClosedWindows.(f);
+    if f == "Node"
+        add = add + shift;
+    end
+    fields.ClosedWindows.(f) = [obj.ClosedWindows.(f), add];
+end
+fields.ClosedWindows.S = [obj.ClosedWindows.S, other.ClosedWindows.S];
+fields.Restarts = struct( ...
+    'Node', [obj.Restarts.Node; other.Restarts.Node + shift], ...
+    'A', [obj.Restarts.A; other.Restarts.A]);
+fields.Output = obj.Output;
+for f = ["T", "R", "V", "A"]
+    fields.Output.(f) = [obj.Output.(f); other.Output.(f)];
+end
+fields.ClosedWindows.Phi = cat(3, obj.ClosedWindows.Phi, ...
+    other.ClosedWindows.Phi);
+fields.Events = iJoinEvents(obj.Events, other.Events);
+fields.Diagnostics = iJoinDiagnostics(obj.Diagnostics, ...
+    other.Diagnostics);
+end
+

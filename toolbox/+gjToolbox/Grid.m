@@ -51,21 +51,28 @@ classdef Grid
 %     t = g.offset(k)
 %     [t, tLo] = g.offset(k)
 %     k = g.indexOf(t)
+%     k = g.indexOf(t, tLo)
+%     dt = g.datetime(k)
+%     sub = g.segment(i)
+%     g2 = g.reverse()
+%     tf = g.span()
+%     tf = g.contains(t)
 %
 %   PROPERTIES
 %     Epoch        datetime [1 x 1]  The instant the axis counts from, which
 %                                    is node 0 only when Origin is 0.
 %                                    UNZONED and on the scale named by
-%                                    TimeScale. NaT for a grid built by
-%                                    fromSeconds, which has no absolute
-%                                    epoch at all.
+%                                    TimeScale. NaT for a grid with no
+%                                    absolute epoch: one built by
+%                                    fromSeconds, or by fromSpan for a run
+%                                    whose opts.Epoch is NaT (the default).
 %     TimeScale    string   [1 x 1]  Always "TAI". Constant, and present so
 %                                    that an epoch handed to another
 %                                    function carries its scale with it
 %                                    instead of relying on a convention.
 %     EpochMjd     double   [1 x 2]  The same instant as a two-part MJD,
 %                                    [integerDay, fractionOfDay], for
-%                                    interop. NaN for a fromSeconds grid.
+%                                    interop. [NaN NaN] when Epoch is NaT.
 %     Origin       double   [1 x 1]  The time of node 0 on the axis, s from
 %                                    Epoch. tspan(1) for a grid built by
 %                                    fromSpan; 0 by default.
@@ -82,9 +89,10 @@ classdef Grid
 %                                    times on the axis.
 %
 %   METHODS
-%     Grid         Constructor. INPUTS epoch datetime [1x1] TimeZone "TAI",
-%                  h double [1x1] nonzero finite, N double [1x1] positive
-%                  integer, Breakpoints double [1xB] times on the axis in s
+%     Grid         Constructor. INPUTS epoch datetime [1x1], UNZONED and read
+%                  as TAI (NaT for no absolute epoch), h double [1x1]
+%                  nonzero finite, s, N double [1x1] positive integer,
+%                  Breakpoints double [1xB] times on the axis in s
 %                  (optional, default []), Origin double [1x1] the time of
 %                  node 0 in s (optional, default 0). OUTPUT g
 %                  gjToolbox.Grid [1x1].
@@ -93,7 +101,7 @@ classdef Grid
 %                  s from Epoch; tLo double [1xK] its residual, so t + tLo
 %                  is the node time to twice working precision.
 %     datetime     Absolute node time. INPUT k double [1xK]. OUTPUT dt
-%                  datetime [1xK] TimeZone "TAI".
+%                  datetime [1xK], unzoned, on the TAI scale.
 %     indexOf      Index of a time on the axis. INPUTS t double [1xK] s from
 %                  Epoch; tLo double [1xK] its residual (optional, default
 %                  0). OUTPUT k double [1xK], fractional in general.
@@ -113,34 +121,43 @@ classdef Grid
 %     fromUTC      (Static) Build from a UTC datetime, applying the leap
 %                  seconds. INPUTS utc datetime [1x1] TimeZone "UTC", h, N,
 %                  Breakpoints. OUTPUT g.
-%     fromSeconds  (Static) Build with NO absolute epoch, for unit tests.
+%     fromSeconds  (Static) Build with NO absolute epoch (Epoch NaT).
 %                  INPUTS h, N, Breakpoints, Origin. OUTPUT g.
-%     fromSpan     (Static) Derive N from a requested interval. INPUTS epoch,
-%                  h double [1x1], tspan double [1x2] times on the axis in
-%                  s, Breakpoints. OUTPUT g with Epoch = epoch and Origin =
-%                  tspan(1). Errors rather than truncating.
+%     fromSpan     (Static) Derive N from a requested interval. INPUTS epoch
+%                  datetime [1x1] unzoned TAI or NaT, h double [1x1],
+%                  tspan double [1x2] times on the axis in s, Breakpoints.
+%                  OUTPUT g with Epoch = epoch and Origin = tspan(1).
+%                  Errors rather than truncating.
 %     utcToTai     (Static) UTC to TAI with the leap-second table. INPUT utc
-%                  datetime [1x1]. OUTPUT tai datetime [1x1], unzoned.
+%                  datetime [1x1], TimeZone "UTC" or unzoned and read as
+%                  UTC. OUTPUT tai datetime [1x1], unzoned; NaT for NaT.
 %                  Exposed because a caller who needs the conversion for
 %                  something else should not have to build a grid to get it.
 %
 %   ERRORS
-%     gjToolbox:grid:timeScale       EPOCH is a datetime whose TimeZone is
-%                                    not "TAI", or has no TimeZone at all.
-%                                    The message names the required scale and
-%                                    points at fromUTC.
+%     gjToolbox:grid:timeScale       EPOCH carries a TimeZone - any zone,
+%                                    since TAI is a scale and not a zone;
+%                                    the message points at fromUTC. Also:
+%                                    fromMjd was given neither one nor two
+%                                    elements; utcToTai was given a zone
+%                                    other than "UTC", or a UTC instant
+%                                    before 1972-01-01, which no
+%                                    leap-second table converts.
 %     gjToolbox:grid:step            H is zero, NaN or Inf.
 %     gjToolbox:grid:origin          Origin is NaN or Inf.
 %     gjToolbox:grid:nodeCount       N is not a positive integer.
 %     gjToolbox:grid:incommensurate  A requested span is not an integer
-%                                    number of steps. The message gives the
-%                                    two nearest step sizes that would work.
-%     gjToolbox:grid:noEpoch         datetime() or EpochMjd was asked of a
-%                                    grid built by fromSeconds, which has
-%                                    none. Reporting NaT would be worse.
+%                                    number of steps (the message gives the
+%                                    two nearest step sizes that would
+%                                    work), is zero or not finite, or runs
+%                                    against the sign of the step.
+%     gjToolbox:grid:noEpoch         datetime() was asked of a grid whose
+%                                    Epoch is NaT. Reporting NaT would be
+%                                    worse.
 %     gjToolbox:grid:segment         The segment index is outside 1..S.
-%     gjToolbox:grid:outsideSpan     A breakpoint lies outside [0, N*h], or
-%                                    is not finite.
+%     gjToolbox:grid:outsideSpan     A breakpoint lies outside the span
+%                                    [offset(0), offset(N)], or is not
+%                                    finite.
 %     gjToolbox:grid:epoch           fromMjd was given a non-finite MJD, or
 %                                    fromUTC a NaT. A grid with no absolute
 %                                    epoch is built by fromSeconds.
@@ -192,7 +209,7 @@ classdef Grid
 %     no business in a tolerance about a step.
 %
 %   EXAMPLE
-%     epoch = datetime(2026, 3, 1, 'TimeZone', 'TAI');
+%     epoch = datetime(2026, 3, 1);                 % unzoned, read as TAI
 %     g = gjToolbox.Grid(epoch, 5, 17280);          % one day at 5 s
 %     g.offset(17280)                               % 86400
 %     g.contains(86400.5)                           % false
@@ -419,7 +436,7 @@ classdef Grid
         end
 
         function g = fromSeconds(h, N, opt)
-            %FROMSECONDS Build with NO absolute epoch. Unit-test use.
+            %FROMSECONDS Build with NO absolute epoch: offsets only.
             %   Epoch is NaT and EpochMjd is NaN, and datetime() REFUSES
             %   rather than inventing an instant. A grid that reported a
             %   plausible absolute time it did not have would be worse than
@@ -732,11 +749,10 @@ classdef Grid
             %REQUIREEPOCH Refuse absolute time on a grid that has none.
             if isnat(obj.Epoch)
                 error('gjToolbox:grid:noEpoch', ...
-                    ['%s needs an absolute epoch and this grid has none: ' ...
-                     'it was built by gjToolbox.Grid.fromSeconds, whose ' ...
-                     'whole point is that offsets are the only time it ' ...
-                     'claims. Construct it with an epoch if you need an ' ...
-                     'instant.'], what);
+                    ['%s needs an absolute epoch and this grid has none ' ...
+                     '(its Epoch is NaT): offsets are the only time it ' ...
+                     'claims. Set opts.Epoch for a run, or build the grid ' ...
+                     'with an epoch, if you need an instant.'], what);
             end
         end
     end

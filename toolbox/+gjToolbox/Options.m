@@ -47,17 +47,37 @@ classdef Options
 %                                      backward arc. A RUN IS ONE STEP SIZE
 %                                      (decision D-175): a row, a column or
 %                                      an [h, segmentEndTime] schedule is
-%                                      refused.
-%     Epoch              (NaT)         datetime (unzoned TAI), a scalar or
+%                                      refused. What the step IS depends on
+%                                      the integrator that reads it:
+%                                        gjToolbox.propagate,
+%                                        gjToolbox.altStormerCowell,
+%                                        gjToolbox.altIrkGauss
+%                                          the integration step;
+%                                        gjToolbox.altMcpi
+%                                          the SEGMENT length, one
+%                                          Chebyshev-Picard segment per
+%                                          grid step;
+%                                        gjToolbox.altRkn1210
+%                                          the REPORTING step: the
+%                                          integration step is adaptive.
+%     Epoch              datetime or double [1x1] or [1x2]  (NaT)
+%                                      datetime (unzoned TAI), a scalar or
 %                                      two-part TAI MJD, or NaT for an arc
 %                                      with no absolute epoch.
 %     Startup            string  ("centred")  "centred" | "onesided" |
 %                                      "seeded". "centered" is accepted and
 %                                      stored as "centred". Onesided is the
 %                                      normal case in real processing and
-%                                      costs about one digit.
-%     CorrectorIters     (1)           1 = PECE, 2 = PECEC, or "auto"; a
-%                                      real, finite double (decision D-291).
+%                                      costs about one digit. "seeded" is
+%                                      set by gjToolbox.Solution.restart
+%                                      together with the stored sums it
+%                                      resumes from; it is not for direct
+%                                      use, and set by hand it is refused
+%                                      at the startup
+%                                      (gjToolbox:startup:seed).
+%     CorrectorIters     double or string  (1)  1 = PECE, 2 = PECEC, or
+%                                      "auto"; a real, finite double
+%                                      (decision D-291).
 %                                      WITH ANALYTIC GRADIENTS THE
 %                                      CONTRACTION CAN BE PREDICTED rather
 %                                      than measured: theta ~ h^2 |gamma*|
@@ -94,10 +114,18 @@ classdef Options
 %                                      "stm+params".
 %     EstimateError      logical (true)  Run the Milne device.
 %     SmoothnessMonitor  logical (true)
-%     Events             ([])           Function handle, ODE convention.
-%                                      Called once at every node of the
-%                                      arc; a terminal event ends the run
-%                                      at the node closing its step. See
+%     Events             function_handle  ([])
+%                                      [value, isterminal, direction] =
+%                                      f(t, r, v), the outputs as in
+%                                      MATLAB's ODE event functions but the
+%                                      INPUTS are three: t double [1x1], s
+%                                      on the tspan axis; r, v double
+%                                      [n x 1], m and m/s, the trajectory
+%                                      (column 1) as a total. A two-input
+%                                      @(t, y) is refused. Called once at
+%                                      every node of the arc; a terminal
+%                                      event ends the run at the node
+%                                      closing its step. See
 %                                      gjToolbox.propagate. A crossing is
 %                                      found by a SIGN CHANGE between two
 %                                      nodes, so two crossings inside one
@@ -118,7 +146,8 @@ classdef Options
 %                                      equal eval at those times (decision
 %                                      D-190). Finite and real (decision
 %                                      D-291).
-%     OutputSelection    ("all")        "all" | "final" | "nodes" | an index
+%     OutputSelection    string or double [1xK]  ("all")
+%                                      "all" | "final" | "nodes" | an index
 %                                      vector. THE MEMORY POLICY: a 30-day
 %                                      5 s arc with m = 13 is 174 MB if you
 %                                      keep everything. "all" keeps every
@@ -128,14 +157,29 @@ classdef Options
 %                                      nodes it lists - non-negative
 %                                      integers, strictly increasing - with
 %                                      the column history (decision D-178).
-%     OutputFcn          ([])           stop = f(t, R, V, A), called per
-%                                      step. Lets a precise-orbit-
+%     OutputFcn          function_handle  ([])
+%                                      stop = f(t, R, V, A), called once
+%                                      per step with the node it closed:
+%                                      t double [1x1], s on the tspan axis;
+%                                      R, V, A double [n x m], m, m/s,
+%                                      m/s^2, every state column (the
+%                                      trajectory first), as totals;
+%                                      stop logical [1x1], true ends the
+%                                      run. Lets a precise-orbit-
 %                                      determination run accumulate normal
 %                                      equations without materialising the
 %                                      trajectory.
-%     MaxForceEvals      double  (Inf)  The ceiling on force evaluations:
-%                                      an integer >= 0, or Inf for none.
-%                                      NaN is refused (decision D-286).
+%     MaxForceEvals      double  (Inf)  The ceiling on the PREDICTED force
+%                                      evaluations: an integer >= 0, or Inf
+%                                      for none. NaN is refused (decision
+%                                      D-286). It is compared with the
+%                                      plan's BudgetEstimate.Total before
+%                                      any evaluation
+%                                      (gjToolbox:plan:budget). The
+%                                      evaluations actually SPENT are held
+%                                      to the dynamics' own counter,
+%                                      gjToolbox.Budget.MaxEvals
+%                                      (gjToolbox:budget:exceeded).
 %     Parallel           string  ("off")  "off" | "batch" | "nodes".
 %                                      "batch" parallelises over ARCS, in
 %                                      gjToolbox.propagateBatch. NEVER over
@@ -147,8 +191,12 @@ classdef Options
 %                                      here whose force evaluations within
 %                                      an iteration are independent, which
 %                                      is the whole reason that component
-%                                      exists (decision D-204). Every other
-%                                      integrator ignores it.
+%                                      exists (decision D-204).
+%                                      gjToolbox.propagate warns that it
+%                                      cannot honour it on one arc
+%                                      (gjToolbox:propagate:
+%                                      parallelIgnored); the remaining
+%                                      integrators do not read it.
 %
 %   An option set does not carry Verbose. Nothing that integrates one arc
 %   prints, so the switch belongs to gjToolbox.propagateBatch, which takes
@@ -162,6 +210,9 @@ classdef Options
 %     correctorEstimate The expected corrector evaluations per step, for the
 %                       budget. INPUTS none. OUTPUT k double [1x1].
 %     disp              Print only the non-defaults. INPUTS none.
+%     defaults          (Static) Every option's default, in one place.
+%                       INPUTS none. OUTPUT d struct [1x1], one field per
+%                       property above.
 %
 %   ERRORS
 %     gjToolbox:options:order      Order is not a real double integer in
@@ -347,31 +398,10 @@ classdef Options
     methods (Access = private)
         function validate(obj)
             %VALIDATE Everything that is SELF-CONTAINED, and nothing else.
-            [kMin, kMax] = gjToolbox.orderRange();
-            % A REAL DOUBLE (decision D-291): 8+1i passed the comparisons
-            % on its real part and int8(8) met MATLAB:mixedClasses later.
-            if ~(isa(obj.Order, 'double') && isscalar(obj.Order) && ...
-                    isreal(obj.Order) && isfinite(obj.Order) && ...
-                    obj.Order == fix(obj.Order) && ...
-                    obj.Order >= kMin && obj.Order <= kMax)
-                error('gjToolbox:options:order', ...
-                    ['Order must be an integer in [%d, %d]; got %s. It ' ...
-                     'names the DEGREE the coefficients are exact for, ' ...
-                     'so the global convergence order is Order+2.'], ...
-                    kMin, kMax, gjToolbox.valueSummary(obj.Order));
-            end
-
-            % ONE STEP SIZE (decision D-175): a schedule of steps is refused,
-            % not read for its first entry.
-            if ~(isnumeric(obj.Step) && isscalar(obj.Step) && ...
-                    isreal(obj.Step) && isfinite(obj.Step) && obj.Step ~= 0)
-                error('gjToolbox:options:step', ...
-                    ['Step must be one real, finite, nonzero step size in ' ...
-                     'seconds, negative for a backward arc; got %s. A run is ' ...
-                     'one step size: a row, a column or a schedule of ' ...
-                     'several is not accepted.'], ...
-                    gjToolbox.valueSummary(obj.Step));
-            end
+            %   One check per option, in this order, each a local function
+            %   below; the first that fails raises.
+            iOrder(obj.Order);
+            iStep(obj.Step);
 
             % THE ADAPTIVE TOLERANCES (decision D-199). Validated here even
             % though only gjToolbox.altRkn1210 reads them: an option set is
@@ -400,71 +430,14 @@ classdef Options
                 "stm+params"], 'Variational');
             iMember(obj.Parallel, ["off", "batch", "nodes"], 'Parallel');
 
-            % A REAL, FINITE DOUBLE or "auto" (decision D-291): Inf and 2+1i
-            % were accepted and failed inside the stepper.
-            if ~(isa(obj.CorrectorIters, 'double') && ...
-                    isscalar(obj.CorrectorIters) && ...
-                    isreal(obj.CorrectorIters) && ...
-                    isfinite(obj.CorrectorIters) && ...
-                    obj.CorrectorIters >= 1 && ...
-                    obj.CorrectorIters == fix(obj.CorrectorIters)) && ...
-                    ~(isstring(obj.CorrectorIters) && ...
-                    obj.CorrectorIters == "auto")
-                error('gjToolbox:options:value', ...
-                    ['CorrectorIters must be a positive integer or ' ...
-                     '"auto"; got %s. 1 is PECE and 2 is PECEC.'], ...
-                    gjToolbox.valueSummary(obj.CorrectorIters));
-            end
-
-            if ~isa(obj.Epoch, 'datetime') && ~isempty(obj.Epoch) && ...
-                    ~(isnumeric(obj.Epoch) && ...
-                    ismember(numel(obj.Epoch), [1 2]))
-                error('gjToolbox:options:epoch', ...
-                    ['Epoch must be an unzoned TAI datetime, a scalar or ' ...
-                     'two-part TAI MJD, or NaT; got %s.'], ...
-                    gjToolbox.valueSummary(obj.Epoch));
-            end
-            if isa(obj.Epoch, 'datetime') && ~isempty(obj.Epoch.TimeZone)
-                error('gjToolbox:options:epoch', ...
-                    ['Epoch carries TimeZone "%s". MATLAB has no TAI zone ' ...
-                     '- TAI is a time SCALE - so the epoch is an UNZONED ' ...
-                     'datetime understood as TAI (decision Q5). Use ' ...
-                     'gjToolbox.Grid.utcToTai for a UTC instant.'], ...
-                    string(obj.Epoch.TimeZone));
-            end
-
-            % OUTPUT TIMES ARE FINITE REAL NUMBERS (decision D-291). NaN or
-            % Inf used to reach the run and come back as an all-NaN row.
-            % Whether they lie in the span depends on the span, so
-            % gjToolbox.internal.corePlanLayout checks that.
-            ot = obj.OutputTimes;
-            if ~(isnumeric(ot) && isreal(ot) && all(isfinite(ot(:))) && ...
-                    (isempty(ot) || isvector(ot)))
-                error('gjToolbox:options:value', ...
-                    ['OutputTimes must be empty or a vector of finite real ' ...
-                     'times, s; got %s.'], gjToolbox.valueSummary(ot));
-            end
+            iCorrectorIters(obj.CorrectorIters);
+            iEpoch(obj.Epoch);
+            iOutputTimes(obj.OutputTimes);
 
             iHandle(obj.Events, 3, 'Events');
             iHandle(obj.OutputFcn, 4, 'OutputFcn');
 
-            % AN INDEX VECTOR LISTS GRID NODES (decision D-178): non-negative
-            % integers, strictly increasing, at least one. Whether the nodes
-            % exist depends on the span, so gjToolbox.internal.corePlanLayout checks
-            % that.
-            sel = obj.OutputSelection;
-            named = isstring(sel) && isscalar(sel) && ...
-                ismember(sel, ["all", "final", "nodes"]);
-            indices = isnumeric(sel) && isvector(sel) && ~isempty(sel) && ...
-                isreal(sel) && all(isfinite(sel)) && all(sel == fix(sel)) && ...
-                all(sel >= 0) && all(diff(sel) > 0);
-            if ~(named || indices)
-                error('gjToolbox:options:value', ...
-                    ['OutputSelection must be "all", "final", "nodes" or a ' ...
-                     'vector of grid node indices - non-negative integers, ' ...
-                     'strictly increasing; got %s.'], ...
-                    gjToolbox.valueSummary(sel));
-            end
+            iOutputSelection(obj.OutputSelection);
         end
     end
 end
@@ -570,5 +543,112 @@ if ~isa(value, 'function_handle') || ...
     error('gjToolbox:options:handle', ...
         ['%s must be a function handle taking %d arguments, or empty; ' ...
          'got %s.'], name, arity, gjToolbox.valueSummary(value));
+end
+end
+
+% =========================================================================
+function iOrder(order)
+%IORDER Order: a real double integer inside gjToolbox.orderRange.
+%   A REAL DOUBLE (decision D-291): 8+1i passed the comparisons on its real
+%   part and int8(8) met MATLAB:mixedClasses later.
+[kMin, kMax] = gjToolbox.orderRange();
+if ~(isa(order, 'double') && isscalar(order) && ...
+        isreal(order) && isfinite(order) && ...
+        order == fix(order) && ...
+        order >= kMin && order <= kMax)
+    error('gjToolbox:options:order', ...
+        ['Order must be an integer in [%d, %d]; got %s. It ' ...
+         'names the DEGREE the coefficients are exact for, ' ...
+         'so the global convergence order is Order+2.'], ...
+        kMin, kMax, gjToolbox.valueSummary(order));
+end
+end
+
+% =========================================================================
+function iStep(step)
+%ISTEP Step: ONE real, finite, nonzero number (decision D-175).
+%   A schedule of steps is refused, not read for its first entry.
+if ~(isnumeric(step) && isscalar(step) && ...
+        isreal(step) && isfinite(step) && step ~= 0)
+    error('gjToolbox:options:step', ...
+        ['Step must be one real, finite, nonzero step size in ' ...
+         'seconds, negative for a backward arc; got %s. A run is ' ...
+         'one step size: a row, a column or a schedule of ' ...
+         'several is not accepted.'], ...
+        gjToolbox.valueSummary(step));
+end
+end
+
+% =========================================================================
+function iCorrectorIters(iters)
+%ICORRECTORITERS A real, finite integer >= 1, or "auto" (decision D-291).
+%   Inf and 2+1i were accepted and failed inside the stepper.
+if ~(isa(iters, 'double') && ...
+        isscalar(iters) && ...
+        isreal(iters) && ...
+        isfinite(iters) && ...
+        iters >= 1 && ...
+        iters == fix(iters)) && ...
+        ~(isstring(iters) && ...
+        iters == "auto")
+    error('gjToolbox:options:value', ...
+        ['CorrectorIters must be a positive integer or ' ...
+         '"auto"; got %s. 1 is PECE and 2 is PECEC.'], ...
+        gjToolbox.valueSummary(iters));
+end
+end
+
+% =========================================================================
+function iEpoch(epoch)
+%IEPOCH An unzoned datetime (TAI), a one- or two-part MJD, or empty/NaT.
+if ~isa(epoch, 'datetime') && ~isempty(epoch) && ...
+        ~(isnumeric(epoch) && ...
+        ismember(numel(epoch), [1 2]))
+    error('gjToolbox:options:epoch', ...
+        ['Epoch must be an unzoned TAI datetime, a scalar or ' ...
+         'two-part TAI MJD, or NaT; got %s.'], ...
+        gjToolbox.valueSummary(epoch));
+end
+if isa(epoch, 'datetime') && ~isempty(epoch.TimeZone)
+    error('gjToolbox:options:epoch', ...
+        ['Epoch carries TimeZone "%s". MATLAB has no TAI zone ' ...
+         '- TAI is a time SCALE - so the epoch is an UNZONED ' ...
+         'datetime understood as TAI (decision Q5). Use ' ...
+         'gjToolbox.Grid.utcToTai for a UTC instant.'], ...
+        string(epoch.TimeZone));
+end
+end
+
+% =========================================================================
+function iOutputTimes(ot)
+%IOUTPUTTIMES Empty or a vector of finite real times (decision D-291).
+%   NaN or Inf used to reach the run and come back as an all-NaN row.
+%   Whether they lie in the span depends on the span, so
+%   gjToolbox.internal.corePlanLayout checks that.
+if ~(isnumeric(ot) && isreal(ot) && all(isfinite(ot(:))) && ...
+        (isempty(ot) || isvector(ot)))
+    error('gjToolbox:options:value', ...
+        ['OutputTimes must be empty or a vector of finite real ' ...
+         'times, s; got %s.'], gjToolbox.valueSummary(ot));
+end
+end
+
+% =========================================================================
+function iOutputSelection(sel)
+%IOUTPUTSELECTION A policy name, or grid node indices (decision D-178).
+%   An index vector lists non-negative integers, strictly increasing, at
+%   least one. Whether the nodes exist depends on the span, so
+%   gjToolbox.internal.corePlanLayout checks that.
+named = isstring(sel) && isscalar(sel) && ...
+    ismember(sel, ["all", "final", "nodes"]);
+indices = isnumeric(sel) && isvector(sel) && ~isempty(sel) && ...
+    isreal(sel) && all(isfinite(sel)) && all(sel == fix(sel)) && ...
+    all(sel >= 0) && all(diff(sel) > 0);
+if ~(named || indices)
+    error('gjToolbox:options:value', ...
+        ['OutputSelection must be "all", "final", "nodes" or a ' ...
+         'vector of grid node indices - non-negative integers, ' ...
+         'strictly increasing; got %s.'], ...
+        gjToolbox.valueSummary(sel));
 end
 end

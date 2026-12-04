@@ -1,6 +1,7 @@
 function sol = propagate(dyn, tspan, r0, v0, varargin)
-%PROPAGATE THE entry point. Everything else is called by it or returned by it.
-%   Precise orbit propagation by the doubly summed Gauss-Jackson method, for
+%PROPAGATE Propagate an orbit with the doubly summed Gauss-Jackson method.
+%   The toolbox's entry point: everything else is called by it or returned
+%   by it. Precise orbit propagation by the doubly summed Gauss-Jackson method, for
 %   GRACE-class precise orbit determination. Fixed step, exact constant
 %   coefficients, two-part time, and a state transition matrix integrated by
 %   the same kernel on the same grid.
@@ -18,17 +19,20 @@ function sol = propagate(dyn, tspan, r0, v0, varargin)
 %       engine the plan names, locate events in every step, collect;
 %     5 assemble and return a gjToolbox.Solution, storing the Plan inside it.
 %
-%   IT DOES NO ARITHMETIC OF ITS OWN. No coefficients, no summation
-%   recurrences, no interpolation formulae, no force evaluations: what it
-%   holds is the order of the calls and the bookkeeping between them (the
-%   output times, the events, the history, the Encke conversion at each
-%   end). Arithmetic found here belongs in a kernel or in the planner.
+%   IT DOES NO INTEGRATION ARITHMETIC OF ITS OWN. No coefficients, no
+%   summation recurrences, no interpolation formulae, no force
+%   evaluations: what it holds is the order of the calls and the
+%   bookkeeping between them (the output times, the events, the history,
+%   the Encke conversion at each end, and the diagnostics: the mean local
+%   error, the smoothness flags, cond(Phi)). Integration arithmetic found
+%   here belongs in a kernel or in the planner.
 %
 %   WHAT IT GUARANTEES
 %     An incommensurate span ERRORS at planning time, before any force
 %     evaluation.
-%     The first segment's startup mode is opts.Startup and every LATER
-%     segment uses gjToolbox.internal.coreReseed, never a fresh startup.
+%     The first segment's startup mode is opts.Startup ("seeded" from the
+%     stored sums on a Resume) and every LATER segment uses
+%     gjToolbox.internal.coreReseed, never a fresh startup.
 %     Backward propagation works throughout, as a NEGATIVE STEP.
 %     Warnings are collected into Diagnostics.Warnings AND issued, so a
 %     non-interactive run leaves a record.
@@ -37,7 +41,10 @@ function sol = propagate(dyn, tspan, r0, v0, varargin)
 %     sol = gjToolbox.propagate(dyn, tspan, r0, v0)
 %     sol = gjToolbox.propagate(dyn, tspan, r0, v0, h)
 %     sol = gjToolbox.propagate(dyn, tspan, r0, v0, opts)
+%     sol = gjToolbox.propagate(dyn, tspan, r0, v0, Name = Value, ...)
+%     sol = gjToolbox.propagate(dyn, tspan, r0, v0, opts, Name = Value)
 %     sol = gjToolbox.propagate(accelFcn, tspan, r0, v0, ...)
+%     sol = gjToolbox.propagate(dyn, tspan, r0, v0, opts, Resume = sums)
 %
 %   INPUTS
 %     dyn    gjToolbox.Dynamics | gjToolbox.DynamicsSource | function_handle
@@ -46,14 +53,22 @@ function sol = propagate(dyn, tspan, r0, v0, varargin)
 %                            the ONE axis of the run: sol.T, the events,
 %                            the t the model's accel() is given and every
 %                            later eval() are on it (decision D-159).
-%     r0     double [n x 1]  Initial position, m.
-%     v0     double [n x 1]  Initial velocity, m/s.
+%     r0     double [n x 1]  Initial position, m. A row is read as the
+%                            same column.
+%     v0     double [n x 1]  Initial velocity, m/s; as many elements as r0.
 %     h      double [1 x 1]  Step size, s. A shorthand for
-%                            gjToolbox.Options(Step = h).
+%                            gjToolbox.Options(Step = h): the one
+%                            positional option, kept because L6.3
+%                            specifies it (decision D-321).
 %     opts   gjToolbox.Options [1 x 1]  The full option set.
-%     Resume struct [1 x 1]  Stored sums from a previous solution, for an
-%                            exact continuation. Set by
-%                            gjToolbox.Solution.restart; not for direct use.
+%     Name = Value           Any gjToolbox.Options property, applied on
+%                            top of opts (or of the defaults); names
+%                            match without regard to case, as in
+%                            gjToolbox.Options (decision D-321).
+%     Resume struct [1 x 1]  Stored sums from a previous solution
+%                            (Solution.Sums), for an exact continuation.
+%                            Passed by gjToolbox.Solution.restart together
+%                            with Startup = "seeded"; not for direct use.
 %
 %   OUTPUTS
 %     sol  gjToolbox.Solution [1 x 1]
@@ -172,7 +187,7 @@ dyn = iDynamicsFrom(dyn);
 
 % ---- 2. plan, and register the teardown at once -------------------------
 [plan, dyn] = gjToolbox.internal.corePlan(dyn, tspan, opts);
-closer = onCleanup(@() dyn.release());                            %#ok<NASGU>
+closer = onCleanup(@() dyn.release());
 
 % ---- 3. the initial n-by-m state ----------------------------------------
 map = plan.ColumnMap;
@@ -183,7 +198,7 @@ if opts.Variational ~= "none"
     dyn = dyn.prepare(struct('Span', tspan, 'StencilSpan', tspan));
     % THE WRAPPER'S OWN TEARDOWN (D-238): the closer above holds the inner
     % dynamics, and a native wrapper also owns an adapter (gj_variational.h).
-    vcloser = onCleanup(@() dyn.release());                       %#ok<NASGU>
+    vcloser = onCleanup(@() dyn.release());
     % WHICH PARAMETER EACH CARRIED COLUMN SERVES, for the first segment. It
     % is re-set at every boundary a window edge falls on (decision D-187).
     if ~isempty(map.Parameter)
@@ -216,18 +231,19 @@ end
 C = gjToolbox.coeffTables(opts.Order);
 
 % ---- 4. execute ---------------------------------------------------------
-[state, history, evt, diag, dyn, closed, output, restarts] = iRun(dyn, ...
-    plan, R0, V0, C, opts, resume);
+[state, history, evt, diagnostics, dyn, closed, output, restarts] = ...
+    iRun(dyn, plan, R0, V0, C, opts, resume);
 
 % ---- 5. assemble --------------------------------------------------------
-diag.WallTime = toc(wall);
-sol = iAssemble(plan, state, history, evt, diag, C, opts, dyn, n, closed, ...
-    output, restarts);
+diagnostics.WallTime = toc(wall);
+sol = iAssemble(plan, state, history, evt, diagnostics, C, opts, dyn, n, ...
+    closed, output, restarts);
 end
 
 % =========================================================================
 function [opts, resume] = iOptionsFrom(args)
-%IOPTIONSFROM The four documented trailing forms, resolved once.
+%IOPTIONSFROM The documented trailing forms, resolved once: h, opts,
+%   Resume = sums, and name-value pairs (decision D-321).
 resume = [];
 opts = gjToolbox.Options();
 k = 1;
@@ -308,9 +324,56 @@ end
 end
 
 % =========================================================================
-function [state, history, evt, diag, dyn, closed, output, restarts] = iRun(dyn, ...
-    plan, R0, V0, C, opts, resume)
-%IRUN Walk the arc segment by segment. The only loop in this file.
+function [state, history, evt, diagnostics, dyn, closed, output, ...
+    restarts] = iRun(dyn, plan, R0, V0, C, opts, resume)
+%IRUN Walk the arc segment by segment. The only stepping loop in this file.
+%   Four stages, each a local function below: iStartupSpan starts the arc
+%   and reports its first nodes, iStepSegment steps one segment,
+%   iCrossBoundary reseeds at the boundary that closes it, iDiagnostics
+%   reads the record. ACC is everything the run accumulates and passes
+%   from stage to stage; CTX is what is fixed before the first step.
+[acc, ctx] = iStartupSpan(dyn, plan, R0, V0, C, opts, resume);
+
+for b = 1:numel(ctx.boundaries)
+    % EACH SEGMENT ASKS THE MODEL ON ITS OWN SIDE of any declared breakpoint
+    % at its ends. One sample on the wrong branch costs the whole order -
+    % 69 m against 2.7e-05 m on the measured case - because a wrong
+    % acceleration over one step is a velocity error proportional to h with
+    % the rest of the arc to grow in (decision D-218).
+    acc.dyn = iSideBind(acc.dyn, ctx.grid, acc.state.Node, ...
+        ctx.boundaries(b), ctx.breakNodes, ctx.breakModes);
+    % A TERMINAL EVENT INSIDE THE STARTUP'S NODES ends the run at the top of
+    % that stencil, the first node with a complete state (decision D-154).
+    if acc.terminal
+        break
+    end
+    acc = iStepSegment(acc, ctx, b);
+
+    if acc.terminal || acc.userStopped
+        break
+    end
+
+    if b < numel(ctx.boundaries)
+        acc = iCrossBoundary(acc, ctx, b);
+    end
+end
+
+[diagnostics, acc] = iDiagnostics(acc, ctx);
+state = acc.state;
+history = acc.history;
+evt = acc.evt;
+dyn = acc.dyn;
+closed = acc.closed;
+output = acc.output;
+restarts = acc.restarts;
+end
+
+% =========================================================================
+function [acc, ctx] = iStartupSpan(dyn, plan, R0, V0, C, opts, resume)
+%ISTARTUPSPAN Start the arc and report its first nodes.
+%   Builds the run's fixed context CTX (grid, stepper, boundaries) and its
+%   accumulator ACC, runs the startup - or the seeded one of a Resume - and
+%   collects the nodes it holds before the first step.
 grid = plan.Grid;
 closed = iNoClosed(plan);
 % THE OUTPUT TIMES ARE ANSWERED AS THE RUN PASSES THEM, from the rows it holds
@@ -455,136 +518,164 @@ stepArgs = {'CorrectorIters', opts.CorrectorIters, ...
     'CorrectorTol', opts.CorrectorTol, ...
     'EstimateError', opts.EstimateError};
 
-for b = 1:numel(boundaries)
-    % EACH SEGMENT ASKS THE MODEL ON ITS OWN SIDE of any declared breakpoint
-    % at its ends. One sample on the wrong branch costs the whole order -
-    % 69 m against 2.7e-05 m on the measured case - because a wrong
-    % acceleration over one step is a velocity error proportional to h with
-    % the rest of the arc to grow in (decision D-218).
-    dyn = iSideBind(dyn, grid, state.Node, boundaries(b), breakNodes, ...
-        breakModes);
-    % A TERMINAL EVENT INSIDE THE STARTUP'S NODES ends the run at the top of
-    % that stencil, the first node with a complete state (decision D-154).
-    if terminal
-        break
-    end
-    % THE INNER LOOP EXISTS ONLY FOR ENCKE. A rectification stops the
-    % stepper mid-segment, re-osculates the conic, rebuilds the table in
-    % closed form and resumes at the SAME node - no force evaluation, no
-    % moved node, no discontinuity in the total trajectory. Without Encke
-    % the condition below never fires and this runs exactly once, which is
-    % what it did before.
-    while true
-        spanStart = state;
-        [state, out] = stepper(dyn, grid, state, C, stepArgs{:}, ...
-            LastNode = boundaries(b), ...
-            OutputFcn = gjToolbox.EnckeSource.outputHook( ...
-                encke, opts.OutputFcn));
-        if watching
-            % BEFORE THE CONIC CAN MOVE: the span's states are deviations
-            % from the conic that was in force while it was stepped.
-            [evt, scan, terminal] = iLocate(evt, scan, opts.Events, ...
-                encke, spanStart, out, C, grid);
-            if terminal && scan.Node < state.Node
-                % THE STEPPER HAS PASSED THE EVENT, and the sums at the node
-                % closing its step exist only inside a stepper. So step
-                % again, from where this span started, to that node: the
-                % same inputs give the same steps to the bit, and this
-                % output replaces the first pass's (decision D-154). The
-                % caller's OutputFcn has already seen these steps.
-                [state, out] = stepper(dyn, grid, spanStart, C, stepArgs{:}, ...
-                    LastNode = scan.Node, ...
-                    OutputFcn = gjToolbox.EnckeSource.outputHook(encke, []));
-            end
-        end
-        if ~isempty(encke)
-            [out.R, out.V, out.A] = encke.toTotal(out.R, out.V, out.A, ...
-                out.T(:).');
-        end
-        [tail, output] = iAnswer(tail, out, output, plan, C, restarts);
-        % THE NODE A RESTART IS DECLARED AT BELONGS TO THE NEW SIDE. A source
-        % that sees only t evaluates the boundary on the side it opens, so the
-        % old span's row there already carries the new acceleration; the
-        % monitor leaves it to the restart's rows (decision D-194).
-        endsAtRestart = ~terminal && state.Node == boundaries(b) && ...
-            b < numel(boundaries) && ...
-            iModeAt(boundaries(b), breakNodes, breakModes) == "restart";
-        monitor = iMonitor(monitor, out, C, opts, endsAtRestart);
-        history = iCollect(history, out, plan);
-        worstTheta = max(worstTheta, out.Theta);
-        lteMax = max(lteMax, out.LteMax);
-        lteSum = lteSum + out.LteMean * max(out.Steps, 1);
-        lteCount = lteCount + max(out.Steps, 1);
-        if terminal || ~out.Stopped
-            break
-        end
-        % A STOP IS THE USER'S UNLESS THE CONIC ASKED FOR IT. The trigger is
-        % re-read from the state rather than carried out of the closure,
-        % because the closure runs inside the kernel and a flag smuggled out
-        % of it would be state the value semantics elsewhere in this file
-        % are written to avoid.
-        if isempty(encke) || ~encke.triggered(grid.offset(state.Node), ...
-                state.R)
-            userStopped = true;
-            break
-        end
-        [encke, state] = encke.rectify(state, grid, C);
-        dyn = gjToolbox.EnckeSource.rebind(dyn, encke);
-        rectifications = rectifications + 1;
-        if state.Node >= boundaries(b)
-            break
-        end
-    end
-
-    if terminal || userStopped
-        break
-    end
-
-    if b < numel(boundaries)
-        mode = iModeAt(boundaries(b), breakNodes, breakModes);
-        % A CARRIED SENSITIVITY'S WINDOW CLOSES OR OPENS HERE, before the
-        % reseed builds its stencil: a closing window is stored, an opening
-        % one starts from zero, and every edge is a restart (D-187).
-        if ~isempty(plan.ColumnMap.Parameter)
-            [state, closed, dyn] = iSwitchWindows(state, closed, dyn, ...
-                plan, boundaries(b));
-        end
-        before = state.Node;
-        % THE RESEED BUILDS THE NEXT SEGMENT'S STENCIL, so it must already be
-        % asking on the next segment's side of this breakpoint.
-        dyn = iSideBind(dyn, grid, boundaries(b), ...
-            iNextBoundary(boundaries, b), breakNodes, breakModes);
-        [state, reseedReport] = gjToolbox.internal.coreReseed(dyn, grid, ...
-            state, C, mode, Floor = reseedFloor);
-        if mode == "restart"
-            monitor = iMonitorRestart(monitor);
-            restarts = iAddRestart(restarts, reseedReport.Stencil, before, ...
-                grid, encke);
-        end
-        % A RESTART ADVANCES THE NODE, and its stencil nodes are converged
-        % states rather than scaffolding (decisions D-56, D-57). Without
-        % this the arc would be missing M-1 nodes after every breakpoint
-        % that rebuilt its table, and the gap would be invisible: the
-        % times either side are both on the grid.
-        keep = reseedReport.Stencil.Nodes > before;
-        if any(keep)
-            out2 = iStencilSpan(reseedReport.Stencil, keep);
-            out2.T = arrayfun(@(k) grid.offset(k), out2.Nodes);
-            if watching
-                [evt, scan, terminal] = iLocate(evt, scan, opts.Events, ...
-                    encke, state, out2, C, grid);
-            end
-            if ~isempty(encke)
-                [out2.R, out2.V, out2.A] = encke.toTotal(out2.R, ...
-                    out2.V, out2.A, out2.T(:).');
-            end
-            [tail, output] = iAnswer(tail, out2, output, plan, C, restarts);
-            monitor = iMonitor(monitor, out2, C, opts, false);
-            history = iCollect(history, out2, plan);
-        end
-    end
+ctx = struct('plan', plan, 'grid', grid, 'C', C, 'opts', opts, ...
+    'watching', watching, 'stepper', stepper, 'stepArgs', {stepArgs}, ...
+    'breakNodes', breakNodes, 'breakModes', breakModes, ...
+    'boundaries', boundaries, 'reseedFloor', reseedFloor, ...
+    'startEvals', startEvals, 'startupReport', startupReport, ...
+    'startupNodes', startupNodes);
+acc = struct('state', state, 'dyn', dyn, 'encke', encke, ...
+    'closed', closed, 'output', output, 'tail', tail, ...
+    'history', history, 'evt', evt, 'scan', scan, ...
+    'terminal', terminal, 'monitor', monitor, 'restarts', restarts, ...
+    'worstTheta', worstTheta, 'lteMax', lteMax, 'lteSum', lteSum, ...
+    'lteCount', lteCount, 'rectifications', rectifications, ...
+    'userStopped', userStopped, 'warnings', warnings);
 end
 
+% =========================================================================
+function acc = iStepSegment(acc, ctx, b)
+%ISTEPSEGMENT Step the segment that boundary B closes, and collect it.
+%   THE INNER LOOP EXISTS ONLY FOR ENCKE. A rectification stops the stepper
+%   mid-segment, re-osculates the conic, rebuilds the table in closed form
+%   and resumes at the SAME node - no force evaluation, no moved node, no
+%   discontinuity in the total trajectory. Without Encke the condition below
+%   never fires and the loop runs exactly once.
+grid = ctx.grid;
+C = ctx.C;
+opts = ctx.opts;
+plan = ctx.plan;
+stepper = ctx.stepper;
+boundaries = ctx.boundaries;
+while true
+    spanStart = acc.state;
+    [acc.state, out] = stepper(acc.dyn, grid, acc.state, C, ...
+        ctx.stepArgs{:}, ...
+        LastNode = boundaries(b), ...
+        OutputFcn = gjToolbox.EnckeSource.outputHook( ...
+            acc.encke, opts.OutputFcn));
+    if ctx.watching
+        % BEFORE THE CONIC CAN MOVE: the span's states are deviations
+        % from the conic that was in force while it was stepped.
+        [acc.evt, acc.scan, acc.terminal] = iLocate(acc.evt, acc.scan, ...
+            opts.Events, acc.encke, spanStart, out, C, grid);
+        if acc.terminal && acc.scan.Node < acc.state.Node
+            % THE STEPPER HAS PASSED THE EVENT, and the sums at the node
+            % closing its step exist only inside a stepper. So step
+            % again, from where this span started, to that node: the
+            % same inputs give the same steps to the bit, and this
+            % output replaces the first pass's (decision D-154). The
+            % caller's OutputFcn has already seen these steps.
+            [acc.state, out] = stepper(acc.dyn, grid, spanStart, C, ...
+                ctx.stepArgs{:}, ...
+                LastNode = acc.scan.Node, ...
+                OutputFcn = gjToolbox.EnckeSource.outputHook(acc.encke, []));
+        end
+    end
+    if ~isempty(acc.encke)
+        [out.R, out.V, out.A] = acc.encke.toTotal(out.R, out.V, out.A, ...
+            out.T(:).');
+    end
+    [acc.tail, acc.output] = iAnswer(acc.tail, out, acc.output, plan, C, ...
+        acc.restarts);
+    % THE NODE A RESTART IS DECLARED AT BELONGS TO THE NEW SIDE. A source
+    % that sees only t evaluates the boundary on the side it opens, so the
+    % old span's row there already carries the new acceleration; the
+    % monitor leaves it to the restart's rows (decision D-194).
+    endsAtRestart = ~acc.terminal && acc.state.Node == boundaries(b) && ...
+        b < numel(boundaries) && ...
+        iModeAt(boundaries(b), ctx.breakNodes, ctx.breakModes) == "restart";
+    acc.monitor = iMonitor(acc.monitor, out, C, opts, endsAtRestart);
+    acc.history = iCollect(acc.history, out, plan);
+    acc.worstTheta = max(acc.worstTheta, out.Theta);
+    acc.lteMax = max(acc.lteMax, out.LteMax);
+    acc.lteSum = acc.lteSum + out.LteMean * max(out.Steps, 1);
+    acc.lteCount = acc.lteCount + max(out.Steps, 1);
+    if acc.terminal || ~out.Stopped
+        break
+    end
+    % A STOP IS THE USER'S UNLESS THE CONIC ASKED FOR IT. The trigger is
+    % re-read from the state rather than carried out of the closure,
+    % because the closure runs inside the kernel and a flag smuggled out
+    % of it would be state the value semantics elsewhere in this file
+    % are written to avoid.
+    if isempty(acc.encke) || ~acc.encke.triggered( ...
+            grid.offset(acc.state.Node), acc.state.R)
+        acc.userStopped = true;
+        break
+    end
+    [acc.encke, acc.state] = acc.encke.rectify(acc.state, grid, C);
+    acc.dyn = gjToolbox.EnckeSource.rebind(acc.dyn, acc.encke);
+    acc.rectifications = acc.rectifications + 1;
+    if acc.state.Node >= boundaries(b)
+        break
+    end
+end
+end
+
+% =========================================================================
+function acc = iCrossBoundary(acc, ctx, b)
+%ICROSSBOUNDARY Reseed at boundary B, before the next segment is stepped.
+%   Closes and opens the sensitivity windows that edge there, binds the
+%   next segment's side, rebuilds or carries the table, and collects the
+%   restart stencil's nodes past the boundary.
+grid = ctx.grid;
+C = ctx.C;
+opts = ctx.opts;
+plan = ctx.plan;
+boundaries = ctx.boundaries;
+mode = iModeAt(boundaries(b), ctx.breakNodes, ctx.breakModes);
+% A CARRIED SENSITIVITY'S WINDOW CLOSES OR OPENS HERE, before the
+% reseed builds its stencil: a closing window is stored, an opening
+% one starts from zero, and every edge is a restart (D-187).
+if ~isempty(plan.ColumnMap.Parameter)
+    [acc.state, acc.closed, acc.dyn] = iSwitchWindows(acc.state, ...
+        acc.closed, acc.dyn, plan, boundaries(b));
+end
+before = acc.state.Node;
+% THE RESEED BUILDS THE NEXT SEGMENT'S STENCIL, so it must already be
+% asking on the next segment's side of this breakpoint.
+acc.dyn = iSideBind(acc.dyn, grid, boundaries(b), ...
+    iNextBoundary(boundaries, b), ctx.breakNodes, ctx.breakModes);
+[acc.state, reseedReport] = gjToolbox.internal.coreReseed(acc.dyn, grid, ...
+    acc.state, C, mode, Floor = ctx.reseedFloor);
+if mode == "restart"
+    acc.monitor = iMonitorRestart(acc.monitor);
+    acc.restarts = iAddRestart(acc.restarts, reseedReport.Stencil, ...
+        before, grid, acc.encke);
+end
+% A RESTART ADVANCES THE NODE, and its stencil nodes are converged
+% states rather than scaffolding (decisions D-56, D-57). Without
+% this the arc would be missing M-1 nodes after every breakpoint
+% that rebuilt its table, and the gap would be invisible: the
+% times either side are both on the grid.
+keep = reseedReport.Stencil.Nodes > before;
+if any(keep)
+    out2 = iStencilSpan(reseedReport.Stencil, keep);
+    out2.T = arrayfun(@(k) grid.offset(k), out2.Nodes);
+    if ctx.watching
+        [acc.evt, acc.scan, acc.terminal] = iLocate(acc.evt, acc.scan, ...
+            opts.Events, acc.encke, acc.state, out2, C, grid);
+    end
+    if ~isempty(acc.encke)
+        [out2.R, out2.V, out2.A] = acc.encke.toTotal(out2.R, ...
+            out2.V, out2.A, out2.T(:).');
+    end
+    [acc.tail, acc.output] = iAnswer(acc.tail, out2, acc.output, plan, ...
+        C, acc.restarts);
+    acc.monitor = iMonitor(acc.monitor, out2, C, opts, false);
+    acc.history = iCollect(acc.history, out2, plan);
+end
+end
+
+% =========================================================================
+function [diagnostics, acc] = iDiagnostics(acc, ctx)
+%IDIAGNOSTICS The run's Diagnostics, read from what it accumulated.
+%   Issues the discontinuity warning, which therefore also lands in
+%   ACC.warnings and so in Diagnostics.Warnings.
+monitor = acc.monitor;
+closed = acc.closed;
+state = acc.state;
 flagged = monitor.Flagged;
 if flagged > 0
     msg = sprintf(['%d undeclared discontinuity flag(s), the first at ' ...
@@ -593,34 +684,34 @@ if flagged > 0
         'silently loses its order across one it did not know about.'], ...
         flagged, monitor.Times(1));
     warning('gjToolbox:propagate:discontinuity', '%s', msg);
-    warnings(end + 1) = string(msg);
+    acc.warnings(end + 1) = string(msg);
 end
 
 % cond(Phi) AT EVERY Phi THE SOLUTION WILL INVERT: the arc's last, and each
 % one stored where a window closed. NaN, not a number, for a run without the
 % transition columns (L3.3, decision D-187).
 condPhi = struct('Final', NaN, 'Closed', closed.Cond, 'Max', NaN);
-map = plan.ColumnMap;
+map = ctx.plan.ColumnMap;
 if ~isempty(map.PhiR)
     phiCols = [map.PhiR, map.PhiV];
     condPhi.Final = cond([state.R(:, phiCols); state.V(:, phiCols)]);
     condPhi.Max = max([condPhi.Final, closed.Cond]);
 end
 
-diag = struct( ...
-    'ForceEvals', struct('total', dyn.Budget.total - startEvals, ...
-        'byPhase', dyn.Budget.byPhase), ...
-    'LteMax', lteMax, ...
-    'LteMean', lteSum / max(lteCount, 1), ...
-    'Contraction', worstTheta, ...
-    'StartupIterations', startupReport.Iterations, ...
-    'StartupNodes', startupNodes, ...
-    'Rectifications', rectifications, ...
+diagnostics = struct( ...
+    'ForceEvals', struct('total', acc.dyn.Budget.total - ctx.startEvals, ...
+        'byPhase', acc.dyn.Budget.byPhase), ...
+    'LteMax', acc.lteMax, ...
+    'LteMean', acc.lteSum / max(acc.lteCount, 1), ...
+    'Contraction', acc.worstTheta, ...
+    'StartupIterations', ctx.startupReport.Iterations, ...
+    'StartupNodes', ctx.startupNodes, ...
+    'Rectifications', acc.rectifications, ...
     'WallTime', 0, ...
     'DiscontinuitiesFlagged', flagged, ...
     'DiscontinuityTimes', monitor.Times, ...
     'CondPhi', condPhi, ...
-    'Warnings', warnings);
+    'Warnings', acc.warnings);
 end
 
 % =========================================================================
@@ -915,7 +1006,7 @@ end
 
 % =========================================================================
 function evt = iAddEvents(evt, te, ye, ie)
-%IADDEVENTS Append located evt.
+%IADDEVENTS Append the located events to the record.
 if isempty(te)
     return
 end
@@ -926,7 +1017,7 @@ evt.Index = [evt.Index, ie];
 end
 
 % =========================================================================
-function sol = iAssemble(plan, state, history, evt, diag, C, opts, ...
+function sol = iAssemble(plan, state, history, evt, diagnostics, C, opts, ...
     dyn, n, closed, output, restarts)
 %IASSEMBLE Build the Solution, storing the Plan inside it.
 map = plan.ColumnMap;
@@ -983,7 +1074,7 @@ sol = gjToolbox.Solution(struct( ...
     'Options', opts, ...
     'Plan', plan, ...
     'Dynamics', dyn.snapshot(), ...
-    'Diagnostics', diag, ...
+    'Diagnostics', diagnostics, ...
     'ClosedWindows', closed, ...
     'Output', struct('T', output.T(output.Done), ...
         'R', output.R(output.Done, :), 'V', output.V(output.Done, :), ...

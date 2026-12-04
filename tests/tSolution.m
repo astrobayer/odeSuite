@@ -343,6 +343,35 @@ classdef tSolution < matlab.unittest.TestCase
             tc.verifyError(@() sol.export(fullfile(folder, "arc.txt")), ...
                 'gjToolbox:solution:export');
         end
+
+        function tSensitivityWithoutColumnsHasItsOwnIdentifier(tc)
+            % [CONTRACT] One identifier per condition (decision D-316). A
+            %   run that carried no sensitivity columns used to raise
+            %   solution:noStm from sensitivity(), the identifier of a
+            %   missing state transition matrix. Oracle: the identifier.
+            sol = tSolution.arc("all");
+            tc.verifyError(@() sol.sensitivity(0), ...
+                'gjToolbox:solution:noSensitivity');
+            tc.verifyError(@() sol.stm(0, 600), 'gjToolbox:solution:noStm');
+        end
+
+        function tCsvOfALongerStateIsRefusedByName(tc)
+            % [CONTRACT] A .csv names x, y, z and vx, vy, vz, so a state of
+            %   four components has no column names; it used to fail with
+            %   MATLAB:badsubscript inside export (decision D-316). The
+            %   .mat form, which keeps the whole Solution, still writes.
+            src = gjToolbox.referenceOscillator(ones(4, 1));
+            sol = gjToolbox.propagate(src, [0 1], ones(4, 1), ...
+                zeros(4, 1), gjToolbox.Options(Order = 8, Step = 0.1));
+            folder = tempname();
+            mkdir(folder);
+            cleanup = onCleanup(@() rmdir(folder, 's'));          %#ok<NASGU>
+            tc.verifyError(@() sol.export(fullfile(folder, "arc.csv")), ...
+                'gjToolbox:solution:export');
+            sol.export(fullfile(folder, "arc.mat"));
+            loaded = load(fullfile(folder, "arc.mat"));
+            tc.verifyEqual(loaded.solution.R, sol.R, 'AbsTol', 0);
+        end
     end
 
     % =====================================================================

@@ -94,7 +94,7 @@ ffcf3aeb2eae  20515-0444444548     329  tests/tGjOptions.m
 9cc5d5ef4725  59248-1148298598     722  tests/tGjPropagate.m
 8939f7f07c08  35038-1704490263     291  tests/tGjSelectStep.m
 15cce892249b  43856-1083824208     610  tests/tGrid.m
-64b64d842f6e  15153-0888358107     210  tests/tHelpExamples.m
+4399f72f76d2  23526-0957711914     212  tests/tHelpExamples.m
 7880ea97bd39  10482-0987754988     461  tests/tInterpolant.m
 c476ebbb8546  53911-1120912437     366  tests/tInvariants.m
 25ba1634748b  48245-1036293238    1025  tests/tIrkGauss.m

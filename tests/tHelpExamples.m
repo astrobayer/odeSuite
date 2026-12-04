@@ -188,7 +188,9 @@ function tf = iLoadsAsClass(tc, code)
 %ILOADSASCLASS Write a classdef EXAMPLE as its own file and load it.
 import matlab.unittest.fixtures.TemporaryFolderFixture
 import matlab.unittest.fixtures.PathFixture
-tok = regexp(code, 'classdef\s+(?:\([^)]*\)\s*)?(\w+)', 'tokens', 'once');
+% Anchored to a line START, so "classdef" in a leading comment is not read.
+tok = regexp(code, '^\s*classdef\s+(?:\([^)]*\)\s*)?(\w+)', 'tokens', ...
+    'once', 'lineanchors');
 tf = false;
 if isempty(tok)
     return

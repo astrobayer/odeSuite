@@ -3,7 +3,7 @@ function lastNode = stepLastNode(lastNode, node, nodeCount)
 %   The one copy of the check both steppers make before they move:
 %   gjToolbox.internal.coreStep and gjToolbox.internal.coreStepNative call
 %   it with their LastNode option, so a node either of them accepts the
-%   other accepts too (decision D-323). It returns the node; it does no
+%   other accepts too (decision D-324). It returns the node; it does no
 %   arithmetic on any state.
 %
 %   SYNTAX

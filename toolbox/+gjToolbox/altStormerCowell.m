@@ -57,7 +57,7 @@ function sol = altStormerCowell(dyn, tspan, r0, v0, opt)
 %                            gjToolbox.Options(Step = h). Of the four
 %                            alternatives, altRkn1210 and altStormerCowell
 %                            take a bare step here; altIrkGauss and altMcpi
-%                            refuse one (decision D-321).
+%                            refuse one (decision D-322).
 %     opts   gjToolbox.Options [1 x 1]  The full option set. Name-value
 %                            trailing arguments are NOT accepted here: this
 %                            is a comparison harness, and a harness builds

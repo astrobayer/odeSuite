@@ -202,7 +202,7 @@ classdef Dynamics
 %     gjToolbox:dynamics:source           SRC is neither a function handle
 %                                         nor a gjToolbox.DynamicsSource.
 %     gjToolbox:dynamics:budget           Budget is neither empty nor a
-%                                         scalar gjToolbox.Budget (D-320).
+%                                         scalar gjToolbox.Budget (D-321).
 %     gjToolbox:dynamics:binding          An unknown binding; "mex"
 %                                         requested from a source that
 %                                         declares no MEX entry point;
@@ -957,7 +957,7 @@ end
 function iMustBeBudgetOrEmpty(b)
 %IMUSTBEBUDGETOREMPTY The Budget option: empty (one is made) or a counter.
 %   Anything else used to be accepted here and failed at the first accel()
-%   with a struct-indexing error that named neither option (D-320).
+%   with a struct-indexing error that named neither option (D-321).
 if ~(isempty(b) || (isa(b, 'gjToolbox.Budget') && isscalar(b)))
     error('gjToolbox:dynamics:budget', ...
         ['Budget must be empty, so that one is made, or a scalar ' ...

@@ -345,7 +345,7 @@ classdef tSolution < matlab.unittest.TestCase
         end
 
         function tSensitivityWithoutColumnsHasItsOwnIdentifier(tc)
-            % [CONTRACT] One identifier per condition (decision D-316). A
+            % [CONTRACT] One identifier per condition (decision D-317). A
             %   run that carried no sensitivity columns used to raise
             %   solution:noStm from sensitivity(), the identifier of a
             %   missing state transition matrix. Oracle: the identifier.
@@ -358,7 +358,7 @@ classdef tSolution < matlab.unittest.TestCase
         function tCsvOfALongerStateIsRefusedByName(tc)
             % [CONTRACT] A .csv names x, y, z and vx, vy, vz, so a state of
             %   four components has no column names; it used to fail with
-            %   MATLAB:badsubscript inside export (decision D-316). The
+            %   MATLAB:badsubscript inside export (decision D-317). The
             %   .mat form, which keeps the whole Solution, still writes.
             src = gjToolbox.referenceOscillator(ones(4, 1));
             sol = gjToolbox.propagate(src, [0 1], ones(4, 1), ...

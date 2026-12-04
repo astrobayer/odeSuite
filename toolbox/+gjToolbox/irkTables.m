@@ -25,7 +25,7 @@ function T = irkTables(stages)
 %       .bT        double  [s x 1]      pre-transposed weights
 %       .interpBT  double  [(s+1) x s]  .interpB transposed
 %       .interpAT  double  [(s+2) x s]  .interpA transposed
-%     WHICH PRECOMPUTED COPIES A KERNEL READS (decision D-319). Only .bT,
+%     WHICH PRECOMPUTED COPIES A KERNEL READS (decision D-320). Only .bT,
 %     which gjToolbox.altIrkGauss uses. NO KERNEL READS .cT, .interpBT or
 %     .interpAT; altIrkGauss's dense output works from .interpB and .interpA.
 %     They are kept as the documented contents of this struct, and the

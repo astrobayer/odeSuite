@@ -633,7 +633,7 @@ classdef tNative < matlab.unittest.TestCase
         end
 
         function tANativeGradientShapeIsReportedAsOne(tc)
-            % [CONTRACT] D-316: a malformed NativeGradient.StateSize is a
+            % [CONTRACT] D-317: a malformed NativeGradient.StateSize is a
             %   NativeGradient defect, so it raises dynamics:nativeGradient
             %   and names that struct - not dynamics:nativeEntry naming
             %   NativeEntry, as the shared helper did. Oracle: the

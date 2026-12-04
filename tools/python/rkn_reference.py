@@ -382,7 +382,7 @@ HEADER = """function C = rknData()
 %       .bphat          double  [17 x 1]   high-order velocity weights
 %       .Source         string  [1 x 1]    the citation, for diagnostics
 %   The abscissae and the weights are COLUMNS, as listed; the tables are not
-%   reshaped to a toolbox-wide orientation (decision D-319). No kernel reads
+%   reshaped to a toolbox-wide orientation (decision D-320). No kernel reads
 %   .Source; it is there for a reader of the table.
 %
 %   ERRORS

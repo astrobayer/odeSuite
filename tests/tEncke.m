@@ -256,7 +256,7 @@ classdef tEncke < matlab.unittest.TestCase
         end
 
         function tConicTimeIsAnOffsetNotAnEpoch(tc)
-            % [CONTRACT] D-315: the osculation time is ConicTime, a double
+            % [CONTRACT] D-316: the osculation time is ConicTime, a double
             %   offset in seconds. The old option Epoch still works for one
             %   release with gjToolbox:modelEncke:epochDeprecated, and the
             %   old property stays readable. Oracle: the stored value.
@@ -272,7 +272,7 @@ classdef tEncke < matlab.unittest.TestCase
         end
 
         function tAnUnknownPerturbationModeIsRefused(tc)
-            % [CONTRACT] D-320: an unknown mode was accepted and read as
+            % [CONTRACT] D-321: an unknown mode was accepted and read as
             %   "direct" by accel() and as "derived" by gradient() - an
             %   inconsistent model. The constructor now refuses it with
             %   MATLAB's own mustBeMember identifier.

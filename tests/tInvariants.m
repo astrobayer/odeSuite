@@ -295,7 +295,7 @@ classdef tInvariants < matlab.unittest.TestCase
         end
 
         function tEachFormIsValidatedByItsArgumentsBlock(tc)
-            % [CONTRACT] Decision D-320. The hand parser is gone; each
+            % [CONTRACT] Decision D-321. The hand parser is gone; each
             % calling form states its own arguments block, and what its
             % validators refuse is what failed further down or gave a
             % wrong answer - under the same identifier as before.

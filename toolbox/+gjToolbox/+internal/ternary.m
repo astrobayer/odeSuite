@@ -3,7 +3,7 @@ function out = ternary(condition, a, b)
 %   A readable inline choice for building error and report text, such as
 %   "it" or "them". It is not for arithmetic: both branches are evaluated
 %   by the caller before the choice is made. Five files carried their own
-%   copy of this function; this is the one copy (decision D-323).
+%   copy of this function; this is the one copy (decision D-324).
 %
 %   SYNTAX
 %     out = gjToolbox.internal.ternary(condition, a, b)

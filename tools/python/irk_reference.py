@@ -339,7 +339,7 @@ HEADER = """function T = irkData(stages)
 %                        and velocity are consistent by construction rather
 %                        than by a Hermite patch applied afterwards
 %   The nodes and the weights are ROWS, as listed; the tableau is not
-%   reshaped to a toolbox-wide orientation (decision D-319). Every field is
+%   reshaped to a toolbox-wide orientation (decision D-320). Every field is
 %   read by gjToolbox.altIrkGauss, directly or through gjToolbox.irkTables.
 %
 %   ERRORS

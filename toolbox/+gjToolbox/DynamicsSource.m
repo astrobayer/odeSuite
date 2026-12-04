@@ -664,7 +664,7 @@ function iPositiveInteger(value, name, id)
 %IPOSITIVEINTEGER One rule for every shape field of a native struct.
 %   NAME is the field as the caller wrote it ("NativeEntry.StateSize") and
 %   ID the identifier of the struct it came from, so a malformed
-%   NativeGradient is reported as one (decision D-316).
+%   NativeGradient is reported as one (decision D-317).
 if ~(isnumeric(value) && isscalar(value) && isfinite(value) && ...
         value == fix(value) && value >= 1)
     error(id, '%s must be a positive integer; got %s.', ...

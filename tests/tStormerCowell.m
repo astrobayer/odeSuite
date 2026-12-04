@@ -149,7 +149,7 @@ classdef tStormerCowell < matlab.unittest.TestCase
         end
 
         function tTheDiagnosticsCarryCondPhiAsNaN(tc)
-            % [CONTRACT] Decision D-318. gjToolbox.Solution documents
+            % [CONTRACT] Decision D-319. gjToolbox.Solution documents
             % Diagnostics.CondPhi as present for every integrator, NaN
             % without transition columns; this formulation refuses them.
             sol = tStormerCowell.ordinate(600, 8, 60);

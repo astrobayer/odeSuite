@@ -41,7 +41,7 @@ function T = mcpiTables(N)
 %                                       coefficients, for the dense output
 %       .Source  string  [1 x 1]        "gjToolbox.mcpiTables, closed form"
 %     .nodes is a COLUMN, as listed; the operators are not reshaped to a
-%     toolbox-wide orientation (decision D-319). No kernel reads .Source;
+%     toolbox-wide orientation (decision D-320). No kernel reads .Source;
 %     gjToolbox.altMcpi reads .N, .nodes, .P and .Ca.
 %
 %   ERRORS

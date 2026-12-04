@@ -146,7 +146,7 @@ classdef tValidators < matlab.unittest.TestCase
 
         % ---- mustBeDynamics -------------------------------------------------
         function tDynamicsRefusesABareHandle(tc)
-            % [UNIT] D-323: only a scalar gjToolbox.Dynamics passes; the L0
+            % [UNIT] D-324: only a scalar gjToolbox.Dynamics passes; the L0
             %   "degraded branch" that accepted a handle while the class
             %   did not exist yet is gone, because the class ships beside
             %   the validator. Oracle: the identifier, and a real Dynamics.

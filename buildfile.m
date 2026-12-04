@@ -160,7 +160,7 @@ root = gjToolboxBuild.repoRoot();
 committed = fullfile(root, 'toolbox', '+gjToolbox', 'coeffData.m');
 tmp = [tempname '.m'];
 closer = onCleanup(@() iDelete(tmp));
-gjToolbox.coeffGenerate("write", Target = tmp);   % D-322
+gjToolbox.coeffGenerate("write", Target = tmp);   % D-323
 if ~isfile(committed)
     error('gjToolboxBuild:coeff:missing', ...
         ['No committed coefficient file at %s; run ' ...

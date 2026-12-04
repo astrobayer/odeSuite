@@ -953,7 +953,7 @@ lines = [
 "%                                     vCorrect, rPredict, rCorrect"
 "%       plus <name>Num and <name>Den for every one of the above."
 "%   Every row is a ROW vector, as listed; the tables are not reshaped to a"
-"%   toolbox-wide orientation (decision D-319). NO KERNEL READS interpB,"
+"%   toolbox-wide orientation (decision D-320). NO KERNEL READS interpB,"
 "%   interpA or any <name>Num/<name>Den: the Num/Den pairs exist for the tests"
 "%   that grade each double against its rational, and interpB/interpA only"
 "%   reach gjToolbox.coeffTables' .interp, which no kernel reads either."

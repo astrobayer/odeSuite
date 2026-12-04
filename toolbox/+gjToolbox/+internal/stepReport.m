@@ -4,7 +4,7 @@ function out = stepReport(nodes, T, R, V, A, forceEvals, theta, lte, stopped)
 %   gjToolbox.internal.coreStep and gjToolbox.internal.coreStepNative hand
 %   it what they measured, and it issues the weak-contraction warning and
 %   builds the output struct, field for field the same for both engines
-%   (decision D-323). The values are copied, not computed, except the
+%   (decision D-324). The values are copied, not computed, except the
 %   maximum and mean of LTE.
 %
 %   SYNTAX

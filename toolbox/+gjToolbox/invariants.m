@@ -117,7 +117,7 @@ function [C, drift, stats] = invariants(varargin)
 %                                   OMEGA is not real and numeric,
 %                                   VECTORIZED is not a truth value, or
 %                                   SCALE is not positive, finite and one
-%                                   per column (decision D-320).
+%                                   per column (decision D-321).
 %     gjToolbox:invariants:size     T, R and V disagree in length, or R and
 %                                   V are not 3-wide.
 %     gjToolbox:invariants:fcnSize  FCN returned a different width at
@@ -130,7 +130,7 @@ function [C, drift, stats] = invariants(varargin)
 %                                   significance exist.
 %     gjToolbox:invariants:betaInc  The continued fraction behind the
 %                                   p-value did not converge in 300 terms
-%                                   (decision D-316). A guard: no history
+%                                   (decision D-317). A guard: no history
 %                                   measured reaches it (N = 1e3 to 1e6,
 %                                   t statistic 1 to 3). The message names
 %                                   a, b and x.
@@ -197,7 +197,7 @@ end
 % =========================================================================
 function [T, R, V, fcn, opt] = iParse(args)
 %IPARSE The three documented forms, each validated by its own ARGUMENTS
-%   block (decision D-320). The public signature stays VARARGIN because the
+%   block (decision D-321). The public signature stays VARARGIN because the
 %   forms differ in the CLASS of the first argument - a Solution, or a
 %   function handle followed by a history - and one arguments block cannot
 %   say that. So this dispatches on that class, and iSolutionForm and

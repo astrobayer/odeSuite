@@ -101,14 +101,14 @@ classdef Solution
 %       yields one. NaN is "not measured", never "zero" (D-233).
 %       .CondPhi is cond(Phi) where it is inverted: .Final at the last node,
 %       .Closed at each window closing, and .Max. It is present for every
-%       integrator, NaN without transition columns (decision D-318).
+%       integrator, NaN without transition columns (decision D-319).
 %       .Rectifications counts how often an Encke run re-osculated its
 %       conic; zero for every other formulation.
 %       .StartupNodes is how many nodes the run held before its first
 %       step: the startup stencil's for the summed and ordinate forms, the
 %       one join node for a restart, and 1 for a self-starting integrator
 %       (altIrkGauss, altMcpi, altRkn1210), whose first node is the
-%       initial state (decision D-318).
+%       initial state (decision D-319).
 %       An adaptive integrator adds .Steps (.Taken, .Rejected, .Min and .Max
 %       of |h|, decision D-200); a Picard run adds .Picard
 %       (.WorstIterations, .TotalIterations, .Degree, .Parallel, D-204).
@@ -181,7 +181,7 @@ classdef Solution
 %                                    "none" or "params").
 %     gjToolbox:solution:noSensitivity  sensitivity() on a run that
 %                                    carried no sensitivity columns
-%                                    (decision D-316).
+%                                    (decision D-317).
 %     gjToolbox:solution:noHistory   A method needs .RColumns and the
 %                                    output policy dropped it, or eval() needs a
 %                                    contiguous node history and the rows
@@ -200,7 +200,7 @@ classdef Solution
 %     gjToolbox:solution:export      An unsupported file extension, or a
 %                                    .csv of a state with more than three
 %                                    components, which its x, y, z
-%                                    columns cannot name (decision D-316).
+%                                    columns cannot name (decision D-317).
 %     gjToolbox:solution:formulation restart() or append() was given a
 %                                    solution the summed kernel did not
 %                                    produce, or two solutions from
@@ -650,7 +650,7 @@ classdef Solution
                     names = ["t", "x", "y", "z", "vx", "vy", "vz"];
                     n = size(obj.R, 2);
                     % THE COLUMNS ARE NAMED FOR THREE COMPONENTS AT MOST
-                    % (decision D-316); a longer state used to fail inside
+                    % (decision D-317); a longer state used to fail inside
                     % the name indexing below with MATLAB:badsubscript.
                     if n > 3
                         error('gjToolbox:solution:export', ...
@@ -1015,7 +1015,7 @@ function label = iMethodOrder(obj)
 %   Coefficients describes the INTERPOLANT (decision D-207), so it is the
 %   right answer only for a formulation whose interpolant IS its own
 %   stencil. A Picard run is described by its Chebyshev DEGREE, which is
-%   not an order and is reported as a degree (decision D-318) - which keeps
+%   not an order and is reported as a degree (decision D-319) - which keeps
 %   the report line naming the method rather than the interpolant it
 %   happens to be readable through.
 if isstruct(obj.Sums) && isfield(obj.Sums, 'Degree')

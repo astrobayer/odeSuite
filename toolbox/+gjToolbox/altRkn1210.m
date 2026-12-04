@@ -52,7 +52,7 @@ function sol = altRkn1210(dyn, tspan, r0, v0, opt)
 %                            gjToolbox.Options(Step = h). Of the four
 %                            alternatives, altRkn1210 and altStormerCowell
 %                            take a bare step here; altIrkGauss and altMcpi
-%                            refuse one (decision D-321).
+%                            refuse one (decision D-322).
 %     opts   gjToolbox.Options [1 x 1]  The full option set. Name-value
 %                            trailing arguments are NOT accepted here, as in
 %                            gjToolbox.altStormerCowell: a comparison builds
@@ -69,7 +69,7 @@ function sol = altRkn1210(dyn, tspan, r0, v0, opt)
 %          and what makes sol.report name the right method.
 %          sol.Coefficients describes the Gauss-Jackson INTERPOLANT of order
 %          opts.Order that eval and OutputTimes read, so its Source is
-%          "gjToolbox.coeffData" (decision D-318).
+%          "gjToolbox.coeffData" (decision D-319).
 %
 %   OPTIONS
 %     READ      Step - as the REPORTING step, see ALGORITHM - RelTol, AbsTol,

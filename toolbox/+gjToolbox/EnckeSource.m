@@ -86,7 +86,7 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 %                                     osculates: an OFFSET on the axis of
 %                                     opts.Epoch - the same clock accel()
 %                                     is given (D-159) - and not a
-%                                     datetime (D-315). Moves on
+%                                     datetime (D-316). Moves on
 %                                     rectification. The old name Epoch
 %                                     stays readable as a hidden alias.
 %     ConicR         double  [3 x 1]  Conic position at ConicTime, m.
@@ -109,7 +109,7 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 %                  state it osculates; tol double [1x1], positive, the
 %                  rectification threshold on |d|/|r_ref|; mode string
 %                  [1x1], "derived" or "direct" (see Perturbation; any
-%                  other word is refused by the arguments block, D-320).
+%                  other word is refused by the arguments block, D-321).
 %                  OUTPUT src.
 %     prepare      Prepare the inner dynamics; carry its spec upward.
 %                  INPUT context struct [1x1]. OUTPUT src.
@@ -131,7 +131,7 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 %     scaleFloor   The scale the right-hand side is differenced at, for
 %                  the startup's convergence test. INPUTS none. OUTPUT
 %                  aScale double [1x1], m/s^2. Formerly roundoffFloor,
-%                  which stays as a hidden alias for one release (D-317).
+%                  which stays as a hidden alias for one release (D-318).
 %     triggered    Is |d|/|r_ref| past Tolerance. INPUTS t double [1x1], R
 %                  double [n x m]. OUTPUT tf logical [1x1].
 %     rectify      Re-osculate and carry the table across. INPUTS
@@ -564,7 +564,7 @@ classdef EnckeSource < gjToolbox.DynamicsSource
     end
 
     properties (Dependent, Hidden, SetAccess = private)
-        % The old name of ConicTime, readable for one release (D-315). It
+        % The old name of ConicTime, readable for one release (D-316). It
         % was a double offset in seconds where every other Epoch in the
         % toolbox is a datetime.
         Epoch
@@ -578,7 +578,7 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 
     methods (Hidden)
         function aScale = roundoffFloor(obj)
-            %ROUNDOFFFLOOR Deprecated name of scaleFloor (decision D-317).
+            %ROUNDOFFFLOOR Deprecated name of scaleFloor (decision D-318).
             %   It returned a SCALE, about 8.4 m/s^2 in LEO, never a roundoff
             %   floor. Kept for one release; call scaleFloor.
             aScale = obj.scaleFloor();

@@ -102,7 +102,7 @@ def _matlab_release() -> tuple[str, str]:
 
     The mirror once carried its own "0.1.0", which went unnoticed for eleven
     releases because versionInfo's help showed a stale banner with the same
-    text (found by the readability review, D-312). A second copy of the one
+    text (found by the readability review, D-313). A second copy of the one
     literal D-10 allows is the defect; reading it is the fix.
     """
     from pathlib import Path

@@ -363,7 +363,7 @@ function n = iCost(order, h, arcLength)
 %   authority, and they differ in one term - the planner credits a centred
 %   startup with floor(order/2) steps it does not take, and this does not.
 %   Calling the planner instead would change the reported numbers, which is
-%   a numerical change and not made here (decision D-323).
+%   a numerical change and not made here (decision D-324).
 M = order + 1;
 rk4Nodes = M - 1;
 typicalIterations = 5;

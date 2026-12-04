@@ -586,7 +586,7 @@ classdef tGjDynamics < matlab.unittest.TestCase
         end
 
         function tAMalformedBudgetOrWantIsRefusedAtTheCall(tc)
-            % [CONTRACT] D-320: Budget = 42 was accepted and failed at the
+            % [CONTRACT] D-321: Budget = 42 was accepted and failed at the
             %   first accel() with MATLAB:structRefFromNonStruct; a
             %   mistyped evaluate() want was read as "all". Both are now
             %   refused where they are given. Oracle: the identifiers.
@@ -695,7 +695,7 @@ classdef tGjDynamics < matlab.unittest.TestCase
         end
 
         function tTheWrappedHandleIsAccelFcn(tc)
-            % [CONTRACT] D-317: the wrapped handle is the property
+            % [CONTRACT] D-318: the wrapped handle is the property
             %   AccelFcn, named apart from the method accel(); the old
             %   name Accel stays readable as a hidden alias. Oracle: the
             %   very handle passed in.

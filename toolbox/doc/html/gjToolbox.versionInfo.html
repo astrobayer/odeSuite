@@ -64,7 +64,7 @@
 <pre>    Metadata is a literal table built once and cached. .BuildDate is read
     from toolbox/+gjToolbox/buildstamp.txt ("uuuu-MM-dd HH:mm:ss", UTC) if
     that file exists. The file is git-ignored and no build task writes it
-    (distribution is the GitHub repository only, decision D-322), so in a
+    (distribution is the GitHub repository only, decision D-323), so in a
     clone .BuildDate is NaT; a corrupt stamp also yields NaT.
     Release comparison maps "R2024b" to a sortable integer key, so "a" and
     "b" releases order correctly without string comparison.

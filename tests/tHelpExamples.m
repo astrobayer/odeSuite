@@ -3,10 +3,10 @@ classdef tHelpExamples < matlab.unittest.TestCase
 %   Class map (every test declares its class in its own H1 comment):
 %     [CONTRACT]  the documented interface: what the help text promises
 %
-%   WHY THIS EXISTS. The readability review (D-312) pasted every help
+%   WHY THIS EXISTS. The readability review (D-313) pasted every help
 %   EXAMPLE into a fresh MATLAB and fifteen of them failed: undefined dyn,
 %   r0 and v0, a 'TAI' time zone the same help says does not exist, a
-%   matrix product of the wrong shape (decision D-314). Nothing ran them:
+%   matrix product of the wrong shape (decision D-315). Nothing ran them:
 %   tExamples runs the scripts in examples/, doc_sync compares the reference
 %   pages with the help text, and neither executes a help block. An example
 %   is the first thing a reader copies; one that fails looks like the
@@ -69,7 +69,7 @@ classdef tHelpExamples < matlab.unittest.TestCase
 
         function tHelpExampleRuns(tc, helpFile)
             % [CONTRACT] The EXAMPLE section runs to completion, unchanged
-            %   (decision D-314). The oracle is MATLAB itself: an error is
+            %   (decision D-315). The oracle is MATLAB itself: an error is
             %   the failure, reported with the example text so the reader
             %   sees what was run.
             code = tHelpExamples.exampleOf(helpFile);

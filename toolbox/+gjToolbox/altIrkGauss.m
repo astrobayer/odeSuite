@@ -55,7 +55,7 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %             number is refused here rather than read as a step size
 %             (decision D-252). Of the four alternatives, altRkn1210 and
 %             altStormerCowell take a bare step h in this position;
-%             altIrkGauss and altMcpi refuse one (decision D-321).
+%             altIrkGauss and altMcpi refuse one (decision D-322).
 %
 %   NAME-VALUE ARGUMENTS
 %     Stages  double [1 x 1]  Stage count s, 2 to 8; the order is 2*s.
@@ -152,7 +152,7 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %                                       the run kept no stage
 %                                       accelerations. A guard: the second
 %                                       output and OutputTimes both make the
-%                                       run keep them (decision D-316).
+%                                       run keep them (decision D-317).
 %     gjToolbox:altIrkGauss:outsideArc  A dense-output query lies outside
 %                                       the arc. The collocation polynomial
 %                                       of a step says nothing beyond it

@@ -37,7 +37,7 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
 %     AccelFcn       function_handle  The wrapped @(t, r, v). Named apart
 %                                     from the method accel(); the old
 %                                     name Accel stays readable as a
-%                                     hidden alias (D-317).
+%                                     hidden alias (D-318).
 %     Gradient       function_handle  The optional @(t, r, v) returning
 %                                     [Gr, Gv], or [] if none was supplied.
 %     Vectorized     logical [1 x 1]  Whether AccelFcn takes n-by-m
@@ -206,7 +206,7 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
     end
 
     properties (Dependent, Hidden, SetAccess = private)
-        % The old name of AccelFcn, readable for one release (D-317). It
+        % The old name of AccelFcn, readable for one release (D-318). It
         % differed from the method accel() only by case.
         Accel
     end

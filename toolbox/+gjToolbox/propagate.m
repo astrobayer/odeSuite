@@ -59,12 +59,12 @@ function sol = propagate(dyn, tspan, r0, v0, varargin)
 %     h      double [1 x 1]  Step size, s. A shorthand for
 %                            gjToolbox.Options(Step = h): the one
 %                            positional option, kept because L6.3
-%                            specifies it (decision D-321).
+%                            specifies it (decision D-322).
 %     opts   gjToolbox.Options [1 x 1]  The full option set.
 %     Name = Value           Any gjToolbox.Options property, applied on
 %                            top of opts (or of the defaults); names
 %                            match without regard to case, as in
-%                            gjToolbox.Options (decision D-321).
+%                            gjToolbox.Options (decision D-322).
 %     Resume struct [1 x 1]  Stored sums from a previous solution
 %                            (Solution.Sums), for an exact continuation.
 %                            Passed by gjToolbox.Solution.restart together
@@ -243,7 +243,7 @@ end
 % =========================================================================
 function [opts, resume] = iOptionsFrom(args)
 %IOPTIONSFROM The documented trailing forms, resolved once: h, opts,
-%   Resume = sums, and name-value pairs (decision D-321).
+%   Resume = sums, and name-value pairs (decision D-322).
 resume = [];
 opts = gjToolbox.Options();
 k = 1;

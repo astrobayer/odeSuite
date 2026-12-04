@@ -631,7 +631,7 @@ classdef tIrkGauss < matlab.unittest.TestCase
             tc.verifyTrue(isnan(d.DiscontinuitiesFlagged), 'smoothness');
             tc.verifyEqual(d.Rectifications, 0);
             % ONE, AS EVERY SELF-STARTING INTEGRATOR REPORTS IT (decision
-            % D-318): the count is the nodes the run holds before its
+            % D-319): the count is the nodes the run holds before its
             % first step, and collocation holds the initial node.
             tc.verifyEqual(d.StartupNodes, 1, ...
                 'collocation is self-starting: the initial node only');
@@ -707,7 +707,7 @@ classdef tIrkGauss < matlab.unittest.TestCase
             % beyond it. Extrapolating off the end is the one use of a dense
             % output that looks like interpolation and is not, so it is
             % refused by name rather than served.
-            % THE IDENTIFIER NAMES THIS CONDITION ALONE (decision D-316):
+            % THE IDENTIFIER NAMES THIS CONDITION ALONE (decision D-317):
             % :outsideArc, as altMcpi raises it, and not the :denseSpan
             % that once also meant "no dense output stored".
             [~, dense] = tIrkGauss.kepler([0 600], 4, 60);

@@ -108,7 +108,7 @@ function edyn = modelEncke(dyn, mu, opt)
 %                           Default 0: right for an arc whose tspan starts
 %                           at zero; an arc starting elsewhere passes its
 %                           own tspan(1).
-%     Epoch double [1 x 1]  DEPRECATED name of ConicTime (D-315). Still
+%     Epoch double [1 x 1]  DEPRECATED name of ConicTime (D-316). Still
 %                           accepted, with a warning, and used as
 %                           ConicTime when given.
 %     Tolerance double [1 x 1]  Rectification threshold on |d|/|r_ref|.
@@ -147,7 +147,7 @@ function edyn = modelEncke(dyn, mu, opt)
 %
 %   WARNINGS
 %     gjToolbox:modelEncke:epochDeprecated  The deprecated option Epoch was
-%                                 given; it is used as ConicTime (D-315).
+%                                 given; it is used as ConicTime (D-316).
 %
 %   ALGORITHM
 %     Wrap DYN in gjToolbox.EnckeSource and that in a gjToolbox.Dynamics
@@ -233,7 +233,7 @@ end
 
 conicTime = opt.ConicTime;
 if ~isempty(opt.Epoch)
-    % THE OLD NAME, FOR ONE RELEASE (D-315). Every other Epoch in the
+    % THE OLD NAME, FOR ONE RELEASE (D-316). Every other Epoch in the
     % toolbox is a datetime; this one was an offset in seconds.
     warning('gjToolbox:modelEncke:epochDeprecated', ...
         ['modelEncke''s Epoch option is deprecated: it is an offset in ' ...

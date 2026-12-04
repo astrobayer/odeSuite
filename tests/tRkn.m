@@ -396,7 +396,7 @@ classdef tRkn < matlab.unittest.TestCase
             tc.verifyEqual(sol.Sums.Stages, 17, 'the stage count travels');
             % COEFFICIENTS DESCRIBE THE INTERPOLANT, which comes from
             % gjToolbox.coeffTables, so the label names that table and not
-            % the RKN tableau (decision D-318).
+            % the RKN tableau (decision D-319).
             tc.verifyEqual(string(sol.Coefficients.Source), ...
                 "gjToolbox.coeffData", 'provenance of the interpolant');
             tc.verifyError(@() sol.restart(tRkn.twoBody(), [600 1200]), ...
@@ -407,7 +407,7 @@ classdef tRkn < matlab.unittest.TestCase
         end
 
         function tTheTableauSpellsItsProvenanceSource(tc)
-            % [CONTRACT] ONE SPELLING ACROSS THE TABLES (decision D-319).
+            % [CONTRACT] ONE SPELLING ACROSS THE TABLES (decision D-320).
             % rknData's provenance field is .Source, as mcpiTables'; the
             % lower-case .source is gone. Oracle: the field names themselves.
             C = gjToolbox.rknData();

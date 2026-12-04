@@ -420,7 +420,7 @@ classdef tMcpi < matlab.unittest.TestCase
         end
 
         function tTheDiagnosticsCarryCondPhiAsNaN(tc)
-            % [CONTRACT] Decision D-318. gjToolbox.Solution documents
+            % [CONTRACT] Decision D-319. gjToolbox.Solution documents
             % Diagnostics.CondPhi as present for every integrator, NaN
             % without transition columns. A Picard run refuses them, so
             % the field is there and says "not measured".

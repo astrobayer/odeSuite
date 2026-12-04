@@ -75,7 +75,7 @@ function [te, ye, ie, stop, evals, scan] = coreEvents(eventFcn, state, C, grid, 
 %                 The out struct of gjToolbox.internal.coreStep and
 %                 gjToolbox.internal.coreStepNative is such a struct, and
 %                 so is the Stencil of gjToolbox.internal.coreStartup's
-%                 report (decision D-317).
+%                 report (decision D-318).
 %     Scan      struct [1 x 1]   The SCAN output of the previous call, or []
 %                                for the first: then SPAN's first node only
 %                                starts the sequence and no step closes on

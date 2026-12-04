@@ -376,6 +376,14 @@ end
 
 idx0 = find(offsets == 0, 1);
 residual = Inf;
+% THE TRAJECTORY STOPS WHERE IT WOULD STOP ALONE (decision D-326). Column 1
+% never reads another column, so its iterates are those of a run without
+% variational columns; but the test below is over every column, and a
+% column still contracting kept iterating the trajectory past the pass a
+% single-column run returns at, moving it by rounding. Once column 1 meets
+% the test on its own it is held, and the others iterate against it. At
+% m = 1 the two tests are one test and nothing is ever held.
+trajectoryDone = false;
 for iterations = 1:opt.MaxIter
     [s, S] = iSums(A, R0, V0, C, offsets, idx0, h);
     newA = zeros(n, m, M);
@@ -391,8 +399,14 @@ for iterations = 1:opt.MaxIter
         % in the one test that measures it.
         newA(:, :, j) = dyn.accel(grid.offset(base + offsets(j)), rj, vj);
     end
+    if trajectoryDone
+        newA(:, 1, :) = A(:, 1, :);
+    end
     scale = max(abs(newA), [], 'all');
     residual = max(abs(newA - A), [], 'all');
+    trajectoryDone = trajectoryDone || ...
+        max(abs(newA(:, 1, :) - A(:, 1, :)), [], 'all') <= ...
+        opt.Tol * max(max(abs(newA(:, 1, :)), [], 'all'), opt.Floor);
     A = newA;
     if residual <= opt.Tol * max(scale, opt.Floor)
         return
@@ -483,8 +497,18 @@ end
 % =========================================================================
 function out = iContractPages(A, row)
 %ICONTRACTPAGES sum_j row(j) * A(:,:,j), as one matrix-vector product.
+%   THE TRAJECTORY'S ROWS ARE CONTRACTED ON THEIR OWN when other columns ride
+%   with it, by the same n-row product a single-column run makes, so that
+%   the BLAS kernel chosen for n*m rows cannot round column 1 differently
+%   (decision D-326, as coreStep's iContractWindow). At m = 1 this is the
+%   one product it always was.
 [n, m, M] = size(A);
-out = reshape(reshape(A, n * m, M) * row(:), n, m);
+Aw = reshape(A, n * m, M);
+out = Aw * row(:);
+if m > 1
+    out(1:n) = Aw(1:n, :) * row(:);
+end
+out = reshape(out, n, m);
 end
 
 % =========================================================================

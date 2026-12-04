@@ -279,8 +279,8 @@ end
 
 % Seed the sums at the BOUNDARY node, which is the last of the new stencil.
 Aw = reshape(A, n * m, M);
-sTop = state.V / hNew - reshape(Aw * C.bSummed(end, :).', n, m);
-STop = state.R / hNew ^ 2 - reshape(Aw * C.aSummed(end, :).', n, m);
+sTop = state.V / hNew - iContract(Aw, C.bSummed(end, :).', n, m);
+STop = state.R / hNew ^ 2 - iContract(Aw, C.aSummed(end, :).', n, m);
 
 state.Aw = Aw;
 state.Slot = M;
@@ -288,6 +288,19 @@ state.h = hNew;
 state.sHalf = gjToolbox.compensated.init(sTop - A(:, :, end) / 2);
 state.S = gjToolbox.compensated.init(STop);
 state.Node = 0;
+end
+
+% =========================================================================
+function out = iContract(Aw, w, n, m)
+%ICONTRACT Aw * w as an n-by-m page, the trajectory's rows on their own.
+%   The same n-row product a single-column run makes, so the BLAS kernel
+%   chosen for n*m rows cannot round column 1 differently (decision D-326,
+%   as coreStep's iContractWindow). At m = 1 it is the one product.
+out = Aw * w;
+if m > 1
+    out(1:n) = Aw(1:n, :) * w;
+end
+out = reshape(out, n, m);
 end
 
 % =========================================================================

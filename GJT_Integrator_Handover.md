@@ -14139,6 +14139,47 @@ references in 67 files, all in this round's own text).
 
 ---
 
+## 5a.3bv THE TRAJECTORY DOES NOT DEPEND ON THE COLUMNS THAT RIDE WITH IT, D-326
+## *(2026-12-04)*
+
+**The finding (Tier A, R2026a Update 5, Windows, `run_gjToolbox` 1188 / 1189, NOT
+GREEN).** `tVariational/tLteMaxIsTheTrajectorysOnAVariationalRun` failed at its
+`LteMean` check under "stm" and "stm+params" alike: 4.6266e-09 against 4.6303e-09 m,
+8.0e-04 relative; `LteMax` held to the bit. The same head was GREEN on CI (A8, Linux)
+and on Tier A under Update 4. D-305's oracle, "the same arc with no variational
+columns, whose trajectory is the same to the bit", was held by the platform, not by
+construction: a maximum taken before the first restart and a mean that moves after one
+is what a trajectory perturbed at rounding level from the first restart on looks like.
+
+**D-326 THE TRAJECTORY IS COMPUTED AS IF IT RAN ALONE.** Two places let column 1
+depend on how many columns ride with it; both are removed.
+(a) *The contractions.* `coreStep` (predictor and corrector), `coreStartup`
+(`iContractPages`) and `coreReseed`'s interpolate seed contracted the window as one
+BLAS product over n*m rows. MKL may choose its kernel, and with it the rounding of the
+first n rows, by the row count - the effect `coreInterpolant`'s `iContract` already
+records across query counts. Rows 1..n are now contracted by the same n-row product a
+single-column run makes; at m = 1 nothing changes, to the bit.
+(b) *The startup's stop.* `coreStartup`'s fixed-point iteration stopped on a residual
+over every column, so a variational column still contracting iterated the trajectory
+past the pass a single-column run returns at. Column 1 never reads another column;
+once it meets the test on its own it is now held and the others iterate against it.
+At m = 1 the two tests are one test.
+The test now also compares `sol.R` across the three modes to the bit, ahead of the LTE,
+so a recurrence names the trajectory rather than its symptom.
+
+*Which of (a) and (b) moved the Update 5 run is NOT MEASURED* - the session that wrote
+this had no MATLAB. The owner's local run on Update 5 decides it, and is owed: the
+gate, and which of the two fixes the run needs.
+*Not changed, same class, recorded for a later round:* `coreStep`'s
+`CorrectorIters = "auto"` stop and its theta sample are maxima over every column (the
+default is a fixed pass count, which is unaffected); the C kernel loops per element
+and is not width-dependent.
+
+*Count predicted before the run:* no test added or removed - default **1189**, `Full`
+**1216**, 52 classes, unchanged from 0.13.0.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

@@ -47,7 +47,10 @@ function C = rknData()
 %       .bp             double  [17 x 1]   embedded velocity weights
 %       .bhat           double  [17 x 1]   high-order position weights
 %       .bphat          double  [17 x 1]   high-order velocity weights
-%       .source         string  [1 x 1]    the citation, for diagnostics
+%       .Source         string  [1 x 1]    the citation, for diagnostics
+%   The abscissae and the weights are COLUMNS, as listed; the tables are not
+%   reshaped to a toolbox-wide orientation (decision D-319). No kernel reads
+%   .Source; it is there for a reader of the table.
 %
 %   ERRORS
 %     (none) This function takes no input and returns constants.
@@ -57,7 +60,7 @@ function C = rknData()
 %
 %   EXAMPLE
 %     C = gjToolbox.rknData();
-%     max(abs(sum(C.A, 2) - C.c .^ 2 / 2))     % the row condition, ~1e-17
+%     max(abs(sum(C.A, 2) - C.c .^ 2 / 2))     % the row condition, ~1e-15
 %
 %   REFERENCES
 %     Dormand, J. R., El-Mikkawy, M. E. A. and Prince, P. J. (1987).
@@ -74,7 +77,7 @@ function C = rknData()
 C.stages = 17;
 C.order = 12;
 C.embeddedOrder = 10;
-C.source = "Dormand, El-Mikkawy and Prince (1987), IMA J. Numer. Anal. 7, 423-430";
+C.Source = "Dormand, El-Mikkawy and Prince (1987), IMA J. Numer. Anal. 7, 423-430";
 
 C.c = [ ...
     0.0; ...

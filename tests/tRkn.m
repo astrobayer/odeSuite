@@ -403,6 +403,18 @@ classdef tRkn < matlab.unittest.TestCase
             tc.verifySubstring(text, 'steps        10 taken');
         end
 
+        function tTheTableauSpellsItsProvenanceSource(tc)
+            % [CONTRACT] ONE SPELLING ACROSS THE TABLES (decision D-319).
+            % rknData's provenance field is .Source, as mcpiTables'; the
+            % lower-case .source is gone. Oracle: the field names themselves.
+            C = gjToolbox.rknData();
+            tc.verifyTrue(isfield(C, 'Source'), '.Source is present');
+            tc.verifyFalse(isfield(C, 'source'), '.source is gone');
+            tc.verifyClass(C.Source, 'string');
+            tc.verifyTrue(isfield(gjToolbox.mcpiTables(8), 'Source'), ...
+                'the sibling spells it the same way');
+        end
+
         function tEveryRefusalFiresByName(tc)
             % [CONTRACT] R4: refuse, never degrade. Each of these is accepted
             % by gjToolbox.Options and honoured by gjToolbox.propagate, so

@@ -293,6 +293,33 @@ classdef tInvariants < matlab.unittest.TestCase
             tc.verifyError(@() gjToolbox.invariants(sol, Nonsense = 1), ...
                 'gjToolbox:invariants:input');
         end
+
+        function tEachFormIsValidatedByItsArgumentsBlock(tc)
+            % [CONTRACT] Decision D-320. The hand parser is gone; each
+            % calling form states its own arguments block, and what its
+            % validators refuse is what failed further down or gave a
+            % wrong answer - under the same identifier as before.
+            sol = tInvariants.arc(600);
+            mu = tInvariants.Mu;
+            % A MU THAT IS NOT ONE NUMBER was used as the scale of A and
+            % failed deep inside the arithmetic; it is refused by name.
+            tc.verifyError(@() gjToolbox.invariants(sol, Mu = [mu mu]), ...
+                'gjToolbox:invariants:input', 'two values for Mu');
+            tc.verifyError(@() gjToolbox.invariants(sol, Mu = "earth"), ...
+                'gjToolbox:invariants:input', 'Mu as text');
+            % AN EXTRA POSITIONAL after the history is refused, not read
+            % as an option name.
+            f = @(t, R, V) vecnorm(R);
+            tc.verifyError(@() gjToolbox.invariants(f, sol.T, sol.R, ...
+                sol.V, 5), 'gjToolbox:invariants:input', 'extra positional');
+            % AND NOTHING THAT WORKED IS REFUSED: option names in any case,
+            % as char pairs, and a numeric 0/1 for Vectorized.
+            a = gjToolbox.invariants(sol, f, 'vectorized', 0);
+            b = gjToolbox.invariants(sol, f, Vectorized = true);
+            tc.verifyEqual(a, b, 'AbsTol', 0, 'both evaluation paths');
+            [~, ~, s] = gjToolbox.invariants(sol, 'MU', mu);
+            tc.verifyEqual(s.Names(1), "Energy", 'the built-ins ran');
+        end
     end
 
     % =====================================================================

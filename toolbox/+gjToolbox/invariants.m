@@ -1,9 +1,9 @@
 function [C, drift, stats] = invariants(varargin)
 %INVARIANTS Conserved quantities along an arc, and whether their drift is SECULAR.
-%   Generalises v1.8's conserved(): it keeps that function's zero-baseline
-%   rule, which was right, drops its per-row loop, and adds the thing v1.8
-%   could only show you in a plot - a NUMBER saying whether the drift is
-%   bounded or growing.
+%   Generalises the predecessor toolbox's conserved(): it keeps that
+%   function's zero-baseline rule, drops its per-row loop, and adds what a
+%   plot alone cannot give - a NUMBER saying whether the drift is bounded
+%   or growing.
 %
 %   WHY THE SECULAR ANALYSIS IS THE POINT. A conserved quantity that
 %   oscillates by 1e-13 and comes back is healthy: that is the integrator
@@ -26,26 +26,36 @@ function [C, drift, stats] = invariants(varargin)
 %     evidence there is no trend.
 %
 %     SecularFraction asks DOES THE TREND DOMINATE, which is the question an
-%     analyst actually has. It is |slope| * span / max|drift|: the share of
-%     the observed drift that the straight line accounts for. Near 0 the
-%     drift is bounded oscillation; near 1 it is essentially all trend.
-%     Measured on the Python mirror: 0.0005 for trendless noise, 0.07 for a
-%     pure bounded oscillation, 0.47 when a ramp of the same size as the
-%     oscillation is added, 1.00 for a pure ramp.
+%     analyst actually has. It is |slope| * span / max|drift|: the rise of
+%     the fitted line over the span, against the largest excursion from the
+%     first sample. Near 0 the drift is bounded oscillation; near 1 or above
+%     it is essentially all trend. It is a RATIO AND NOT A SHARE, so it can
+%     exceed 1: when the first sample sits off the fitted line - an
+%     oscillation on top of the trend, caught away from its mean at t0 -
+%     the line rises further than the drift measured from that sample ever
+%     reaches. The EXAMPLE below reads 1.59 for the energy of a one-day
+%     arc. Measured on the Python mirror: 0.0005 for trendless noise, 0.07
+%     for a pure bounded oscillation, 0.47 when a ramp of the same size as
+%     the oscillation is added, 1.00 for a pure ramp.
 %
 %   SYNTAX
 %     [C, drift, stats] = gjToolbox.invariants(sol)
 %     [C, drift, stats] = gjToolbox.invariants(sol, fcn)
 %     [C, drift, stats] = gjToolbox.invariants(fcn, T, R, V)
 %     [...] = gjToolbox.invariants(..., Mu = mu, Omega = w, Names = names)
-%     [...] = gjToolbox.invariants(..., Scale = s)
+%     [...] = gjToolbox.invariants(..., Scale = s, Vectorized = tf)
 %
 %   INPUTS
 %     sol    gjToolbox.Solution [1 x 1]  An arc. With no FCN the built-in
 %                            two-body quantities are used.
-%     fcn    function_handle  A user quantity, c = f(t, r, v). Called ONCE
-%                            with matrix arguments when Vectorized is true
-%                            (the default), otherwise once per sample.
+%     fcn    function_handle  A user quantity, c = f(t, r, v). When
+%                            Vectorized is true (the default) it is called
+%                            ONCE as f(t [1 x N], r [3 x N], v [3 x N]) -
+%                            COLUMNS ARE SAMPLES, whatever orientation the
+%                            history was given in - and returns [N x q] or
+%                            [q x N]. Otherwise it is called once per
+%                            sample as f(t [1 x 1], r [3 x 1], v [3 x 1])
+%                            and returns q values.
 %     T      double [N x 1] or [1 x N]  Times, s, for the standalone form.
 %     R, V   double [N x 3] or [3 x N]  Position and velocity history.
 %     Mu     double [1 x 1]  Gravitational parameter, m^3/s^2. Defaults to
@@ -76,7 +86,7 @@ function [C, drift, stats] = invariants(varargin)
 %     C      double [N x q]  The quantity at every node.
 %     drift  double [N x q]  Change from the first sample, RELATIVE to the
 %                            column's scale, or ABSOLUTE in any column whose
-%                            scale is exactly zero. v1.8's rule: a
+%                            scale is exactly zero. The zero-baseline rule: a
 %                            quantity with no size has no relative change to
 %                            report, and dividing by zero turns a healthy
 %                            diagnostic into Inf. THE BUILT-INS ARE SCALED
@@ -100,17 +110,21 @@ function [C, drift, stats] = invariants(varargin)
 %
 %   ERRORS
 %     gjToolbox:invariants:input    The argument forms do not match any of
-%                                   the three documented syntaxes, or
+%                                   the three documented syntaxes (an
+%                                   unknown option, a missing or extra
+%                                   argument; MATLAB's own message
+%                                   follows), MU is not one real number,
+%                                   OMEGA is not real and numeric,
+%                                   VECTORIZED is not a truth value, or
 %                                   SCALE is not positive, finite and one
-%                                   per column.
+%                                   per column (decision D-320).
 %     gjToolbox:invariants:size     T, R and V disagree in length, or R and
 %                                   V are not 3-wide.
 %     gjToolbox:invariants:fcnSize  FCN returned a different width at
 %                                   different samples, or a width that does
-%                                   not divide the history. v1.8 checked
-%                                   this and it is kept: an inconsistent
-%                                   user function otherwise produces a
-%                                   silently ragged history.
+%                                   not divide the history: an
+%                                   inconsistent user function otherwise
+%                                   produces a silently ragged history.
 %     gjToolbox:invariants:samples  Fewer than three samples, or every
 %                                   sample at one time, so no slope and no
 %                                   significance exist.
@@ -182,65 +196,87 @@ end
 
 % =========================================================================
 function [T, R, V, fcn, opt] = iParse(args)
-%IPARSE The three documented forms, resolved once.
-opt = struct('Mu', [], 'Omega', [], 'Names', strings(1, 0), ...
-    'Vectorized', true, 'Scale', []);
+%IPARSE The three documented forms, each validated by its own ARGUMENTS
+%   block (decision D-320). The public signature stays VARARGIN because the
+%   forms differ in the CLASS of the first argument - a Solution, or a
+%   function handle followed by a history - and one arguments block cannot
+%   say that. So this dispatches on that class, and iSolutionForm and
+%   iStandaloneForm each state their form. A mismatch MATLAB's validation
+%   reports (an unknown option name, a missing or extra positional) keeps
+%   this function's identifier, gjToolbox:invariants:input, with MATLAB's
+%   own message after it.
 if isempty(args)
     error('gjToolbox:invariants:input', ...
         'INVARIANTS needs a solution or a function and a history.');
 end
 
-fcn = [];
 first = args{1};
 if isa(first, 'gjToolbox.Solution')
-    T = first.T(:);
-    R = first.R;
-    V = first.V;
-    rest = args(2:end);
-    if ~isempty(rest) && isa(rest{1}, 'function_handle')
-        fcn = rest{1};
-        rest = rest(2:end);
-    end
+    form = @iSolutionForm;
 elseif isa(first, 'function_handle')
     if numel(args) < 4
         error('gjToolbox:invariants:input', ...
             ['The standalone form is INVARIANTS(FCN, T, R, V); got %d ' ...
              'argument(s) before the options.'], numel(args));
     end
-    fcn = first;
-    T = args{2}(:);
-    R = args{3};
-    V = args{4};
-    rest = args(5:end);
+    form = @iStandaloneForm;
 else
     error('gjToolbox:invariants:input', ...
         ['The first argument must be a gjToolbox.Solution or a ' ...
          'function handle; got %s.'], gjToolbox.valueSummary(first));
 end
 
-opt = iOptions(opt, rest);
+try
+    [T, R, V, fcn, opt] = form(args{:});
+catch cause
+    if ~startsWith(cause.identifier, 'MATLAB:')
+        rethrow(cause);
+    end
+    error('gjToolbox:invariants:input', ...
+        ['The arguments match none of the documented forms of ' ...
+         'INVARIANTS: %s'], cause.message);
+end
+
 [R, V] = iOrient(R, V, numel(T));
 end
 
 % =========================================================================
-function opt = iOptions(opt, rest)
-%IOPTIONS Trailing name-value pairs, validated by name.
-if mod(numel(rest), 2) ~= 0
-    error('gjToolbox:invariants:input', ...
-        'The trailing options must be name-value pairs; got %d value(s).', ...
-        numel(rest));
+function [T, R, V, fcn, opt] = iSolutionForm(sol, fcn, opt)
+%ISOLUTIONFORM invariants(sol) and invariants(sol, fcn), with the options.
+%   The validators refuse only what failed further down or gave a wrong
+%   answer: a Mu that is not one real number, an Omega or Scale that is not
+%   numeric, a Vectorized that is not a truth value. Their sizes are
+%   checked where they are read, with the identifiers ERRORS names.
+arguments
+    sol (1, 1) gjToolbox.Solution
+    fcn function_handle {mustBeScalarOrEmpty} = function_handle.empty
+    opt.Mu {mustBeNumeric, mustBeReal, mustBeScalarOrEmpty} = []
+    opt.Omega {mustBeNumeric, mustBeReal} = []
+    opt.Names = strings(1, 0)
+    opt.Vectorized {mustBeNumericOrLogical} = true
+    opt.Scale = []
 end
-known = string(fieldnames(opt)).';
-for k = 1:2:numel(rest)
-    name = string(rest{k});
-    hit = known(strcmpi(known, name));
-    if isempty(hit)
-        error('gjToolbox:invariants:input', ...
-            'Unknown option "%s"; the options are %s.', name, ...
-            strjoin(known, ", "));
-    end
-    opt.(hit) = rest{k + 1};
+T = sol.T(:);
+R = sol.R;
+V = sol.V;
 end
+
+% =========================================================================
+function [T, R, V, fcn, opt] = iStandaloneForm(fcn, T, R, V, opt)
+%ISTANDALONEFORM invariants(fcn, T, R, V), with the options. T, R and V are
+%   checked by iOrient, which names the size that does not fit.
+arguments
+    fcn (1, 1) function_handle
+    T
+    R
+    V
+    opt.Mu {mustBeNumeric, mustBeReal, mustBeScalarOrEmpty} = []
+    opt.Omega {mustBeNumeric, mustBeReal} = []
+    opt.Names = strings(1, 0)
+    opt.Vectorized {mustBeNumericOrLogical} = true
+    opt.Scale = []
+end
+T = T(:);
 end
 
 % =========================================================================
@@ -322,7 +358,7 @@ end
 
 % =========================================================================
 function [C, names] = iUserQuantity(fcn, T, R, V, opt)
-%IUSERQUANTITY One vectorised call, or arrayfun, and the v1.8 size check.
+%IUSERQUANTITY One vectorised call, or one per sample, and a width check.
 n = numel(T);
 if opt.Vectorized
     raw = fcn(T.', R, V);
@@ -408,7 +444,7 @@ end
 
 % =========================================================================
 function [drift, relative] = iDrift(C, scale)
-%IDRIFT v1.8's zero-baseline rule, kept because it was right.
+%IDRIFT Relative drift, absolute where the scale is zero.
 c0 = C(1, :);
 relative = scale ~= 0;
 drift = C - c0;

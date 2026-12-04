@@ -13910,6 +13910,30 @@ orbitintegration and NonGravForces red against referenceSystem 7.0.0; the owner'
 naming dtm2020's licence `LICENSE_MCM_DTM.txt`; toolboxInstaller recording worktree path
 entries. What it left for L11: a Picard `Solution` storing its expansion (D-303).
 
+---
+
+## 5a.3bt THE CONVENTION TEXT OF 2026-12-04: ACX2 AND gracefoReading's DOWNLOADS, D-312
+## *(2026-12-04)*
+
+*The owner approved an amendment of the data-pool convention (gracefoReading's
+HANDOVER O-20): section 3 names the GRACE-FO set `ACX2` (Level-1B
+`<noLRI|LRI|ACX|ACX2>`, Level-1A `<noLRI|LRI|ACX2>`), and section 4 counts four
+toolboxes with a download function, naming `gracefoReading.downloadL1b` and
+`gracefoReading.downloadL1a`. odeSuite reads and writes no data, so only its copy
+of the text changes.*
+
+**D-312 `docs/DATA_POOL.md` SECTIONS 1 TO 5 ARE THE CONVENTION OF 2026-12-04,
+WORD FOR WORD.** Sections 1 to 5 are replaced byte for byte by the amended text
+(SHA-256 of the sections, by the convention's hash rule: `3beb0742...437e`, was
+`b18fa2b0...0015`); section 6 is unchanged. odeSuite holds no digest of the text;
+its only check of the file is the ship manifest, which is regenerated. No MATLAB
+file changes.
+
+*Count predicted before the run:* default **1107** (unchanged), **51** classes.
+No version step: like D-246, a change to documentation ships nothing.
+
+---
+
 ## 5a.3bu THE READABILITY REVIEW, D-313 TO D-325
 ## *(2026-12-04)*
 
@@ -14103,6 +14127,7 @@ the tables bit-identically again.
 none, 104.4 s; `Full` 1216 / 1216 GREEN, 90.7 s; mirror 171 OK; `doc_sync` OK;
 manifest 296 files. Both as predicted. Released as 0.13.0 (MINOR: identifiers
 renamed, deprecations, refusals of input that already failed).
+
 ---
 
 ## 5a.4 Errata found while building L0

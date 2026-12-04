@@ -59,8 +59,8 @@ below `tempdir` instead. Nothing a reader extracts is ever written into a produc
 | `CERES/EBAF/` | CERES EBAF fluxes | NonGravForces | |
 | `EarthRadiationPressure/` | GROOPS Earth-radiation grids | NonGravForces | |
 | `ModelSources/<model>/` | model source code (NRLMSISE-00, `nrlmsis2.1.tar.gz`, HWM14, DTM2020) | NonGravForces | |
-| `GRACEFO/L1B/RL04/<yyyy>/` | GRACE-FO Level-1B, `gracefo_1B_<yyyy-mm-dd>_RL04.ascii.<noLRI\|LRI\|ACX>.tgz` | gracefoReading | timeSeriesPreparation, lgdToolbox, NonGravForces, orbitintegration, lsqvce |
-| `GRACEFO/L1A/RL04/<yyyy>/` | GRACE-FO Level-1A, `gracefo_1A_<yyyy-mm-dd>_RL04.ascii.<noLRI\|LRI>.tgz` | gracefoReading | timeSeriesPreparation, lgdToolbox |
+| `GRACEFO/L1B/RL04/<yyyy>/` | GRACE-FO Level-1B, `gracefo_1B_<yyyy-mm-dd>_RL04.ascii.<noLRI\|LRI\|ACX\|ACX2>.tgz` | gracefoReading | timeSeriesPreparation, lgdToolbox, NonGravForces, orbitintegration, lsqvce |
+| `GRACEFO/L1A/RL04/<yyyy>/` | GRACE-FO Level-1A, `gracefo_1A_<yyyy-mm-dd>_RL04.ascii.<noLRI\|LRI\|ACX2>.tgz` | gracefoReading | timeSeriesPreparation, lgdToolbox |
 | `GRACEFO/LRI1B/AEI_v54/<yyyy>/` | AEI LRI1B v54, `<yyyy>-month<mm>_RL54_Level1B.tgz` | gracefoReading | orbitintegration |
 | `GRACE/L1B/JPL/RL02/<yyyy>/` | GRACE Level-1B, `grace_1B_<yyyy-mm-dd>_02.tar.gz` | gracefoReading | timeSeriesPreparation |
 | `AOD1B/<RL06\|RL07>/<yyyy>/` and `AOD1B/RL06/tides/` | 6-hourly AOD1B (`.asc.gz`) and its tide set | orbitintegration | |
@@ -98,12 +98,14 @@ Each toolbox still reads the folders the revision of 2026-11-30 replaced (`Ephem
 
 Each product is documented by exactly one toolbox, its owner: section 6 of that toolbox
 names the source, the files and the folder. A toolbox that reads another's product
-points to the owner's section 6. No setup downloads anything. Three toolboxes have a
+points to the owner's section 6. No setup downloads anything. Four toolboxes have a
 download function, which you call yourself, and each writes the files exactly as a
 download by hand would (section 2): `referenceSystem.downloadData` (EOP, SPICE),
 `shLowLevel.downloadData` (shAnalysis: the ITSG and ICGEM series, TN, DDK, GAX, GravIS,
-the Love numbers and CSR's mascons into `GravityField/`) and `NonGravForces.downloadData`
-(NonGravForces' products).
+the Love numbers and CSR's mascons into `GravityField/`), `NonGravForces.downloadData`
+(NonGravForces' products) and `gracefoReading.downloadL1b` / `gracefoReading.downloadL1a`
+(the GRACE-FO Level-1B and Level-1A archives from ISDC into `GRACEFO/L1B/RL04/` and
+`GRACEFO/L1A/RL04/`).
 
 ## 5. What a setup does
 

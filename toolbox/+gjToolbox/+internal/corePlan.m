@@ -17,12 +17,13 @@ function [plan, dyn] = corePlan(dyn, tspan, opts)
 %   because gjToolbox.propagateBatch prepares once per worker against a
 %   shared grid.
 %
-%   WHY THREE FUNCTIONS AND NOT ONE WITH TWO METHODS. P-46 writes them as
-%   gjToolbox.internal.corePlan.grid and .layout. MATLAB has no such thing: a name
-%   with static methods is a classdef, and gjToolbox.internal.corePlan(dyn, tspan,
-%   opts) would then be a CONSTRUCTOR returning a corePlan rather than a
-%   Plan. Three functions in the flat namespace is the closest honest
-%   rendering, and it matches the project's one-function-one-job rule.
+%   WHY THREE FUNCTIONS AND NOT ONE WITH TWO METHODS (decision D-51). P-46
+%   writes them as gjToolbox.corePlan.grid and .layout. MATLAB has no such
+%   thing: a name with static methods is a classdef, and corePlan(dyn,
+%   tspan, opts) would then be a CONSTRUCTOR returning a corePlan rather
+%   than a Plan. Three functions in gjToolbox.internal is the closest
+%   honest rendering, and it matches the project's one-function-one-job
+%   rule.
 %
 %   SYNTAX
 %     plan = gjToolbox.internal.corePlan(dyn, tspan, opts)
@@ -44,12 +45,14 @@ function [plan, dyn] = corePlan(dyn, tspan, opts)
 %                                       the one it passed in.
 %
 %   ERRORS
+%     Every identifier of its two stages, corePlanGrid and corePlanLayout:
 %     gjToolbox:grid:incommensurate     The span is not a whole number of
 %                                       steps. Raised here, before any force
 %                                       evaluation - v1.8 silently truncated
 %                                       the arc and then threw from the
 %                                       dense-output routine after the whole
 %                                       integration had been paid for.
+%     gjToolbox:grid:step               The step is zero or not finite.
 %     gjToolbox:plan:sourceNotPrepared  Stage 2 was called with an
 %                                       unprepared source. That single check
 %                                       makes the lifecycle unskippable
@@ -59,6 +62,11 @@ function [plan, dyn] = corePlan(dyn, tspan, opts)
 %                                       It was shown the grid, so this is a
 %                                       defect in the source rather than
 %                                       something to snap.
+%     gjToolbox:plan:breakpointKind     A source's BreakpointKinds do not
+%                                       describe its Breakpoints.
+%     gjToolbox:plan:native             The dynamics is bound natively and
+%                                       the run asks for something the C
+%                                       arc cannot honour.
 %     gjToolbox:plan:gradient           Variational is not "none" and the
 %                                       dynamics has no gradient.
 %     gjToolbox:plan:outputTimes        An output time lies outside the span,

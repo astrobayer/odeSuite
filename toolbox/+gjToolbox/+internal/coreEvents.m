@@ -38,10 +38,14 @@ function [te, ye, ie, stop, evals, scan] = coreEvents(eventFcn, state, C, grid, 
 %
 %   INPUTS
 %     eventFcn  function_handle  [value, isterminal, direction] =
-%                                f(t, r, v), MATLAB's ODE convention. VALUE
-%                                may be a vector: several events at once.
-%                                DIRECTION is taken in integration order,
-%                                as ode45 takes it: see ALGORITHM.
+%                                f(t, r, v): MATLAB's ODE event outputs,
+%                                but called with t, an offset in s, and r
+%                                and v, the TRAJECTORY column only, each
+%                                double [n x 1] in m and m/s (not the
+%                                n-by-m block, and not ode45's f(t, y)).
+%                                VALUE may be a vector: several events at
+%                                once. DIRECTION is taken in integration
+%                                order, as ode45 takes it: see ALGORITHM.
 %     state     struct [1 x 1]   STEP form: the kernel state AFTER the step
 %                                that may contain the event; its newest node
 %                                is the right-hand bracket. SCAN form: the
@@ -57,6 +61,9 @@ function [te, ye, ie, stop, evals, scan] = coreEvents(eventFcn, state, C, grid, 
 %     Tol       double [1 x 1]   Convergence tolerance on sigma. Default
 %                                4*eps.
 %     MaxIter   double [1 x 1]   Iteration cap per event. Default 60.
+%                                At the cap the last Brent iterate is
+%                                returned as the event, WITHOUT a warning
+%                                or an error.
 %     Span      struct [1 x 1]   Selects the SCAN form. Fields:
 %                 .Nodes  double [1 x K]      absolute node indices,
 %                                             consecutive
@@ -66,8 +73,9 @@ function [te, ye, ie, stop, evals, scan] = coreEvents(eventFcn, state, C, grid, 
 %                                             read only for nodes after
 %                                             state.Node
 %                 The out struct of gjToolbox.internal.coreStep and
-%                 gjToolbox.internal.coreStepNative is such a struct, and so is the
-%                 Stencil of gjToolbox.internal.coreStartup's report.
+%                 gjToolbox.internal.coreStepNative is such a struct, and
+%                 so is the Stencil of gjToolbox.internal.coreStartup's
+%                 report (decision D-317).
 %     Scan      struct [1 x 1]   The SCAN output of the previous call, or []
 %                                for the first: then SPAN's first node only
 %                                starts the sequence and no step closes on
@@ -134,15 +142,28 @@ function [te, ye, ie, stop, evals, scan] = coreEvents(eventFcn, state, C, grid, 
 %     called after that step.
 %
 %   EXAMPLE
+%     C = gjToolbox.coeffTables(8);
+%     grid = gjToolbox.Grid.fromSeconds(60, 200);
+%     dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
+%     dyn = dyn.prepare(struct());
+%     [s0, rep] = gjToolbox.internal.coreStartup(dyn, grid, ...
+%         [6878e3; 0; 0], [0; 8000; 0], C, Mode = "onesided");
+%     % An eccentric orbit from perigee; r . v falls through zero at
+%     % apogee (direction -1):
 %     apogee = @(t, r, v) deal(dot(r, v), 0, -1);
-%     [te, ye, ie] = gjToolbox.internal.coreEvents(apogee, state, C, grid);
 %
-%     % Every step of a span, the sequence carried from call to call:
-%     [s1, out] = gjToolbox.internal.coreStep(dyn, grid, s0, C, LastNode = 100);
-%     [te, ye, ie, stop, ~, scan] = gjToolbox.internal.coreEvents(apogee, s0, C, ...
-%         grid, Span = struct('Nodes', s0.Node, 'R', s0.R, 'V', s0.V));
-%     [te, ye, ie, stop, ~, scan] = gjToolbox.internal.coreEvents(apogee, s0, C, ...
-%         grid, Span = out, Scan = scan);
+%     % Every step of a span, the sequence carried from call to call: the
+%     % startup's own nodes first, then a stepped span.
+%     [~, ~, ~, ~, ~, scan] = gjToolbox.internal.coreEvents(apogee, s0, ...
+%         C, grid, Span = rep.Stencil);
+%     [s1, out] = gjToolbox.internal.coreStep(dyn, grid, s0, C, ...
+%         LastNode = 100);
+%     [te, ye, ie, stop, ~, scan] = gjToolbox.internal.coreEvents(apogee, ...
+%         s0, C, grid, Span = out, Scan = scan);
+%     te                                  % apogee, 3348.6 s
+%
+%     % The STEP form, inside the newest step only:
+%     [te1, ye1, ie1] = gjToolbox.internal.coreEvents(apogee, s1, C, grid);
 %
 %   LIMITATIONS
 %     The STEP form interpolates its left bracket, so used after every step
@@ -338,9 +359,9 @@ end
 found = found(orderIdx);
 
 n = state.n;
-mCols = state.m;
+m = state.m;
 E = numel(found);
-ye = struct('R', zeros(n, mCols, E), 'V', zeros(n, mCols, E));
+ye = struct('R', zeros(n, m, E), 'V', zeros(n, m, E));
 for e = 1:E
     [Re, Ve] = gjToolbox.internal.coreInterpolant(state, C, found(e).sigma, ...
         Base = base);

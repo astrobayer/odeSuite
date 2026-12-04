@@ -32,6 +32,9 @@ function out = stepReport(nodes, T, R, V, A, forceEvals, theta, lte, stopped)
 %                          and mean of LTE, both 0 when K = 0) and .Stopped.
 %                          gjToolbox.internal.coreStep documents each.
 %
+%   ERRORS
+%     (none) It raises no error of its own.
+%
 %   WARNINGS
 %     gjToolbox:step:weakContraction  THETA exceeded 0.5: the step is large
 %                                     enough that the corrector is barely

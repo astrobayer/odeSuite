@@ -134,7 +134,9 @@ function [sols, summary] = propagateBatch(dyn, tspan, R0, V0, opts, nv)
 %     3 Run the members, each with its OWN gjToolbox.Budget carrying the
 %       MaxEvals of DYN's budget - one arc, held to the ceiling one arc of
 %       that dynamics is held to - catching a member's error, an exceeded
-%       ceiling included, into its slot (decision D-169).
+%       ceiling included, into its slot (decision D-169). MaxEvals holds
+%       the evaluations a member SPENDS; each member's
+%       opts.MaxForceEvals still caps its PREDICTED count at planning.
 %     4 Aggregate. Every number in the summary is read from what came back.
 %
 %   LIMITATIONS
@@ -312,7 +314,7 @@ if isempty(pool)
          'pool: the caller owns its size, its profile and the seconds it ' ...
          'costs to start. Open one with parpool before calling, or set ' ...
          'Parallel = "off" to say serial was intended.'], ...
-        iTernary(v.Dependencies.ParallelToolbox, ...
+        gjToolbox.internal.ternary(v.Dependencies.ParallelToolbox, ...
             "no pool is open", "the Parallel Computing Toolbox is absent"));
     return
 end
@@ -337,12 +339,12 @@ function out = iMember(model, tspan, r0, v0, opts, k, verbose)
 %   A MEMBER RUNS WITH Parallel = "off". It is one arc, and the arc is
 %   sequential; leaving "batch" set would make gjToolbox.propagate warn,
 %   correctly, that an option it cannot honour was passed to it.
-mine = model.withBudget(gjToolbox.Budget(model.Budget.MaxEvals));
+memberModel = model.withBudget(gjToolbox.Budget(model.Budget.MaxEvals));
 if opts.Parallel ~= "off"
     opts = gjToolbox.Options(opts, Parallel = "off");
 end
 try
-    out = gjToolbox.propagate(mine, tspan, r0, v0, opts);
+    out = gjToolbox.propagate(memberModel, tspan, r0, v0, opts);
     if verbose
         fprintf('  member %d: %d force evaluation(s)\n', k, ...
             out.Diagnostics.ForceEvals.total);
@@ -401,14 +403,4 @@ summary = struct( ...
     'Parallel', useParallel, ...
     'Workers', workers, ...
     'WallTime', wallTime);
-end
-
-% =========================================================================
-function out = iTernary(cond, a, b)
-%ITERNARY One expression, because the two branches are one word each.
-if cond
-    out = a;
-else
-    out = b;
-end
 end

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.internal.stepLastNode</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.internal.stepLastNode</h1>
+<p class="lead">Resolve and check the node a stepper call stops at.</p>
+<pre>STEPLASTNODE Resolve and check the node a stepper call stops at.
+  The one copy of the check both steppers make before they move:
+  gjToolbox.internal.coreStep and gjToolbox.internal.coreStepNative call
+  it with their LastNode option, so a node either of them accepts the
+  other accepts too (decision D-324). It returns the node; it does no
+  arithmetic on any state.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    lastNode = gjToolbox.internal.stepLastNode(lastNode, node, nodeCount)
+</pre>
+<h2>INPUTS</h2>
+<pre>    lastNode   double [] or [1 x 1]  The requested stop node; empty means
+                                     the grid's last node.
+    node       double [1 x 1]        The node the stepper is at,
+                                     state.Node.
+    nodeCount  double [1 x 1]        The grid's last node index, grid.N.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    lastNode   double [1 x 1]        The node to stop at, 0 to nodeCount.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:step:node  LASTNODE is behind NODE, beyond NODECOUNT, or not
+                         a whole node. A backward arc is a grid with a
+                         negative step, never a decreasing node index.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    Empty becomes nodeCount. Then two refusals, in this order: a node
+    behind the current one, and anything that is not a whole node of the
+    grid (decision D-285; for the C arc, which is handed a step COUNT,
+    also decision D-301).
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    last = gjToolbox.internal.stepLastNode([], 0, 1440)      % 1440
+    last = gjToolbox.internal.stepLastNode(100, 0, 1440)     % 100
+</pre>
+<h2>REFERENCES</h2>
+<pre>    (none) This function implements no published algorithm.
+
+  See also GJTOOLBOX.INTERNAL.CORESTEP, GJTOOLBOX.INTERNAL.CORESTEPNATIVE,
+  GJTOOLBOX.INTERNAL.STEPREPORT.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
+</div>
+</body>
+</html>

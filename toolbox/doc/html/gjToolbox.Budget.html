@@ -43,13 +43,20 @@
 </pre>
 <h2>PROPERTIES</h2>
 <pre>    MaxEvals  double  [1 x 1]  Evaluation ceiling, dimensionless. Immutable
-                               after construction. Default Inf.
+                               after construction. Default Inf. It holds
+                               the evaluations actually SPENT; the
+                               planner's ceiling on the PREDICTED count
+                               is gjToolbox.Options.MaxForceEvals.
     Counts    double  [1 x 6]  Per-phase counts, indexed by gjToolbox.Phase.
                                Read-only from outside the class.
     total     double  [1 x 1]  Dependent. Total evaluations counted.
     byPhase   struct  [1 x 1]  Dependent. Fields startup, predictor,
                                corrector, event, interpolant, user, each
-                               double [1x1].
+                               double [1x1] - the lowercase names of
+                               gjToolbox.Phase.names. A reseed's
+                               evaluations count under startup, which is
+                               where Plan.BudgetEstimate.Restart is
+                               found after a run.
 </pre>
 <h2>METHODS</h2>
 <pre>    Budget    Constructor. INPUT maxEvals double [1x1], nonnegative, may be
@@ -68,14 +75,15 @@
               [1x1] in 1..6.
 </pre>
 <h2>ERRORS</h2>
-<pre>    gjToolbox:budget:exceeded   The count passed MaxEvals. The message carries the
-                         full per-phase breakdown, because the useful
-                         question after a budget blow-up is always "which
-                         phase ate it".
-    gjToolbox:budget:phase      An unknown phase name, or a numeric index outside
-                         1..gjToolbox.Phase.numPhases().
-    gjToolbox:budget:count      The increment K is not a finite non-negative
-                         integer (decision D-290).
+<pre>    gjToolbox:budget:exceeded  The count passed MaxEvals. The message
+                               carries the full per-phase breakdown,
+                               because the useful question after a
+                               budget blow-up is always "which phase
+                               ate it".
+    gjToolbox:budget:phase     An unknown phase name, or a numeric index
+                               outside 1..gjToolbox.Phase.numPhases().
+    gjToolbox:budget:count     The increment K is not a finite
+                               non-negative integer (decision D-290).
 </pre>
 <h2>ALGORITHM</h2>
 <pre>    A fixed 1-by-6 double vector plus a running total. No dynamic fields, no
@@ -94,7 +102,7 @@
     integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
 
   See also GJTOOLBOX.PHASE, GJTOOLBOX.PROPAGATE.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
 </div>
 </body>
 </html>

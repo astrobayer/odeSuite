@@ -48,6 +48,8 @@
 <pre>    vdyn = gjToolbox.modelVariational(dyn)
     vdyn = gjToolbox.modelVariational(dyn, mode)
     vdyn = gjToolbox.modelVariational(dyn, mode, ActiveParameters = idx)
+    vdyn = gjToolbox.modelVariational(dyn, mode, ActiveParameters = idx, ...
+               Windows = w)
 </pre>
 <h2>INPUTS</h2>
 <pre>    dyn   gjToolbox.Dynamics [1 x 1]  The base dynamics. Must have a
@@ -57,7 +59,15 @@
                           PREPARED: the parameters are declared by
                           prepare(), and an unprepared source declares
                           none (decision D-288).
-    ActiveParameters  double [1 x q]  Which declared parameters get a
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    vdyn  gjToolbox.Dynamics [1 x 1]  The extended system. Its
+          .Source.ColumnMap says what every column is, and
+          gjToolbox.Solution slices Phi back out with it. For mode
+          "none" the input is returned unchanged.
+</pre>
+<h2>OPTIONS</h2>
+<pre>    ActiveParameters  double [1 x q]  Which declared parameters get a
                           carried column. Default: all of them, which is
                           correct for a small fixed parameter set and
                           wrong for a bucketed one - the planner passes
@@ -68,12 +78,6 @@
                           its own: gjToolbox.propagate assigns each carried
                           column its parameter per segment instead, through
                           VariationalSource.withActive (decision D-187).
-</pre>
-<h2>OUTPUTS</h2>
-<pre>    vdyn  gjToolbox.Dynamics [1 x 1]  The extended system. Its
-          .Source.ColumnMap says what every column is, and
-          gjToolbox.Solution slices Phi back out with it. For mode
-          "none" the input is returned unchanged.
 </pre>
 <h2>ERRORS</h2>
 <pre>    gjToolbox:variational:noGradient      DYN has no gradient and MODE is
@@ -101,10 +105,13 @@
     this toolbox reports meaningless.
 </pre>
 <h2>EXAMPLE</h2>
-<pre>    dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
+<pre>    r0 = [6878e3; 0; 0];
+    v0 = [0; 7.613e3; 0];
+    dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
     vdyn = gjToolbox.modelVariational(dyn, "stm");
     map = vdyn.Source.ColumnMap;
     [R0, V0] = gjToolbox.VariationalSource.initialState(map, r0, v0);
+    disp(size(R0))      % 3 7: the trajectory and six Phi columns
 </pre>
 <h2>REFERENCES</h2>
 <pre>    Montenbruck, O. and Gill, E. (2000). Satellite Orbits, section 7.1.
@@ -114,7 +121,7 @@
 
   See also GJTOOLBOX.VARIATIONALSOURCE, GJTOOLBOX.DYNAMICS,
   GJTOOLBOX.SOLUTION.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
 </div>
 </body>
 </html>

@@ -34,9 +34,13 @@
 <pre>    (none)
 </pre>
 <h2>OUTPUTS</h2>
-<pre>    kMin  double  [1 x 1]  Lowest supported order, 2 (dimensionless).
+<pre>    With TWO outputs:
+    kMin  double  [1 x 1]  Lowest supported order, 2 (dimensionless).
     kMax  double  [1 x 1]  Highest supported order, 14 (dimensionless).
-          double  [1 x 2]  With one output: [kMin kMax].
+    With ONE output (or none):
+    lim   double  [1 x 2]  [kMin kMax] = [2 14]. The output's class is the
+                           same but its SIZE depends on nargout, so
+                           k = gjToolbox.orderRange() is [2 14], not 2.
 </pre>
 <h2>ERRORS</h2>
 <pre>    (none)
@@ -51,7 +55,7 @@
     orders = kMin:kMax;
 
   See also GJTOOLBOX.MUSTBEORDER.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
 </div>
 </body>
 </html>

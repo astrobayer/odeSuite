@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.internal.earthConstants</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.internal.earthConstants</h1>
+<p class="lead">Earth's gravity constants, the one copy every default reads.</p>
+<pre>EARTHCONSTANTS Earth's gravity constants, the one copy every default reads.
+  The reference problems and the analysis tools default to Earth. The
+  default gravitational parameter was written out in eight places and the
+  J2 pair in two (decision D-324, rule R1: one authority per fact); every
+  default now reads it here. The values are the IERS 2010 conventions
+  (D-297); this toolbox models no gravity field (R9), so these are DEFAULTS
+  for test problems and examples, never a force model.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    c = gjToolbox.internal.earthConstants()
+</pre>
+<h2>INPUTS</h2>
+<pre>    (none)
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    c  struct [1 x 1]  Fields:
+         .Mu  double [1 x 1]  GM of the Earth, m^3/s^2 (3.986004418e14)
+         .Re  double [1 x 1]  Equatorial radius, m (6378136.6)
+         .J2  double [1 x 1]  Unnormalised zonal coefficient (1.0826359e-3)
+</pre>
+<h2>ERRORS</h2>
+<pre>    (none) It takes no arguments and returns constants.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    None. Three literals, in the only place they appear.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    c = gjToolbox.internal.earthConstants();
+    period = 2*pi*sqrt((c.Re + 500e3)^3 / c.Mu)     % about 5677 s
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Petit, G. and Luzum, B. (eds.) (2010). IERS Conventions (2010). IERS
+    Technical Note 36, Table 1.1.
+
+  See also GJTOOLBOX.REFERENCEJ2, GJTOOLBOX.REFERENCETWOBODY.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
+</div>
+</body>
+</html>

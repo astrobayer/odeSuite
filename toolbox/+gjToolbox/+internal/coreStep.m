@@ -45,51 +45,57 @@ function [state, out] = coreStep(dyn, grid, state, C, opt)
 %
 %   SYNTAX
 %     [state, out] = gjToolbox.internal.coreStep(dyn, grid, state, C)
-%     [state, out] = gjToolbox.internal.coreStep(dyn, grid, state, C, opts)
+%     [state, out] = gjToolbox.internal.coreStep(..., LastNode = k, ...
+%         CorrectorIters = 2)
 %
 %   INPUTS
 %     dyn    gjToolbox.Dynamics [1 x 1]  Prepared dynamics.
 %     grid   gjToolbox.Grid     [1 x 1]  The time base.
 %     state  struct [1 x 1]  From gjToolbox.internal.coreStartup or a previous call.
 %     C      struct [1 x 1]  Coefficient tables from gjToolbox.coeffTables.
-%     opts   struct [1 x 1]  Optional. Fields, with defaults:
-%              .LastNode          double  Stop here. Default grid.N.
-%              .CorrectorIters    double | "auto". Default 1 (PECE).
-%              .MaxCorrectorIters double  Default 4.
-%              .CorrectorTol      double  Relative. Default 8*eps.
-%              .EstimateError     logical Default true.
-%              .Collect           logical Keep the history. Default true.
-%              .OutputFcn         handle  Called per step as
-%                                 stop = f(t, R, V, A); [] for none.
-%              .Compensated       logical Default true. False throws the
-%                                 compensation away on EVERY step, giving
-%                                 the naive accumulator the summed form is
-%                                 measured against. It exists so that the
-%                                 control for that measurement is a real
-%                                 control and not a partly compensated one
-%                                 (decision D-61). Never what a run wants.
-%
-%   THETA IS SAMPLED ONLY WHILE THE CORRECTOR IS STILL CONTRACTING ABOVE
-%   ROUNDOFF. Once it has converged, successive deltas are differences of
-%   numbers that agree to the last bit and their ratio measures rounding,
-%   not contraction (decision D-58).
+%     Name-value options, all optional:
+%     LastNode          double [1 x 1]  The node to stop at, a whole node
+%                                       of the grid. Default grid.N.
+%     CorrectorIters    double [1 x 1]  Corrector passes per step, or
+%                                       "auto". Default 1 (PECE).
+%     MaxCorrectorIters double [1 x 1]  The pass cap under "auto".
+%                                       Default 4.
+%     CorrectorTol      double [1 x 1]  Relative convergence test under
+%                                       "auto". Default 8*eps.
+%     EstimateError     logical [1 x 1] Default true.
+%     Collect           logical [1 x 1] Keep the history. Default true.
+%     OutputFcn         function_handle Called per step as
+%                                       stop = f(t, R, V, A), t an offset in
+%                                       s; [] for none (the default).
+%     Compensated       logical [1 x 1] Default true. False throws the
+%                                       compensation away on EVERY step,
+%                                       giving the naive accumulator the
+%                                       summed form is measured against.
+%                                       It exists so that the control for
+%                                       that measurement is a real control
+%                                       and not a partly compensated one
+%                                       (decision D-61). Never what a run
+%                                       wants.
 %
 %   OUTPUTS
-%     state  struct [1 x 1]  Advanced to opts.LastNode.
+%     state  struct [1 x 1]  Advanced to LastNode.
 %     out    struct [1 x 1]  Fields:
 %       .Nodes        double [1 x K]    node indices reached
 %       .T            double [1 x K]    their offsets, s
 %       .R .V .A      double [n x m x K] history, empty if Collect is false
 %       .ForceEvals   double [1 x 1]    evaluations charged by this call
 %       .Steps        double [1 x 1]    steps taken
-%       .Theta        double [1 x 1]    worst corrector contraction seen
+%       .Theta        double [1 x 1]    worst corrector contraction
+%                                       measured; NaN when none was
+%                                       measured, which is always so at
+%                                       CorrectorIters = 1 (D-233)
 %       .LteMax       double [1 x 1]    largest position error estimate, m,
 %                                       of the TRAJECTORY column, column 1
 %       .LteMean      double [1 x 1]    mean of the same
 %       .Stopped      logical [1 x 1]   the OutputFcn asked to stop
 %
 %   ERRORS
-%     gjToolbox:step:node        opts.LastNode is behind the current node,
+%     gjToolbox:step:node        LastNode is behind the current node,
 %                                beyond grid.N, or not a whole node.
 %     gjToolbox:step:corrector   CorrectorIters is neither a positive
 %                                integer nor "auto", or MaxCorrectorIters
@@ -100,9 +106,19 @@ function [state, out] = coreStep(dyn, grid, state, C, opt)
 %                                     factor exceeded 0.5, meaning the step
 %                                     is large enough that the corrector is
 %                                     barely converging. Issued once per
-%                                     call, with the measured value.
+%                                     call, with the measured value, by
+%                                     gjToolbox.internal.stepReport.
 %
 %   ALGORITHM
+%     THETA IS SAMPLED ONLY WHILE THE CORRECTOR IS STILL CONTRACTING ABOVE
+%     ROUNDOFF. Once it has converged, successive deltas are differences of
+%     numbers that agree to the last bit and their ratio measures rounding,
+%     not contraction (decision D-58). One pass gives no ratio at all, so
+%     PECE reports NaN.
+%
+%     THE RUNNING SUMS ARE COMPENSATED with Neumaier's two-sum, so the
+%     rounding of every addition is carried rather than lost.
+%
 %     THE ACCELERATION HISTORY IS A RING BUFFER of M columns, held as an
 %     (n*m)-by-M matrix so that a contraction is one matrix-vector product
 %     and never a reshape of a permuted 3-D array. Nothing is shifted and
@@ -120,7 +136,9 @@ function [state, out] = coreStep(dyn, grid, state, C, opt)
 %     Everything else is hoisted: h, h^2, the sizes, the coefficient rows
 %     and the bound function handle are locals before the loop, and there is
 %     no struct field access, no property access and no anonymous function
-%     inside it.
+%     inside it. The checks before the loop and the report after it are
+%     shared with gjToolbox.internal.coreStepNative
+%     (gjToolbox.internal.stepLastNode, gjToolbox.internal.stepReport).
 %
 %   EXAMPLE
 %     C = gjToolbox.coeffTables(8);
@@ -134,9 +152,11 @@ function [state, out] = coreStep(dyn, grid, state, C, opt)
 %   REFERENCES
 %     Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson
 %     integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
+%     Neumaier, A. (1974). Rundungsfehleranalyse einiger Verfahren zur
+%     Summation endlicher Summen. Z. Angew. Math. Mech. 54(1), 39-51.
 %
 %   See also GJTOOLBOX.INTERNAL.CORESTARTUP, GJTOOLBOX.INTERNAL.CORELTE,
-%   GJTOOLBOX.INTERNAL.COREINTERPOLANT.
+%   GJTOOLBOX.INTERNAL.COREINTERPOLANT, GJTOOLBOX.INTERNAL.STEPREPORT.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.
@@ -157,31 +177,14 @@ arguments
     opt.Compensated (1, 1) logical = true
 end
 
-lastNode = opt.LastNode;
-if isempty(lastNode)
-    lastNode = grid.N;
-end
-if lastNode < state.Node
-    error('gjToolbox:step:node', ...
-        ['The stepper is at node %d and was asked to stop at node %d. A ' ...
-         'backward arc is a grid with a NEGATIVE STEP, not a decreasing ' ...
-         'node index.'], state.Node, lastNode);
-end
-% THE GRID'S OWN NODES, AND WHOLE ONES. Node 1000 of a 100-step grid was
-% stepped to, silently past the span the grid describes (decision D-285).
-if ~(isscalar(lastNode) && lastNode == fix(lastNode) && lastNode <= grid.N)
-    error('gjToolbox:step:node', ...
-        ['LastNode must be a whole node of the grid, 0 to %d; got %s. ' ...
-         'The stepper does not integrate past the span it was given.'], ...
-        grid.N, gjToolbox.valueSummary(lastNode));
-end
+% THE GRID'S OWN NODES, AND WHOLE ONES: the check both steppers share.
+lastNode = gjToolbox.internal.stepLastNode(opt.LastNode, state.Node, grid.N);
 [iters, auto] = iResolveCorrector(opt.CorrectorIters, ...
     opt.MaxCorrectorIters);
 
 % ---- hoist everything the loop touches -------------------------------
 n = state.n;
 m = state.m;
-nm = n * m;
 M = state.M;
 h = state.h;
 h2 = h * h;
@@ -214,30 +217,15 @@ collect = opt.Collect;
 % effect: against a genuinely naive sum the mirror measures an advantage of
 % 394. Decision D-61.
 compensate = opt.Compensated;
-if ~compensate
-    % Fold the correction the startup left in, once, and then carry none:
-    % a control that kept a frozen residual would not be a naive sum, it
-    % would be a naive sum with one free correction in it.
-    sSum = sSum + sComp;
-    sComp = zeros(size(sComp));
-    SSum = SSum + SComp;
-    SComp = zeros(size(SComp));
-end
+[sSum, sComp, SSum, SComp] = iFoldIfNaive(compensate, sSum, sComp, SSum, ...
+    SComp);
 
 steps = lastNode - node;
 startEvals = dyn.Budget.total;
 
 nodes = zeros(1, steps);
 tOut = zeros(1, steps);
-if collect
-    Rh = zeros(n, m, steps);
-    Vh = zeros(n, m, steps);
-    Ah = zeros(n, m, steps);
-else
-    Rh = [];
-    Vh = [];
-    Ah = [];
-end
+[Rh, Vh, Ah] = iAllocateHistory(collect, n, m, steps);
 lteAll = zeros(1, steps);
 % NaN, NOT ZERO, AND THE DIFFERENCE IS THE WHOLE OF DECISION D-233. The
 % sample below is taken only while the iteration is still contracting above
@@ -253,6 +241,9 @@ taken = 0;
 
 for k = 1:steps
     % ---- the compensated sums advance, both before a_(n+1) exists ----
+    % Each is Neumaier's two-sum (Neumaier 1974): the rounding error of
+    % sum + term is recovered exactly from whichever operand is larger and
+    % accumulated in the "comp" part.
     aNow = reshape(Aw(:, slot), n, m);
     t1 = sSum + aNow;
     if compensate
@@ -273,8 +264,8 @@ for k = 1:steps
     Snext = SSum + SComp;
 
     % ---- one matrix multiply for both predictor contractions ---------
-    order = mod(slot + (0:M - 1), M) + 1;         % oldest slot first
-    perm(order, :) = predictBlock;
+    readOrder = mod(slot + (0:M - 1), M) + 1;     % oldest slot first
+    perm(readOrder, :) = predictBlock;
     contrib = Aw * perm;
     Rp = h2 * (Snext + reshape(contrib(:, 1), n, m));
     Vp = h * (sHalf + reshape(contrib(:, 2), n, m));
@@ -287,8 +278,8 @@ for k = 1:steps
     Rc = Rp;
     Vc = Vp;
     newSlot = mod(slot, M) + 1;
-    order2 = mod(newSlot + (0:M - 1), M) + 1;
-    perm2(order2, :) = correctBlock;
+    readOrder2 = mod(newSlot + (0:M - 1), M) + 1;
+    perm2(readOrder2, :) = correctBlock;
     prev = Inf;
     for c = 1:iters
         % THE WINDOW MUST CARRY THE NEW NODE BEFORE IT IS CONTRACTED: the
@@ -354,14 +345,6 @@ for k = 1:steps
     end
 end
 
-if worstTheta > 0.5
-    warning('gjToolbox:step:weakContraction', ...
-        ['The corrector contraction factor reached %.3g, against the ' ...
-         '0.5 that makes a single corrector pass safe. The step is large ' ...
-         'for this order: theta scales as h^2, so halving the step ' ...
-         'quarters it.'], worstTheta);
-end
-
 state.Aw = Aw;
 state.Slot = slot;
 state.Node = node;
@@ -372,27 +355,49 @@ if taken > 0
     state.V = Vc;
 end
 
-out = struct();
-out.Nodes = nodes(1:taken);
-out.T = tOut(1:taken);
-if collect
-    out.R = Rh(:, :, 1:taken);
-    out.V = Vh(:, :, 1:taken);
-    out.A = Ah(:, :, 1:taken);
-else
-    out.R = [];
-    out.V = [];
-    out.A = [];
+% THE WARNING AND THE OUTPUT STRUCT ARE THE ONE COPY BOTH STEPPERS SHARE.
+[Rh, Vh, Ah] = iTrimHistory(collect, Rh, Vh, Ah, taken);
+out = gjToolbox.internal.stepReport(nodes(1:taken), tOut(1:taken), Rh, ...
+    Vh, Ah, dyn.Budget.total - startEvals, worstTheta, lteAll(1:taken), ...
+    stopped);
 end
-out.ForceEvals = dyn.Budget.total - startEvals;
-out.Steps = taken;
-out.Theta = worstTheta;
-out.LteMax = max(lteAll(1:taken), [], 'all');
-out.LteMean = mean(lteAll(1:taken));
-out.Stopped = stopped;
-if isempty(out.LteMax)
-    out.LteMax = 0;
-    out.LteMean = 0;
+
+% =========================================================================
+function [sSum, sComp, SSum, SComp] = iFoldIfNaive(compensate, sSum, sComp, ...
+    SSum, SComp)
+%IFOLDIFNAIVE For Compensated = false, fold the startup's correction in once.
+%   Fold the correction the startup left in, once, and then carry none: a
+%   control that kept a frozen residual would not be a naive sum, it would
+%   be a naive sum with one free correction in it (decision D-61).
+if ~compensate
+    sSum = sSum + sComp;
+    sComp = zeros(size(sComp));
+    SSum = SSum + SComp;
+    SComp = zeros(size(SComp));
+end
+end
+
+% =========================================================================
+function [Rh, Vh, Ah] = iAllocateHistory(collect, n, m, steps)
+%IALLOCATEHISTORY The n-by-m-by-steps history arrays, or [] when not kept.
+if collect
+    Rh = zeros(n, m, steps);
+    Vh = zeros(n, m, steps);
+    Ah = zeros(n, m, steps);
+else
+    Rh = [];
+    Vh = [];
+    Ah = [];
+end
+end
+
+% =========================================================================
+function [Rh, Vh, Ah] = iTrimHistory(collect, Rh, Vh, Ah, taken)
+%ITRIMHISTORY The first TAKEN pages of a kept history; [] stays [].
+if collect
+    Rh = Rh(:, :, 1:taken);
+    Vh = Vh(:, :, 1:taken);
+    Ah = Ah(:, :, 1:taken);
 end
 end
 

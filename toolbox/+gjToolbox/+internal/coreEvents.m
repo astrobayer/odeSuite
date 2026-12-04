@@ -38,10 +38,14 @@ function [te, ye, ie, stop, evals, scan] = coreEvents(eventFcn, state, C, grid, 
 %
 %   INPUTS
 %     eventFcn  function_handle  [value, isterminal, direction] =
-%                                f(t, r, v), MATLAB's ODE convention. VALUE
-%                                may be a vector: several events at once.
-%                                DIRECTION is taken in integration order,
-%                                as ode45 takes it: see ALGORITHM.
+%                                f(t, r, v): MATLAB's ODE event outputs,
+%                                but called with t, an offset in s, and r
+%                                and v, the TRAJECTORY column only, each
+%                                double [n x 1] in m and m/s (not the
+%                                n-by-m block, and not ode45's f(t, y)).
+%                                VALUE may be a vector: several events at
+%                                once. DIRECTION is taken in integration
+%                                order, as ode45 takes it: see ALGORITHM.
 %     state     struct [1 x 1]   STEP form: the kernel state AFTER the step
 %                                that may contain the event; its newest node
 %                                is the right-hand bracket. SCAN form: the
@@ -57,6 +61,9 @@ function [te, ye, ie, stop, evals, scan] = coreEvents(eventFcn, state, C, grid, 
 %     Tol       double [1 x 1]   Convergence tolerance on sigma. Default
 %                                4*eps.
 %     MaxIter   double [1 x 1]   Iteration cap per event. Default 60.
+%                                At the cap the last Brent iterate is
+%                                returned as the event, WITHOUT a warning
+%                                or an error.
 %     Span      struct [1 x 1]   Selects the SCAN form. Fields:
 %                 .Nodes  double [1 x K]      absolute node indices,
 %                                             consecutive
@@ -66,8 +73,9 @@ function [te, ye, ie, stop, evals, scan] = coreEvents(eventFcn, state, C, grid, 
 %                                             read only for nodes after
 %                                             state.Node
 %                 The out struct of gjToolbox.internal.coreStep and
-%                 gjToolbox.internal.coreStepNative is such a struct, and so is the
-%                 Stencil of gjToolbox.internal.coreStartup's report.
+%                 gjToolbox.internal.coreStepNative is such a struct, and
+%                 so is the Stencil of gjToolbox.internal.coreStartup's
+%                 report (decision D-318).
 %     Scan      struct [1 x 1]   The SCAN output of the previous call, or []
 %                                for the first: then SPAN's first node only
 %                                starts the sequence and no step closes on
@@ -134,15 +142,28 @@ function [te, ye, ie, stop, evals, scan] = coreEvents(eventFcn, state, C, grid, 
 %     called after that step.
 %
 %   EXAMPLE
+%     C = gjToolbox.coeffTables(8);
+%     grid = gjToolbox.Grid.fromSeconds(60, 200);
+%     dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
+%     dyn = dyn.prepare(struct());
+%     [s0, rep] = gjToolbox.internal.coreStartup(dyn, grid, ...
+%         [6878e3; 0; 0], [0; 8000; 0], C, Mode = "onesided");
+%     % An eccentric orbit from perigee; r . v falls through zero at
+%     % apogee (direction -1):
 %     apogee = @(t, r, v) deal(dot(r, v), 0, -1);
-%     [te, ye, ie] = gjToolbox.internal.coreEvents(apogee, state, C, grid);
 %
-%     % Every step of a span, the sequence carried from call to call:
-%     [s1, out] = gjToolbox.internal.coreStep(dyn, grid, s0, C, LastNode = 100);
-%     [te, ye, ie, stop, ~, scan] = gjToolbox.internal.coreEvents(apogee, s0, C, ...
-%         grid, Span = struct('Nodes', s0.Node, 'R', s0.R, 'V', s0.V));
-%     [te, ye, ie, stop, ~, scan] = gjToolbox.internal.coreEvents(apogee, s0, C, ...
-%         grid, Span = out, Scan = scan);
+%     % Every step of a span, the sequence carried from call to call: the
+%     % startup's own nodes first, then a stepped span.
+%     [~, ~, ~, ~, ~, scan] = gjToolbox.internal.coreEvents(apogee, s0, ...
+%         C, grid, Span = rep.Stencil);
+%     [s1, out] = gjToolbox.internal.coreStep(dyn, grid, s0, C, ...
+%         LastNode = 100);
+%     [te, ye, ie, stop, ~, scan] = gjToolbox.internal.coreEvents(apogee, ...
+%         s0, C, grid, Span = out, Scan = scan);
+%     te                                  % apogee, 3348.6 s
+%
+%     % The STEP form, inside the newest step only:
+%     [te1, ye1, ie1] = gjToolbox.internal.coreEvents(apogee, s1, C, grid);
 %
 %   LIMITATIONS
 %     The STEP form interpolates its left bracket, so used after every step
@@ -223,7 +244,7 @@ end
 function [te, ye, ie, stop, evals, scan] = iScan(eventFcn, state, C, grid, ...
     span, scan, tol, maxIter)
 %ISCAN Every step of SPAN, one event-function call per node (D-153).
-iCheckSpan(state, C, span, scan);
+iCheckSpan(state, span, scan);
 evals = 0;
 te = zeros(1, 0);
 ie = zeros(1, 0);
@@ -338,9 +359,9 @@ end
 found = found(orderIdx);
 
 n = state.n;
-mCols = state.m;
+m = state.m;
 E = numel(found);
-ye = struct('R', zeros(n, mCols, E), 'V', zeros(n, mCols, E));
+ye = struct('R', zeros(n, m, E), 'V', zeros(n, m, E));
 for e = 1:E
     [Re, Ve] = gjToolbox.internal.coreInterpolant(state, C, found(e).sigma, ...
         Base = base);
@@ -360,15 +381,27 @@ end
 end
 
 % =========================================================================
-function iCheckSpan(state, C, span, scan)
+function iCheckSpan(state, span, scan)
 %ICHECKSPAN Refuse every shape of SPAN that would leave an interval unseen.
+%   Three checks in order: the two structs' fields and types, the node
+%   sequence against SCAN and the state's window, and the pages per node.
+iCheckSpanFields(span, scan);
+if numel(span.Nodes) == 0
+    return
+end
+iCheckSpanSequence(state, span.Nodes, scan);
+iCheckSpanPages(state, span);
+end
+
+% =========================================================================
+function iCheckSpanFields(span, scan)
+%ICHECKSPANFIELDS SPAN and SCAN are the structs the scan form reads.
 if ~isstruct(span) || ~isscalar(span) || ...
         ~all(isfield(span, {'Nodes', 'R', 'V'}))
     iSpanError(['Span must be a scalar struct with fields Nodes, R and V ' ...
         '(and A for stepped nodes); got %s.'], gjToolbox.valueSummary(span));
 end
 nodes = span.Nodes;
-K = numel(nodes);
 if ~(isnumeric(nodes) && isreal(nodes) && all(nodes == fix(nodes)))
     iSpanError('Span.Nodes must be integer node indices; got %s.', ...
         gjToolbox.valueSummary(nodes));
@@ -379,9 +412,11 @@ if ~isempty(scan) && ~(isstruct(scan) && isscalar(scan) && ...
         'with fields Node, Time and Value; got %s.'], ...
         gjToolbox.valueSummary(scan));
 end
-if K == 0
-    return
 end
+
+% =========================================================================
+function iCheckSpanSequence(state, nodes, scan)
+%ICHECKSPANSEQUENCE Consecutive nodes, continuing SCAN, inside the window.
 if any(diff(nodes(:)) ~= 1)
     iSpanError(['Span.Nodes must be consecutive; they skip between %d and ' ...
         '%d, and every step in the gap would go unexamined.'], ...
@@ -406,6 +441,13 @@ if firstLeft < oldest
         'against, which holds nodes %d to %d.'], firstLeft, oldest, ...
         state.Node);
 end
+end
+
+% =========================================================================
+function iCheckSpanPages(state, span)
+%ICHECKSPANPAGES One n-by-m page per node in R and V, and in A when stepped.
+nodes = span.Nodes;
+K = numel(nodes);
 shape = [state.n, state.m, K];
 iPages(span.R, shape, 'Span.R');
 iPages(span.V, shape, 'Span.V');
@@ -495,7 +537,7 @@ c = a;
 fc = fa;
 d = b - a;
 e = d;
-for iter = 1:maxIter                                              %#ok<NASGU>
+for iter = 1:maxIter
     if fb * fc > 0
         c = a;
         fc = fa;

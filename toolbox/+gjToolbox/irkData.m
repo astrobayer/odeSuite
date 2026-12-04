@@ -1,5 +1,5 @@
 function T = irkData(stages)
-%IRKDATA Exact Gauss-Legendre collocation tableaux. GENERATED - DO NOT EDIT.
+%IRKDATA Gauss-Legendre collocation tableaux. GENERATED - DO NOT EDIT.
 %   The Butcher tableau of the s-stage Gauss-Legendre implicit Runge-Kutta
 %   collocation method, for s = 2 to 8, derived once offline and frozen here.
 %   Design rule R2: coefficients are constants, not something solved at run
@@ -40,6 +40,9 @@ function T = irkData(stages)
 %       .interpA double  [s x (s+2)]  its antiderivative, so dense position
 %                        and velocity are consistent by construction rather
 %                        than by a Hermite patch applied afterwards
+%   The nodes and the weights are ROWS, as listed; the tableau is not
+%   reshaped to a toolbox-wide orientation (decision D-320). Every field is
+%   read by gjToolbox.altIrkGauss, directly or through gjToolbox.irkTables.
 %
 %   ERRORS
 %     gjToolbox:irk:stages  STAGES is outside 2 to 8. The floor is that one

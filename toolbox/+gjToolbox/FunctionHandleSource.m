@@ -25,19 +25,29 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
 %         BreakpointKinds = ["restart" "interpolate"])
 %
 %   PROPERTIES
-%     StateSize      double  [1 x 1]  n. Probed from the handle unless given.
+%     StateSize      double  [1 x 1]  n. Unless given, probed by calling
+%                                     the handle ONCE with a 3-by-1 zero
+%                                     state and counting what comes back,
+%                                     so an elementwise handle (-w^2 * r)
+%                                     always reports 3: pass StateSize
+%                                     for any other n.
 %     ParameterRule  string  [1 x 1]  Always "none": a bare handle carries no
 %                                     estimated parameters, because there is
 %                                     no way for it to declare any.
-%     Accel          function_handle  The wrapped @(t, r, v).
+%     AccelFcn       function_handle  The wrapped @(t, r, v). Named apart
+%                                     from the method accel(); the old
+%                                     name Accel stays readable as a
+%                                     hidden alias (D-318).
 %     Gradient       function_handle  The optional @(t, r, v) returning
 %                                     [Gr, Gv], or [] if none was supplied.
-%     Vectorized     logical [1 x 1]  Whether Accel takes n-by-m natively.
+%     Vectorized     logical [1 x 1]  Whether AccelFcn takes n-by-m
+%                                     natively.
 %     (inherited: ParameterSpec, Breakpoints, BreakpointKinds, IsPrepared)
 %
 %   METHODS
 %     FunctionHandleSource  Constructor. INPUTS fcn function_handle taking
-%                   (t, r, v); StateSize double [1x1] (optional, probed);
+%                   (t, r, v); StateSize double [1x1] (optional, probed;
+%                   see PROPERTIES);
 %                   Gradient function_handle (optional); Vectorized
 %                   ("auto" | "on" | "off", default "auto"); Breakpoints
 %                   double [1xB] offsets in s (optional); BreakpointKinds
@@ -54,8 +64,11 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
 %   ERRORS
 %     gjToolbox:dynamics:handle       FCN is not a function handle, or does
 %                                     not accept three arguments.
-%     gjToolbox:dynamics:stateSize    The handle returned an acceleration
-%                                     whose length is not the state size.
+%     gjToolbox:dynamics:stateSize    The StateSize probe returned an
+%                                     empty acceleration. (A result of the
+%                                     wrong LENGTH is refused later, by
+%                                     gjToolbox.Dynamics, as
+%                                     gjToolbox:dynamics:shapeChanged.)
 %     gjToolbox:dynamics:notPrepared  accel() before prepare().
 %     gjToolbox:dynamics:noGradient   gradient() with no Gradient supplied.
 %     gjToolbox:dynamics:shapeChanged The handle returned columns of
@@ -94,7 +107,7 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
     properties (SetAccess = protected)
         StateSize
         ParameterRule = "none"
-        Accel
+        AccelFcn
         Gradient = []
         Vectorized (1, 1) logical = false
     end
@@ -119,7 +132,7 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
                      'one signature serves every source.'], ...
                     gjToolbox.valueSummary(fcn));
             end
-            obj.Accel = fcn;
+            obj.AccelFcn = fcn;
             obj.Gradient = opt.Gradient;
             obj.StateSize = opt.StateSize;
             obj.Breakpoints = opt.Breakpoints;
@@ -144,7 +157,7 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
             %ACCEL Acceleration for every column of R and V.
             obj.requirePrepared();
             if obj.Vectorized
-                A = obj.Accel(t, R, V);
+                A = obj.AccelFcn(t, R, V);
             else
                 % COLLECTED, NOT PRE-ALLOCATED TO size(R). Writing each
                 % column into an array sized from the INPUT turns a handle
@@ -158,7 +171,7 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
                 m = size(R, 2);
                 cols = cell(1, m);
                 for j = 1:m
-                    cols{j} = obj.Accel(t, R(:, j), V(:, j));
+                    cols{j} = obj.AccelFcn(t, R(:, j), V(:, j));
                 end
                 rows = cellfun(@(c) size(c, 1), cols);
                 if any(rows ~= rows(1))
@@ -192,16 +205,30 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
         end
     end
 
+    properties (Dependent, Hidden, SetAccess = private)
+        % The old name of AccelFcn, readable for one release (D-318). It
+        % differed from the method accel() only by case.
+        Accel
+    end
+
+    methods
+        function f = get.Accel(obj)
+            f = obj.AccelFcn;
+        end
+    end
+
     methods (Access = private)
 
         function n = probeStateSize(obj)
             %PROBESTATESIZE Call the handle once and measure what came back.
-            %   MEASURED, NOT DECLARED. Guessing 3 from "it is an orbit"
-            %   would be right until the first time someone integrates a
-            %   scalar oscillator or a six-element stacked state.
+            %   ONE CALL WITH A 3-BY-1 ZERO STATE, and n is what comes
+            %   back. That finds n for a handle whose output length is
+            %   fixed by the model; an elementwise handle returns the
+            %   length it was given, 3, whatever it models - which is why
+            %   the help says to pass StateSize for any other n.
             probe = zeros(3, 1);
             try
-                a = obj.Accel(0, probe, probe);
+                a = obj.AccelFcn(0, probe, probe);
             catch err
                 error('gjToolbox:dynamics:handle', ...
                     ['The acceleration handle could not be probed with a ' ...
@@ -232,7 +259,7 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
             % identical columns too, so the probe can only pass for a handle
             % that agrees with itself.
             try
-                A = obj.Accel(0, [r r], [v v]);
+                A = obj.AccelFcn(0, [r r], [v v]);
             catch
                 tf = false;
                 return

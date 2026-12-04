@@ -16,6 +16,10 @@
   this function only validates, because a validator that silently changed
   the orientation of its input would hide exactly the bug it is meant to
   catch.
+
+  WHO IT IS FOR. No toolbox entry point calls it: gjToolbox.propagate
+  checks r0 and v0 itself, with its own identifier. It is offered for
+  callers who take a state vector in their own arguments blocks.
 </pre>
 <h2>SYNTAX</h2>
 <pre>    gjToolbox.mustBeStateVector(x)
@@ -39,7 +43,7 @@
 <pre>    gjToolbox.mustBeStateVector([6878e3; 0; 0]);   % ok
 
   See also GJTOOLBOX.MUSTBESTATEMATRIX, GJTOOLBOX.MUSTBEMONOTONICTIME.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
 </div>
 </body>
 </html>

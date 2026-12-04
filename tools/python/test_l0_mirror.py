@@ -2920,8 +2920,10 @@ class TestVersion(unittest.TestCase):
 
     def test_string_form(self):
         """[UNIT] The banner is composed from name, version and release date."""
+        v = VERSION_METADATA
         self.assertEqual(version_string(),
-                         "Gauss-Jackson Toolbox 0.1.0 (2026-09-06)")
+                         f"Gauss-Jackson Toolbox {v['Version']} "
+                         f"({v['ReleaseDate']})")
 
     def test_release_key_orders_releases(self):
         """[UNIT] a/b releases sort correctly across year boundaries."""

@@ -148,6 +148,17 @@ classdef tStormerCowell < matlab.unittest.TestCase
             tc.verifyTrue(isnan(asked.Diagnostics.LteMax));
         end
 
+        function tTheDiagnosticsCarryCondPhiAsNaN(tc)
+            % [CONTRACT] Decision D-319. gjToolbox.Solution documents
+            % Diagnostics.CondPhi as present for every integrator, NaN
+            % without transition columns; this formulation refuses them.
+            sol = tStormerCowell.ordinate(600, 8, 60);
+            c = sol.Diagnostics.CondPhi;
+            tc.verifyTrue(isnan(c.Final), 'Final');
+            tc.verifyTrue(isnan(c.Max), 'Max');
+            tc.verifySize(c.Closed, [1 0], 'no window ever closed');
+        end
+
         function tTheReportNamesTheFormulationItActuallyRan(tc)
             % [UNIT] R3: diagnostic text is a claim, so it is read from the
             % run. Both integrators return gjToolbox.Solution, so a header

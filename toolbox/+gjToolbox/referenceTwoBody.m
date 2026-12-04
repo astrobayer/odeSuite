@@ -53,12 +53,12 @@ function src = referenceTwoBody(mu)
 %   Generated 2026-09-10 14:10 UTC by Claude Opus 5 (Anthropic).
 
 arguments
-    mu (1, 1) double = 3.986004418e14
+    mu (1, 1) double = gjToolbox.internal.earthConstants().Mu
 end
 
 if ~(isfinite(mu) && isreal(mu) && mu > 0)
     error('gjToolbox:reference:mu', ...
-        ['MU must be a positive finite scalar in m^3/s^2; got %s.'], ...
+        'MU must be a positive finite scalar in m^3/s^2; got %s.', ...
         gjToolbox.valueSummary(mu));
 end
 
@@ -84,5 +84,5 @@ function [Gr, Gv] = iGradient(mu, r)
 rn = norm(r);
 Gr = mu * (3 * (r * r.') / rn ^ 5 - eye(numel(r)) / rn ^ 3);
 Gr = (Gr + Gr.') / 2;
-Gv = zeros(numel(r));
+Gv = zeros(numel(r), numel(r));
 end

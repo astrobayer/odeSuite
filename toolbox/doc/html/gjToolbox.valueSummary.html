@@ -24,8 +24,12 @@
 <pre>    x   any     [any]      The value that failed validation.
 </pre>
 <h2>OUTPUTS</h2>
-<pre>    s   char    [1 x c]    Compact description, at most 60 characters, e.g.
-                           'Inf', '0', '[3x1 double]', '"abc"', 'a struct'.
+<pre>    s   char    [1 x c]    Compact description, e.g. 'Inf', '0',
+                           '[3x1 double]', '"abc"', 'a struct 1x1'. Text,
+                           numbers and function handles are clipped to
+                           40, 24 and 48 characters; a class name is not
+                           clipped, so an object's summary is as long as
+                           its class name plus its size.
 </pre>
 <h2>ERRORS</h2>
 <pre>    (none) This function never errors; it is used while constructing an
@@ -41,7 +45,7 @@
     gjToolbox.valueSummary(zeros(3,7))   % '[3x7 double]'
 
   See also GJTOOLBOX.MUSTBESTEPSIZE, GJTOOLBOX.MUSTBEORDER.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
 </div>
 </body>
 </html>

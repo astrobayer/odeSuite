@@ -82,7 +82,12 @@
     otherwise report a meaningless relative error on its small components.
 </pre>
 <h2>EXAMPLE</h2>
-<pre>    est = gjToolbox.internal.coreLte(rPred, rCorr, vPred, vCorr, C, 60);
+<pre>    C = gjToolbox.coeffTables(8);
+    rPred = [6878e3; 0; 0];
+    rCorr = rPred + [1e-6; 0; 0];         % a 1 um predictor-corrector gap
+    vPred = [0; 7613; 0];
+    vCorr = vPred + [0; 1e-9; 0];
+    est = gjToolbox.internal.coreLte(rPred, rCorr, vPred, vCorr, C, 60);
     fprintf('local error %.3g m\n', est.maxPosition);
 </pre>
 <h2>REFERENCES</h2>
@@ -91,7 +96,7 @@
 
   See also GJTOOLBOX.INTERNAL.CORESTEP, GJTOOLBOX.INTERNAL.CORESMOOTHNESS,
   GJTOOLBOX.COEFFVERIFY.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
 </div>
 </body>
 </html>

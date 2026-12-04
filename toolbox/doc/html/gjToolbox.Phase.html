@@ -32,7 +32,9 @@
 </pre>
 <h2>PROPERTIES</h2>
 <pre>    (enumeration members; the underlying uint8 value is the counter index)
-    Startup       [1 x 1]  1  Evaluations inside the startup iteration.
+    Startup       [1 x 1]  1  Evaluations inside the startup iteration,
+                               and inside every reseed (a declared
+                               restart rebuilds its stencil here).
     Predictor     [1 x 1]  2  The P of PECE: one evaluation per step.
     Corrector     [1 x 1]  3  Each C of PECE / PECEC.
     Event         [1 x 1]  4  Evaluations spent locating an event.
@@ -58,7 +60,7 @@
     b.total   % 1
 
   See also GJTOOLBOX.BUDGET.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
 </div>
 </body>
 </html>

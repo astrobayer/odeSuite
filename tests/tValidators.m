@@ -145,15 +145,16 @@ classdef tValidators < matlab.unittest.TestCase
         end
 
         % ---- mustBeDynamics -------------------------------------------------
-        function tDynamicsAcceptsHandleBeforeL3Exists(tc)
-            % [UNIT] The degraded branch keeps L0 usable before gjToolbox.Dynamics.
+        function tDynamicsRefusesABareHandle(tc)
+            % [UNIT] D-324: only a scalar gjToolbox.Dynamics passes; the L0
+            %   "degraded branch" that accepted a handle while the class
+            %   did not exist yet is gone, because the class ships beside
+            %   the validator. Oracle: the identifier, and a real Dynamics.
             f = @(t, r, v) -3.986004418e14 * r / norm(r)^3;
-            if exist('gjToolbox.Dynamics', 'class') == 8
-                tc.verifyError(@() gjToolbox.mustBeDynamics(f), ...
-                    'gjToolbox:validator:dynamics');
-            else
-                tc.verifyWarningFree(@() gjToolbox.mustBeDynamics(f));
-            end
+            tc.verifyError(@() gjToolbox.mustBeDynamics(f), ...
+                'gjToolbox:validator:dynamics');
+            dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
+            tc.verifyWarningFree(@() gjToolbox.mustBeDynamics(dyn));
         end
 
         function tDynamicsRejectsPlainData(tc)

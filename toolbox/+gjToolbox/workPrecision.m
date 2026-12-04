@@ -49,7 +49,11 @@ function study = workPrecision(opt)
 %                                    .V0      double [n x 1]  m/s
 %                                    .Span    double [1 x 2]  offsets, s
 %                                    .Truth   function_handle  tq [1 x K] ->
-%                                             [2n x K], the exact [r; v].
+%                                             [2n x K], the exact [r; v]:
+%                                             COLUMNS ARE TIMES, r and v
+%                                             stacked in one output, unlike
+%                                             gjToolbox.compare's two
+%                                             [3 x K] outputs.
 %                                             TQ IS ON THE SAME CLOCK AS
 %                                             SPAN, not elapsed time from
 %                                             R0: this function calls it
@@ -108,10 +112,10 @@ function study = workPrecision(opt)
 %                                                 [n x 1], .V [n x 1] at the
 %                                                 end of the span and
 %                                                 .ForceEvals [1x1]
-%                                  This is how L8's integrators join the
-%                                  study: by being HANDED IN, never by having
-%                                  their names guessed from a string. Default
-%                                  empty.
+%                                  This is how the alternative integrators
+%                                  (gjToolbox.alt*) join the study: by being
+%                                  HANDED IN, never by having their names
+%                                  guessed from a string. Default empty.
 %                                  .Run MAY TAKE A SECOND ARGUMENT, and
 %                                  should: a runner declared as
 %                                  @(control, problem) is given the problem,
@@ -154,29 +158,6 @@ function study = workPrecision(opt)
 %                            without it.
 %       .Version     string  [1 x 1]  from gjToolbox.versionInfo.
 %
-%   ACCURACY
-%     The evaluation counts are EXACT: they are counters, not measurements,
-%     and two runs of the same study on any machine return the same integers.
-%     The errors are exact to the accuracy of the truth function - for the
-%     built-in problem that is gjToolbox.referenceKepler, which since
-%     decision D-308 returns the 45-digit closed-form state rounded to
-%     double (two independent formulations agree), 4e-10 m at the end of
-%     the one-day arc; a 35-digit integration used before as the truth is
-%     itself 3.4e-9 m from that state there. So an error reported below
-%     about 1e-8 m says more about the truth than about the integrator.
-%     Every Gauss-Jackson point of the default study sits above that, the
-%     best at 3.2e-8 m (3.3e-8 m against the oracle before D-308). Before
-%     decision D-270 the oracle itself was 2.6e-7 m off there, from the
-%     double rounding of 1/a, and it, not the integrator, set the floor:
-%     order 12 at h = 60 s read 3.3e-7 m against an error of 6.6e-8 m.
-%
-%     THE Seconds COLUMN IS NOT A MEASUREMENT ANYONE MAY COMPARE. It is one
-%     TIC/TOC of one run on whatever machine happened to run it, with no
-%     repeats and no baseline, and VALIDATION_GUIDE Part 4 withdrew exactly
-%     that instrument. It is here because a reader wants to know whether a
-%     study took two seconds or two hours, and for nothing else. Every
-%     comparison in this function is made on ForceEvals.
-%
 %   ERRORS
 %     gjToolbox:workPrecision:problemFields  Problem is missing a field, or
 %                                  one has the wrong type or shape. The
@@ -205,12 +186,38 @@ function study = workPrecision(opt)
 %                                  specification error and not an outcome.
 %     gjToolbox:workPrecision:sweep          Targets, Steps, Tolerances or
 %                                  Orders is empty, or holds a value that is
-%                                  not finite and positive.
+%                                  not finite and positive; a Custom entry's
+%                                  Controls is empty or not finite; or
+%                                  Methods and Custom are both empty, so
+%                                  there is no configuration to measure.
 %     gjToolbox:workPrecision:truth          The truth function did not
 %                                  return a [2n x K] array of finite reals.
 %     gjToolbox:workPrecision:report         The report file could not be
 %                                  opened for writing. The message names the
 %                                  path and the reason.
+%
+%   ACCURACY
+%     The evaluation counts are EXACT: they are counters, not measurements,
+%     and two runs of the same study on any machine return the same integers.
+%     The errors are exact to the accuracy of the truth function - for the
+%     built-in problem that is gjToolbox.referenceKepler, which since
+%     decision D-308 returns the 45-digit closed-form state rounded to
+%     double (two independent formulations agree), 4e-10 m at the end of
+%     the one-day arc; a 35-digit integration used before as the truth is
+%     itself 3.4e-9 m from that state there. So an error reported below
+%     about 1e-8 m says more about the truth than about the integrator.
+%     Every Gauss-Jackson point of the default study sits above that, the
+%     best at 3.2e-8 m (3.3e-8 m against the oracle before D-308). Before
+%     decision D-270 the oracle itself was 2.6e-7 m off there, from the
+%     double rounding of 1/a, and it, not the integrator, set the floor:
+%     order 12 at h = 60 s read 3.3e-7 m against an error of 6.6e-8 m.
+%
+%     THE Seconds COLUMN IS NOT A MEASUREMENT ANYONE MAY COMPARE. It is one
+%     TIC/TOC of one run on whatever machine happened to run it, with no
+%     repeats and no baseline, and VALIDATION_GUIDE Part 4 withdrew exactly
+%     that instrument. It is here because a reader wants to know whether a
+%     study took two seconds or two hours, and for nothing else. Every
+%     comparison in this function is made on ForceEvals.
 %
 %   ALGORITHM
 %     For each series - one Gauss-Jackson order, or one ODE solver, or one
@@ -233,16 +240,6 @@ function study = workPrecision(opt)
 %     points behind it, because a two-point "fit" is a line through two
 %     points and reads identically otherwise.
 %
-%   EXAMPLE
-%     % The default study, and the number this function exists to produce.
-%     study = gjToolbox.workPrecision();
-%     disp(study.Targets)
-%
-%     % A narrow, fast study: one order, three steps, no ODE solver.
-%     s = gjToolbox.workPrecision(Methods = "gauss-jackson", ...
-%         Orders = 8, Steps = [120 60 30], Targets = 1e-3);
-%     fprintf('%d evaluations for 1 mm\n', round(s.Targets.ForceEvals(1)));
-%
 %   LIMITATIONS
 %     The built-in problem is two-body, because it is the only one with an
 %     exact truth. A work-precision curve measured on two-body motion
@@ -253,6 +250,16 @@ function study = workPrecision(opt)
 %     Only the FINAL state is compared. A method can reach the end of an arc
 %     accurately while wandering in between, and this study would not see it
 %     - gjToolbox.compare is the instrument for that question.
+%
+%   EXAMPLE
+%     % The default study, and the number this function exists to produce.
+%     study = gjToolbox.workPrecision();
+%     disp(study.Targets)
+%
+%     % A narrow, fast study: one order, three steps, no ODE solver.
+%     s = gjToolbox.workPrecision(Methods = "gauss-jackson", ...
+%         Orders = 8, Steps = [120 60 30], Targets = 1e-3);
+%     fprintf('%d evaluations for 1 mm\n', round(s.Targets.ForceEvals(1)));
 %
 %   REFERENCES
 %     Hairer, E., Norsett, S. P. and Wanner, G. (1993). Solving Ordinary
@@ -354,7 +361,7 @@ if ~isempty(given)
     p = iCheckProblem(given);
     return
 end
-mu = 3.986004418e14;
+mu = gjToolbox.internal.earthConstants().Mu;
 a = 6.878e6;
 r0 = [a; 0; 0];
 v0 = [0; sqrt(mu / a); 0];
@@ -432,7 +439,8 @@ bad = isempty(v) || ~isnumeric(v) || ~isreal(v) || any(~isfinite(v)) ...
 if bad
     error('gjToolbox:workPrecision:sweep', ...
         '%s must be a non-empty row of finite%s values; got %s.', ...
-        name, iTernary(positive, " positive", ""), gjToolbox.valueSummary(v));
+        name, gjToolbox.internal.ternary(positive, " positive", ""), ...
+        gjToolbox.valueSummary(v));
 end
 end
 
@@ -469,8 +477,9 @@ for m = methods
     if ~any(m == known)
         error('gjToolbox:workPrecision:unknownMethod', ...
             ['"%s" is not a built-in method. The built-ins are %s. An ' ...
-             'integrator this function has never heard of - L8''s among ' ...
-             'them - joins the study through Custom, which hands in its ' ...
+             'integrator this function has never heard of - the ' ...
+             'gjToolbox.alt* ones among them - joins the study through ' ...
+             'Custom, which hands in its ' ...
              'own runner rather than having its name guessed from a ' ...
              'string.'], m, strjoin(known, ", "));
     end
@@ -773,16 +782,6 @@ targets = table(tSeries, tTarget, tEvals, tStatus, 'VariableNames', ...
     {'Series', 'Target', 'ForceEvals', 'Status'});
 slopes = table(series(:), sSlope, sPoints, 'VariableNames', ...
     {'Series', 'Slope', 'Points'});
-end
-
-% =========================================================================
-function s = iTernary(c, a, b)
-%ITERNARY The conditional expression MATLAB does not have.
-if c
-    s = a;
-else
-    s = b;
-end
 end
 
 % =========================================================================

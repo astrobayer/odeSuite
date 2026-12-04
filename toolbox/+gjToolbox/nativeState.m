@@ -25,7 +25,7 @@ function out = nativeState(action, state, flat)
 %   pairs; the kernel keeps the sum and the Neumaier compensation as separate
 %   flat vectors. Dropping the compensation here would leave the native arc
 %   starting from a state a few ulp away from the MATLAB one and would show
-%   up as a tolerance that needs widening - which is the finding rule R6
+%   up as a tolerance that needs widening - which is the finding guide rule G6
 %   names, arriving three steps from where it was caused.
 %
 %   THE SHAPES. R, V and the accumulators are n-by-m in MATLAB and flat in C,
@@ -84,6 +84,10 @@ function out = nativeState(action, state, flat)
 %     themselves: a conversion that rounded would make every comparison
 %     downstream a comparison of two unknowns.
 %
+%   LIMITATIONS
+%     It converts a state and says nothing about whether the two kernels
+%     agree from it. That is the comparison instrument in tNative.
+%
 %   EXAMPLE
 %     C = gjToolbox.coeffTables(8);
 %     g = gjToolbox.Grid.fromSeconds(60, 120);
@@ -92,10 +96,6 @@ function out = nativeState(action, state, flat)
 %     s0 = gjToolbox.internal.coreStartup(dyn, g, [6878e3; 0; 0], [0; 7613; 0], C);
 %     flat = gjToolbox.nativeState("pack", s0);
 %     fprintf('MATLAB slot %d is native slot %d\n', s0.Slot, flat.slot);
-%
-%   LIMITATIONS
-%     It converts a state and says nothing about whether the two kernels
-%     agree from it. That is the comparison instrument in tNative.
 %
 %   REFERENCES
 %     (none) The layouts it joins are gjToolbox.internal.coreStep and csrc/gj_step.h.

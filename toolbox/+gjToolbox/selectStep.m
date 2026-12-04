@@ -29,9 +29,12 @@ function rec = selectStep(dyn, tspan, r0, v0, targetAccuracy, opt)
 %   SYNTAX
 %     rec = gjToolbox.selectStep(dyn, tspan, r0, v0, targetAccuracy)
 %     rec = gjToolbox.selectStep(..., Mu = mu, Orders = 4:2:14, Probe = 0.02)
+%     rec = gjToolbox.selectStep(..., Steps = [30 60 120])
 %
 %   INPUTS
-%     dyn             gjToolbox.Dynamics | function_handle  The model.
+%     dyn             gjToolbox.Dynamics | gjToolbox.DynamicsSource |
+%                     function_handle  The model, in any form
+%                     gjToolbox.propagate accepts.
 %     tspan           double [1 x 2]  The FULL arc, in seconds.
 %     r0              double [n x 1]  Initial position, m.
 %     v0              double [n x 1]  Initial velocity, m/s.
@@ -70,6 +73,11 @@ function rec = selectStep(dyn, tspan, r0, v0, targetAccuracy, opt)
 %                                factor under 0.5, or an unmeasurable one,
 %                                which means it converged below roundoff
 %       Recommended     logical  the cheapest that meets the target
+%     rec.Properties.UserData  struct [1 x 1]  The probe's own cost:
+%       ProbeForceEvals  double  evaluations the probe spent, all pairs
+%       ProbeFraction    double  probed length over the arc length
+%       ProbeShareOfRun  double  ProbeForceEvals over the recommended
+%                                pair's predicted ForceEvals
 %
 %   ERRORS
 %     gjToolbox:selectStep:target  TARGETACCURACY is not positive and finite.
@@ -93,8 +101,11 @@ function rec = selectStep(dyn, tspan, r0, v0, targetAccuracy, opt)
 %       period where a period can be inferred) at every candidate pair, and
 %       record the largest local error and the corrector contraction.
 %     2 Extrapolate, with the model above.
-%     3 Cost. Predicted evaluations are the planner's own arithmetic, so the
-%       two cannot disagree.
+%     3 Cost. Predicted evaluations follow the planner's budget arithmetic
+%       for the startup, copied by hand rather than called, and two
+%       evaluations per step after it. They can differ from
+%       gjToolbox.Plan's estimate by the centred startup's floor(order/2)
+%       steps, which the planner credits and this does not.
 %     4 Flag. A pair whose measured contraction exceeds 0.5 is marked
 %       unstable and is never recommended, however cheap. The probe runs
 %       TWO corrector iterations so that this column is a verdict: with
@@ -146,6 +157,25 @@ arguments
     opt.Mu double {mustBeScalarOrEmpty} = []
 end
 
+mu = iValidate(targetAccuracy, opt);
+arcLength = abs(tspan(2) - tspan(1));
+period = iPeriod(r0, v0, mu);
+probeLength = max(opt.Probe * arcLength, min(period, arcLength));
+
+steps = iCandidateSteps(opt.Steps, period, arcLength);
+[rows, probeEvals] = iProbeAll(dyn, r0, v0, opt.Orders, steps, ...
+    probeLength, tspan(1), arcLength, period);
+[rec, first] = iRecommend(rows, targetAccuracy, arcLength);
+
+% The probe's own cost, reported rather than assumed.
+rec.Properties.UserData = struct('ProbeForceEvals', probeEvals, ...
+    'ProbeFraction', probeLength / arcLength, ...
+    'ProbeShareOfRun', probeEvals / max(rec.ForceEvals(first), 1));
+end
+
+% =========================================================================
+function mu = iValidate(targetAccuracy, opt)
+%IVALIDATE The checks no ARGUMENTS validator expresses, and the mu used.
 if ~(isfinite(targetAccuracy) && targetAccuracy > 0)
     error('gjToolbox:selectStep:target', ...
         'The target accuracy must be a positive finite number of metres; got %s.', ...
@@ -166,17 +196,17 @@ end
 
 mu = opt.Mu;
 if isempty(mu)
-    mu = 3.986004418e14;
+    mu = gjToolbox.internal.earthConstants().Mu;
     warning('gjToolbox:selectStep:assumedMu', ...
         ['MU was not given, so Earth''s 3.986004418e14 m^3/s^2 was ' ...
          'assumed for the period estimate. The dynamics cannot report its ' ...
          'central body; pass Mu = ... to state it (decision D-253).']);
 end
-arcLength = abs(tspan(2) - tspan(1));
-period = iPeriod(r0, v0, mu);
-probeLength = max(opt.Probe * arcLength, min(period, arcLength));
+end
 
-steps = opt.Steps;
+% =========================================================================
+function steps = iCandidateSteps(steps, period, arcLength)
+%ICANDIDATESTEPS The probe steps, derived when not given, snapped to the arc.
 if isempty(steps)
     % DERIVED, NOT TABULATED. The upper end is a twentieth of a period,
     % which is where an eighth-order stencil still spans a smooth arc; the
@@ -196,13 +226,18 @@ end
 % recommendation with gjToolbox:grid:incommensurate. The snapped step is the
 % nearest one that does, arc/round(arc/h), at least one step per arc.
 steps = unique(arcLength ./ max(round(arcLength ./ abs(steps)), 1), 'stable');
+end
 
+% =========================================================================
+function [rows, probeEvals] = iProbeAll(dyn, r0, v0, orders, steps, ...
+        probeLength, t0, arcLength, period)
+%IPROBEALL One probe per (order, step) pair, and what each predicts.
 rows = cell(0, 1);
 probeEvals = 0;
-for order = opt.Orders
+for order = orders
     for h = steps
         [err, theta, evals] = iProbe(dyn, r0, v0, order, h, ...
-            probeLength, tspan(1));
+            probeLength, t0);
         probeEvals = probeEvals + evals;
         if isnan(err)
             continue
@@ -224,7 +259,11 @@ for order = opt.Orders
             theta < 0.5 | isnan(theta), false};                   %#ok<AGROW>
     end
 end
+end
 
+% =========================================================================
+function [rec, first] = iRecommend(rows, targetAccuracy, arcLength)
+%IRECOMMEND The table, sorted by cost, with the cheapest that meets the target.
 if isempty(rows)
     error('gjToolbox:selectStep:none', ...
         ['No candidate could be probed at all. Every (order, step) pair ' ...
@@ -250,11 +289,6 @@ if ~any(meets)
 end
 first = find(meets, 1);
 rec.Recommended(first) = true;
-
-% The probe's own cost, reported rather than assumed.
-rec.Properties.UserData = struct('ProbeForceEvals', probeEvals, ...
-    'ProbeFraction', probeLength / arcLength, ...
-    'ProbeShareOfRun', probeEvals / max(rec.ForceEvals(first), 1));
 end
 
 % =========================================================================
@@ -296,6 +330,10 @@ try
 catch cause
     if startsWith(cause.identifier, 'gjToolbox:startup')
         % Outside the contraction region: not a candidate, not an error.
+        % THE MATCH IS A PREFIX and so takes every gjToolbox:startup:*
+        % identifier, :noConvergence and :unresolved meant here; :mode and
+        % :seed cannot arise from the options built above, and :size would
+        % mean r0 and v0 disagree, which then reads as "no candidate".
         return
     end
     rethrow(cause);
@@ -318,9 +356,18 @@ end
 
 % =========================================================================
 function n = iCost(order, h, arcLength)
-%ICOST The planner's own arithmetic, so the two cannot disagree.
+%ICOST Predicted evaluations for the full arc, PECE at two per step.
+%   A COPY OF gjToolbox.internal.corePlanLayout's iBudget, KEPT IN STEP BY
+%   HAND, not a call to it: the same RK4 nodes and the same typical startup
+%   iteration count, so the two agree on the startup. They are not one
+%   authority, and they differ in one term - the planner credits a centred
+%   startup with floor(order/2) steps it does not take, and this does not.
+%   Calling the planner instead would change the reported numbers, which is
+%   a numerical change and not made here (decision D-324).
 M = order + 1;
-startup = 4 * (M - 1) + M * 6;
+rk4Nodes = M - 1;
+typicalIterations = 5;
+startup = 4 * rk4Nodes + M * (1 + typicalIterations);
 steps = arcLength / abs(h);
 n = startup + 2 * steps;
 end

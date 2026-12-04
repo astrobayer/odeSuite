@@ -1,5 +1,5 @@
 classdef Rat
-%RAT Exact rational number on a pair of int64, with overflow DETECTION.
+%RAT Exact rational number on two int64, with overflow DETECTION.
 %   The foundation the whole toolbox's correctness rests on. The coefficient
 %   tables are derived once, offline, in exact arithmetic, precisely so that
 %   no conditioning question can reach the shipped numbers - and that is only
@@ -426,17 +426,7 @@ if a > int64(2)^61 || b > int64(2)^61
          'routine.'], num, den);
 end
 
-% Normalise a/b into [1,2) by powers of two. Only one of the two loops runs.
-% The shifted operand stays below 2^62 because the other is at least 1.
-e = 0;
-while a >= 2 * b && b <= idivide(intmax('int64'), int64(2), 'floor')
-    b = b * 2;
-    e = e + 1;
-end
-while a < b && a <= idivide(intmax('int64'), int64(2), 'floor')
-    a = a * 2;
-    e = e - 1;
-end
+[a, b, e] = iNormalise(a, b);
 
 % 53 significand bits, then a round bit, then a sticky bit.
 sig = int64(0);
@@ -454,6 +444,29 @@ if roundBit
 end
 sticky = (a ~= 0);
 
+[sig, e] = iRoundHalfEven(sig, roundBit, sticky, e);
+x = s * double(sig) * 2^(e - 52);
+end
+
+% =========================================================================
+function [a, b, e] = iNormalise(a, b)
+%INORMALISE Scale a/b into [1,2) by powers of two; E is the exponent taken.
+% Normalise a/b into [1,2) by powers of two. Only one of the two loops runs.
+% The shifted operand stays below 2^62 because the other is at least 1.
+e = 0;
+while a >= 2 * b && b <= idivide(intmax('int64'), int64(2), 'floor')
+    b = b * 2;
+    e = e + 1;
+end
+while a < b && a <= idivide(intmax('int64'), int64(2), 'floor')
+    a = a * 2;
+    e = e - 1;
+end
+end
+
+% =========================================================================
+function [sig, e] = iRoundHalfEven(sig, roundBit, sticky, e)
+%IROUNDHALFEVEN Round the 53-bit significand half to even, carrying into E.
 if roundBit && (sticky || mod(sig, 2) == 1)
     sig = sig + 1;
     if sig >= int64(2)^53
@@ -461,5 +474,4 @@ if roundBit && (sticky || mod(sig, 2) == 1)
         e = e + 1;
     end
 end
-x = s * double(sig) * 2^(e - 52);
 end

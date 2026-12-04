@@ -15,12 +15,14 @@ function [grid, context] = corePlanGrid(tspan, opts, stateSize)
 %   knows.
 %
 %   SYNTAX
+%     [grid, context] = gjToolbox.internal.corePlanGrid(tspan, opts)
 %     [grid, context] = gjToolbox.internal.corePlanGrid(tspan, opts, stateSize)
 %
 %   INPUTS
 %     tspan      double [1 x 2]  Offsets in seconds from the epoch.
 %     opts       gjToolbox.Options [1 x 1]  The validated option set.
-%     stateSize  double [1 x 1]  n, for the workspace estimate.
+%     stateSize  double [1 x 1]  n, for the workspace estimate. Optional,
+%                                default 3.
 %
 %   OUTPUTS
 %     grid     gjToolbox.Grid [1 x 1]  The time base.
@@ -33,7 +35,10 @@ function [grid, context] = corePlanGrid(tspan, opts, stateSize)
 %       .WantGradient      logical [1x1]   false lets a term skip its
 %                                          second-derivative tables
 %       .WantParamPartials logical [1x1]
-%       .CorrectorIters    double [1x1]    expected evaluations per step
+%       .CorrectorIters    double [1x1]    expected corrector passes per
+%                                          step (1 for "auto"); the
+%                                          evaluations per step are one
+%                                          more
 %
 %   ERRORS
 %     gjToolbox:grid:incommensurate  The span is not a whole number of

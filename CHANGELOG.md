@@ -8,6 +8,60 @@ This file is the *only* narrative record of version history; the version
 number itself lives exclusively in `toolbox/+gjToolbox/versionInfo.m` (design decision
 D-10), and `buildtool check` fails if any source file hard-codes one.
 
+## [0.13.0] - 2026-12-04
+
+The readability review of 0.12.0 (decisions D-313 to D-325). Results are
+bit-identical; what changes is text, names, identifiers and refusals of
+input that already failed or gave a wrong answer.
+
+### Changed (breaking)
+- `gjToolbox:altIrkGauss:denseSpan` is gone: a query outside the arc raises
+  `gjToolbox:altIrkGauss:outsideArc`, no stored dense output
+  `gjToolbox:altIrkGauss:noDense`, as in `altMcpi`. (D-317)
+- `Solution.sensitivity` without sensitivity columns raises
+  `gjToolbox:solution:noSensitivity` (was `solution:noStm`). (D-317)
+- `invariants`: an incomplete beta that does not converge raises
+  `gjToolbox:invariants:betaInc` (was `invariants:samples`). (D-317)
+- A malformed `NativeGradient.StateSize` raises
+  `gjToolbox:dynamics:nativeGradient` (was `dynamics:nativeEntry`). (D-317)
+- A Picard solution's `Sums` carries `Degree` only (no `Order`); its report
+  prints "degree N". `altRkn1210`'s `Coefficients.Source` is
+  `"gjToolbox.coeffData"`; `altIrkGauss` reports `StartupNodes = 1`;
+  `altMcpi` and `altStormerCowell` carry `Diagnostics.CondPhi`. (D-319)
+- `rknData` spells its provenance field `.Source` (was `.source`). (D-320)
+
+### Deprecated
+- `modelEncke(..., Epoch = t)`: use `ConicTime`; `Epoch` warns
+  `gjToolbox:modelEncke:epochDeprecated` and is removed in the next minor
+  release. `EnckeSource.Epoch` is a hidden alias of `ConicTime`. (D-316)
+- `FunctionHandleSource.Accel`: use `AccelFcn` (hidden alias kept).
+  `EnckeSource.roundoffFloor`: use `scaleFloor` (hidden alias kept). (D-318)
+
+### Added
+- Refusals of input that already failed or gave a wrong answer:
+  `Solution.export` to `.csv` of a state with more than three components
+  (`solution:export`); `Dynamics(Budget = x)` that is not a Budget
+  (`dynamics:budget`); an unknown Encke perturbation mode or `evaluate`
+  `want` (`MATLAB:validators:mustBeMember`); `invariants` options of the
+  wrong class (`invariants:input`). (D-317, D-321)
+- `tHelpExamples`: every help EXAMPLE in the toolbox runs on every gate
+  run; fifteen did not. (D-315)
+- `gjToolbox.internal.ternary`, `earthConstants`, `stepLastNode`,
+  `stepReport`: one copy of what five, eight and two files carried. (D-324)
+
+### Fixed
+- `buildtool coeff` regenerates the coefficient tables again (it passed a
+  path where `coeffGenerate` expects a mode). (D-323)
+- The README's quick start runs as written: Install is
+  `gjToolboxSetup(Save = false)` and comes first; no `.mltbx`. (D-323)
+- About 25 help blocks and comments that described earlier behaviour,
+  among them `Grid`'s time zone, `Dynamics`' gradient check, the startup's
+  four modes, `altIrkGauss`' variational columns, `altMcpi`'s cost. (D-313)
+
+### Documented
+- `propagate(..., Name = Value)` and the alternatives' bare step `h`. (D-322)
+- The error-identifier rule, and option spellings for new options. (D-314, D-325)
+
 ## [0.12.0] - 2026-12-03
 
 The numerics review closed out (decisions D-303 to D-310).

@@ -1,5 +1,5 @@
-function cmp = compare(a, b, opt)
-%COMPARE Two arcs on a common grid, differenced in the frame orbit people read.
+function cmp = compare(solA, solB, opt)
+%COMPARE Two arcs on a common grid, differenced in a frame people read.
 %   EACH SOLUTION IS RESAMPLED WITH ITS OWN NATIVE INTERPOLANT (P-15), and
 %   that is the whole reason this function exists rather than a subtraction
 %   at the caller. Two arcs integrated at different steps do not share
@@ -13,10 +13,11 @@ function cmp = compare(a, b, opt)
 %   is right and ~ t^2 when it is drifting: a wrong semi-major axis is a
 %   wrong mean motion, and the phase error accumulates on top of the
 %   position error. The exponent turns "the error is large" into "the error
-%   is large FOR THIS REASON", which is how the 930x defect in v1.8 was
-%   found. It is reported with the RMS residual of its own log-log fit, so
-%   an exponent fitted to something that is not a power law is visible as a
-%   large residual rather than read as a clean answer.
+%   is large FOR THIS REASON", which is how the 930x defect of the
+%   predecessor toolbox was found. It is reported with the RMS residual of
+%   its own log-log fit, so an exponent fitted to something that is not a
+%   power law is visible as a large residual rather than read as a clean
+%   answer.
 %
 %   SYNTAX
 %     cmp = gjToolbox.compare(solA, solB)
@@ -28,9 +29,14 @@ function cmp = compare(a, b, opt)
 %     solA  gjToolbox.Solution [1 x 1]  The REFERENCE. Its state builds the
 %                             RTN triad and the difference is A minus B, so
 %                             swapping the two flips every sign.
-%     b     gjToolbox.Solution [1 x 1] | function_handle  The other arc, or
+%     solB  gjToolbox.Solution [1 x 1] | function_handle  The other arc, or
 %                             a truth function [r, v] = f(t) taking t
-%                             [1 x K] and returning 3-by-K.
+%                             [1 x K] and returning r and v as [3 x K] each:
+%                             COLUMNS ARE TIMES, unlike the K-by-n rows of
+%                             gjToolbox.Solution.eval, and two outputs,
+%                             unlike workPrecision's one [2n x K] Truth.
+%
+%   NAME-VALUE ARGUMENTS
 %     Times double [1 x K]    Comparison times, s from the epoch. Default:
 %                             solA's own nodes that lie inside the overlap,
 %                             because they are the times at which A needs no
@@ -54,7 +60,7 @@ function cmp = compare(a, b, opt)
 %                                (D-159).
 %     gjToolbox:compare:times    A requested time lies outside one of the
 %                                arcs, or fewer than two times remain.
-%     gjToolbox:compare:input    B is neither a Solution nor a handle.
+%     gjToolbox:compare:input    SOLB is neither a Solution nor a handle.
 %     gjToolbox:compare:truth    The truth function did not return two
 %                                3-by-K arrays.
 %
@@ -66,6 +72,10 @@ function cmp = compare(a, b, opt)
 %     arc in either direction - over the samples where both are positive.
 %     |t - t0| AND NOT t - t0, so that a backward arc is fitted at all
 %     (decision D-293).
+%
+%   LIMITATIONS
+%     Three-dimensional states only: the RTN triad and the truth contract
+%     are both built for n = 3.
 %
 %   EXAMPLE
 %     coarse = gjToolbox.propagate(gjToolbox.referenceTwoBody(), ...
@@ -87,21 +97,21 @@ function cmp = compare(a, b, opt)
 %   Generated 2026-09-11 15:55 UTC by Claude (Anthropic).
 
 arguments
-    a (1, 1) gjToolbox.Solution
-    b
+    solA (1, 1) gjToolbox.Solution
+    solB
     opt.Times (1, :) double = []
     opt.Frame (1, 1) string {mustBeMember(opt.Frame, ["rtn", "xyz"])} = "rtn"
 end
 
-iCheckEpoch(a, b);
-tq = iTimes(a, b, opt.Times);
+iCheckEpoch(solA, solB);
+tq = iTimes(solA, solB, opt.Times);
 % EVAL RETURNS K-BY-N, which is what a caller reads, and everything below
 % works in the 3-BY-N orientation gjToolbox.frames takes. The transpose is
 % here, once, rather than at four call sites.
-[rA, vA] = a.eval(tq);
+[rA, vA] = solA.eval(tq);
 rA = rA.';
 vA = vA.';
-[rB, vB] = iSample(b, tq);
+[rB, vB] = iSample(solB, tq);
 
 dR = rA - rB;
 dV = vA - vB;

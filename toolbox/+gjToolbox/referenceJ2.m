@@ -39,7 +39,9 @@ function src = referenceJ2(mu, Re, J2)
 %
 %   ERRORS
 %     gjToolbox:reference:mu  MU or RE is not a positive finite scalar, or
-%                             J2 is not a finite scalar.
+%                             J2 is not a finite scalar. One identifier for
+%                             all three physical constants, despite its
+%                             name: the message prints all three values.
 %
 %   ALGORITHM
 %     With k = 1.5 J2 mu Re^2 and z the third component,
@@ -77,9 +79,9 @@ function src = referenceJ2(mu, Re, J2)
 %   Generated 2026-09-10 14:10 UTC by Claude Opus 5 (Anthropic).
 
 arguments
-    mu (1, 1) double = 3.986004418e14
-    Re (1, 1) double = 6378136.6
-    J2 (1, 1) double = 1.0826359e-3
+    mu (1, 1) double = gjToolbox.internal.earthConstants().Mu
+    Re (1, 1) double = gjToolbox.internal.earthConstants().Re
+    J2 (1, 1) double = gjToolbox.internal.earthConstants().J2
 end
 
 if ~(isfinite(mu) && mu > 0) || ~(isfinite(Re) && Re > 0) || ~isfinite(J2)

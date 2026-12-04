@@ -53,7 +53,7 @@ function flag = coreSmoothness(Awin, C, history, opt)
 %     flag = gjToolbox.internal.coreSmoothness(Awin, C)
 %     flag = gjToolbox.internal.coreSmoothness(Awin, C, history)
 %     flag = gjToolbox.internal.coreSmoothness(Awin, C, history, Threshold = 10)
-%     flag = gjToolbox.internal.coreSmoothness(Aseq, C, history, Window = 8, ...
+%     flag = gjToolbox.internal.coreSmoothness(Awin, C, history, Window = 8, ...
 %         JumpRatio = 5)
 %
 %   INPUTS
@@ -62,7 +62,7 @@ function flag = coreSmoothness(Awin, C, history, opt)
 %                                 is the sequence of the K-M+1 windows of M
 %                                 consecutive columns.
 %     C        struct [1 x 1]     Coefficient tables.
-%     history  double [1 x K]     Previous values of the highest difference,
+%     history  double [1 x H]     Previous values of the highest difference,
 %                                 for the running median. Optional; with
 %                                 none, the monitor reports the value and
 %                                 flags nothing, because a single sample
@@ -92,20 +92,26 @@ function flag = coreSmoothness(Awin, C, history, opt)
 %     gjToolbox:smoothness:size  AWIN has fewer than M columns.
 %
 %   ALGORITHM
-%     The M-th backward difference of M samples is the alternating binomial
-%     contraction sum_j (-1)^j nchoosek(M-1, j) a_(M-j), which is formed
-%     once from the window with no allocation and no force evaluation. Its
-%     norm over all state components is the reported scalar. For a sequence
-%     the contraction is M whole-row additions over shifted slices, one pass
-%     for every window at once, and the trailing median is one movmedian -
-%     the same arithmetic for one window as for many, so the two agree to
-%     the bit.
+%     The (M-1)-th backward difference of M samples - the order-th, since
+%     M = order+1 - is the alternating binomial contraction
+%     sum_j (-1)^j nchoosek(M-1, j) a_(M-j), which is formed once from the
+%     window with no allocation and no force evaluation. Its largest
+%     absolute component over all state components is the reported scalar.
+%     For a sequence the contraction is M whole-row additions over shifted
+%     slices, one pass for every window at once, and the trailing median is
+%     one movmedian - the same arithmetic for one window as for many, so the
+%     two agree to the bit.
 %
 %   EXAMPLE
-%     flag = gjToolbox.internal.coreSmoothness(Awin, C, flag.History);
-%     if flag.SuspectDiscontinuity
-%         warning('a discontinuity was not declared at t = %g', t);
-%     end
+%     C = gjToolbox.coeffTables(8);
+%     t = 0:60:6000;
+%     Awin = [cos(t / 900); sin(t / 900); 0 * t];     % a smooth sequence
+%     Awin(1, 60:end) = Awin(1, 60:end) + 1e-3;       % and a step in it
+%     flag = gjToolbox.internal.coreSmoothness(Awin, C);
+%     t(find(flag.SuspectDiscontinuity, 1) + C.M - 1) % newest node flagged
+%     % A later call continues the trailing median from the history:
+%     next = gjToolbox.internal.coreSmoothness(Awin(:, end - C.M + 1:end), ...
+%         C, flag.History);
 %
 %   REFERENCES
 %     Hairer, E., Norsett, S. P. and Wanner, G. (1993). Solving Ordinary

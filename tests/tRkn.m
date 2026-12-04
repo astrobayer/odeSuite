@@ -394,13 +394,28 @@ classdef tRkn < matlab.unittest.TestCase
             sol = tRkn.circular([0 600], 60);
             tc.verifyEqual(string(sol.Sums.Formulation), "rkn", 'marker');
             tc.verifyEqual(sol.Sums.Stages, 17, 'the stage count travels');
+            % COEFFICIENTS DESCRIBE THE INTERPOLANT, which comes from
+            % gjToolbox.coeffTables, so the label names that table and not
+            % the RKN tableau (decision D-319).
             tc.verifyEqual(string(sol.Coefficients.Source), ...
-                "gjToolbox.rknData", 'provenance');
+                "gjToolbox.coeffData", 'provenance of the interpolant');
             tc.verifyError(@() sol.restart(tRkn.twoBody(), [600 1200]), ...
                 'gjToolbox:solution:formulation');
             text = evalc('sol.report()');
             tc.verifySubstring(text, 'Runge-Kutta-Nystrom 12(10)');
             tc.verifySubstring(text, 'steps        10 taken');
+        end
+
+        function tTheTableauSpellsItsProvenanceSource(tc)
+            % [CONTRACT] ONE SPELLING ACROSS THE TABLES (decision D-320).
+            % rknData's provenance field is .Source, as mcpiTables'; the
+            % lower-case .source is gone. Oracle: the field names themselves.
+            C = gjToolbox.rknData();
+            tc.verifyTrue(isfield(C, 'Source'), '.Source is present');
+            tc.verifyFalse(isfield(C, 'source'), '.source is gone');
+            tc.verifyClass(C.Source, 'string');
+            tc.verifyTrue(isfield(gjToolbox.mcpiTables(8), 'Source'), ...
+                'the sibling spells it the same way');
         end
 
         function tEveryRefusalFiresByName(tc)

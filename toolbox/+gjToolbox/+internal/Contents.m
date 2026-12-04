@@ -28,6 +28,12 @@
 %   coreStep         The summed Gauss-Jackson stepping loop. THE HOT PATH.
 %   coreStepNative   The summed Gauss-Jackson stepping loop, taken in C.
 %
+% Helpers
+%   earthConstants   Earth's gravity constants, the one copy every default reads.
+%   stepLastNode     Resolve and check the node a stepper call stops at.
+%   stepReport       Assemble a stepper call's output struct and warn on weak
+%   ternary          Choose between two values by a logical scalar, for message text.
+%
 % See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.PLAN.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build

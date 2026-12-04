@@ -6,6 +6,10 @@ function mustBeStateVector(x)
 %   the orientation of its input would hide exactly the bug it is meant to
 %   catch.
 %
+%   WHO IT IS FOR. No toolbox entry point calls it: gjToolbox.propagate
+%   checks r0 and v0 itself, with its own identifier. It is offered for
+%   callers who take a state vector in their own arguments blocks.
+%
 %   SYNTAX
 %     gjToolbox.mustBeStateVector(x)
 %     arguments, x double {gjToolbox.mustBeStateVector}, end

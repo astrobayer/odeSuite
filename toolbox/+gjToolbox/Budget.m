@@ -32,13 +32,20 @@ classdef Budget < handle
 %
 %   PROPERTIES
 %     MaxEvals  double  [1 x 1]  Evaluation ceiling, dimensionless. Immutable
-%                                after construction. Default Inf.
+%                                after construction. Default Inf. It holds
+%                                the evaluations actually SPENT; the
+%                                planner's ceiling on the PREDICTED count
+%                                is gjToolbox.Options.MaxForceEvals.
 %     Counts    double  [1 x 6]  Per-phase counts, indexed by gjToolbox.Phase.
 %                                Read-only from outside the class.
 %     total     double  [1 x 1]  Dependent. Total evaluations counted.
 %     byPhase   struct  [1 x 1]  Dependent. Fields startup, predictor,
 %                                corrector, event, interpolant, user, each
-%                                double [1x1].
+%                                double [1x1] - the lowercase names of
+%                                gjToolbox.Phase.names. A reseed's
+%                                evaluations count under startup, which is
+%                                where Plan.BudgetEstimate.Restart is
+%                                found after a run.
 %
 %   METHODS
 %     Budget    Constructor. INPUT maxEvals double [1x1], nonnegative, may be
@@ -57,14 +64,15 @@ classdef Budget < handle
 %               [1x1] in 1..6.
 %
 %   ERRORS
-%     gjToolbox:budget:exceeded   The count passed MaxEvals. The message carries the
-%                          full per-phase breakdown, because the useful
-%                          question after a budget blow-up is always "which
-%                          phase ate it".
-%     gjToolbox:budget:phase      An unknown phase name, or a numeric index outside
-%                          1..gjToolbox.Phase.numPhases().
-%     gjToolbox:budget:count      The increment K is not a finite non-negative
-%                          integer (decision D-290).
+%     gjToolbox:budget:exceeded  The count passed MaxEvals. The message
+%                                carries the full per-phase breakdown,
+%                                because the useful question after a
+%                                budget blow-up is always "which phase
+%                                ate it".
+%     gjToolbox:budget:phase     An unknown phase name, or a numeric index
+%                                outside 1..gjToolbox.Phase.numPhases().
+%     gjToolbox:budget:count     The increment K is not a finite
+%                                non-negative integer (decision D-290).
 %
 %   ALGORITHM
 %     A fixed 1-by-6 double vector plus a running total. No dynamic fields, no
@@ -232,13 +240,7 @@ classdef Budget < handle
                 return
             end
             if isnumeric(phase)
-                idx = double(phase);
-                if ~isscalar(idx) || idx < 1 || ...
-                        idx > gjToolbox.Phase.numPhases() || idx ~= fix(idx)
-                    error('gjToolbox:budget:phase', ...
-                        'Phase index must be an integer in 1..%d; got %s.', ...
-                        gjToolbox.Phase.numPhases(), gjToolbox.valueSummary(phase));
-                end
+                idx = iIndexFromNumber(phase);
                 return
             end
             if ~(ischar(phase) || isstring(phase)) || ~isscalar(string(phase))
@@ -278,4 +280,16 @@ classdef Budget < handle
                 c(1), c(2), c(3), c(4), c(5), c(6));
         end
     end
+end
+
+% =========================================================================
+function idx = iIndexFromNumber(phase)
+%IINDEXFROMNUMBER A numeric phase: an integer in 1..numPhases, as a double.
+idx = double(phase);
+if ~isscalar(idx) || idx < 1 || ...
+        idx > gjToolbox.Phase.numPhases() || idx ~= fix(idx)
+    error('gjToolbox:budget:phase', ...
+        'Phase index must be an integer in 1..%d; got %s.', ...
+        gjToolbox.Phase.numPhases(), gjToolbox.valueSummary(phase));
+end
 end

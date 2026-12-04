@@ -18,23 +18,23 @@
 % without a compatibility promise (decision D-257).
 %   Budget           Count and limit force-model evaluations.
 %   compensated      Neumaier-compensated summation for the running sums.
-%   Grid             The two-part time grid: an epoch, a step, and an integer node
+%   Grid             Two-part time grid: an epoch, a step, an integer node index.
 %   nativeState      Convert a kernel state between the MATLAB and native layouts.
 %   nativeStepper    Call the native stepping kernel, or say why it is not there.
 %   Options          The validated, immutable option set. An odeset analogue, typed.
 %   Phase            Enumerate the force-evaluation phases counted by gjToolbox.Budget.
-%   Plan             Everything decided before the first force evaluation, as one
-%   propagate        THE entry point. Everything else is called by it or returned by it.
+%   Plan             Everything decided before the first force evaluation.
+%   propagate        Propagate an orbit with the doubly summed Gauss-Jackson method.
 %   propagateBatch   K independent arcs from one model, in parallel where a pool exists.
 %   selectStep       Pre-flight step-size and order selection, from a short probe.
 %   Solution         The immutable result of a propagation, and everything about it.
 %
 % Dynamics - the force-model interface and the reference models
 %   Dynamics                  The adapter between a DynamicsSource and the kernels.
-%   DynamicsSource            The frozen interface between the integrator and force
-%   EnckeSource               The deviation from an osculating conic, as a dynamics
+%   DynamicsSource            The frozen interface between integrator and force models.
+%   EnckeSource               Deviation from an osculating conic, as a dynamics source.
 %   FunctionHandleSource      Wrap a plain @(t,r,v) acceleration in the interface.
-%   modelEncke                Integrate the deviation from an osculating conic, not the
+%   modelEncke                Integrate the deviation from an osculating conic.
 %   modelVariational          Extend a dynamics with its state transition matrix.
 %   referenceInvariants       Exact constants of two-body motion, for drift tests.
 %   referenceJ2               Point-mass gravity plus the J2 zonal term.
@@ -43,14 +43,14 @@
 %   referenceOscillator       The harmonic oscillator, exactly solvable.
 %   referenceTruthOscillator  The exact solution of the harmonic oscillator.
 %   referenceTwoBody          Point-mass gravity, r'' = -mu*r/|r|^3.
-%   VariationalSource         The extended second-order system: trajectory plus
+%   VariationalSource         Trajectory plus partials, as one second-order system.
 %
 % Diagnostics - what a run reports, and how two runs compare
 %   coeffVerify    Check the SHIPPED coefficient tables against their defining laws.
-%   compare        Two arcs on a common grid, differenced in the frame orbit people
+%   compare        Two arcs on a common grid, differenced in a frame people read.
 %   Comparison     The difference between two arcs, in the frame orbit people read.
 %   frames         Radial / along-track / cross-track geometry, for DIAGNOSTICS only.
-%   invariants     Conserved quantities along an arc, and whether their drift is
+%   invariants     Conserved quantities along an arc, and whether drift is SECULAR.
 %   workPrecision  Accuracy against cost, for this integrator and its competitors.
 %
 % Alternatives - other integrators, for cross-checking
@@ -58,17 +58,17 @@
 %   altMcpi           Modified Chebyshev-Picard iteration. THE PARALLELISABLE ONE.
 %   altRkn1210        Adaptive Runge-Kutta-Nystrom 12(10). A ONE-STEP CROSS-CHECK.
 %   altStormerCowell  The non-summed ordinate form. NOT FOR PRODUCTION USE.
-%   irkData           Exact Gauss-Legendre collocation tableaux. GENERATED - DO NOT
+%   irkData           Gauss-Legendre collocation tableaux. GENERATED - DO NOT EDIT.
 %   irkStageRange     The supported Gauss-Legendre stage counts, in ONE place.
 %   irkTables         Cached Gauss-Legendre tableau, ready for the stepper to multiply.
 %   mcpiTables        The Chebyshev-Picard operators for N+1 nodes, built not stored.
 %   rknData           The Runge-Kutta-Nystrom 12(10) tableau. GENERATED - DO NOT EDIT.
 %
 % Utilities - the coefficient tables and the validators
-%   coeffData            Exact Gauss-Jackson coefficient tables. GENERATED - DO NOT
-%   coeffGenerate        Derive the Gauss-Jackson coefficient tables in EXACT
+%   coeffData            Exact Gauss-Jackson coefficients. GENERATED - DO NOT EDIT.
+%   coeffGenerate        Derive the Gauss-Jackson coefficients in EXACT arithmetic.
 %   coeffTables          Cached, hot-path access to the constant coefficient tables.
-%   mustBeDynamics       Validate that a value is a dynamics source for the integrator.
+%   mustBeDynamics       Validate a scalar gjToolbox.Dynamics.
 %   mustBeFiniteHandle   Validate a resolvable function handle of a given arity.
 %   mustBeMonotonicTime  Validate a strictly monotonic vector of time offsets.
 %   mustBeOrder          Validate a Gauss-Jackson integration order.
@@ -76,9 +76,9 @@
 %   mustBeStateVector    Validate a single state or position/velocity vector.
 %   mustBeStepSize       Validate a Gauss-Jackson step size.
 %   orderRange           Return the supported Gauss-Jackson order range.
-%   Rat                  Exact rational number on a pair of int64, with overflow
+%   Rat                  Exact rational number on two int64, with overflow DETECTION.
 %   valueSummary         Render a value compactly for a validator error message.
-%   versionInfo          Return version and provenance metadata for the Gauss-Jackson
+%   versionInfo          Return version and provenance metadata for this toolbox.
 %
 % See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.OPTIONS, GJTOOLBOX.SOLUTION.
 

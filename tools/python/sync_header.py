@@ -92,7 +92,7 @@ def main(argv: list[str]) -> int:
             return 1
         print("header sync: OK")
         return 0
-    TARGET.write_text(want, encoding="utf-8")
+    TARGET.write_text(want, encoding="utf-8", newline="\n")   # LF everywhere
     print(f"synchronised iHeader and iOtherwiseBlock in "
           f"{TARGET.relative_to(cr.REPO_ROOT)}")
     return 0

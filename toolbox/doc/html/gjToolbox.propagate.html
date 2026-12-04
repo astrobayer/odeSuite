@@ -9,9 +9,10 @@
 <div class="content">
 <p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
 <h1>gjToolbox.propagate</h1>
-<p class="lead">THE entry point. Everything else is called by it or returned by it.</p>
-<pre>PROPAGATE THE entry point. Everything else is called by it or returned by it.
-  Precise orbit propagation by the doubly summed Gauss-Jackson method, for
+<p class="lead">Propagate an orbit with the doubly summed Gauss-Jackson method.</p>
+<pre>PROPAGATE Propagate an orbit with the doubly summed Gauss-Jackson method.
+  The toolbox's entry point: everything else is called by it or returned
+  by it. Precise orbit propagation by the doubly summed Gauss-Jackson method, for
   GRACE-class precise orbit determination. Fixed step, exact constant
   coefficients, two-part time, and a state transition matrix integrated by
   the same kernel on the same grid.
@@ -29,17 +30,20 @@
       engine the plan names, locate events in every step, collect;
     5 assemble and return a gjToolbox.Solution, storing the Plan inside it.
 
-  IT DOES NO ARITHMETIC OF ITS OWN. No coefficients, no summation
-  recurrences, no interpolation formulae, no force evaluations: what it
-  holds is the order of the calls and the bookkeeping between them (the
-  output times, the events, the history, the Encke conversion at each
-  end). Arithmetic found here belongs in a kernel or in the planner.
+  IT DOES NO INTEGRATION ARITHMETIC OF ITS OWN. No coefficients, no
+  summation recurrences, no interpolation formulae, no force
+  evaluations: what it holds is the order of the calls and the
+  bookkeeping between them (the output times, the events, the history,
+  the Encke conversion at each end, and the diagnostics: the mean local
+  error, the smoothness flags, cond(Phi)). Integration arithmetic found
+  here belongs in a kernel or in the planner.
 </pre>
 <h2>WHAT IT GUARANTEES</h2>
 <pre>    An incommensurate span ERRORS at planning time, before any force
     evaluation.
-    The first segment's startup mode is opts.Startup and every LATER
-    segment uses gjToolbox.internal.coreReseed, never a fresh startup.
+    The first segment's startup mode is opts.Startup ("seeded" from the
+    stored sums on a Resume) and every LATER segment uses
+    gjToolbox.internal.coreReseed, never a fresh startup.
     Backward propagation works throughout, as a NEGATIVE STEP.
     Warnings are collected into Diagnostics.Warnings AND issued, so a
     non-interactive run leaves a record.
@@ -48,7 +52,10 @@
 <pre>    sol = gjToolbox.propagate(dyn, tspan, r0, v0)
     sol = gjToolbox.propagate(dyn, tspan, r0, v0, h)
     sol = gjToolbox.propagate(dyn, tspan, r0, v0, opts)
+    sol = gjToolbox.propagate(dyn, tspan, r0, v0, Name = Value, ...)
+    sol = gjToolbox.propagate(dyn, tspan, r0, v0, opts, Name = Value)
     sol = gjToolbox.propagate(accelFcn, tspan, r0, v0, ...)
+    sol = gjToolbox.propagate(dyn, tspan, r0, v0, opts, Resume = sums)
 </pre>
 <h2>INPUTS</h2>
 <pre>    dyn    gjToolbox.Dynamics | gjToolbox.DynamicsSource | function_handle
@@ -57,14 +64,22 @@
                            the ONE axis of the run: sol.T, the events,
                            the t the model's accel() is given and every
                            later eval() are on it (decision D-159).
-    r0     double [n x 1]  Initial position, m.
-    v0     double [n x 1]  Initial velocity, m/s.
+    r0     double [n x 1]  Initial position, m. A row is read as the
+                           same column.
+    v0     double [n x 1]  Initial velocity, m/s; as many elements as r0.
     h      double [1 x 1]  Step size, s. A shorthand for
-                           gjToolbox.Options(Step = h).
+                           gjToolbox.Options(Step = h): the one
+                           positional option, kept because L6.3
+                           specifies it (decision D-322).
     opts   gjToolbox.Options [1 x 1]  The full option set.
-    Resume struct [1 x 1]  Stored sums from a previous solution, for an
-                           exact continuation. Set by
-                           gjToolbox.Solution.restart; not for direct use.
+    Name = Value           Any gjToolbox.Options property, applied on
+                           top of opts (or of the defaults); names
+                           match without regard to case, as in
+                           gjToolbox.Options (decision D-322).
+    Resume struct [1 x 1]  Stored sums from a previous solution
+                           (Solution.Sums), for an exact continuation.
+                           Passed by gjToolbox.Solution.restart together
+                           with Startup = "seeded"; not for direct use.
 </pre>
 <h2>OUTPUTS</h2>
 <pre>    sol  gjToolbox.Solution [1 x 1]
@@ -170,7 +185,7 @@
 
   See also GJTOOLBOX.OPTIONS, GJTOOLBOX.SOLUTION, GJTOOLBOX.INTERNAL.COREPLAN,
   GJTOOLBOX.SELECTSTEP.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
 </div>
 </body>
 </html>

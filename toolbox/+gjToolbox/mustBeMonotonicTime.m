@@ -6,6 +6,11 @@ function mustBeMonotonicTime(t)
 %   OFFSETS IN SI SECONDS from a TAI epoch (project decision Q5): this
 %   toolbox never applies a leap second and never converts a time scale.
 %
+%   WHO IT IS FOR. No toolbox entry point calls it: gjToolbox.propagate
+%   validates its two-element tspan itself, with its own identifier. It is
+%   offered for callers who take a time vector in their own arguments
+%   blocks.
+%
 %   SYNTAX
 %     gjToolbox.mustBeMonotonicTime(t)
 %     arguments, t double {gjToolbox.mustBeMonotonicTime}, end
@@ -23,8 +28,7 @@ function mustBeMonotonicTime(t)
 %
 %   ALGORITHM
 %     One DIFF and two ALL. DIFF allocates an N-1 vector; this validator runs
-%     per propagation call, never per step, so that is deliberate and cheap
-%     compared with the loop it replaces.
+%     per call, never per step, so that is deliberate and cheap.
 %
 %   EXAMPLE
 %     gjToolbox.mustBeMonotonicTime([0 60 120]);    % ok

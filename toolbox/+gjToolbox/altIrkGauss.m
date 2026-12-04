@@ -5,9 +5,10 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %   gjToolbox.propagate is not: the long-arc claims the toolbox makes about
 %   bounded energy error need a witness whose boundedness is a theorem
 %   rather than a measurement, and this is that witness. It is NOT the
-%   cheaper propagator - it costs 1 + (k+1)*s force evaluations per step
-%   against the summed kernel's two, 31 against 2 at s = 6 - and it is not a
-%   drop-in replacement for gjToolbox.propagate.
+%   cheaper propagator - with k Newton iterations it costs 1 + (k+1)*s
+%   force evaluations per step against the summed kernel's two, 31 against
+%   2 at s = 6 - and it is not a drop-in replacement for
+%   gjToolbox.propagate.
 %
 %   WHAT SYMPLECTICITY DOES AND DOES NOT BUY. Over one day of a circular
 %   low-Earth orbit at h = 60 s the relative energy error of this method at
@@ -24,12 +25,12 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %   the two keys index different families: coeffTables(8) is a stencil of
 %   nine equally spaced integer nodes, irkTables(4) a tableau of four
 %   irrational ones. Decision D-92 kept the tables apart for that reason
-%   and this keeps the interface honest about it. opts.Order,
-%   opts.CorrectorIters and opts.SmoothnessMonitor are therefore NOT READ,
-%   deliberately, so that one gjToolbox.Options can be handed to both
-%   integrators in a comparison; tests/tIrkGauss.m proves the runs are
-%   bitwise identical when only those fields change. What the solution
-%   reports as its order is 2*stages, measured from the tableau that ran.
+%   and this keeps the interface honest about it. opts.Order and the other
+%   options OPTIONS lists as NOT READ are ignored, deliberately, so that
+%   one gjToolbox.Options can be handed to both integrators in a
+%   comparison; tests/tIrkGauss.m proves the runs are bitwise identical
+%   when only those fields change. What the solution reports as its order
+%   is 2*stages, measured from the tableau that ran.
 %
 %   SYNTAX
 %     sol = gjToolbox.altIrkGauss(dyn, tspan, r0, v0)
@@ -52,7 +53,9 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %             gjToolbox.altStormerCowell this is a comparison harness, and
 %             a harness builds ONE option set for both integrators. A
 %             number is refused here rather than read as a step size
-%             (decision D-252).
+%             (decision D-252). Of the four alternatives, altRkn1210 and
+%             altStormerCowell take a bare step h in this position;
+%             altIrkGauss and altMcpi refuse one (decision D-322).
 %
 %   NAME-VALUE ARGUMENTS
 %     Stages  double [1 x 1]  Stage count s, 2 to 8; the order is 2*s.
@@ -80,22 +83,25 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %            OutputTimes, which read the same polynomial (decision D-190).
 %
 %   OPTIONS
-%     READ      Step, Epoch, CorrectorTol, OutputSelection, OutputTimes,
-%               OutputFcn, MaxForceEvals, Variational = "stm".
+%     READ      Step - the integration step, as in gjToolbox.propagate -
+%               Epoch, CorrectorTol (the simplified-Newton tolerance),
+%               OutputSelection, OutputTimes, OutputFcn, MaxForceEvals,
+%               Variational = "stm". Each OutputTimes entry is answered
+%               from the collocation polynomial of its step and kept in
+%               sol.Output, whatever OutputSelection keeps (decision
+%               D-190); the whole dense output is the second return value.
 %     REFUSED   Events, Variational = "params" or "stm+params",
 %               Startup = "seeded", an Encke reference, breakpoints, a
 %               dynamics bound natively. Each errors; none is ignored.
 %     NOT READ  Order, CorrectorIters, MaxCorrectorIters,
-%               SmoothnessMonitor, EstimateError, Parallel. They have no
-%               counterpart here and the reasons are in ACCURACY and in the
-%               paragraph above; the first three would otherwise stop one
-%               option set from serving both integrators, and Parallel
-%               belongs to gjToolbox.propagateBatch - which parallelises
-%               over ARCS and works on this integrator unchanged.
-%               OutputTimes is READ: each time is answered from the
-%               collocation polynomial of its step and kept in
-%               sol.Output, whatever OutputSelection keeps (decision
-%               D-190); the whole dense output is the second return value.
+%               SmoothnessMonitor, EstimateError, Parallel, RelTol, AbsTol.
+%               They have no counterpart here and the reasons are in
+%               ACCURACY and in the paragraph above: the step is fixed and
+%               there is no embedded estimate, the Newton cap is fixed at
+%               twelve, and refusing them would stop one option set from
+%               serving both integrators. Parallel belongs to
+%               gjToolbox.propagateBatch, which parallelises over ARCS and
+%               works on this integrator unchanged.
 %
 %   ERRORS
 %     gjToolbox:altIrkGauss:state       r0 and v0 disagree in size.
@@ -142,7 +148,12 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %                                       node, the last correction and the
 %                                       step; the cure is a smaller step,
 %                                       not a larger cap.
-%     gjToolbox:altIrkGauss:denseSpan   A dense-output query lies outside
+%     gjToolbox:altIrkGauss:noDense     The dense output was asked for but
+%                                       the run kept no stage
+%                                       accelerations. A guard: the second
+%                                       output and OutputTimes both make the
+%                                       run keep them (decision D-317).
+%     gjToolbox:altIrkGauss:outsideArc  A dense-output query lies outside
 %                                       the arc. The collocation polynomial
 %                                       of a step says nothing beyond it
 %                                       and will not pretend to.
@@ -168,7 +179,7 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %     with no differencing - max|Phi'*J*Phi - J| lies between 0 and
 %     2.2e-16, one ulp of J's unit entries, over s = 2 to 8, h = 0.1 and
 %     0.5 and two linear problems, with |det(Phi) - 1| at most 2.2e-16
-%     (decision D-277; the 1.1e-16 once quoted was the Python mirror's).
+%     (decision D-277).
 %
 %     NO LOCAL ERROR ESTIMATE EXISTS HERE, and the diagnostics say so with
 %     NaN rather than a plausible number. Gauss-Legendre collocation is not
@@ -278,8 +289,7 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %     THE FINAL SWEEP WAS MEASURED, NOT ASSUMED. Over one day at h = 60 it
 %     changes nothing at s = 3 (1.101e-02 m either way) and nothing
 %     measurable at s = 6 (6.14e-07 m with it, 5.24e-07 m without, both
-%     at the floor; the 4.6x once quoted here was the uncompensated
-%     update's floor). It is kept because the stage accelerations the
+%     at the floor). It is kept because the stage accelerations the
 %     dense output and the state transition matrix read must be those of
 %     the CONVERGED stages, and uniformly, because a branch on s would make
 %     the answer depend on the stage count in a way no caller could
@@ -297,14 +307,12 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %     one rounding. r is the exact antiderivative of v by construction.
 %
 %   LIMITATIONS
-%     Fixed step. No events, no variational columns, no Encke, no restart,
-%     no local error estimate, no smoothness monitor. Each is refused or
-%     reported as unmeasured, never quietly skipped. Variational columns
-%     are the natural next feature - the linear columns solve in one
-%     Newton step against the same factorised M - and are deliberately not
-%     in this round (decision D-96). It is excluded from the
-%     substitutability contract test for the same reasons
-%     gjToolbox.altStormerCowell is.
+%     Fixed step. No events, no parameter sensitivities, no Encke, no
+%     restart, no local error estimate, no smoothness monitor. Each is
+%     refused or reported as unmeasured, never quietly skipped.
+%     Variational = "stm" IS supported (decision D-202, THE STATE
+%     TRANSITION MATRIX above). It is excluded from the substitutability
+%     contract test for the same reasons gjToolbox.altStormerCowell is.
 %
 %     gjToolbox.Solution.eval works on the result for stages up to 7 and
 %     interpolates with the GAUSS-JACKSON stencil on the node history - a
@@ -427,13 +435,13 @@ end
 % =========================================================================
 function iRefuseOptions(opts)
 %IREFUSEOPTIONS Every feature this method does not implement, by name.
-%   R4: refuse or report, never degrade. Each of these is accepted by
-%   gjToolbox.Options and honoured by gjToolbox.propagate, so silence here
-%   would mean integrating something other than what was asked for. The
-%   options that merely have NO COUNTERPART - Order, CorrectorIters,
-%   SmoothnessMonitor, EstimateError - are not refused, because refusing
-%   them would stop one option set from serving both integrators; the help
-%   names them and tests/tIrkGauss.m proves they change nothing.
+%   Design rule R4: refuse or report, never degrade. Each of these is
+%   accepted by gjToolbox.Options and honoured by gjToolbox.propagate, so
+%   silence here would mean integrating something other than what was
+%   asked for. The options that merely have NO COUNTERPART - the NOT READ
+%   list in the help's OPTIONS - are not refused, because refusing them
+%   would stop one option set from serving both integrators;
+%   tests/tIrkGauss.m proves they change nothing.
 % THE NEWTON TOLERANCE IS CHECKED HERE, where it is read (decision D-277).
 % Inf or anything at or above 1 accepts the first correction and returns
 % one Newton pass as converged, silently - 57.5 m off after one hour at
@@ -469,7 +477,7 @@ end
 
 % =========================================================================
 function iRefusePlan(plan, dyn)
-%IREFUSEPLAN The two refusals only the PREPARED model and the plan can see.
+%IREFUSEPLAN The three refusals only the PREPARED model and the plan can see.
 if ~isempty(gjToolbox.EnckeSource.locate(dyn))
     iUnsupported("an Encke reference", ...
         "rectification is defined against the summed tables");
@@ -585,113 +593,13 @@ for k = 1:N
     J = [zeroBlock, identity; Gr, Gv];
     M = eye(2 * n * s) - h * kron(A, J);
 
-    % AN UNUSABLE ITERATION MATRIX IS A REFUSAL, NOT A WARNING, in both of
-    % the two ways it can be unusable. MATLAB's answer to either is a
-    % warning out of the solve followed by Inf or NaN in every stage -
-    % which is to say a plausible-looking trajectory solving nothing
-    % (rule R4). The FINITENESS test comes first and before the
-    % factorisation, because gjToolbox.Dynamics validates a gradient's
-    % VALUES against central differences and not its finiteness, and a
-    % caller with an expensive model turns even that off. The RANK test
-    % is the more interesting one: M loses rank when h*(A kron J) has an
-    % eigenvalue at 1, which is this method's stability boundary on this
-    % model and the most informative thing the run can say.
-    if ~all(isfinite(M), 'all')
-        error('gjToolbox:altIrkGauss:iterationMatrix', ...
-            ['The iteration matrix I - h (A kron J) is not finite at ' ...
-             'node %d (t = %.17g s), so the model''s gradient is not ' ...
-             'either: the acceleration was accepted and the partials ' ...
-             'were not checked. Give the source a finite gradient, or ' ...
-             'leave ValidateGradient on so that the check fires at ' ...
-             'prepare time instead of here.'], k, t);
-    end
-    [L, U, p] = lu(M, 'vector');
-    dU = abs(diag(U));
-    if min(dU) <= eps * max(dU)
-        error('gjToolbox:altIrkGauss:iterationMatrix', ...
-            ['The iteration matrix I - h (A kron J) is singular to ' ...
-             'working precision at node %d (t = %.17g s): the step ' ...
-             '%.17g s has reached the stability boundary of %d stages ' ...
-             'on this model. Halve the step. Solving it anyway would ' ...
-             'return an unconverged stage as a trajectory.'], k, t, h, s);
-    end
+    [L, U, p] = iFactorise(M, k, t, h, s);
 
-    % A CHEAP FIRST GUESS BUYS AN ITERATION. The node acceleration is
-    % already in hand, so extrapolating along F(y_n) costs nothing and
-    % starts Newton inside the contraction region for any step a real run
-    % would use.
-    Z = y0 * E + h * ([v; a] * c);
-    prev = Inf;
-    converged = false;
-    F = zeros(2 * n, s);
-    % THE STAGE TIMES ARE t + c_i h AND NOT GRID OFFSETS, because the
-    % Gauss nodes are not grid nodes: gjToolbox.Grid's compensated
-    % product has nothing to compute here. For an epoch offset of 1e8 s
-    % and h = 60 that leaves about 1e-8 s of resolution in the stage
-    % time, which is exact for a time-independent force model and a
-    % nanosecond-scale timing error for one that is not.
-    for it = 1:maxIter
-        for i = 1:s
-            F(1:n, i) = Z(n + 1:end, i);
-            F(n + 1:end, i) = stageDyn.accel(t + c(i) * h, ...
-                Z(1:n, i), Z(n + 1:end, i));
-        end
-        G = Z - y0 * E - h * (F * A.');
-        g = -G(:);
-        dZ = U \ (L \ g(p));
-        Z = Z + reshape(dZ, 2 * n, s);
-        delta = max(abs(dZ));
-        scale = max(max(abs(Z), [], 'all'), realmin);
-        % THETA ONLY WHILE THE ITERATION IS STILL ABOVE ROUNDOFF, for the
-        % reason gjToolbox.internal.coreStep records in decision D-58: once
-        % converged, successive deltas are differences of numbers agreeing
-        % to the last bit and their ratio measures rounding, not
-        % contraction.
-        if it > 1 && prev > tol * scale
-            worstTheta = max(worstTheta, delta / prev);
-        end
-        prev = delta;
-        if delta <= tol * max(scale, 1)
-            converged = true;
-            break
-        end
-    end
-    if ~converged
-        error('gjToolbox:altIrkGauss:newton', ...
-            ['Simplified Newton did not converge at node %d (t = %.17g ' ...
-             's) in %d iterations: last correction %.3e against a ' ...
-             'tolerance of %.3e. The step %.17g s is too large for %d ' ...
-             'stages on this model; halve it rather than raising the ' ...
-             'cap, which only spends evaluations on an iteration that ' ...
-             'is not contracting.'], k, t, maxIter, delta, ...
-            tol * max(scale, 1), h, s);
-    end
+    [Z, F, worstTheta] = iNewton(stageDyn, y0, v, a, E, A, c, t, h, n, s, ...
+        L, U, p, tol, maxIter, worstTheta, k);
 
-    % ONE MORE SWEEP, over the CONVERGED stages, so that the dense output
-    % and the variational columns read the accelerations of the stages the
-    % step actually used. Measured over one day at h = 60: nothing at s = 3
-    % and nothing above the roundoff floor at s = 6 once the update is
-    % compensated (decision D-273; ALGORITHM in the help).
-    %
-    % AND IT IS WHERE THE STAGE JACOBIANS COME FROM, at no extra force
-    % evaluation: gjToolbox.Dynamics charges accelAndGradient exactly what
-    % it charges accel, so a fused analytic gradient returns both from the
-    % visit this sweep was making anyway. Under the finite-difference
-    % fallback it costs 4n per stage, which the help states (decision
-    % D-202).
-    Jst = cell(1, s * double(wantStm));
-    for i = 1:s
-        F(1:n, i) = Z(n + 1:end, i);
-        if wantStm
-            [ai, Gri, Gvi] = stageDyn.accelAndGradient(t + c(i) * h, ...
-                Z(1:n, i), Z(n + 1:end, i));
-            F(n + 1:end, i) = ai;
-            Jst{i} = [zeroBlock, identity; Gri, Gvi];
-        else
-            F(n + 1:end, i) = stageDyn.accel(t + c(i) * h, ...
-                Z(1:n, i), Z(n + 1:end, i));
-        end
-    end
+    [F, Jst] = iClosingSweep(stageDyn, F, Z, c, t, h, n, s, wantStm, ...
+        zeroBlock, identity);
     if wantStm
         Phi = iAdvancePhi(Phi, Jst, A, T.bT, h, L, U, p, tol, maxIter, ...
             k, t);
@@ -753,13 +661,135 @@ diagnostics = struct( ...
     'LteMean', NaN, ...
     'Contraction', worstTheta, ...
     'StartupIterations', 0, ...
-    'StartupNodes', 0, ...
+    'StartupNodes', 1, ...
     'Rectifications', 0, ...
     'WallTime', 0, ...
     'DiscontinuitiesFlagged', NaN, ...
     'DiscontinuityTimes', zeros(1, 0), ...
     'CondPhi', iCondPhi(wantStm, Phi), ...
     'Warnings', strings(0, 1));
+end
+
+% =========================================================================
+function [L, U, p] = iFactorise(M, k, t, h, s)
+%IFACTORISE The step's iteration matrix, factorised once, or a refusal.
+% AN UNUSABLE ITERATION MATRIX IS A REFUSAL, NOT A WARNING, in both of
+% the two ways it can be unusable. MATLAB's answer to either is a
+% warning out of the solve followed by Inf or NaN in every stage -
+% which is to say a plausible-looking trajectory solving nothing
+% (rule R4). The FINITENESS test comes first and before the
+% factorisation, because gjToolbox.Dynamics validates a gradient's
+% VALUES against central differences and not its finiteness, and a
+% caller with an expensive model turns even that off. The RANK test
+% is the more interesting one: M loses rank when h*(A kron J) has an
+% eigenvalue at 1, which is this method's stability boundary on this
+% model and the most informative thing the run can say.
+if ~all(isfinite(M), 'all')
+    error('gjToolbox:altIrkGauss:iterationMatrix', ...
+        ['The iteration matrix I - h (A kron J) is not finite at ' ...
+         'node %d (t = %.17g s), so the model''s gradient is not ' ...
+         'either: the acceleration was accepted and the partials ' ...
+         'were not checked. Give the source a finite gradient, or ' ...
+         'leave ValidateGradient on so that the check fires at ' ...
+         'prepare time instead of here.'], k, t);
+end
+[L, U, p] = lu(M, 'vector');
+dU = abs(diag(U));
+if min(dU) <= eps * max(dU)
+    error('gjToolbox:altIrkGauss:iterationMatrix', ...
+        ['The iteration matrix I - h (A kron J) is singular to ' ...
+         'working precision at node %d (t = %.17g s): the step ' ...
+         '%.17g s has reached the stability boundary of %d stages ' ...
+         'on this model. Halve the step. Solving it anyway would ' ...
+         'return an unconverged stage as a trajectory.'], k, t, h, s);
+end
+end
+
+% =========================================================================
+function [Z, F, worstTheta] = iNewton(stageDyn, y0, v, a, E, A, c, t, h, ...
+        n, s, L, U, p, tol, maxIter, worstTheta, k)
+%INEWTON Simplified Newton on the stage system of one step, or a refusal.
+% A CHEAP FIRST GUESS BUYS AN ITERATION. The node acceleration is
+% already in hand, so extrapolating along F(y_n) costs nothing and
+% starts Newton inside the contraction region for any step a real run
+% would use.
+Z = y0 * E + h * ([v; a] * c);
+prev = Inf;
+converged = false;
+F = zeros(2 * n, s);
+% THE STAGE TIMES ARE t + c_i h AND NOT GRID OFFSETS, because the
+% Gauss nodes are not grid nodes: gjToolbox.Grid's compensated
+% product has nothing to compute here. For an epoch offset of 1e8 s
+% and h = 60 that leaves about 1e-8 s of resolution in the stage
+% time, which is exact for a time-independent force model and a
+% nanosecond-scale timing error for one that is not.
+for it = 1:maxIter
+    for i = 1:s
+        F(1:n, i) = Z(n + 1:end, i);
+        F(n + 1:end, i) = stageDyn.accel(t + c(i) * h, ...
+            Z(1:n, i), Z(n + 1:end, i));
+    end
+    G = Z - y0 * E - h * (F * A.');
+    g = -G(:);
+    dZ = U \ (L \ g(p));
+    Z = Z + reshape(dZ, 2 * n, s);
+    delta = max(abs(dZ));
+    scale = max(max(abs(Z), [], 'all'), realmin);
+    % THETA ONLY WHILE THE ITERATION IS STILL ABOVE ROUNDOFF, for the
+    % reason gjToolbox.internal.coreStep records in decision D-58: once
+    % converged, successive deltas are differences of numbers agreeing
+    % to the last bit and their ratio measures rounding, not
+    % contraction.
+    if it > 1 && prev > tol * scale
+        worstTheta = max(worstTheta, delta / prev);
+    end
+    prev = delta;
+    if delta <= tol * max(scale, 1)
+        converged = true;
+        break
+    end
+end
+if ~converged
+    error('gjToolbox:altIrkGauss:newton', ...
+        ['Simplified Newton did not converge at node %d (t = %.17g ' ...
+         's) in %d iterations: last correction %.3e against a ' ...
+         'tolerance of %.3e. The step %.17g s is too large for %d ' ...
+         'stages on this model; halve it rather than raising the ' ...
+         'cap, which only spends evaluations on an iteration that ' ...
+         'is not contracting.'], k, t, maxIter, delta, ...
+        tol * max(scale, 1), h, s);
+end
+end
+
+% =========================================================================
+function [F, Jst] = iClosingSweep(stageDyn, F, Z, c, t, h, n, s, wantStm, ...
+        zeroBlock, identity)
+%ICLOSINGSWEEP The stage accelerations, and Jacobians, of the converged step.
+% ONE MORE SWEEP, over the CONVERGED stages, so that the dense output
+% and the variational columns read the accelerations of the stages the
+% step actually used. Measured over one day at h = 60: nothing at s = 3
+% and nothing above the roundoff floor at s = 6 once the update is
+% compensated (decision D-273; ALGORITHM in the help).
+%
+% AND IT IS WHERE THE STAGE JACOBIANS COME FROM, at no extra force
+% evaluation: gjToolbox.Dynamics charges accelAndGradient exactly what
+% it charges accel, so a fused analytic gradient returns both from the
+% visit this sweep was making anyway. Under the finite-difference
+% fallback it costs 4n per stage, which the help states (decision
+% D-202).
+Jst = cell(1, s * double(wantStm));
+for i = 1:s
+    F(1:n, i) = Z(n + 1:end, i);
+    if wantStm
+        [ai, Gri, Gvi] = stageDyn.accelAndGradient(t + c(i) * h, ...
+            Z(1:n, i), Z(n + 1:end, i));
+        F(n + 1:end, i) = ai;
+        Jst{i} = [zeroBlock, identity; Gri, Gvi];
+    else
+        F(n + 1:end, i) = stageDyn.accel(t + c(i) * h, ...
+            Z(1:n, i), Z(n + 1:end, i));
+    end
+end
 end
 
 % =========================================================================
@@ -858,7 +888,7 @@ end
 function [r, v, a] = iDense(grid, T, history, tq)
 %IDENSE The collocation polynomial of the step containing each query.
 if ~history.HasDense
-    error('gjToolbox:altIrkGauss:denseSpan', ...
+    error('gjToolbox:altIrkGauss:noDense', ...
         ['This solution was computed without the dense output. Call ' ...
          'gjToolbox.altIrkGauss with two outputs to keep the stage ' ...
          'accelerations the polynomial is built from.']);
@@ -872,7 +902,7 @@ ends = sort([history.T(1), history.T(end)]);
 tol = 4 * eps * max(max(abs(tq), abs(h)), 1);
 if any(tq < ends(1) - tol | tq > ends(2) + tol)
     bad = tq(find(tq < ends(1) - tol | tq > ends(2) + tol, 1));
-    error('gjToolbox:altIrkGauss:denseSpan', ...
+    error('gjToolbox:altIrkGauss:outsideArc', ...
         ['Dense-output time %.17g s lies outside the integrated arc ' ...
          '[%.17g %.17g]. The collocation polynomial of a step says ' ...
          'nothing beyond it and will not pretend to.'], bad, ends(1), ...
@@ -946,7 +976,7 @@ else
     Yv = [];
 end
 
-% "collocation" IS A THIRD FORMULATION, not a variant of either. It stores
+% "collocation" IS A FORMULATION OF ITS OWN, not a variant of another. It stores
 % no running sums and no acceleration window: what a continuation of this
 % arc needs is the final state and the stage count, which is to say a fresh
 % call. gjToolbox.Solution.restart refuses it for that reason, and

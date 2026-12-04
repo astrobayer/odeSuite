@@ -36,19 +36,29 @@
         BreakpointKinds = ["restart" "interpolate"])
 </pre>
 <h2>PROPERTIES</h2>
-<pre>    StateSize      double  [1 x 1]  n. Probed from the handle unless given.
+<pre>    StateSize      double  [1 x 1]  n. Unless given, probed by calling
+                                    the handle ONCE with a 3-by-1 zero
+                                    state and counting what comes back,
+                                    so an elementwise handle (-w^2 * r)
+                                    always reports 3: pass StateSize
+                                    for any other n.
     ParameterRule  string  [1 x 1]  Always "none": a bare handle carries no
                                     estimated parameters, because there is
                                     no way for it to declare any.
-    Accel          function_handle  The wrapped @(t, r, v).
+    AccelFcn       function_handle  The wrapped @(t, r, v). Named apart
+                                    from the method accel(); the old
+                                    name Accel stays readable as a
+                                    hidden alias (D-318).
     Gradient       function_handle  The optional @(t, r, v) returning
                                     [Gr, Gv], or [] if none was supplied.
-    Vectorized     logical [1 x 1]  Whether Accel takes n-by-m natively.
+    Vectorized     logical [1 x 1]  Whether AccelFcn takes n-by-m
+                                    natively.
     (inherited: ParameterSpec, Breakpoints, BreakpointKinds, IsPrepared)
 </pre>
 <h2>METHODS</h2>
 <pre>    FunctionHandleSource  Constructor. INPUTS fcn function_handle taking
-                  (t, r, v); StateSize double [1x1] (optional, probed);
+                  (t, r, v); StateSize double [1x1] (optional, probed;
+                  see PROPERTIES);
                   Gradient function_handle (optional); Vectorized
                   ("auto" | "on" | "off", default "auto"); Breakpoints
                   double [1xB] offsets in s (optional); BreakpointKinds
@@ -65,8 +75,11 @@
 <h2>ERRORS</h2>
 <pre>    gjToolbox:dynamics:handle       FCN is not a function handle, or does
                                     not accept three arguments.
-    gjToolbox:dynamics:stateSize    The handle returned an acceleration
-                                    whose length is not the state size.
+    gjToolbox:dynamics:stateSize    The StateSize probe returned an
+                                    empty acceleration. (A result of the
+                                    wrong LENGTH is refused later, by
+                                    gjToolbox.Dynamics, as
+                                    gjToolbox:dynamics:shapeChanged.)
     gjToolbox:dynamics:notPrepared  accel() before prepare().
     gjToolbox:dynamics:noGradient   gradient() with no Gradient supplied.
     gjToolbox:dynamics:shapeChanged The handle returned columns of
@@ -97,7 +110,7 @@
     algorithm of its own.
 
   See also GJTOOLBOX.DYNAMICSSOURCE, GJTOOLBOX.DYNAMICS.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
 </div>
 </body>
 </html>

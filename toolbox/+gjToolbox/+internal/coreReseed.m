@@ -53,7 +53,8 @@ function [state, report] = coreReseed(dyn, grid, state, C, mode, opt)
 %
 %   SYNTAX
 %     [state, report] = gjToolbox.internal.coreReseed(dyn, grid, state, C, mode)
-%     [state, report] = gjToolbox.internal.coreReseed(..., NewGrid = g2)
+%     [state, report] = gjToolbox.internal.coreReseed(..., NewGrid = g2, ...
+%         MaxIter = 12, Floor = 0)
 %
 %   INPUTS
 %     dyn    gjToolbox.Dynamics [1 x 1]  Prepared dynamics.
@@ -61,12 +62,14 @@ function [state, report] = coreReseed(dyn, grid, state, C, mode, opt)
 %     state  struct [1 x 1]  The kernel state at the boundary.
 %     C      struct [1 x 1]  Coefficient tables.
 %     mode   string [1 x 1]  "carry" | "interpolate" | "restart".
+%     Name-value options, all optional:
 %     NewGrid gjToolbox.Grid [1 x 1]  The grid to continue on. Required for
 %                            "interpolate", and its node 0 must be the
 %                            boundary on the same axis (same epoch, Origin
 %                            at the boundary time); defaults to GRID
 %                            otherwise.
 %     MaxIter double [1 x 1]  Passed to the startup for "restart".
+%                             Default 12.
 %     Floor   double [1 x 1]  Passed to the startup for "restart" as its
 %                             convergence FLOOR. Default 0, which is what
 %                             every formulation but Encke wants: a
@@ -75,7 +78,7 @@ function [state, report] = coreReseed(dyn, grid, state, C, mode, opt)
 %                             terms it was differenced from, and a
 %                             tolerance relative to the small result asks
 %                             for digits that were already spent. See
-%                             gjToolbox.EnckeSource.roundoffFloor.
+%                             gjToolbox.EnckeSource.scaleFloor.
 %
 %   OUTPUTS
 %     state   struct [1 x 1]  Reseeded, on the new grid.
@@ -84,7 +87,13 @@ function [state, report] = coreReseed(dyn, grid, state, C, mode, opt)
 %                             compensated state carried through or had to
 %                             be recomputed, which the diagnostics report
 %                             because it is the difference between an exact
-%                             continuation and a merely accurate one).
+%                             continuation and a merely accurate one), and
+%                             .Stencil: for "restart" the startup's
+%                             converged nodes from the boundary on, as
+%                             gjToolbox.internal.coreStartup reports them
+%                             (.Nodes [1 x K], .R .V .A [n x m x K]), which
+%                             the driver keeps (D-56); for the other two
+%                             modes the same fields, empty.
 %
 %   ERRORS
 %     gjToolbox:reseed:modeRequired  MODE is not one of the three. The
@@ -94,8 +103,9 @@ function [state, report] = coreReseed(dyn, grid, state, C, mode, opt)
 %                                    continuous, which this function cannot
 %                                    know.
 %     gjToolbox:reseed:grid          "interpolate" was asked for without a
-%                                    NewGrid, or with one whose epoch does
-%                                    not match the boundary.
+%                                    NewGrid, or with one whose epoch
+%                                    differs from GRID's or whose node 0 is
+%                                    not at the boundary time.
 %
 %   ALGORITHM
 %     "interpolate" evaluates the current interpolant at the new stencil's
@@ -108,18 +118,28 @@ function [state, report] = coreReseed(dyn, grid, state, C, mode, opt)
 %     recomputed, and the report says so.
 %
 %     "restart" carries the boundary r and v through unchanged and runs
-%     gjToolbox.internal.coreStartup in "onesided" mode from them. The measured cost
-%     is about ten times the stencil size, which at order 8 is 86 force
-%     evaluations - so 96 restarts a day at h = 5 s cost 8256 against a base
-%     of 34 560, an overhead of 24 per cent. At 15-minute buckets P-18 sets
-%     15 per cent as the criterion; this implementation does not meet it
-%     with a centred one-sided startup and the number is reported rather
-%     than hidden. Reducing it means a cheaper starter, which is an L8
-%     item (altRkn1210), not a tolerance to loosen.
+%     gjToolbox.internal.coreStartup in "onesided" mode from them, based at
+%     the boundary node. The measured cost is about ten times the stencil
+%     size: 95 force evaluations at order 8 and h = 60 s in the EXAMPLE. At
+%     that cost 96 restarts a day at h = 5 s would be 9120 evaluations
+%     against a base of 34 560, an overhead of about 26 per cent. The
+%     design target (P-18) at 15-minute buckets is 15 per cent; this
+%     implementation does not meet it with a one-sided startup and the
+%     number is reported rather than hidden. Reducing it means a cheaper
+%     starter, not a tolerance to loosen.
 %
 %   EXAMPLE
-%     [state, report] = gjToolbox.internal.coreReseed(dyn, grid, state, C, "restart");
+%     C = gjToolbox.coeffTables(8);
+%     grid = gjToolbox.Grid.fromSeconds(60, 100);
+%     dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
+%     dyn = dyn.prepare(struct());
+%     s0 = gjToolbox.internal.coreStartup(dyn, grid, [6878e3; 0; 0], ...
+%         [0; 7613; 0], C);
+%     state = gjToolbox.internal.coreStep(dyn, grid, s0, C, LastNode = 50);
+%     [state, report] = gjToolbox.internal.coreReseed(dyn, grid, state, C, ...
+%         "restart");
 %     fprintf('restart cost %d evaluations\n', report.ForceEvals);
+%     state.Node                        % 58: the boundary, 50, plus M - 1
 %
 %   REFERENCES
 %     Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson
@@ -184,9 +204,9 @@ switch mode
                  'node 0 is at %.17g s and the boundary, node %d, is at ' ...
                  '%.17g s%s. Build it with Origin set to the boundary time.'], ...
                 newGrid.offset(0), state.Node, boundary, ...
-                iTernary(sameEpoch, "", ", and the epochs differ"));
+                gjToolbox.internal.ternary(sameEpoch, "", ", and the epochs differ"));
         end
-        state = iInterpolateReseed(dyn, grid, state, C, newGrid);
+        state = iInterpolateReseed(dyn, state, C, newGrid);
         report = struct('Mode', mode, ...
             'ForceEvals', dyn.Budget.total - startEvals, ...
             'Iterations', 0, 'SumsPreserved', false, ...
@@ -234,7 +254,7 @@ end
 end
 
 % =========================================================================
-function state = iInterpolateReseed(dyn, grid, state, C, newGrid)
+function state = iInterpolateReseed(dyn, state, C, newGrid)
 %IINTERPOLATERESEED Rebuild the stencil at the new step, from the old
 %   solution's own interpolant.
 M = C.M;
@@ -271,20 +291,10 @@ state.Node = 0;
 end
 
 % =========================================================================
-function out = iTernary(condition, a, b)
-%ITERNARY A readable inline choice, for message text only.
-if condition
-    out = a;
-else
-    out = b;
-end
-end
-
-% =========================================================================
 function stencil = iNoStencil()
 %INOSTENCIL The empty stencil the two non-restart modes report.
 %   EVERY MODE REPORTS THE SAME FIELDS. A struct whose shape depends on
 %   which branch produced it makes the caller test the mode again in order
 %   to know what it is holding, which is the mode being decided twice.
-stencil = struct('Offsets', zeros(1, 0), 'R', [], 'V', [], 'A', []);
+stencil = struct('Nodes', zeros(1, 0), 'R', [], 'V', [], 'A', []);
 end

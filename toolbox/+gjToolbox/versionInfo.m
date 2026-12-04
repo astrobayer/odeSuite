@@ -1,10 +1,10 @@
 function out = versionInfo(mode)
-%VERSIONINFO Return version and provenance metadata for the Gauss-Jackson Toolbox.
-%   GJTOOLBOX.VERSIONINFO is the SOLE source of version information in this repository.
-%   Nothing else - no help text, no buildfile task, no test, no .mltbx
-%   descriptor - may hard-code a version string; the build task "check" greps
-%   the tree for semantic-version literals and fails if it finds one outside
-%   this file (design decision D-10). The returned struct is cached in a
+%VERSIONINFO Return version and provenance metadata for this toolbox.
+%   GJTOOLBOX.VERSIONINFO is the SOLE source of version information in this
+%   repository. Nothing else - no help text, no buildfile task, no test - may
+%   hard-code a version string; the build task "check" greps the tree for
+%   semantic-version literals and fails if it finds one outside this file
+%   (design decision D-10). The returned struct is cached in a
 %   persistent variable because the licence and product queries behind the
 %   .Dependencies field are slow (order 10 ms) relative to everything else in
 %   the toolbox. Call CLEAR GJTOOLBOX.VERSIONINFO to force a re-query.
@@ -26,20 +26,22 @@ function out = versionInfo(mode)
 %                              .Name          string   [1x1] toolbox name
 %                              .Version       string   [1x1] semantic version
 %                              .ReleaseDate   datetime [1x1] release day, TZ UTC
-%                              .BuildDate     datetime [1x1] .mltbx packaging
-%                                                    instant, TZ UTC, or NaT
-%                                                    in a development tree
+%                              .BuildDate     datetime [1x1] the instant in
+%                                                    buildstamp.txt, TZ UTC;
+%                                                    NaT when there is none,
+%                                                    which is every clone
 %                              .GeneratedBy   string   [1x1] provenance line
 %                              .MatlabMin     string   [1x1] minimum release,
 %                                                    e.g. "R2024b"
 %                              .Uuid          string   [1x1] stable toolbox
-%                                                    UUID for .mltbx upgrades
+%                                                    identifier, a UUID
 %                              .Dependencies  struct   [1x1] optional products:
 %                                .ParallelToolbox logical [1x1] installed and
 %                                                    licensed (the ONLY
 %                                                    optional dependency)
-%           string  [1 x 1]  For mode "string", e.g.
-%                            "Gauss-Jackson Toolbox 0.1.0 (2026-09-06)".
+%           string  [1 x 1]  For mode "string", of the form
+%                            "Gauss-Jackson Toolbox <Version> (<ReleaseDate>)",
+%                            the date as yyyy-MM-dd.
 %           logical [1 x 1]  For mode "check", always true; the failure mode
 %                            is an error, not a false return.
 %
@@ -49,9 +51,10 @@ function out = versionInfo(mode)
 %
 %   ALGORITHM
 %     Metadata is a literal table built once and cached. .BuildDate is read
-%     from toolbox/+gjToolbox/buildstamp.txt, which the "package" build task
-%     writes immediately before packaging and which is git-ignored; its
-%     absence is the definition of a development tree and yields NaT.
+%     from toolbox/+gjToolbox/buildstamp.txt ("uuuu-MM-dd HH:mm:ss", UTC) if
+%     that file exists. The file is git-ignored and no build task writes it
+%     (distribution is the GitHub repository only, decision D-323), so in a
+%     clone .BuildDate is NaT; a corrupt stamp also yields NaT.
 %     Release comparison maps "R2024b" to a sortable integer key, so "a" and
 %     "b" releases order correctly without string comparison.
 %
@@ -68,10 +71,9 @@ function out = versionInfo(mode)
 %     this toolbox.
 %
 %   REFERENCES
-%     Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson
-%     integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
+%     (none)
 %
-%   See also VER, LICENSE, MATLAB.ADDONS.TOOLBOX.TOOLBOXOPTIONS.
+%   See also VER, LICENSE, VERSION.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build provenance.
 %   Generated 2026-07-31 21:05 UTC by Claude Opus 5 (Anthropic).
@@ -117,8 +119,8 @@ function v = iBuildMetadata()
 
 v = struct();
 v.Name        = "Gauss-Jackson Toolbox";
-v.Version     = "0.12.0";              % THE version literal. Nowhere else.
-v.ReleaseDate = datetime(2026, 12, 3, "TimeZone", "UTC");
+v.Version     = "0.13.0";              % THE version literal. Nowhere else.
+v.ReleaseDate = datetime(2026, 12, 4, "TimeZone", "UTC");
 v.BuildDate   = iReadBuildStamp();
 v.GeneratedBy = "Claude Opus 5 (Anthropic), 2026-07-31";
 v.MatlabMin   = "R2024b";             % arguments blocks, string, allfinite

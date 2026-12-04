@@ -37,6 +37,8 @@ function vdyn = modelVariational(dyn, mode, opt)
 %     vdyn = gjToolbox.modelVariational(dyn)
 %     vdyn = gjToolbox.modelVariational(dyn, mode)
 %     vdyn = gjToolbox.modelVariational(dyn, mode, ActiveParameters = idx)
+%     vdyn = gjToolbox.modelVariational(dyn, mode, ActiveParameters = idx, ...
+%                Windows = w)
 %
 %   INPUTS
 %     dyn   gjToolbox.Dynamics [1 x 1]  The base dynamics. Must have a
@@ -46,6 +48,14 @@ function vdyn = modelVariational(dyn, mode, opt)
 %                           PREPARED: the parameters are declared by
 %                           prepare(), and an unprepared source declares
 %                           none (decision D-288).
+%
+%   OUTPUTS
+%     vdyn  gjToolbox.Dynamics [1 x 1]  The extended system. Its
+%           .Source.ColumnMap says what every column is, and
+%           gjToolbox.Solution slices Phi back out with it. For mode
+%           "none" the input is returned unchanged.
+%
+%   OPTIONS
 %     ActiveParameters  double [1 x q]  Which declared parameters get a
 %                           carried column. Default: all of them, which is
 %                           correct for a small fixed parameter set and
@@ -57,12 +67,6 @@ function vdyn = modelVariational(dyn, mode, opt)
 %                           its own: gjToolbox.propagate assigns each carried
 %                           column its parameter per segment instead, through
 %                           VariationalSource.withActive (decision D-187).
-%
-%   OUTPUTS
-%     vdyn  gjToolbox.Dynamics [1 x 1]  The extended system. Its
-%           .Source.ColumnMap says what every column is, and
-%           gjToolbox.Solution slices Phi back out with it. For mode
-%           "none" the input is returned unchanged.
 %
 %   ERRORS
 %     gjToolbox:variational:noGradient      DYN has no gradient and MODE is
@@ -90,10 +94,13 @@ function vdyn = modelVariational(dyn, mode, opt)
 %     this toolbox reports meaningless.
 %
 %   EXAMPLE
+%     r0 = [6878e3; 0; 0];
+%     v0 = [0; 7.613e3; 0];
 %     dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
 %     vdyn = gjToolbox.modelVariational(dyn, "stm");
 %     map = vdyn.Source.ColumnMap;
 %     [R0, V0] = gjToolbox.VariationalSource.initialState(map, r0, v0);
+%     disp(size(R0))      % 3 7: the trajectory and six Phi columns
 %
 %   REFERENCES
 %     Montenbruck, O. and Gill, E. (2000). Satellite Orbits, section 7.1.
@@ -144,44 +151,7 @@ end
 
 n = dyn.StateSize;
 wantParams = contains(mode, "params");
-% THE PARAMETERS ARE DECLARED AT PREPARE (decision D-288). An unprepared
-% source still has ParameterSpec = [], which read as "no parameters" and
-% returned the seven columns of "stm" for "stm+params" without a word.
-% A PREPARED source with no parameters is a different case and is answered:
-% it declares none, so there is no sensitivity to carry.
-if wantParams && ~dyn.Source.IsPrepared
-    error('gjToolbox:variational:notPrepared', ...
-        ['MODE "%s" needs the parameters %s declares, and they are ' ...
-         'declared by prepare(), which has not run. Prepare the dynamics ' ...
-         'first - dyn = dyn.prepare(context) - or let gjToolbox.propagate ' ...
-         'do it.'], mode, class(dyn.Source));
-end
-spec = dyn.Source.ParameterSpec;
-declared = 0;
-if wantParams && ~isempty(spec)
-    declared = spec.Count;
-end
-
-active = opt.ActiveParameters;
-if wantParams && isempty(active)
-    active = 1:declared;
-end
-if any(active < 1 | active > declared | active ~= fix(active))
-    error('gjToolbox:variational:parameters', ...
-        ['ActiveParameters must be integer indices into the %d declared ' ...
-         'parameters; got %s.'], declared, ...
-        gjToolbox.valueSummary(active));
-end
-
-windows = opt.Windows;
-if isempty(windows)
-    windows = repmat([-Inf Inf], numel(active), 1);
-end
-if size(windows, 1) ~= numel(active) || size(windows, 2) ~= 2
-    error('gjToolbox:variational:parameters', ...
-        ['Windows must be %d-by-2, one [ActiveFrom ActiveTo] per carried ' ...
-         'column; got %s.'], numel(active), mat2str(size(windows)));
-end
+[active, windows] = iCarriedColumns(dyn, mode, wantParams, opt);
 
 map = iColumnMap(n, mode, active);
 src = gjToolbox.VariationalSource(dyn, mode, map, windows);
@@ -223,4 +193,54 @@ q = numel(active);
 map.Parameter = next:(next + q - 1);
 map.ParameterId = active;
 map.Columns = next + q - 1;
+end
+
+% =========================================================================
+function [active, windows] = iCarriedColumns(dyn, mode, wantParams, opt)
+%ICARRIEDCOLUMNS Which declared parameters get a column, and their windows.
+%   INPUTS   dyn         gjToolbox.Dynamics [1x1]  the base dynamics
+%            mode        string [1x1]              the validated MODE
+%            wantParams  logical [1x1]             MODE carries "params"
+%            opt         struct [1x1]              ActiveParameters, Windows
+%   OUTPUTS  active      double [1 x q]            declared parameter indices
+%            windows     double [q x 2]            ActiveFrom, ActiveTo, s
+
+% THE PARAMETERS ARE DECLARED AT PREPARE (decision D-288). An unprepared
+% source has ParameterSpec = [], which would read as "no parameters" and
+% give the seven columns of "stm" for "stm+params" without a word, so it
+% is refused. A PREPARED source with no parameters is a different case and
+% is answered: it declares none, so there is no sensitivity to carry.
+if wantParams && ~dyn.Source.IsPrepared
+    error('gjToolbox:variational:notPrepared', ...
+        ['MODE "%s" needs the parameters %s declares, and they are ' ...
+         'declared by prepare(), which has not run. Prepare the dynamics ' ...
+         'first - dyn = dyn.prepare(context) - or let gjToolbox.propagate ' ...
+         'do it.'], mode, class(dyn.Source));
+end
+spec = dyn.Source.ParameterSpec;
+declared = 0;
+if wantParams && ~isempty(spec)
+    declared = spec.Count;
+end
+
+active = opt.ActiveParameters;
+if wantParams && isempty(active)
+    active = 1:declared;
+end
+if any(active < 1 | active > declared | active ~= fix(active))
+    error('gjToolbox:variational:parameters', ...
+        ['ActiveParameters must be integer indices into the %d declared ' ...
+         'parameters; got %s.'], declared, ...
+        gjToolbox.valueSummary(active));
+end
+
+windows = opt.Windows;
+if isempty(windows)
+    windows = repmat([-Inf Inf], numel(active), 1);
+end
+if size(windows, 1) ~= numel(active) || size(windows, 2) ~= 2
+    error('gjToolbox:variational:parameters', ...
+        ['Windows must be %d-by-2, one [ActiveFrom ActiveTo] per carried ' ...
+         'column; got %s.'], numel(active), mat2str(size(windows)));
+end
 end

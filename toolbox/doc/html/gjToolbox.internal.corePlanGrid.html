@@ -26,12 +26,14 @@
   knows.
 </pre>
 <h2>SYNTAX</h2>
-<pre>    [grid, context] = gjToolbox.internal.corePlanGrid(tspan, opts, stateSize)
+<pre>    [grid, context] = gjToolbox.internal.corePlanGrid(tspan, opts)
+    [grid, context] = gjToolbox.internal.corePlanGrid(tspan, opts, stateSize)
 </pre>
 <h2>INPUTS</h2>
 <pre>    tspan      double [1 x 2]  Offsets in seconds from the epoch.
     opts       gjToolbox.Options [1 x 1]  The validated option set.
-    stateSize  double [1 x 1]  n, for the workspace estimate.
+    stateSize  double [1 x 1]  n, for the workspace estimate. Optional,
+                               default 3.
 </pre>
 <h2>OUTPUTS</h2>
 <pre>    grid     gjToolbox.Grid [1 x 1]  The time base.
@@ -44,7 +46,10 @@
       .WantGradient      logical [1x1]   false lets a term skip its
                                          second-derivative tables
       .WantParamPartials logical [1x1]
-      .CorrectorIters    double [1x1]    expected evaluations per step
+      .CorrectorIters    double [1x1]    expected corrector passes per
+                                         step (1 for "auto"); the
+                                         evaluations per step are one
+                                         more
 </pre>
 <h2>ERRORS</h2>
 <pre>    gjToolbox:grid:incommensurate  The span is not a whole number of
@@ -68,7 +73,7 @@
 
   See also GJTOOLBOX.PLAN.CONTEXT, GJTOOLBOX.INTERNAL.COREPLAN,
   GJTOOLBOX.INTERNAL.COREPLANLAYOUT, GJTOOLBOX.GRID.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
 </div>
 </body>
 </html>

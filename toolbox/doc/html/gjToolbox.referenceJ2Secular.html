@@ -33,11 +33,11 @@
   as one would be the mistake this paragraph exists to prevent.
 </pre>
 <h2>SYNTAX</h2>
-<pre>    rates = gjToolbox.referenceJ2Secular(a, e, inc)
-    rates = gjToolbox.referenceJ2Secular(a, e, inc, mu, Re, J2)
+<pre>    rates = gjToolbox.referenceJ2Secular(sma, e, inc)
+    rates = gjToolbox.referenceJ2Secular(sma, e, inc, mu, Re, J2)
 </pre>
 <h2>INPUTS</h2>
-<pre>    a    double  [1 x 1]  Semi-major axis, m.
+<pre>    sma  double  [1 x 1]  Semi-major axis, m.
     e    double  [1 x 1]  Eccentricity, dimensionless, 0 &lt;= e &lt; 1.
     inc  double  [1 x 1]  Inclination, rad.
     mu   double  [1 x 1]  Gravitational parameter, m^3/s^2. Default
@@ -53,14 +53,14 @@
                                     inclination 63.4349 deg
       .MeanAnomalyDot double [1x1]  the J2 correction to the mean motion,
                                     NOT including the Keplerian n
-      .MeanMotion     double [1x1]  the Keplerian n = sqrt(mu/a^3)
+      .MeanMotion     double [1x1]  the Keplerian n = sqrt(mu/sma^3)
 </pre>
 <h2>ERRORS</h2>
 <pre>    gjToolbox:reference:elements  A is not positive, or E is outside
                                   [0, 1).
 </pre>
 <h2>ALGORITHM</h2>
-<pre>    With n = sqrt(mu/a^3) and p = a(1 - e^2),
+<pre>    With n = sqrt(mu/sma^3) and p = sma(1 - e^2),
       dRAAN/dt = -1.5 n J2 (Re/p)^2 cos(i)
       dw/dt    =  0.75 n J2 (Re/p)^2 (5 cos^2 i - 1)
       dM/dt    =  0.75 n J2 (Re/p)^2 sqrt(1 - e^2) (3 cos^2 i - 1)
@@ -78,7 +78,7 @@
     4th ed., section 9.4, equations 9-38 to 9-40.
 
   See also GJTOOLBOX.REFERENCEJ2, GJTOOLBOX.REFERENCEINVARIANTS.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
 </div>
 </body>
 </html>

@@ -11,16 +11,16 @@ function [r, v, info] = referenceKepler(r0, v0, dt, mu, opt)
 %   with (decisions D-266 to D-270, D-308):
 %     a CLOSED conic is the 45-digit state rounded to double: equal in every
 %     component on four LEO conics at 12343 times each over 30 days, and
-%     on the two 110-digit states at e = 0.999 run backwards (2.2e-15
-%     relative before D-308);
+%     on the two 110-digit states at e = 0.999 run backwards;
 %     a 35-digit integration of the one-day 6878 km circular LEO arc is
 %     3.5e-9 m from it at the end - the integration's own distance from
 %     the closed form, which two 45-digit formulations agree on;
 %     an OPEN conic: 8.3e-16 relative against 110-digit states, from the
 %     double finish;
-%     energy conserved to 2.6e-15 relative and angular momentum to
-%     3.4e-15 over five days for e from 0 to 1.5 (before D-308; at
-%     e = 0.9 over +-1e6 s now 5.2e-15 and 4.2e-16).
+%     from periapsis of a 6878 km orbit, every 60 s over five days, energy
+%     is conserved to 7.7e-15 relative for e <= 0.9 and 5.1e-14 at
+%     e = 0.99, and angular momentum to 4.2e-16 on every closed conic and
+%     6.7e-14 at e = 1.2 and 1.5 (gjToolbox.referenceInvariants).
 %   A round trip (dt, then -dt from the rounded result) closes to 4e-13 of
 %   the radius for e <= 1 and 1.3e-11 at e = 1.5. That is the conditioning
 %   of the return leg, which starts from a state rounded to double, and not
@@ -35,6 +35,7 @@ function [r, v, info] = referenceKepler(r0, v0, dt, mu, opt)
 %     [r, v] = gjToolbox.referenceKepler(r0, v0, dt)
 %     [r, v] = gjToolbox.referenceKepler(r0, v0, dt, mu)
 %     [r, v, info] = gjToolbox.referenceKepler(r0, v0, dt, mu, Tol = 1e-14)
+%     [r, v, info] = gjToolbox.referenceKepler(..., MaxIter = 60)
 %
 %   INPUTS
 %     r0   double  [3 x 1]  Position at t = 0, m, in any inertial frame.
@@ -47,16 +48,20 @@ function [r, v, info] = referenceKepler(r0, v0, dt, mu, opt)
 %     MaxIter double [1x1]  Iteration cap. Default 60.
 %
 %   OUTPUTS
-%     r     double  [3 x K]  Position at each time, m.
-%     v     double  [3 x K]  Velocity, m/s.
+%     r     double  [3 x K]  Position at each time, m, one COLUMN per time.
+%     v     double  [3 x K]  Velocity, m/s, one column per time.
 %     info  struct  [1 x 1]  Fields:
 %             .Iterations double [1 x K]  Newton steps used per time
-%             .Chi        double [1 x K]  the converged universal anomaly
-%             .Alpha      double [1 x 1]  1/a, negative for a hyperbola
+%             .Chi        double [1 x K]  the converged universal anomaly,
+%                                         m^(1/2)
+%             .Alpha      double [1 x 1]  1/a, 1/m, negative for a
+%                                         hyperbola
 %             .Revolutions double [1 x K] whole revolutions removed by the
 %                                         argument reduction, the nearest
 %                                         whole number, so negative for a
 %                                         negative dt
+%   The histories are 3-by-K, one column per time; gjToolbox.Solution.eval
+%   returns K-by-3, so transpose one of the two before comparing.
 %
 %   ERRORS
 %     gjToolbox:reference:size          R0 or V0 is not 3-by-1.
@@ -97,15 +102,14 @@ function [r, v, info] = referenceKepler(r0, v0, dt, mu, opt)
 %     Stumpff functions are their sixteen-term series there, which the
 %     reduction to |z| <= pi^2 keeps to below 1e-24. MEASURED: on four LEO
 %     conics, 12343 times each over 30 days, every component equals the
-%     45-digit state rounded to double; before, the error was up to 9.3e-9
-%     m (1.3e-15 of the radius). The double solve was accurate enough for
-%     an oracle; it was not for gjToolbox.EnckeSource, where the conic's
+%     45-digit state rounded to double. A double solve is accurate enough
+%     for an oracle; it is not for gjToolbox.EnckeSource, where the conic's
 %     evaluation error acts as a force about the conic's position and does
 %     work on the orbit once the deviation is large. Open conics keep the
 %     double finish and the accuracy quoted above. The cost, measured
-%     (median of seven): 23 us for one time per call against 8.6 us
-%     before, and 0.85 us per time in a call over many times against 0.47
-%     us, where the finish runs on all times at once.
+%     (median of seven): 23 us for one time per call, and 0.85 us per time
+%     in a call over many times, where the finish runs on all times at
+%     once.
 %
 %     The Stumpff functions C(z) = (1 - cos sqrt z)/z and
 %     S(z) = (sqrt z - sin sqrt z)/z^1.5 both cancel catastrophically near
@@ -145,6 +149,10 @@ function [r, v, info] = referenceKepler(r0, v0, dt, mu, opt)
 %     Astrodynamics, chapter 4, for the universal formulation.
 %     Vallado, D. A. (2013). Fundamentals of Astrodynamics and Applications,
 %     4th ed., algorithm 8, and section 2.2 for the Stumpff functions.
+%     Dekker, T. J. (1971). A floating-point technique for extending the
+%     available precision. Numer. Math. 18, 224-242, and Knuth, D. E.
+%     (1997). The Art of Computer Programming, vol. 2, section 4.2, for
+%     the double-double arithmetic.
 %
 %   See also GJTOOLBOX.REFERENCETWOBODY, GJTOOLBOX.REFERENCEINVARIANTS.
 
@@ -156,7 +164,7 @@ arguments
     r0 (:, 1) double
     v0 (:, 1) double
     dt (1, :) double
-    mu (1, 1) double = 3.986004418e14
+    mu (1, 1) double = gjToolbox.internal.earthConstants().Mu
     opt.Tol (1, 1) double {mustBePositive} = 1e-14
     opt.MaxIter (1, 1) double {mustBePositive} = 60
 end
@@ -255,108 +263,13 @@ for q = 1:K
         continue
     end
     if closed
-        % TO THE NEAREST WHOLE PERIOD, NOT THE ONE BELOW. FLOOR sent a
-        % small negative dt almost a full revolution round, so tRed sat
-        % near P and the Lagrange g below was a difference of two numbers
-        % of size P: energy drifted 1.4e-12 at e = 0.9 and 4.4e-12
-        % relative at e = 0.999 (decision D-266). ROUND keeps |tRed| <=
-        % P/2, so chi never passes half a revolution either way.
-        revolutions(q) = round(tq / period);
-        % k*P is formed exactly as p + pe; tq - p is exact by Sterbenz's
-        % lemma once k ~= 0, since then tq and p agree to within P/2.
-        [p, pe] = iTwoProd(revolutions(q), period);
-        tRed = ((tq - p) - pe) - revolutions(q) * periodLo;
-        % ...and kept to double-double for the polish (decision D-308).
-        [tRedHi(q), tRedLo(q)] = iTwoSum(tq - p, ...
-            -(pe + revolutions(q) * periodLo));
+        [tRed, revolutions(q), tRedHi(q), tRedLo(q)] = iReduceTime(tq, ...
+            period, periodLo);
     else
         tRed = tq;
     end
-
-    % A BRACKET, KEPT FOR THE WHOLE ITERATION. F(chi) below is strictly
-    % increasing - its derivative is |r| > 0 - so its root is unique, and
-    % a Newton step that leaves the interval known to hold it is replaced
-    % by bisection. Unguarded, Newton cycled at high eccentricity and the
-    % oracle refused 27 of 301 elliptic times at e = 0.99 (decision
-    % D-267). On a closed orbit chi = +-2 pi/sqrt(alpha) is exactly one
-    % revolution, where F = sqrt(mu) (+-P - tRed), and |tRed| <= P/2 puts
-    % the root strictly between the two. On an open one F(0) =
-    % -sqrt(mu) tRed, so the root has the sign of tRed.
-    if closed
-        lo = -2 * pi / sqrt(alpha);
-        hi = -lo;
-    elseif tRed > 0
-        lo = 0;
-        hi = Inf;
-    else
-        lo = -Inf;
-        hi = 0;
-    end
-    chi = iInitialGuess(r0n, sigma0, alpha, tRed, sqmu, closed, ...
-        parabolic);
-    if ~(chi > lo && chi < hi)
-        chi = sqmu * tRed / r0n;
-    end
-    converged = false;
-    prev = Inf;
-    rel = Inf;
-    for it = 1:opt.MaxIter
-        z = alpha * chi * chi;
-        [c, s] = iStumpff(z);
-        f = chi * chi * c * sigma0 + (1 - alpha * r0n) * chi ^ 3 * s + ...
-            r0n * chi - sqmu * tRed;
-        fp = chi * chi * c + sigma0 * chi * (1 - z * s) + ...
-            r0n * (1 - z * c);
-        if f < 0
-            lo = chi;
-        elseif f > 0
-            hi = chi;
-        end
-        next = chi - f / fp;
-        if ~(next >= lo && next <= hi)
-            % Newton left the bracket. Both ends are finite here: a step
-            % from f < 0 moves up and can only pass a finite hi, one from
-            % f > 0 has just made hi finite and moves down past lo. The
-            % ends are INCLUDED: at convergence a step below one ulp leaves
-            % chi where it is, which is the bracket end the noisy sign of f
-            % just put there, and treating that as an exit bisected a
-            % converged chi back across the bracket for twenty steps.
-            next = 0.5 * (lo + hi);
-        end
-        step = chi - next;
-        chi = next;
-        iterations(q) = it;
-        rel = abs(step) / max(1, abs(chi));
-        if rel <= opt.Tol
-            converged = true;
-            break
-        end
-        % STAGNATION IS CONVERGENCE, ONCE THE STEP IS ALREADY SMALL. The
-        % residual is a difference of terms of size sqrt(mu)*dt, so how
-        % finely chi can be resolved depends on the conditioning of that
-        % cancellation - and on a hyperbolic arc run backwards it settles
-        % about three ulp of chi above the requested 1e-14, where Newton
-        % stops making progress and the iteration ran to the cap and
-        % refused an answer it already had. Demanding more is demanding
-        % what the arithmetic does not hold. The stall floor keeps this
-        % from accepting a transient non-monotone step far from the root,
-        % which Newton does take on a near-parabolic orbit. Decision D-59.
-        stall = 1e-10;
-        if it >= 3 && abs(step) >= prev && rel <= stall
-            converged = true;
-            break
-        end
-        prev = abs(step);
-    end
-    if ~converged
-        error('gjToolbox:reference:noConvergence', ...
-            ['The universal anomaly did not converge at dt = %.17g s: ' ...
-             'last RELATIVE Newton step %.3g against a tolerance of ' ...
-             '%.3g after %d iterations. An oracle that returned an ' ...
-             'unconverged answer would corrupt every measurement taken ' ...
-             'against it, so it refuses instead.'], tq, rel, opt.Tol, ...
-            opt.MaxIter);
-    end
+    [chi, fp, iterations(q)] = iSolveChi(r0n, sigma0, alpha, tRed, sqmu, ...
+        closed, parabolic, tq, opt.Tol, opt.MaxIter);
 
     if closed
         % THE CLOSED CONIC IS FINISHED IN DOUBLE-DOUBLE (decision D-308),
@@ -368,24 +281,7 @@ for q = 1:K
         polish(q) = true;
         continue
     end
-    z = alpha * chi * chi;
-    [c, ~, w] = iStumpff(z);
-    fLag = 1 - chi * chi * c / r0n;
-    % g WITHOUT THE SUBTRACTION. The textbook g = tRed - chi^3 S/sqrt(mu)
-    % cancels two terms of size tRed whenever g is small against tRed, which
-    % a highly eccentric arc reaches near apoapsis. Substituting Kepler's
-    % equation for sqrt(mu) tRed removes the chi^3 S term exactly
-    % (decision D-266). The factor 1 - z S that remains is itself formed
-    % without cancellation, as sin(sqrt z)/sqrt z (ISTUMPFF's W): 1 - z S
-    % cancels to zero at half a revolution, which the nearest-period
-    % reduction reaches (decision D-270).
-    gLag = (sigma0 * chi * chi * c + r0n * chi * w) / sqmu;
-    rq = fLag * r0 + gLag * v0;
-    rqn = norm(rq);
-    fDot = -sqmu * chi * w / (r0n * rqn);
-    gDot = 1 - chi * chi * c / rqn;
-    r(:, q) = rq;
-    v(:, q) = fDot * r0 + gDot * v0;
+    [r(:, q), v(:, q)] = iOpenConicState(chi, alpha, r0, v0, r0n, sigma0, sqmu);
     chiOut(q) = chi;
 end
 
@@ -396,6 +292,143 @@ end
 
 info = struct('Iterations', iterations, 'Chi', chiOut, 'Alpha', alpha, ...
     'Revolutions', revolutions);
+end
+
+% =========================================================================
+function [tRed, k, tHi, tLo] = iReduceTime(tq, period, periodLo)
+%IREDUCETIME A time on a closed orbit, less the nearest whole number of periods.
+%   K is that number; TRED the reduced time in double, THI + TLO the same
+%   time in double-double for the polish.
+% TO THE NEAREST WHOLE PERIOD, NOT THE ONE BELOW. FLOOR sent a small
+% negative dt almost a full revolution round, so tRed sat near P and the
+% Lagrange g was a difference of two numbers of size P: energy drifted
+% 1.4e-12 at e = 0.9 and 4.4e-12 relative at e = 0.999 (decision D-266).
+% ROUND keeps |tRed| <= P/2, so chi never passes half a revolution either
+% way.
+k = round(tq / period);
+% k*P is formed exactly as p + pe; tq - p is exact by Sterbenz's
+% lemma once k ~= 0, since then tq and p agree to within P/2.
+[p, pe] = iTwoProd(k, period);
+tRed = ((tq - p) - pe) - k * periodLo;
+% ...and kept to double-double for the polish (decision D-308).
+[tHi, tLo] = iTwoSum(tq - p, -(pe + k * periodLo));
+end
+
+% =========================================================================
+function [chi, fp, iters] = iSolveChi(r0n, sigma0, alpha, tRed, sqmu, ...
+    closed, parabolic, tq, tol, maxIter)
+%ISOLVECHI The universal anomaly at one reduced time, by bracketed Newton.
+%   ITERS is the number of steps taken; FP the slope dF/dchi at the last
+%   one, which the double-double polish reuses. Refuses rather than return
+%   an unconverged chi.
+iters = 0;
+% A BRACKET, KEPT FOR THE WHOLE ITERATION. F(chi) below is strictly
+% increasing - its derivative is |r| > 0 - so its root is unique, and
+% a Newton step that leaves the interval known to hold it is replaced
+% by bisection. Unguarded, Newton cycled at high eccentricity and the
+% oracle refused 27 of 301 elliptic times at e = 0.99 (decision
+% D-267). On a closed orbit chi = +-2 pi/sqrt(alpha) is exactly one
+% revolution, where F = sqrt(mu) (+-P - tRed), and |tRed| <= P/2 puts
+% the root strictly between the two. On an open one F(0) =
+% -sqrt(mu) tRed, so the root has the sign of tRed.
+if closed
+    lo = -2 * pi / sqrt(alpha);
+    hi = -lo;
+elseif tRed > 0
+    lo = 0;
+    hi = Inf;
+else
+    lo = -Inf;
+    hi = 0;
+end
+chi = iInitialGuess(r0n, sigma0, alpha, tRed, sqmu, closed, ...
+    parabolic);
+if ~(chi > lo && chi < hi)
+    chi = sqmu * tRed / r0n;
+end
+converged = false;
+prev = Inf;
+rel = Inf;
+for it = 1:maxIter
+    z = alpha * chi * chi;
+    [c, s] = iStumpff(z);
+    f = chi * chi * c * sigma0 + (1 - alpha * r0n) * chi ^ 3 * s + ...
+        r0n * chi - sqmu * tRed;
+    fp = chi * chi * c + sigma0 * chi * (1 - z * s) + ...
+        r0n * (1 - z * c);
+    if f < 0
+        lo = chi;
+    elseif f > 0
+        hi = chi;
+    end
+    next = chi - f / fp;
+    if ~(next >= lo && next <= hi)
+        % Newton left the bracket. Both ends are finite here: a step
+        % from f < 0 moves up and can only pass a finite hi, one from
+        % f > 0 has just made hi finite and moves down past lo. The
+        % ends are INCLUDED: at convergence a step below one ulp leaves
+        % chi where it is, which is the bracket end the noisy sign of f
+        % just put there, and treating that as an exit bisected a
+        % converged chi back across the bracket for twenty steps.
+        next = 0.5 * (lo + hi);
+    end
+    step = chi - next;
+    chi = next;
+    iters = it;
+    rel = abs(step) / max(1, abs(chi));
+    if rel <= tol
+        converged = true;
+        break
+    end
+    % STAGNATION IS CONVERGENCE, ONCE THE STEP IS ALREADY SMALL. The
+    % residual is a difference of terms of size sqrt(mu)*dt, so how
+    % finely chi can be resolved depends on the conditioning of that
+    % cancellation - and on a hyperbolic arc run backwards it settles
+    % about three ulp of chi above the requested 1e-14, where Newton
+    % stops making progress and the iteration ran to the cap and
+    % refused an answer it already had. Demanding more is demanding
+    % what the arithmetic does not hold. The stall floor keeps this
+    % from accepting a transient non-monotone step far from the root,
+    % which Newton does take on a near-parabolic orbit. Decision D-59.
+    stall = 1e-10;
+    if it >= 3 && abs(step) >= prev && rel <= stall
+        converged = true;
+        break
+    end
+    prev = abs(step);
+end
+if ~converged
+    error('gjToolbox:reference:noConvergence', ...
+        ['The universal anomaly did not converge at dt = %.17g s: ' ...
+         'last RELATIVE Newton step %.3g against a tolerance of ' ...
+         '%.3g after %d iterations. An oracle that returned an ' ...
+         'unconverged answer would corrupt every measurement taken ' ...
+         'against it, so it refuses instead.'], tq, rel, tol, ...
+        maxIter);
+end
+end
+
+% =========================================================================
+function [r, v] = iOpenConicState(chi, alpha, r0, v0, r0n, sigma0, sqmu)
+%IOPENCONICSTATE The state on an open conic from the converged chi, in double.
+z = alpha * chi * chi;
+[c, ~, w] = iStumpff(z);
+fLag = 1 - chi * chi * c / r0n;
+% g WITHOUT THE SUBTRACTION. The textbook g = tRed - chi^3 S/sqrt(mu)
+% cancels two terms of size tRed whenever g is small against tRed, which
+% a highly eccentric arc reaches near apoapsis. Substituting Kepler's
+% equation for sqrt(mu) tRed removes the chi^3 S term exactly
+% (decision D-266). The factor 1 - z S that remains is itself formed
+% without cancellation, as sin(sqrt z)/sqrt z (ISTUMPFF's W): 1 - z S
+% cancels to zero at half a revolution, which the nearest-period
+% reduction reaches (decision D-270).
+gLag = (sigma0 * chi * chi * c + r0n * chi * w) / sqmu;
+rq = fLag * r0 + gLag * v0;
+rqn = norm(rq);
+fDot = -sqmu * chi * w / (r0n * rqn);
+gDot = 1 - chi * chi * c / rqn;
+r = rq;
+v = fDot * r0 + gDot * v0;
 end
 
 % =========================================================================
@@ -614,11 +647,16 @@ chi = sgn * sqrt(-a) * log(max(num / den, 1e-12));
 end
 
 % =========================================================================
-% DOUBLE-DOUBLE ARITHMETIC (decision D-270). A value is an unevaluated sum
-% hi + lo with |lo| <= ulp(hi)/2, about 32 significant digits. Only what
-% alpha and the period need is here: Dekker's exact product and Knuth's
-% exact sum, and from them +, *, / and sqrt each to about 1e-31 relative.
-% No FMA is assumed; the splitting constant 2^27 + 1 needs |x| < 1e300.
+% DOUBLE-DOUBLE ARITHMETIC (decisions D-270, D-308). A value is an
+% unevaluated sum hi + lo with |lo| <= ulp(hi)/2, about 32 significant
+% digits. What alpha, the period and the closed-conic polish (iPolish,
+% iStumpffDd) need is here: Dekker's exact product and Knuth's exact sum,
+% and from them +, *, / and sqrt each to about 1e-31 relative. No FMA is
+% assumed; the splitting constant 2^27 + 1 needs |x| < 1e300.
+%   Knuth, D. E. (1997). The Art of Computer Programming, vol. 2, 3rd ed.,
+%   section 4.2, theorem B (TwoSum).
+%   Dekker, T. J. (1971). A floating-point technique for extending the
+%   available precision. Numer. Math. 18, 224-242 (TwoProd and the split).
 function [s, e] = iTwoSum(a, b)
 %ITWOSUM s + e = a + b exactly (Knuth).
 s = a + b;

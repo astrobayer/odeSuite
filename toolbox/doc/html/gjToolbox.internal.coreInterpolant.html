@@ -111,8 +111,16 @@
     node - up to 375 m.
 </pre>
 <h2>EXAMPLE</h2>
-<pre>    [R, V] = gjToolbox.internal.coreInterpolant(state, C, -0.5);   % mid-interval
+<pre>    C = gjToolbox.coeffTables(8);
+    g = gjToolbox.Grid.fromSeconds(60, 100);
+    dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
+    dyn = dyn.prepare(struct());
+    s0 = gjToolbox.internal.coreStartup(dyn, g, [6878e3; 0; 0], ...
+        [0; 7613; 0], C);
+    state = gjToolbox.internal.coreStep(dyn, g, s0, C, LastNode = 20);
+    [R, V] = gjToolbox.internal.coreInterpolant(state, C, -0.5); % mid-step
     [R, V] = gjToolbox.internal.coreInterpolant(state, C, [0 -0.25 -0.5 -1]);
+    size(R)                                                  % [3 1 4]
 </pre>
 <h2>REFERENCES</h2>
 <pre>    Hairer, E., Norsett, S. P. and Wanner, G. (1993). Solving Ordinary
@@ -121,7 +129,7 @@
 
   See also GJTOOLBOX.INTERNAL.CORESTEP, GJTOOLBOX.COEFFTABLES,
   GJTOOLBOX.INTERNAL.COREEVENTS.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
 </div>
 </body>
 </html>

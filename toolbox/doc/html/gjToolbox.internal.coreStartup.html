@@ -37,7 +37,8 @@
 </pre>
 <h2>SYNTAX</h2>
 <pre>    [state, report] = gjToolbox.internal.coreStartup(dyn, grid, R0, V0, C)
-    [state, report] = gjToolbox.internal.coreStartup(dyn, grid, R0, V0, C, opts)
+    [state, report] = gjToolbox.internal.coreStartup(..., Mode = "onesided", ...
+        BaseNode = b)
 </pre>
 <h2>INPUTS</h2>
 <pre>    dyn   gjToolbox.Dynamics [1 x 1]  Prepared dynamics.
@@ -50,28 +51,37 @@
                           trajectory; further columns are variational.
     V0    double [n x m]  Velocity at the base node, m/s.
     C     struct [1 x 1]  Coefficient tables from gjToolbox.coeffTables.
-    opts  struct [1 x 1]  Optional. Fields, with defaults:
-            .Mode    string  "centred" | "onesided" | "onesidedBack" |
-                             "seeded". Default "centred". "onesidedBack"
-                             puts the base node at the NEWEST end of the
-                             stencil instead of the oldest, which is what
-                             a restart at a breakpoint needs: the state
-                             there must come back unchanged and the run
-                             continue forward from it (decision D-57).
-            .BaseNode double The absolute grid node the stencil is hung
-                             from, and the node R0 and V0 belong to.
-                             Default 0. state.Node comes back as
-                             BaseNode + max(offset), so a mid-arc
-                             restart keeps its place on the grid.
-            .MaxIter double  Iteration cap. Default 12.
-            .Tol     double  Relative convergence tolerance. Default
-                             8*eps.
-            .Floor   double  Absolute floor on the acceleration scale,
-                             m/s^2. Default 0, meaning "use the measured
-                             scale". A nonzero floor is for a model that
-                             is legitimately zero somewhere.
-            .Seed    struct  For "seeded": .R, .V, .A, each [n x m x M],
-                             the caller's own stencil.
+    Name-value options, all optional:
+    Mode      string [1 x 1]  One of four: "centred" (the default),
+                              "onesided" (nodes 0..M-1 after the base,
+                              never before it), "onesidedBack" (nodes
+                              -(M-1)..0, the base the NEWEST node, its
+                              state returned unchanged; no toolbox caller
+                              uses it, since a restart hangs a FORWARD
+                              stencil, decision D-57) and "seeded" (the
+                              caller's own stencil in Seed, on the same
+                              nodes as "onesidedBack", no force call).
+    BaseNode  double [1 x 1]  The absolute grid node the stencil is hung
+                              from, and the node R0 and V0 belong to.
+                              Default 0. state.Node comes back as
+                              BaseNode + max(offset), so a mid-arc
+                              restart keeps its place on the grid.
+    MaxIter   double [1 x 1]  Iteration cap. Default 12.
+    Tol       double [1 x 1]  Relative convergence tolerance. Default
+                              8*eps.
+    Floor     double [1 x 1]  Absolute floor on the acceleration scale,
+                              m/s^2. Default 0, meaning "use the measured
+                              scale". A nonzero floor is for a model that
+                              is legitimately zero somewhere.
+    Seed      struct [1 x 1]  For "seeded". Required: .A double
+                              [n x m x M], the stencil accelerations,
+                              oldest first, the newest at the base node.
+                              Optional, for a bitwise resume (D-56): .sHalf
+                              and .S, the compensated sums at the base
+                              node (gjToolbox.compensated), used only when
+                              both are present, and with them .Aw and
+                              .Slot, the ring buffer verbatim. R0 and V0
+                              are then the state returned as is.
 </pre>
 <h2>OUTPUTS</h2>
 <pre>    state   struct [1 x 1]  The kernel's working state. Fields:
@@ -87,7 +97,7 @@
     report  struct [1 x 1]  Diagnostics. Fields .Iterations, .Residual,
                             .ForceEvals, .Mode, .Converged, and .Stencil.
       .Stencil struct [1 x 1]  The converged stencil AS A TRAJECTORY, for
-                            the nodes at or after t0. Fields .Offsets
+                            the nodes at or after t0. Fields .Nodes
                             [1 x K], .R .V .A [n x m x K]. The caller
                             prepends these to its history, or the arc
                             starts at the top of the stencil instead of
@@ -95,7 +105,7 @@
                             the startup at all (decision D-56).
 </pre>
 <h2>ERRORS</h2>
-<pre>    gjToolbox:startup:mode           MODE is not one of the three.
+<pre>    gjToolbox:startup:mode           MODE is not one of the four.
     gjToolbox:startup:noConvergence  The iteration did not reach Tol
                                      within MaxIter. Reports the achieved
                                      residual, the iteration count and the
@@ -114,15 +124,17 @@
                                      wrong by tens of orbit radii.
     gjToolbox:startup:seed           MODE is "seeded" and the supplied
                                      stencil is missing or the wrong size.
-    gjToolbox:startup:size           R0 and V0 disagree or are empty, or
+    gjToolbox:startup:size           R0 and V0 disagree or are empty,
                                      the grid is too short for the
-                                     stencil.
+                                     stencil, or (an internal assertion)
+                                     the stencil is not contiguous.
 </pre>
 <h2>ALGORITHM</h2>
-<pre>    1. Guess the stencil states with a fixed-step RK4, outward from node 0
-       in both directions for "centred", forward only for "onesided" and
-       backward only for "onesidedBack".
-    2. Seed the sums from the EXACT relations at node 0,
+<pre>    1. Guess the stencil states with a fixed-step RK4, outward from the
+       base node in both directions for "centred", forward only for
+       "onesided" and backward only for "onesidedBack". "seeded" makes
+       no force call: it takes Seed.A as the converged stencil.
+    2. Seed the sums from the EXACT relations at the base node,
          s_0 = v_0/h   - b(0).A,      S_0 = r_0/h^2 - a(0).A
        and propagate them to the other stencil nodes with the trapezoidal
        recurrences.
@@ -174,7 +186,7 @@
 
   See also GJTOOLBOX.INTERNAL.CORESTEP, GJTOOLBOX.INTERNAL.CORERESEED,
   GJTOOLBOX.COEFFTABLES.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
 </div>
 </body>
 </html>

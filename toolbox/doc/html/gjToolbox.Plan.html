@@ -9,8 +9,8 @@
 <div class="content">
 <p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
 <h1>gjToolbox.Plan</h1>
-<p class="lead">Everything decided before the first force evaluation, as one object.</p>
-<pre>PLAN Everything decided before the first force evaluation, as one object.
+<p class="lead">Everything decided before the first force evaluation.</p>
+<pre>PLAN Everything decided before the first force evaluation.
   A Plan is what gjToolbox.propagate is handed and what
   gjToolbox.Solution stores, so every result carries a complete,
   inspectable record of how it was produced. It is also what a user reads
@@ -59,12 +59,31 @@
                                   nodes the policy names; for "final" the
                                   arc's last), .InterpolationTimes,
                                   .HasOutputFcn. Applied through stored().
-    BudgetEstimate struct [1 x 1] Predicted evaluations by phase, plus
-                                  .Total.
+    BudgetEstimate struct [1 x 1] The predicted force evaluations.
+                                  Fields .Startup, .Predictor,
+                                  .Corrector, .Restart (the declared
+                                  restarts' reseeds), .Total (their
+                                  sum, the figure compared with
+                                  opts.MaxForceEvals) and .Columns (the
+                                  state columns carried, NOT a phase).
+                                  At run time the counter is the
+                                  dynamics' gjToolbox.Budget, whose
+                                  phases are lowercase
+                                  (gjToolbox.Phase.names) and which
+                                  counts a reseed under "startup": the
+                                  predicted .Restart is found in the
+                                  run's Diagnostics.ForceEvals.byPhase
+                                  .startup. Its ceiling, MaxEvals, holds
+                                  the evaluations actually spent.
     MemoryEstimate struct [1 x 1] Fields .HistoryBytes, .StateBytes,
                                   .OutputBytes (the answers to
-                                  OutputTimes), .TotalBytes.
-    Order         double [1 x 1]  The integration order.
+                                  OutputTimes), .TotalBytes, in bytes;
+                                  summary() prints .TotalBytes in MiB
+                                  (2^20 bytes).
+    Order         double [1 x 1]  opts.Order, the Gauss-Jackson order
+                                  of the literature ("GJ8"); the global
+                                  convergence order is Order+2
+                                  (decision D-248).
     StartupMode   string [1 x 1]  "centred" | "onesided" | "seeded".
     Engine        string [1 x 1]  "matlab" | "native": what steps the
                                   arc. "native" means every stepping span
@@ -131,7 +150,7 @@
 
   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.SOLUTION,
   GJTOOLBOX.INTERNAL.COREPLAN.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
 </div>
 </body>
 </html>

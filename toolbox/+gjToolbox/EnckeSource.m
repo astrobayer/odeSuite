@@ -1,5 +1,5 @@
 classdef EnckeSource < gjToolbox.DynamicsSource
-%ENCKESOURCE The deviation from an osculating conic, as a dynamics source.
+%ENCKESOURCE Deviation from an osculating conic, as a dynamics source.
 %   Built by gjToolbox.modelEncke, which is the documented entry point; this
 %   class is the machinery behind it and is public only because the
 %   namespace is one flat level.
@@ -20,13 +20,8 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 %   difference of order 1e-5 m/s^2 and throws away eleven digits doing it.
 %   Here r = d + r_ref is formed exactly as a double-double, each term
 %   mu x/|x|^3 is carried to about 1e-31 of 8 m/s^2, and the difference is
-%   rounded once: nothing cancels, at any |d|. The form used before,
-%       (d + F(q) r) / |r_ref|^3,  q = (d . (d - 2 r)) / |r|^2,
-%       F(q) = (1 + q)^(3/2) - 1 = q (3 + 3q + q^2) / (1 + (1 + q)^(3/2)),
-%   cancels nothing either, and is still the Python mirror's - but in
-%   double its |r_ref|^3 carried a mean relative bias of +6.3e-17 on the
-%   probe orbit (norm(x)^3, 5760 samples, twenty standard errors), and
-%   that bias is not harmless here, as the next paragraph explains.
+%   rounded once: nothing cancels, at any |d|. (The Python mirror uses the
+%   equivalent cancellation-free f(q) form, Battin section 11.4.)
 %
 %   WHY SUB-ULP ERRORS MATTER IN ENCKE AND NOT IN COWELL (decision D-308).
 %   The right-hand side depends on time through the conic. An error in
@@ -36,16 +31,11 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 %   as itself; once d is a sizeable fraction of the radius it has a
 %   component along the track, does work, and the error grows as t^2 to
 %   t^3. Cowell's roundoff of the same size depends on the position alone
-%   and does no such work. Measured on the probe orbit, J2, never
-%   rectified, order 12, h = 30 s: energy drifted 2.7e-13 relative over 30
-%   days against Cowell's 1e-15, for every step from 5 to 60 s, and the
-%   position was 3.1e-3 m out. With the conic from gjToolbox.referenceKepler
-%   now rounded once from double-double and this difference in
-%   double-double, the twelve-orbit RMS after 30 days is 4.7e-5 m against
-%   4.8e-3 m, and Cowell's 3.0e-5 m. Neither change does it alone: the
-%   difference in double-double with the old conic left it at 5.8e-3 m,
-%   and on the probe orbit the exact conic with the old difference left it
-%   at 3.8e-3 m against 3.1e-3 m.
+%   and does no such work. That is why both the conic
+%   (gjToolbox.referenceKepler) and this difference are finished in
+%   double-double: never rectified, order 12, h = 30 s, the twelve-orbit
+%   RMS after 30 days is 4.7e-5 m against Cowell's 3.0e-5 m (the table in
+%   gjToolbox.modelEncke; the plain-double figures are in D-308).
 %
 %   WHAT THE GRADIENT IS. r_ref(t) does not depend on the state, so
 %   d'' = r'' - r_ref''(t) has the SAME partial derivatives as r'': the
@@ -67,34 +57,18 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 %   force-evaluation counts with rectification on and off, 2958 against
 %   2958.
 %
-%   RECTIFICATION IS NOT ACCURACY-NEUTRAL, and how far it is not was
-%   measured (D-278, D-298). One LEO day with gjToolbox.referenceJ2
-%   against a Cowell run at order 12, h = 5 s, RMS over twelve orbits,
-%   Tolerance 1e-3 (the default before D-298), 0.05 (the default now) and
-%   the same arcs unrectified:
-%                             1e-3       0.05       never
-%       order  2, h =  60 s   160 m      26 m       14 m
-%       order  4, h =  60 s   0.62 m     0.12 m     0.12 m
-%       order  8, h = 120 s   0.033 m    0.012 m    0.014 m
-%       order  8, h =  60 s   2.4e-5 m   1.0e-5 m   1.1e-5 m
-%       order 10, h =  60 s   1.1e-6 m   5.8e-7 m   7.8e-7 m
-%       order 12, h =  30 s   6.0e-7 m   6.1e-7 m   8.2e-7 m
-%   Before D-278 the sums were re-seeded from the newest node's state, the
-%   least accurate one the table holds, and the 1e-3 column read 260 m,
-%   2.0 m, 0.24 m, 1.5e-4 m, 3.0e-6 m and 3.2e-6 m. What is left is not
-%   the closed-form shift: a full force-evaluating startup at the same
-%   node, measured in its place, is worse (2.4 m against 0.70 m over six
-%   of the orbits at order 4). Each re-osculation freezes the two conics'
-%   evaluations into the trajectory, so FEWER rectifications are better -
-%   until the deviation, left alone, grows toward the size of the orbit
-%   and the method loses what it exists for: at order 10, h = 60 s, after
-%   30 days, 5.8e-4 m at 1e-3, 1.6e-4 m at 0.05 and 4.8e-3 m never
-%   rectified. DefaultTolerance, 0.05, is the measured compromise; the
-%   table over 1, 7 and 30 days, and the argument, are in
-%   gjToolbox.modelEncke (decision D-298).
+%   RECTIFICATION IS NOT ACCURACY-NEUTRAL (D-278, D-298). Each
+%   re-osculation freezes the two conics' evaluations into the trajectory,
+%   so FEWER rectifications are better - until the deviation, left alone,
+%   grows toward the size of the orbit and the method loses what it exists
+%   for. The shift is still the best way to carry the table: a
+%   force-evaluating restart at the same node, measured in its place, is
+%   worse (D-278). DefaultTolerance, 0.05, is the measured compromise; the
+%   table over 1, 7 and 30 days at three tolerances, and the argument, are
+%   in gjToolbox.modelEncke (decision D-298).
 %
 %   SYNTAX
-%     src = gjToolbox.EnckeSource(dyn, mu, epoch, r0, v0, tol, mode)
+%     src = gjToolbox.EnckeSource(dyn, mu, conicTime, r0, v0, tol, mode)
 %
 %   PROPERTIES
 %     StateSize      double  [1 x 1]  n, from the inner dynamics; 3.
@@ -108,12 +82,15 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 %                                     acceleration and the point-mass term
 %                                     is removed here; "direct" - INNER
 %                                     returns the perturbation alone.
-%     Epoch          double  [1 x 1]  Time, s, on the axis of opts.Epoch, at
-%                                     which the conic osculates - the same
-%                                     clock accel() is given (D-159). Moves
-%                                     on rectification.
-%     ConicR         double  [3 x 1]  Conic position at Epoch, m.
-%     ConicV         double  [3 x 1]  Conic velocity at Epoch, m/s.
+%     ConicTime      double  [1 x 1]  Time, s, at which the conic
+%                                     osculates: an OFFSET on the axis of
+%                                     opts.Epoch - the same clock accel()
+%                                     is given (D-159) - and not a
+%                                     datetime (D-316). Moves on
+%                                     rectification. The old name Epoch
+%                                     stays readable as a hidden alias.
+%     ConicR         double  [3 x 1]  Conic position at ConicTime, m.
+%     ConicV         double  [3 x 1]  Conic velocity at ConicTime, m/s.
 %     Tolerance      double  [1 x 1]  Rectification threshold on
 %                                     |d|/|r_ref|, dimensionless.
 %     DefaultTolerance double [1 x 1] (Constant) 0.05, the threshold
@@ -123,29 +100,50 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 %     Rectifications double  [1 x 1]  How many have happened so far.
 %
 %   METHODS
+%     EnckeSource  Constructor, all seven inputs REQUIRED and positional
+%                  (gjToolbox.modelEncke fills them from its options).
+%                  INPUTS dyn gjToolbox.Dynamics [1x1], the model, n = 3;
+%                  mu double [1x1], m^3/s^2, positive; conicTime double
+%                  [1x1], s, the offset at which the conic osculates;
+%                  r0 double [3x1], m, and v0 double [3x1], m/s, the
+%                  state it osculates; tol double [1x1], positive, the
+%                  rectification threshold on |d|/|r_ref|; mode string
+%                  [1x1], "derived" or "direct" (see Perturbation; any
+%                  other word is refused by the arguments block, D-321).
+%                  OUTPUT src.
 %     prepare      Prepare the inner dynamics; carry its spec upward.
+%                  INPUT context struct [1x1]. OUTPUT src.
 %     accel        The Encke right-hand side. INPUTS t double [1x1], D
 %                  double [n x m] deviations, DV double [n x m]. OUTPUT A
 %                  double [n x m], m/s^2. EVERY column is a deviation from
 %                  the SAME conic.
 %     hasGradient  True when the inner dynamics has an ANALYTIC gradient.
-%     gradient     The inner gradient at the total state. INPUTS t, d, dv.
-%                  OUTPUTS Gr, Gv, Gp.
+%                  INPUTS none. OUTPUT tf logical [1x1].
+%     gradient     The inner gradient at the total state. INPUTS t double
+%                  [1x1] s, d, dv double [3x1] deviations. OUTPUTS Gr, Gv
+%                  double [3x3]; Gp double [3 x p].
 %     reference    The conic. INPUT t double [1 x K] offsets, s. OUTPUTS
 %                  rRef, vRef, aRef double [3 x K].
 %     toTotal      Add the conic back to column 1. INPUTS R, V, A double
 %                  [n x m x K], t double [1 x K]. OUTPUTS the same, total.
 %     toDeviation  Remove the conic from column 1. INPUTS R, V double
 %                  [n x m], t double [1x1]. OUTPUTS the same, deviations.
-%     roundoffFloor  The scale the right-hand side is differenced at, for
+%     scaleFloor   The scale the right-hand side is differenced at, for
 %                  the startup's convergence test. INPUTS none. OUTPUT
-%                  floor double [1x1], m/s^2.
+%                  aScale double [1x1], m/s^2. Formerly roundoffFloor,
+%                  which stays as a hidden alias for one release (D-318).
 %     triggered    Is |d|/|r_ref| past Tolerance. INPUTS t double [1x1], R
 %                  double [n x m]. OUTPUT tf logical [1x1].
 %     rectify      Re-osculate and carry the table across. INPUTS
-%                  state struct [1x1], grid gjToolbox.Grid, C struct [1x1].
-%                  OUTPUTS obj, state.
-%     release      Tear down the inner dynamics too.
+%                  state struct [1x1], the kernel state of
+%                  gjToolbox.internal.coreStep - fields read: M, n, m, h,
+%                  Node, Slot, Aw, S, sHalf, R, V; grid gjToolbox.Grid;
+%                  coeff struct [1x1], the gjToolbox.coeffTables row -
+%                  fields read: nodes, aSummed, bSummed. OUTPUTS obj, and
+%                  state with Aw, S, sHalf shifted and the reported
+%                  deviation R(:,1), V(:,1) zeroed.
+%     release      Tear down the inner dynamics too. INPUTS none. OUTPUT
+%                  src.
 %     locate       (Static) The EnckeSource inside a possibly wrapped
 %                  dynamics. INPUT dyn. OUTPUT src, empty when there is none.
 %     outputHook   (Static) The kernel's per-step hook: it asks for a
@@ -157,7 +155,7 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 %     rebind       (Static) Put a re-osculated source back into a dynamics,
 %                  through any wrapper. INPUTS dyn, src. OUTPUT dyn.
 %     withConic    This source carrying another's conic, and nothing else
-%                  of it, with its epoch moved SHIFT seconds earlier.
+%                  of it, with its ConicTime moved SHIFT seconds earlier.
 %                  INPUTS other gjToolbox.EnckeSource [1x1], shift double
 %                  [1x1] s. OUTPUT obj.
 %
@@ -195,8 +193,15 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 %
 %   REFERENCES
 %     Battin, R. H. (1999). An Introduction to the Mathematics and Methods
-%     of Astrodynamics, revised ed., section 11.4, for the f(q) form.
+%     of Astrodynamics, revised ed., section 11.4, for the Encke
+%     decomposition (and the f(q) form the Python mirror uses).
 %     Montenbruck, O. and Gill, E. (2000). Satellite Orbits, section 4.2.
+%     Knuth, D. E. (1997). The Art of Computer Programming, vol. 2, 3rd
+%     ed., section 4.2, part 2 ("Accuracy of floating point
+%     arithmetic"), for the error-free sum (TwoSum).
+%     Dekker, T. J. (1971). A floating-point technique for extending the
+%     available precision. Numer. Math. 18, 224-242, for the error-free
+%     product and Veltkamp's split (TwoProd, Split).
 %
 %   See also GJTOOLBOX.MODELENCKE, GJTOOLBOX.REFERENCEKEPLER,
 %   GJTOOLBOX.DYNAMICS.
@@ -211,8 +216,8 @@ classdef EnckeSource < gjToolbox.DynamicsSource
     end
 
     properties (Constant)
-        % THE ONE PLACE THE DEFAULT RECTIFICATION THRESHOLD LIVES (rule
-        % R1); gjToolbox.modelEncke reads it from here. 0.05, chosen by
+        % THE ONE PLACE THE DEFAULT RECTIFICATION THRESHOLD LIVES (guide
+        % rule G1); gjToolbox.modelEncke reads it from here. 0.05, chosen by
         % measurement over 1, 7 and 30 days (decision D-298): the help's
         % table carries the numbers it was chosen on.
         DefaultTolerance = 0.05
@@ -220,9 +225,9 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 
     properties (SetAccess = private)
         Inner
-        Mu (1, 1) double = 3.986004418e14
+        Mu (1, 1) double = gjToolbox.internal.earthConstants().Mu
         Perturbation (1, 1) string = "derived"
-        Epoch (1, 1) double = 0
+        ConicTime (1, 1) double = 0
         ConicR (3, 1) double = [1; 0; 0]
         ConicV (3, 1) double = [0; 1; 0]
         Tolerance (1, 1) double = gjToolbox.EnckeSource.DefaultTolerance
@@ -230,16 +235,16 @@ classdef EnckeSource < gjToolbox.DynamicsSource
     end
 
     methods
-        function obj = EnckeSource(dyn, mu, epoch, r0, v0, tol, mode)
+        function obj = EnckeSource(dyn, mu, conicTime, r0, v0, tol, mode)
             %ENCKESOURCE Bind a model to an osculating conic.
             arguments
                 dyn (1, 1) gjToolbox.Dynamics
                 mu (1, 1) double {mustBePositive, mustBeFinite}
-                epoch (1, 1) double {mustBeFinite}
+                conicTime (1, 1) double {mustBeFinite}
                 r0 (:, 1) double
                 v0 (:, 1) double
                 tol (1, 1) double {mustBePositive, mustBeFinite}
-                mode (1, 1) string
+                mode (1, 1) string {mustBeMember(mode, ["derived", "direct"])}
             end
             if dyn.StateSize ~= 3 || numel(r0) ~= 3 || numel(v0) ~= 3
                 error('gjToolbox:encke:dimension', ...
@@ -252,14 +257,14 @@ classdef EnckeSource < gjToolbox.DynamicsSource
             end
             obj.Inner = dyn;
             obj.Mu = mu;
-            obj.Epoch = epoch;
+            obj.ConicTime = conicTime;
             obj.ConicR = r0;
             obj.ConicV = v0;
             obj.Tolerance = tol;
             obj.Perturbation = mode;
             obj.StateSize = dyn.StateSize;
             obj.ParameterRule = dyn.Source.ParameterRule;
-            % THE KINDS TRAVEL WITH THE TIMES (rule R2). Carrying one
+            % THE KINDS TRAVEL WITH THE TIMES (guide rule G2). Carrying one
             % without the other silently demotes every "interpolate" the
             % inner source declared back to a restart, which costs
             % evaluations and produces a trajectory rather than an error.
@@ -341,7 +346,7 @@ classdef EnckeSource < gjToolbox.DynamicsSource
         function [rRef, vRef, aRef] = reference(obj, t)
             %REFERENCE The conic at one or many offsets.
             [rRef, vRef] = gjToolbox.referenceKepler(obj.ConicR, ...
-                obj.ConicV, t - obj.Epoch, obj.Mu);
+                obj.ConicV, t - obj.ConicTime, obj.Mu);
             if nargout > 2
                 aRef = -obj.Mu * rRef ./ vecnorm(rRef) .^ 3;
             end
@@ -381,8 +386,8 @@ classdef EnckeSource < gjToolbox.DynamicsSource
             V(:, 1) = V(:, 1) - vRef;
         end
 
-        function floor = roundoffFloor(obj)
-            %ROUNDOFFFLOOR The scale the Encke acceleration is DIFFERENCED at.
+        function aScale = scaleFloor(obj)
+            %SCALEFLOOR The scale the Encke acceleration is DIFFERENCED at.
             %   THE STARTUP'S CONVERGENCE TEST NEEDS IT. The test is
             %   max|a_new - a_old| <= Tol * max(|a|, Floor), and for Encke
             %   |a| is the PERTURBATION - 1.5e-2 m/s^2 for J2 at LEO - while
@@ -404,7 +409,7 @@ classdef EnckeSource < gjToolbox.DynamicsSource
             %   0.01023 m either way. It is not a loosened tolerance - it
             %   is the statement of what a difference of two 8.4 m/s^2
             %   terms can resolve at all.
-            floor = obj.Mu / (obj.ConicR.' * obj.ConicR);
+            aScale = obj.Mu / (obj.ConicR.' * obj.ConicR);
         end
 
         function tf = triggered(obj, t, R)
@@ -413,7 +418,7 @@ classdef EnckeSource < gjToolbox.DynamicsSource
             tf = norm(R(:, 1)) > obj.Tolerance * norm(rRef);
         end
 
-        function [obj, state] = rectify(obj, state, grid, C)
+        function [obj, state] = rectify(obj, state, grid, coeff)
             %RECTIFY Re-osculate, and carry the table across in closed form.
             %   NO FORCE EVALUATION AND NO MOVED NODE. The window is shifted
             %   by the difference of the two conics' own accelerations, and
@@ -428,22 +433,22 @@ classdef EnckeSource < gjToolbox.DynamicsSource
             %   the one-sided end of the stencil, and its velocity is the
             %   least accurate thing the table knows: at order 8, h = 120 s
             %   on two-body it is 3.1e-8 m/s off where the centred row is
-            %   1.4e-9 m/s off. Re-seeding the sums from it - what this
-            %   method did before D-278 - froze that error into the new
-            %   conic at every rectification, and a velocity error grows
-            %   along track for the rest of the arc: 0.44 m against 0.021 m
+            %   1.4e-9 m/s off. Re-seeding the sums from it would freeze
+            %   that error into the new conic at every rectification, and
+            %   a velocity error grows along track for the rest of the
+            %   arc: 0.44 m against 0.021 m
             %   with none on a J2 day at order 8, h = 120 s, Tolerance
             %   1e-4. Shifting the sums keeps everything the table has
             %   accumulated and adds only the change of reference, which is
             %   analytic.
             %
             %   WHY THE ENERGY OF BOTH STATES AT THE CENTRED NODE IS TAKEN
-            %   FROM THE CONIC'S EPOCH STATE. The shift freezes both conics'
+            %   FROM THE CONIC'S OSCULATING STATE. The shift freezes both conics'
             %   evaluations at that node into the trajectory, rounding
             %   included, and of their errors the energy is the one that
             %   grows - as along-track drift, (3/2) n (delta a) t, about
             %   1e-7 m over a LEO day per unit roundoff of the energy. Each
-            %   conic's energy is fixed by its epoch state, so each velocity
+            %   conic's energy is fixed by its osculating state, so each velocity
             %   is moved along itself onto it, with the energy gap formed in
             %   double-double and the correction added to the velocity
             %   DIFFERENCE rather than to either velocity, so that it is not
@@ -455,7 +460,7 @@ classdef EnckeSource < gjToolbox.DynamicsSource
                 obj (1, 1) gjToolbox.EnckeSource
                 state (1, 1) struct
                 grid (1, 1) gjToolbox.Grid
-                C (1, 1) struct
+                coeff (1, 1) struct
             end
             M = state.M;
             n = state.n;
@@ -468,12 +473,12 @@ classdef EnckeSource < gjToolbox.DynamicsSource
             % velocity after ConicR has been overwritten would osculate the
             % new conic against itself, which reproduces the old trajectory
             % exactly at the top node and nowhere else.
-            j0 = find(C.nodes == 0, 1);            % the centred node
+            j0 = find(coeff.nodes == 0, 1);            % the centred node
             [rOld, vOld] = obj.reference(tNodes);
             gapOld = iEnergyGap(obj, rOld(:, j0), vOld(:, j0));
             obj.ConicR = state.R(:, 1) + rOld(:, end);
             obj.ConicV = state.V(:, 1) + vOld(:, end);
-            obj.Epoch = tNodes(end);
+            obj.ConicTime = tNodes(end);
             obj.Rectifications = obj.Rectifications + 1;
             [rNew, vNew] = obj.reference(tNodes);
             gapNew = iEnergyGap(obj, rNew(:, j0), vNew(:, j0));
@@ -502,8 +507,8 @@ classdef EnckeSource < gjToolbox.DynamicsSource
             % relations coreStartup uses for a centred stencil, applied to
             % the change of reference alone, then carried to the newest
             % node by the sums' own recursion.
-            dS = dr(:, j0) / h ^ 2 - dA * C.aSummed(j0, :).';
-            ds = dv / h - dA * C.bSummed(j0, :).';
+            dS = dr(:, j0) / h ^ 2 - dA * coeff.aSummed(j0, :).';
+            ds = dv / h - dA * coeff.bSummed(j0, :).';
             for j = j0 + 1:M
                 dS = dS + ds + dA(:, j - 1) / 2;
                 ds = ds + (dA(:, j - 1) + dA(:, j)) / 2;
@@ -545,7 +550,7 @@ classdef EnckeSource < gjToolbox.DynamicsSource
                 other (1, 1) gjToolbox.EnckeSource
                 shift (1, 1) double {mustBeFinite} = 0
             end
-            obj.Epoch = other.Epoch - shift;
+            obj.ConicTime = other.ConicTime - shift;
             obj.ConicR = other.ConicR;
             obj.ConicV = other.ConicV;
             obj.Rectifications = other.Rectifications;
@@ -555,6 +560,28 @@ classdef EnckeSource < gjToolbox.DynamicsSource
             %RELEASE Tear down the inner dynamics too.
             obj.Inner = obj.Inner.release();
             obj.IsPrepared = false;
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        % The old name of ConicTime, readable for one release (D-316). It
+        % was a double offset in seconds where every other Epoch in the
+        % toolbox is a datetime.
+        Epoch
+    end
+
+    methods
+        function t = get.Epoch(obj)
+            t = obj.ConicTime;
+        end
+    end
+
+    methods (Hidden)
+        function aScale = roundoffFloor(obj)
+            %ROUNDOFFFLOOR Deprecated name of scaleFloor (decision D-318).
+            %   It returned a SCALE, about 8.4 m/s^2 in LEO, never a roundoff
+            %   floor. Kept for one release; call scaleFloor.
+            aScale = obj.scaleFloor();
         end
     end
 

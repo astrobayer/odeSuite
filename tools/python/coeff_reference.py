@@ -536,7 +536,7 @@ def emit_order(T) -> str:
 
 
 HEADER = '''function C = coeffData(order)
-%COEFFDATA Exact Gauss-Jackson coefficient tables. GENERATED - DO NOT EDIT.
+%COEFFDATA Exact Gauss-Jackson coefficients. GENERATED - DO NOT EDIT.
 %   Constant tables for the doubly summed Gauss-Jackson method, derived once
 %   offline in exact rational arithmetic and frozen here. Design rule R2: the
 %   coefficients are constants, not something solved at run time. The

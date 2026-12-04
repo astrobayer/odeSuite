@@ -58,15 +58,15 @@
 %   altMcpi           Modified Chebyshev-Picard iteration. THE PARALLELISABLE ONE.
 %   altRkn1210        Adaptive Runge-Kutta-Nystrom 12(10). A ONE-STEP CROSS-CHECK.
 %   altStormerCowell  The non-summed ordinate form. NOT FOR PRODUCTION USE.
-%   irkData           Exact Gauss-Legendre collocation tableaux. GENERATED - DO NOT
+%   irkData           Gauss-Legendre collocation tableaux. GENERATED - DO NOT EDIT.
 %   irkStageRange     The supported Gauss-Legendre stage counts, in ONE place.
 %   irkTables         Cached Gauss-Legendre tableau, ready for the stepper to multiply.
 %   mcpiTables        The Chebyshev-Picard operators for N+1 nodes, built not stored.
 %   rknData           The Runge-Kutta-Nystrom 12(10) tableau. GENERATED - DO NOT EDIT.
 %
 % Utilities - the coefficient tables and the validators
-%   coeffData            Exact Gauss-Jackson coefficient tables. GENERATED - DO NOT
-%   coeffGenerate        Derive the Gauss-Jackson coefficient tables in EXACT
+%   coeffData            Exact Gauss-Jackson coefficients. GENERATED - DO NOT EDIT.
+%   coeffGenerate        Derive the Gauss-Jackson coefficients in EXACT arithmetic.
 %   coeffTables          Cached, hot-path access to the constant coefficient tables.
 %   mustBeDynamics       Validate that a value is a dynamics source for the integrator.
 %   mustBeFiniteHandle   Validate a resolvable function handle of a given arity.
@@ -76,9 +76,9 @@
 %   mustBeStateVector    Validate a single state or position/velocity vector.
 %   mustBeStepSize       Validate a Gauss-Jackson step size.
 %   orderRange           Return the supported Gauss-Jackson order range.
-%   Rat                  Exact rational number on a pair of int64, with overflow
+%   Rat                  Exact rational number on two int64, with overflow DETECTION.
 %   valueSummary         Render a value compactly for a validator error message.
-%   versionInfo          Return version and provenance metadata for the Gauss-Jackson
+%   versionInfo          Return version and provenance metadata for this toolbox.
 %
 % See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.OPTIONS, GJTOOLBOX.SOLUTION.
 

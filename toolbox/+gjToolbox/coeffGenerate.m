@@ -1,16 +1,18 @@
 function out = coeffGenerate(order, opt)
-%COEFFGENERATE Derive the Gauss-Jackson coefficient tables in EXACT arithmetic.
-%   The offline generator behind gjToolbox.coeffData. It runs in int64 rational
-%   arithmetic (gjToolbox.Rat) and never in floating point, which is the whole
-%   of design rule R2: v1.8 solved this system at run time in double precision
-%   at condition numbers reaching 2.2e12 by order 14, and paid 5.1e-9 relative
-%   error in the coefficients for it. In exact arithmetic the conditioning of
-%   the monomial Vandermonde is simply irrelevant.
+%COEFFGENERATE Derive the Gauss-Jackson coefficients in EXACT arithmetic.
+%   The offline generator behind gjToolbox.coeffData. It runs in int64
+%   rational arithmetic (gjToolbox.Rat) and never in floating point, which is
+%   the whole of design rule R2: the predecessor toolbox solved this system at
+%   run time in double precision at condition numbers reaching 2.2e12 by order
+%   14, and paid 5.1e-9 relative error in the coefficients for it. In exact
+%   arithmetic the conditioning of the monomial Vandermonde is simply
+%   irrelevant.
 %
 %   SYNTAX
 %     T = gjToolbox.coeffGenerate(order)
 %     T = gjToolbox.coeffGenerate(order, Instrument = true)
-%     gjToolbox.coeffGenerate("write")
+%     file = gjToolbox.coeffGenerate("write")
+%     file = gjToolbox.coeffGenerate("write", Target = path)
 %     txt = gjToolbox.coeffGenerate("emit")
 %
 %   INPUTS
@@ -20,28 +22,44 @@ function out = coeffGenerate(order, opt)
 %     Instrument  logical [1 x 1]  Also return the peak bit width reached, so
 %                                  the int64 budget is defended by measurement
 %                                  rather than by a comment. Default false.
-%     Target      string  [1 x 1]  Where "write" puts the file. Default
-%                                  toolbox/+gjToolbox/coeffData.m.
+%     Target      string  [1 x 1]  Where "write" puts the file. Default "",
+%                                  which means toolbox/+gjToolbox/coeffData.m
+%                                  beside this file. Ignored for a numeric
+%                                  ORDER and for "emit".
 %
 %   OUTPUTS
-%     out  struct  [1 x 1]  For a numeric ORDER, the exact tables:
+%     out  struct  [1 x 1]  For a numeric ORDER, the exact tables, every
+%                           coefficient a gjToolbox.Rat, rows as ROWS:
 %       .order .half .M .nodes                    as in gjToolbox.coeffData
+%       .momentsV .momentsR        Rat  [1 x M]   the truncated moment
+%                                                 vectors the rows are built
+%                                                 from (velocity, position)
 %       .bSummed .aSummed          Rat  [M x M]   exact rows
-%       .bPredict .aPredict        Rat  [1 x M]   one-sided rows
 %       .bCorrect .aCorrect        Rat  [1 x M]   corrector rows
+%       .bPredict .aPredict        Rat  [1 x M]   one-sided rows
+%       .bPredictStep              Rat  [1 x M]   the stepper's predictor row
+%       .bOrdPredict .aOrdPredict  Rat  [1 x M]   ordinate (Stormer-Cowell)
+%       .bOrdCorrect .aOrdCorrect                 rows
 %       .errorConst                struct         vPredict, vCorrect,
 %                                                 rPredict, rCorrect, as Rat
-%       .bits                      double [1 x 1] peak width, if Instrument
-%     For "emit", the file text as a string. For "write", the path written.
+%       .interpB                   Rat  [M x (M+1)]  dense-output rows
+%       .interpA                   Rat  [M x (M+2)]  their double integral
+%       .bits                      double [1 x 1] peak width, only if
+%                                                 Instrument is true
+%     For "emit", the file text, string [1 x 1]. For "write", the path
+%     written, string [1 x 1].
 %
 %   ERRORS
-%     gjToolbox:coeff:order       ORDER is outside 2..14. The message states
-%                                 the measured bit widths that set the limit.
+%     gjToolbox:coeff:order       ORDER is outside 2..14 (the message states
+%                                 the measured bit widths that set the
+%                                 limit), or ORDER is a string other than
+%                                 "emit" and "write".
 %     gjToolbox:rat:overflow      Exact arithmetic exceeded int64. Never
 %                                 caught here: an overflow means the answer
 %                                 does not fit and must not be approximated.
 %     gjToolbox:coeff:validation  A derived table failed one of the checks
-%                                 below. NOTHING IS WRITTEN in that case.
+%                                 below, or "write" could not open TARGET.
+%                                 NOTHING IS WRITTEN in either case.
 %
 %   ALGORITHM
 %     The summed form maintains
@@ -68,21 +86,21 @@ function out = coeffGenerate(order, opt)
 %     one: the moments are computed from the same recurrence carried past the
 %     row's degree (to order + 4) and then truncated, so the top moment is the
 %     value the relation forces one degree higher. That is still no free
-%     anchor row - v1.8 hard-coded anchor rows because it solved a system that
-%     was underdetermined for want of shift invariance - but it is one free
-%     scalar per relation, fixed by convention. The moments come out as the
-%     Euler-Maclaurin constants, m = [0, -1/12, 0, 1/120, 0, -1/252, ...] and
-%     p = [1/12, 0, -1/120, ...].
+%     anchor row - the predecessor toolbox hard-coded anchor rows because it
+%     solved a system that was underdetermined for want of shift invariance -
+%     but it is one free scalar per relation, fixed by convention. The moments
+%     come out as the Euler-Maclaurin constants, m = [0, -1/12, 0, 1/120, 0,
+%     -1/252, ...] and p = [1/12, 0, -1/120, ...].
 %
 %     THE ROW IS THEN THE FUNCTIONAL ON THE LAGRANGE BASIS, WITH NO LINEAR
 %     SOLVE AT ALL. A polynomial of degree <= order is its own Lagrange
 %     expansion, so for any linear functional Phi, Phi(a) = sum_k a(k)Phi(L_k)
 %     and the row IS Phi(L_k). Deliberately not the Gaussian elimination the
-%     component specification prescribes: both give the identical exact
-%     result, and the elimination reaches 62 bits at order 14 against this
-%     route's 59, leaving one bit of headroom instead of four. The
-%     specification's own instruction to defend the limit by MEASUREMENT is
-%     what motivates the substitution.
+%     L1.1 specification (handover section 5) prescribes: both give the
+%     identical exact result, and the elimination reaches 62 bits at order 14
+%     against this route's 59, leaving one bit of headroom instead of four.
+%     The specification's own instruction to defend the limit by MEASUREMENT
+%     is what motivates the substitution.
 %
 %   BIT BUDGET, MEASURED
 %     Peak width of the exact coefficients, which turns out to equal the peak
@@ -104,7 +122,7 @@ function out = coeffGenerate(order, opt)
 %        order, at every stencil node and at the one-sided predictor node.
 %     3. ROW SUMS. Every velocity row sums to exactly 0 and every position row
 %        to exactly 1/12.
-%     The specification asks instead for agreement with the published Berry &
+%     The L1.1 specification asks instead for agreement with the published Berry &
 %     Healy GJ8 table. That table was not reachable when this was written, so
 %     check 1 stands in for it and is recorded as a substitution rather than
 %     glossed - it is an external oracle of the same kind, and it covers every
@@ -784,11 +802,11 @@ end
 function txt = iEmitAll()
 %IEMITALL The full text of coeffData.m, for every supported order.
 %   THE ACCEPTANCE GATE IS THAT THIS IS BYTE-IDENTICAL to what
-%   tools/python/coeff_reference.py produces. The committed file is written by
-%   the Python reference, because the authoring sessions have no MATLAB; this
-%   function is what proves the MATLAB path agrees. Any disagreement between
-%   an implementation and a derivation already proven correct then shows up as
-%   a diff rather than as a wrong number nobody notices.
+%   tools/python/coeff_reference.py produces. Either writer - this function
+%   through "write", or the Python reference - produces the committed file,
+%   and tCoeffGenerate and "buildtool coeff" bind the two. Any disagreement
+%   between an implementation and a derivation already proven correct then
+%   shows up as a diff rather than as a wrong number nobody notices.
 [kMin, kMax] = gjToolbox.orderRange();
 parts = strings(1, 0);
 parts(end + 1) = iHeader();
@@ -855,7 +873,7 @@ function s = iHeader()
 %   49-line disagreement the first time the byte-for-byte gate ran.
 lines = [
 "function C = coeffData(order)"
-"%COEFFDATA Exact Gauss-Jackson coefficient tables. GENERATED - DO NOT EDIT."
+"%COEFFDATA Exact Gauss-Jackson coefficients. GENERATED - DO NOT EDIT."
 "%   Constant tables for the doubly summed Gauss-Jackson method, derived once"
 "%   offline in exact rational arithmetic and frozen here. Design rule R2: the"
 "%   coefficients are constants, not something solved at run time. The"
@@ -1154,9 +1172,10 @@ function [interpB, interpA] = iInterpTables(nodes)
 %   computed.
 %
 %   These are generated into coeffData rather than computed on first call:
-%   P-06 says coeffTables solves nothing, and R2 says coefficients are
-%   constants. It also makes them the same kind of object as every other
-%   coefficient here - exact, and checkable against its own double.
+%   coeffTables solves nothing (decision D-34, handover L1.2), and R2 says
+%   coefficients are constants. It also makes them the same kind of object as
+%   every other coefficient here - exact, and checkable against its own
+%   double.
 M = numel(nodes);
 interpB = repmat(gjToolbox.Rat(0), M, M + 1);
 interpA = repmat(gjToolbox.Rat(0), M, M + 2);

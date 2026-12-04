@@ -16,6 +16,7 @@ function report = coeffVerify(order, opt)
 %   and requires this function to see it.
 %
 %   SYNTAX
+%     report = gjToolbox.coeffVerify()
 %     report = gjToolbox.coeffVerify(order)
 %     report = gjToolbox.coeffVerify("all")
 %     report = gjToolbox.coeffVerify(order, Tables = C)
@@ -24,20 +25,21 @@ function report = coeffVerify(order, opt)
 %   INPUTS
 %     order   double [1 x 1]  Order to check, 2 to 14, even or odd. The
 %                             string "all" checks every supported order.
+%                             Default "all".
 %     Tables  struct [1 x 1]  Grade THIS table set instead of the shipped
 %                             one. It must carry the fields
 %                             gjToolbox.coeffTables returns, and its .order
-%                             must equal ORDER. Two uses, and no third:
-%                             gjToolbox.coeffGenerate grades a freshly
-%                             derived table before writing it, and the test
-%                             suite perturbs one entry and requires this
-%                             function to see it. Without this seam the
-%                             "does it have teeth" test could not be written
-%                             at all, because the shipped data is reached
-%                             through a memoised accessor with no way in.
+%                             must equal ORDER. One use: tCoeffVerify
+%                             perturbs one entry and requires this function
+%                             to see it. Without this seam the "does it have
+%                             teeth" test could not be written at all,
+%                             because the shipped data is reached through a
+%                             memoised accessor with no way in.
 %
 %   OUTPUTS
-%     report  table  [K x 5]  One row per property per order. Variables:
+%     report  table  [K x 5]  Nine rows per order, one per property of the
+%                             ALGORITHM list (K = 9 x number of orders), in
+%                             that order. Variables:
 %       Order      double  [1 x 1]  the order the row grades
 %       Property   string  [1 x 1]  what was checked
 %       Residual   double  [1 x 1]  the measured defect, in the units the
@@ -61,41 +63,48 @@ function report = coeffVerify(order, opt)
 %                                    properties and their residuals.
 %
 %   ALGORITHM
-%     Seven properties, each stated so that a wrong coefficient cannot cancel.
+%     Nine properties, one report row each, each stated so that a wrong
+%     coefficient cannot cancel. The Property string of each row is given in
+%     quotes.
 %
-%     1 EXACTNESS. For every monomial a(u) = (u/scale)^d with d <= order, the
-%       summed recursions must reproduce the exact motion with zero residual:
-%       s and S are DEFINED from the rows and the exact integrals, and then
-%       required to satisfy s_n - s_{n-1} = (a_{n-1} + a_n)/2 and
-%       S_n - S_{n-1} = s_{n-1} + a_{n-1}/2. The stencil is scaled to [-1, 1]
-%       before the monomial is formed, so the check does not fail at order 14
-%       merely because 7^14 does not fit a double's mantissa.
+%     1 EXACTNESS, "exactness, summed recursions". For every monomial a(u) =
+%       (u/scale)^d with d <= order, the summed recursions must reproduce the
+%       exact motion with zero residual: s and S are DEFINED from the rows and
+%       the exact integrals, and then required to satisfy s_n - s_{n-1} =
+%       (a_{n-1} + a_n)/2 and S_n - S_{n-1} = s_{n-1} + a_{n-1}/2. The stencil
+%       is scaled to [-1, 1] before the monomial is formed, so the check does
+%       not fail at order 14 merely because 7^14 does not fit a double's
+%       mantissa.
 %
-%     2 SYMMETRY. For an EVEN order the stencil is symmetric about 0, so
-%       reversing both indices must negate the velocity rows and preserve the
-%       position rows exactly - the correctly rounded double of -x is exactly
-%       -double(x), so the tolerance here is genuinely zero. An ODD order
-%       trails its extra node (decision Q6), the stencil is not symmetric,
-%       and the property does not exist: the row then reports Residual NaN
-%       and Passed true, which is the honest answer rather than a vacuous
-%       pass at a tolerance nothing could fail.
+%     2 SYMMETRY, "symmetry, reversed stencil" (odd orders: "symmetry (n/a:
+%       odd stencil trails)"). For an EVEN order the stencil is symmetric
+%       about 0, so reversing both indices must negate the velocity rows and
+%       preserve the position rows exactly - the correctly rounded double of
+%       -x is exactly -double(x), so the tolerance here is genuinely zero. An
+%       ODD order trails its extra node (decision Q6), the stencil is not
+%       symmetric, and the property does not exist: the row then reports
+%       Residual NaN and Passed true, which is the honest answer rather than a
+%       vacuous pass at a tolerance nothing could fail.
 %
-%     3 SHIFT INVARIANCE. s and S are global sequences, so a node's
-%       correction may not depend on which window it sits in. Concretely, the
-%       row at node i applied to a polynomial p must equal the row at node j
-%       applied to p shifted by nodes(i) - nodes(j). Checked for every pair.
+%     3 SHIFT INVARIANCE, "shift invariance". s and S are global sequences, so
+%       a node's correction may not depend on which window it sits in.
+%       Concretely, the row at node i applied to a polynomial p must equal the
+%       row at node j applied to p shifted by nodes(i) - nodes(j). Checked for
+%       every pair.
 %
-%     4 PREDICTOR AND CORRECTOR, ONE STEP. On every monomial of degree
-%       0..order the predicted and corrected values must BOTH be exact,
-%       which ties bPredictStep, aPredict, bCorrect and aCorrect and the two
-%       recursions together in the arrangement gjToolbox.internal.coreStep uses. This
-%       is the row that would fail if the stepping formulas and the tables
-%       ever disagreed about where the a_(n+1)/2 in s_(n+1) lives.
+%     4 PREDICTOR AND CORRECTOR, ONE STEP, "predictor and corrector, one
+%       step". On every monomial of degree 0..order the predicted and
+%       corrected values must BOTH be exact, which ties bPredictStep,
+%       aPredict, bCorrect and aCorrect and the two recursions together in the
+%       arrangement gjToolbox.internal.coreStep uses. This is the row that
+%       would fail if the stepping formulas and the tables ever disagreed
+%       about where the a_(n+1)/2 in s_(n+1) lives.
 %
-%     5 ERROR CONSTANTS. Seed the sums exactly at the last stencil node,
-%       take one step on an acceleration of degree order+1, and the four
-%       shipped constants come out in closed form as the four defects. With
-%       q = order+1, f = q!/sc^q and omega the node polynomial:
+%     5 ERROR CONSTANTS, "error constants, one-step defects". Seed the sums
+%       exactly at the last stencil node, take one step on an acceleration of
+%       degree order+1, and the four shipped constants come out in closed form
+%       as the four defects. With q = order+1, f = q!/sc^q and omega the node
+%       polynomial:
 %         r_corr - r_exact = f * vCorrect
 %         r_pred - r_exact = f * (rCorrect + vCorrect - rPredict)
 %         v_pred - v_exact = f * (vCorrect - vPredict) - omega(top+1)/(2sc^q)
@@ -105,53 +114,65 @@ function report = coeffVerify(order, opt)
 %       not a typo, it is why the Milne coefficient in 6 is not the textbook
 %       one, and it is the single most useful thing this function records.
 %
-%       THE h-EXPONENT IS NOT FITTED. The step is taken in index units at
-%       h = 1, because every h here is a pure scaling: a physical a(t) of
-%       degree q has index-unit leading coefficient c h^q, so the position
-%       defect is h^2 times the velocity defect and the local error is
-%       O(h^(order+3)). L1's prompt asks instead for a measured order of
-%       convergence from a light integration. At the step sizes where every
-%       supported order stays above the roundoff floor that fit is not
-%       asymptotic - measured slopes ran 1.2 orders high at order 10 - so a
-%       fitted exponent would be grading the fit. The substitution is
-%       recorded rather than glossed, in the same spirit as the generator's
-%       Adams-Moulton oracle: an exact identity at every order, in place of
-%       an approximate measurement at some of them.
+%       THE h-EXPONENT IS NOT FITTED. The step is taken in index units at h =
+%       1, because every h here is a pure scaling: a physical a(t) of degree q
+%       has index-unit leading coefficient c h^q, so the position defect is
+%       h^2 times the velocity defect and the local error is O(h^(order+3)).
+%       The L1.3 specification (handover section 5) asks instead for a
+%       measured order of convergence from a light integration. At the step
+%       sizes where every supported order stays above the roundoff floor that
+%       fit is not asymptotic - measured slopes ran 1.2 orders high at order
+%       10 - so a fitted exponent would be grading the fit. The substitution
+%       is recorded rather than glossed, in the same spirit as the generator's
+%       Adams-Moulton oracle: an exact identity at every order, in place of an
+%       approximate measurement at some of them.
 %
-%     6 THE MILNE DEVICE, in the form gjToolbox.internal.coreLte uses it:
+%     6 THE MILNE DEVICE, "Milne device reproduces the defect", in the form
+%       gjToolbox.internal.coreLte uses it:
 %         lte = vCorrect / (rPredict - rCorrect) * (r_corr - r_pred)
 %       must reproduce r_corr - r_exact. On a degree-(order+1) acceleration
 %       the identity is EXACT, so the residual is roundoff and the check has
 %       teeth; a factor-of-two criterion here could not fail.
 %
-%     7 THE ORDINATE ROWS, ONE STEP (decision D-196). The non-summed
-%       Stormer-Cowell recursion gjToolbox.altStormerCowell steps with,
+%     7 ROW SUMS, "row identities, sums". Every velocity row (summed,
+%       predictor, corrector) sums to 0, every position row to 1/12, and
+%       bPredictStep to 1/2 - entry-wise checks, whose sensitivity does not
+%       depend on the stencil value an entry multiplies.
+%
+%     8 EXACT ROW RELATIONS, "row identities, exact and ulp". bCorrect and
+%       aCorrect equal the last summed rows bit for bit (tolerance zero), and
+%       bPredictStep equals bPredict plus half the extrapolation weights to
+%       one ulp.
+%
+%     9 THE ORDINATE ROWS, ONE STEP, "ordinate predictor and corrector, one
+%       step" (decision D-196). The non-summed Stormer-Cowell recursion
+%       gjToolbox.altStormerCowell steps with,
 %         r* = r_n + v_n + aOrdPredict . W_n,  v* = v_n + bOrdPredict . W_n
 %         r_(n+1) = r_n + v_n + aOrdCorrect . W_(n+1),
 %         v_(n+1) = v_n + bOrdCorrect . W_(n+1)
 %       in index units, must be exact on every monomial of degree 0..order,
-%       both steps and both halves. D-85 shipped these rows and no property
-%       read them; the generator's own check covers them only to order 10.
+%       both steps and both halves. The generator's own check covers these
+%       rows only to order 10; this one covers every order.
 %
-%     TOLERANCES. Nothing here is judged against a number chosen by eye.
-%     Every residual is compared against 8*M*eps times a BUDGET: the sum of
-%     the magnitudes of every term that entered it, intermediate sums
-%     included. M*eps bounds the accumulated rounding of an M-term sum and 8
-%     is slack for the operations that form the residual from those sums.
-%     MEASURED SENSITIVITY, because a verifier's tolerance is only half the
-%     story and its detection threshold is the other half. Bisection on
-%     every entry of every table, at orders 2, 8 and 14, puts the worst
-%     single-entry threshold at 1.1e-14 RELATIVE to the largest entry of the
-%     affected table for the summed and corrector rows, and 1.4e-13 for the
-%     predictor rows, whose entries reach 1.6e3 at order 14 and cancel. The
-%     error constants, graded through the defect they predict, resolve
-%     4.2e-10 relative in the worst case, which is finer by six orders than
-%     anything the factor-of-two Milne estimator they feed could notice.
-%     P-07 asks for an absolute 1e-12 to be caught; it is, everywhere the
-%     entries are of order one, and where they are not - a predictor row at
-%     order 14 - the relative figure is the honest statement of the same
-%     thing, because a functional of numbers near 1e3 cannot resolve 1e-12
-%     any more than a metre rule can resolve a micron.
+%     TOLERANCES. Nothing here is judged against a number chosen by eye. Every
+%     residual is compared against 8*M*eps times a BUDGET: the sum of the
+%     magnitudes of every term that entered it, intermediate sums included.
+%     M*eps bounds the accumulated rounding of an M-term sum and 8 is slack
+%     for the operations that form the residual from those sums. MEASURED
+%     SENSITIVITY, because a verifier's tolerance is only half the story and
+%     its detection threshold is the other half. Bisection on every entry of
+%     every table, at orders 2, 8 and 14, puts the worst single-entry
+%     threshold at 1.1e-14 RELATIVE to the largest entry of the affected table
+%     for the summed and corrector rows, and 1.4e-13 for the predictor rows,
+%     whose entries reach 1.6e3 at order 14 and cancel. The error constants,
+%     graded through the defect they predict, resolve 4.2e-10 relative in the
+%     worst case, which is finer by six orders than anything the factor-of-two
+%     Milne estimator they feed could notice. The L1.3 specification asks for
+%     an absolute 1e-12 to be caught; it is, everywhere the entries are of
+%     order one, and where they are not - a predictor row at order 14 - the
+%     relative figure is the honest statement of the same thing, because a
+%     functional of numbers near 1e3 cannot resolve 1e-12 any more than a
+%     metre rule can resolve a micron.
 %
 %     The budget is what makes the criterion honest at high order: the
 %     shift-invariance check evaluates its polynomial three stencil widths

@@ -297,7 +297,7 @@ def _sqrt_frac(n: int) -> F:
 # ---------------------------------------------------------------------------
 
 HEADER = """function T = irkData(stages)
-%IRKDATA Exact Gauss-Legendre collocation tableaux. GENERATED - DO NOT EDIT.
+%IRKDATA Gauss-Legendre collocation tableaux. GENERATED - DO NOT EDIT.
 %   The Butcher tableau of the s-stage Gauss-Legendre implicit Runge-Kutta
 %   collocation method, for s = 2 to 8, derived once offline and frozen here.
 %   Design rule R2: coefficients are constants, not something solved at run

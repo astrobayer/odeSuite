@@ -14,8 +14,10 @@ function inv = referenceInvariants(r, v, mu)
 %     inv = gjToolbox.referenceInvariants(r, v, mu)
 %
 %   INPUTS
-%     r   double  [3 x K]  Position history, m.
-%     v   double  [3 x K]  Velocity history, m/s.
+%     r   double  [3 x K]  Position history, m, one COLUMN per time.
+%     v   double  [3 x K]  Velocity history, m/s, one column per time.
+%   The histories are 3-by-K, as gjToolbox.referenceKepler returns them;
+%   gjToolbox.Solution.eval returns K-by-3, so pass its output transposed.
 %     mu  double  [1 x 1]  Gravitational parameter, m^3/s^2. Default
 %                          3.986004418e14.
 %
@@ -48,6 +50,9 @@ function inv = referenceInvariants(r, v, mu)
 %     exactly where a POD arc lives.
 %
 %   EXAMPLE
+%     mu = 3.986004418e14;
+%     r0 = [6878e3; 0; 0];
+%     v0 = [0; sqrt(mu / 6878e3); 0];
 %     [r, v] = gjToolbox.referenceKepler(r0, v0, 0:60:86400);
 %     inv = gjToolbox.referenceInvariants(r, v);
 %     max(abs(inv.EnergyDrift))

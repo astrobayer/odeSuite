@@ -95,8 +95,8 @@ function T = mcpiTables(N)
 %
 %   LIMITATIONS
 %     The operators are for ONE segment mapped to [-1, 1]. The chain rule
-%     factor T/2 belongs to the caller, because only the caller knows the
-%     segment length.
+%     factor (segment length)/2 belongs to the caller, because only the
+%     caller knows the segment length.
 %
 %   REFERENCES
 %     Bai, X. and Junkins, J. L. (2011). Modified Chebyshev-Picard iteration

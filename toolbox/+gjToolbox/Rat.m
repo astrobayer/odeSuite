@@ -1,5 +1,5 @@
 classdef Rat
-%RAT Exact rational number on a pair of int64, with overflow DETECTION.
+%RAT Exact rational number on two int64, with overflow DETECTION.
 %   The foundation the whole toolbox's correctness rests on. The coefficient
 %   tables are derived once, offline, in exact arithmetic, precisely so that
 %   no conditioning question can reach the shipped numbers - and that is only

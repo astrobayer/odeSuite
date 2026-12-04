@@ -76,8 +76,11 @@ function C = coeffTables(order)
 %
 %   EXAMPLE
 %     C = gjToolbox.coeffTables(8);
-%     v = h * (s + C.bCorrect * a);          % a is M-by-n
-%     w = C.interp.bT(:, :)' * a;            % dense output at sigma
+%     a = ones(C.M, 3);                      % ordinates at the nodes, M-by-n
+%     f = C.bCorrect * a;                    % corrector contraction, 1-by-n
+%     sigma = 0.5;                           % fraction of a step
+%     w = (sigma .^ (0:C.M)) * C.interp.bT;  % int_0^sigma L_k, 1-by-M
+%     w * a                                  % = sigma for a = 1: 0.5 0.5 0.5
 %
 %   REFERENCES
 %     Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson

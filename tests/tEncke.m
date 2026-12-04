@@ -255,6 +255,22 @@ classdef tEncke < matlab.unittest.TestCase
                 'gjToolbox:encke:osculating');
         end
 
+        function tConicTimeIsAnOffsetNotAnEpoch(tc)
+            % [CONTRACT] D-315: the osculation time is ConicTime, a double
+            %   offset in seconds. The old option Epoch still works for one
+            %   release with gjToolbox:modelEncke:epochDeprecated, and the
+            %   old property stays readable. Oracle: the stored value.
+            dyn = gjToolbox.referenceJ2();
+            edyn = gjToolbox.modelEncke(dyn, tEncke.Mu, R0 = tEncke.R0, ...
+                V0 = tEncke.V0, ConicTime = 60);
+            tc.verifyEqual(edyn.Source.ConicTime, 60);
+            tc.verifyEqual(edyn.Source.Epoch, 60);
+            old = tc.verifyWarning(@() gjToolbox.modelEncke(dyn, tEncke.Mu, ...
+                R0 = tEncke.R0, V0 = tEncke.V0, Epoch = 120), ...
+                'gjToolbox:modelEncke:epochDeprecated');
+            tc.verifyEqual(old.Source.ConicTime, 120);
+        end
+
         function tTwoDimensionalDynamicsIsRefused(tc)
             % [CONTRACT] A conic is three-dimensional and says so.
             two = gjToolbox.Dynamics( ...

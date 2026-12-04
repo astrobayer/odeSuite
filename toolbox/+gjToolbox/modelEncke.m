@@ -100,7 +100,7 @@ function edyn = modelEncke(dyn, mu, opt)
 %
 %   SYNTAX
 %     edyn = gjToolbox.modelEncke(dyn, mu, R0 = r0, V0 = v0)
-%     edyn = gjToolbox.modelEncke(dyn, mu, R0 = r0, V0 = v0, Epoch = t0)
+%     edyn = gjToolbox.modelEncke(dyn, mu, R0 = r0, V0 = v0, ConicTime = t0)
 %     edyn = gjToolbox.modelEncke(dyn, mu, R0 = r0, V0 = v0, ...
 %                Tolerance = 0.05, Perturbation = "direct")
 %
@@ -116,12 +116,16 @@ function edyn = modelEncke(dyn, mu, opt)
 %                           defaults to empty rather than to r0 so that
 %                           omitting it is refused instead of guessed.
 %     V0    double [3 x 1]  Velocity the conic osculates, m/s. REQUIRED.
-%     Epoch double [1 x 1]  Time, s, at which R0 and V0 hold, on the axis
-%                           of opts.Epoch - the axis tspan is written on and
-%                           the one the model's accel() is given (D-159).
+%     ConicTime double [1 x 1]  Time, s, at which R0 and V0 hold: an
+%                           OFFSET on the axis of opts.Epoch - the axis
+%                           tspan is written on and the one the model's
+%                           accel() is given (D-159) - not a datetime.
 %                           Default 0: right for an arc whose tspan starts
 %                           at zero; an arc starting elsewhere passes its
 %                           own tspan(1).
+%     Epoch double [1 x 1]  DEPRECATED name of ConicTime (D-315). Still
+%                           accepted, with a warning, and used as
+%                           ConicTime when given.
 %     Tolerance double [1 x 1]  Rectification threshold on |d|/|r_ref|.
 %                           Default 0.05, which is
 %                           gjToolbox.EnckeSource.DefaultTolerance and was
@@ -155,6 +159,10 @@ function edyn = modelEncke(dyn, mu, opt)
 %                                 dynamics is not three-dimensional.
 %     gjToolbox:dynamics:source   DYN is neither a handle, a source nor a
 %                                 dynamics.
+%
+%   WARNINGS
+%     gjToolbox:modelEncke:epochDeprecated  The deprecated option Epoch was
+%                                 given; it is used as ConicTime (D-315).
 %
 %   ALGORITHM
 %     Wrap DYN in gjToolbox.EnckeSource and that in a gjToolbox.Dynamics
@@ -202,7 +210,8 @@ arguments
     mu double {mustBeScalarOrEmpty, mustBePositive, mustBeFinite} = []
     opt.R0 (:, 1) double = []
     opt.V0 (:, 1) double = []
-    opt.Epoch (1, 1) double {mustBeFinite} = 0
+    opt.ConicTime (1, 1) double {mustBeFinite} = 0
+    opt.Epoch double {mustBeScalarOrEmpty, mustBeFinite} = []
     opt.Tolerance (1, 1) double {mustBePositive, mustBeFinite} = ...
         gjToolbox.EnckeSource.DefaultTolerance
     opt.Perturbation (1, 1) string {mustBeMember(opt.Perturbation, ...
@@ -236,7 +245,18 @@ if ~isa(dyn, 'gjToolbox.Dynamics')
     dyn = gjToolbox.Dynamics(dyn);
 end
 
-src = gjToolbox.EnckeSource(dyn, mu, opt.Epoch, opt.R0, opt.V0, ...
+conicTime = opt.ConicTime;
+if ~isempty(opt.Epoch)
+    % THE OLD NAME, FOR ONE RELEASE (D-315). Every other Epoch in the
+    % toolbox is a datetime; this one was an offset in seconds.
+    warning('gjToolbox:modelEncke:epochDeprecated', ...
+        ['modelEncke''s Epoch option is deprecated: it is an offset in ' ...
+         'seconds, not a datetime, and is now called ConicTime. Write ' ...
+         'ConicTime = %.17g.'], opt.Epoch);
+    conicTime = opt.Epoch;
+end
+
+src = gjToolbox.EnckeSource(dyn, mu, conicTime, opt.R0, opt.V0, ...
     opt.Tolerance, opt.Perturbation);
 edyn = gjToolbox.Dynamics(src, Binding = "vectorized", ...
     Budget = dyn.Budget, CountMode = "none", ...

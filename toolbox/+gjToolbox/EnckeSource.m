@@ -94,7 +94,7 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 %   gjToolbox.modelEncke (decision D-298).
 %
 %   SYNTAX
-%     src = gjToolbox.EnckeSource(dyn, mu, epoch, r0, v0, tol, mode)
+%     src = gjToolbox.EnckeSource(dyn, mu, conicTime, r0, v0, tol, mode)
 %
 %   PROPERTIES
 %     StateSize      double  [1 x 1]  n, from the inner dynamics; 3.
@@ -108,12 +108,15 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 %                                     acceleration and the point-mass term
 %                                     is removed here; "direct" - INNER
 %                                     returns the perturbation alone.
-%     Epoch          double  [1 x 1]  Time, s, on the axis of opts.Epoch, at
-%                                     which the conic osculates - the same
-%                                     clock accel() is given (D-159). Moves
-%                                     on rectification.
-%     ConicR         double  [3 x 1]  Conic position at Epoch, m.
-%     ConicV         double  [3 x 1]  Conic velocity at Epoch, m/s.
+%     ConicTime      double  [1 x 1]  Time, s, at which the conic
+%                                     osculates: an OFFSET on the axis of
+%                                     opts.Epoch - the same clock accel()
+%                                     is given (D-159) - and not a
+%                                     datetime (D-315). Moves on
+%                                     rectification. The old name Epoch
+%                                     stays readable as a hidden alias.
+%     ConicR         double  [3 x 1]  Conic position at ConicTime, m.
+%     ConicV         double  [3 x 1]  Conic velocity at ConicTime, m/s.
 %     Tolerance      double  [1 x 1]  Rectification threshold on
 %                                     |d|/|r_ref|, dimensionless.
 %     DefaultTolerance double [1 x 1] (Constant) 0.05, the threshold
@@ -158,7 +161,7 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 %     rebind       (Static) Put a re-osculated source back into a dynamics,
 %                  through any wrapper. INPUTS dyn, src. OUTPUT dyn.
 %     withConic    This source carrying another's conic, and nothing else
-%                  of it, with its epoch moved SHIFT seconds earlier.
+%                  of it, with its ConicTime moved SHIFT seconds earlier.
 %                  INPUTS other gjToolbox.EnckeSource [1x1], shift double
 %                  [1x1] s. OUTPUT obj.
 %
@@ -223,7 +226,7 @@ classdef EnckeSource < gjToolbox.DynamicsSource
         Inner
         Mu (1, 1) double = gjToolbox.internal.earthConstants().Mu
         Perturbation (1, 1) string = "derived"
-        Epoch (1, 1) double = 0
+        ConicTime (1, 1) double = 0
         ConicR (3, 1) double = [1; 0; 0]
         ConicV (3, 1) double = [0; 1; 0]
         Tolerance (1, 1) double = gjToolbox.EnckeSource.DefaultTolerance
@@ -231,12 +234,12 @@ classdef EnckeSource < gjToolbox.DynamicsSource
     end
 
     methods
-        function obj = EnckeSource(dyn, mu, epoch, r0, v0, tol, mode)
+        function obj = EnckeSource(dyn, mu, conicTime, r0, v0, tol, mode)
             %ENCKESOURCE Bind a model to an osculating conic.
             arguments
                 dyn (1, 1) gjToolbox.Dynamics
                 mu (1, 1) double {mustBePositive, mustBeFinite}
-                epoch (1, 1) double {mustBeFinite}
+                conicTime (1, 1) double {mustBeFinite}
                 r0 (:, 1) double
                 v0 (:, 1) double
                 tol (1, 1) double {mustBePositive, mustBeFinite}
@@ -253,7 +256,7 @@ classdef EnckeSource < gjToolbox.DynamicsSource
             end
             obj.Inner = dyn;
             obj.Mu = mu;
-            obj.Epoch = epoch;
+            obj.ConicTime = conicTime;
             obj.ConicR = r0;
             obj.ConicV = v0;
             obj.Tolerance = tol;
@@ -342,7 +345,7 @@ classdef EnckeSource < gjToolbox.DynamicsSource
         function [rRef, vRef, aRef] = reference(obj, t)
             %REFERENCE The conic at one or many offsets.
             [rRef, vRef] = gjToolbox.referenceKepler(obj.ConicR, ...
-                obj.ConicV, t - obj.Epoch, obj.Mu);
+                obj.ConicV, t - obj.ConicTime, obj.Mu);
             if nargout > 2
                 aRef = -obj.Mu * rRef ./ vecnorm(rRef) .^ 3;
             end
@@ -474,7 +477,7 @@ classdef EnckeSource < gjToolbox.DynamicsSource
             gapOld = iEnergyGap(obj, rOld(:, j0), vOld(:, j0));
             obj.ConicR = state.R(:, 1) + rOld(:, end);
             obj.ConicV = state.V(:, 1) + vOld(:, end);
-            obj.Epoch = tNodes(end);
+            obj.ConicTime = tNodes(end);
             obj.Rectifications = obj.Rectifications + 1;
             [rNew, vNew] = obj.reference(tNodes);
             gapNew = iEnergyGap(obj, rNew(:, j0), vNew(:, j0));
@@ -546,7 +549,7 @@ classdef EnckeSource < gjToolbox.DynamicsSource
                 other (1, 1) gjToolbox.EnckeSource
                 shift (1, 1) double {mustBeFinite} = 0
             end
-            obj.Epoch = other.Epoch - shift;
+            obj.ConicTime = other.ConicTime - shift;
             obj.ConicR = other.ConicR;
             obj.ConicV = other.ConicV;
             obj.Rectifications = other.Rectifications;
@@ -556,6 +559,19 @@ classdef EnckeSource < gjToolbox.DynamicsSource
             %RELEASE Tear down the inner dynamics too.
             obj.Inner = obj.Inner.release();
             obj.IsPrepared = false;
+        end
+    end
+
+    properties (Dependent, Hidden, SetAccess = private)
+        % The old name of ConicTime, readable for one release (D-315). It
+        % was a double offset in seconds where every other Epoch in the
+        % toolbox is a datetime.
+        Epoch
+    end
+
+    methods
+        function t = get.Epoch(obj)
+            t = obj.ConicTime;
         end
     end
 

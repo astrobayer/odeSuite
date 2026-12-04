@@ -14,8 +14,8 @@ function sol = altRkn1210(dyn, tspan, r0, v0, opt)
 %       different - and an error in any of that machinery cannot cancel.
 %     2 IT CHOOSES ITS OWN STEP. On an eccentric arc the cost of a fixed
 %       step is set by perigee and paid everywhere; here the step control
-%       reports what the arc actually needed, which is the measurement L8's
-%       crossover claim is built on.
+%       reports what the arc actually needed, which is the measurement the
+%       one-step versus multistep crossover in tests/tRkn.m is built on.
 %
 %   WHAT IT IS NOT. It is not faster than gjToolbox.propagate on the arcs
 %   this toolbox is for. A near-circular LEO arc at fixed accuracy costs the
@@ -67,6 +67,9 @@ function sol = altRkn1210(dyn, tspan, r0, v0, opt)
 %          sol.Sums.Formulation is "rkn", which is what stops
 %          gjToolbox.Solution.restart from resuming it with the summed kernel
 %          and what makes sol.report name the right method.
+%          sol.Coefficients describes the Gauss-Jackson INTERPOLANT of order
+%          opts.Order that eval and OutputTimes read, so its Source is
+%          "gjToolbox.coeffData" (decision D-318).
 %
 %   OPTIONS
 %     READ      Step - as the REPORTING step, see ALGORITHM - RelTol, AbsTol,
@@ -80,13 +83,12 @@ function sol = altRkn1210(dyn, tspan, r0, v0, opt)
 %               reference, Startup = "seeded", a dynamics bound natively, and
 %               a velocity-dependent model. Each errors; none is ignored.
 %     NOT READ  CorrectorIters, MaxCorrectorIters, CorrectorTol,
-%               EstimateError, Startup otherwise, Parallel, Verbose. A
-%               one-step method has no corrector to iterate and no startup to
+%               EstimateError, Startup otherwise, Parallel. A one-step
+%               method has no corrector to iterate and no startup to
 %               choose, its error estimate is the embedded pair and is always
-%               on because the step control reads it, Parallel belongs to
-%               gjToolbox.propagateBatch, which parallelises over ARCS and
-%               works on this integrator unchanged, and nothing in this
-%               toolbox prints from library code.
+%               on because the step control reads it, and Parallel belongs
+%               to gjToolbox.propagateBatch, which parallelises over ARCS and
+%               works on this integrator unchanged.
 %
 %   ERRORS
 %     gjToolbox:altRkn1210:state         r0 and v0 disagree in size.

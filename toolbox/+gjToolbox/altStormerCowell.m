@@ -1,7 +1,7 @@
 function sol = altStormerCowell(dyn, tspan, r0, v0, opt)
 %ALTSTORMERCOWELL The non-summed ordinate form. NOT FOR PRODUCTION USE.
 %   NOT FOR PRODUCTION USE. This is the ordinate-form Stormer-Cowell
-%   predictor-corrector - exactly what v1.8 shipped as its default - and it
+%   predictor-corrector - the predecessor toolbox's default - and it
 %   is here to be MEASURED AGAINST, not to be run. On a 5-day, 74-orbit
 %   Kepler arc at h = 60 s and order 8 it is 980x worse in position
 %   (4.612e-01 m against 4.705e-04 m) and 1112x worse in relative energy
@@ -71,10 +71,26 @@ function sol = altStormerCowell(dyn, tspan, r0, v0, opt)
 %          gjToolbox.Solution.restart from resuming it with the summed
 %          kernel.
 %
+%   OPTIONS
+%     READ      Order, Step - the integration step, as in
+%               gjToolbox.propagate - Epoch, Startup ("centred" or
+%               "onesided"), CorrectorIters as the FIXED number of
+%               corrector passes per step, or MaxCorrectorIters in its
+%               place under "auto" (decision D-277), SmoothnessMonitor,
+%               OutputSelection, OutputTimes, OutputFcn, MaxForceEvals.
+%     REFUSED   Events, every Variational mode but "none", Startup =
+%               "seeded", an Encke reference, breakpoints, a dynamics
+%               bound natively. Each errors; none is ignored.
+%     NOT READ  EstimateError (the local error estimate is NaN, see
+%               ACCURACY), CorrectorTol (the pass count is fixed), RelTol,
+%               AbsTol, Parallel. Like the other alternatives this takes
+%               one option set built for gjToolbox.propagate and ignores
+%               what has no counterpart here.
+%
 %   ERRORS
 %     gjToolbox:altStormerCowell:state        r0 and v0 disagree in size.
 %     gjToolbox:altStormerCowell:options      The fifth argument is neither
-%                                             a step size nor an
+%                                             a step size nor a
 %                                             gjToolbox.Options.
 %     gjToolbox:altStormerCowell:unsupported  An option or a model asked for
 %                                             a feature this formulation
@@ -278,8 +294,8 @@ end
 
 % =========================================================================
 function iRefusePlan(plan, dyn)
-%IREFUSEPLAN The two refusals that only the PREPARED model and the plan can
-%   see. An Encke source is looked for after planning because that is where
+%IREFUSEPLAN The three refusals that only the PREPARED model and the plan
+%   can see. An Encke source is looked for after planning because that is where
 %   gjToolbox.propagate looks for it, and a source chain is only complete
 %   once it has been prepared.
 if ~isempty(gjToolbox.EnckeSource.locate(dyn))

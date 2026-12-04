@@ -5,9 +5,10 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %   gjToolbox.propagate is not: the long-arc claims the toolbox makes about
 %   bounded energy error need a witness whose boundedness is a theorem
 %   rather than a measurement, and this is that witness. It is NOT the
-%   cheaper propagator - it costs 1 + (k+1)*s force evaluations per step
-%   against the summed kernel's two, 31 against 2 at s = 6 - and it is not a
-%   drop-in replacement for gjToolbox.propagate.
+%   cheaper propagator - with k Newton iterations it costs 1 + (k+1)*s
+%   force evaluations per step against the summed kernel's two, 31 against
+%   2 at s = 6 - and it is not a drop-in replacement for
+%   gjToolbox.propagate.
 %
 %   WHAT SYMPLECTICITY DOES AND DOES NOT BUY. Over one day of a circular
 %   low-Earth orbit at h = 60 s the relative energy error of this method at
@@ -24,12 +25,12 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %   the two keys index different families: coeffTables(8) is a stencil of
 %   nine equally spaced integer nodes, irkTables(4) a tableau of four
 %   irrational ones. Decision D-92 kept the tables apart for that reason
-%   and this keeps the interface honest about it. opts.Order,
-%   opts.CorrectorIters and opts.SmoothnessMonitor are therefore NOT READ,
-%   deliberately, so that one gjToolbox.Options can be handed to both
-%   integrators in a comparison; tests/tIrkGauss.m proves the runs are
-%   bitwise identical when only those fields change. What the solution
-%   reports as its order is 2*stages, measured from the tableau that ran.
+%   and this keeps the interface honest about it. opts.Order and the other
+%   options OPTIONS lists as NOT READ are ignored, deliberately, so that
+%   one gjToolbox.Options can be handed to both integrators in a
+%   comparison; tests/tIrkGauss.m proves the runs are bitwise identical
+%   when only those fields change. What the solution reports as its order
+%   is 2*stages, measured from the tableau that ran.
 %
 %   SYNTAX
 %     sol = gjToolbox.altIrkGauss(dyn, tspan, r0, v0)
@@ -82,22 +83,25 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %            OutputTimes, which read the same polynomial (decision D-190).
 %
 %   OPTIONS
-%     READ      Step, Epoch, CorrectorTol, OutputSelection, OutputTimes,
-%               OutputFcn, MaxForceEvals, Variational = "stm".
+%     READ      Step - the integration step, as in gjToolbox.propagate -
+%               Epoch, CorrectorTol (the simplified-Newton tolerance),
+%               OutputSelection, OutputTimes, OutputFcn, MaxForceEvals,
+%               Variational = "stm". Each OutputTimes entry is answered
+%               from the collocation polynomial of its step and kept in
+%               sol.Output, whatever OutputSelection keeps (decision
+%               D-190); the whole dense output is the second return value.
 %     REFUSED   Events, Variational = "params" or "stm+params",
 %               Startup = "seeded", an Encke reference, breakpoints, a
 %               dynamics bound natively. Each errors; none is ignored.
 %     NOT READ  Order, CorrectorIters, MaxCorrectorIters,
-%               SmoothnessMonitor, EstimateError, Parallel. They have no
-%               counterpart here and the reasons are in ACCURACY and in the
-%               paragraph above; the first three would otherwise stop one
-%               option set from serving both integrators, and Parallel
-%               belongs to gjToolbox.propagateBatch - which parallelises
-%               over ARCS and works on this integrator unchanged.
-%               OutputTimes is READ: each time is answered from the
-%               collocation polynomial of its step and kept in
-%               sol.Output, whatever OutputSelection keeps (decision
-%               D-190); the whole dense output is the second return value.
+%               SmoothnessMonitor, EstimateError, Parallel, RelTol, AbsTol.
+%               They have no counterpart here and the reasons are in
+%               ACCURACY and in the paragraph above: the step is fixed and
+%               there is no embedded estimate, the Newton cap is fixed at
+%               twelve, and refusing them would stop one option set from
+%               serving both integrators. Parallel belongs to
+%               gjToolbox.propagateBatch, which parallelises over ARCS and
+%               works on this integrator unchanged.
 %
 %   ERRORS
 %     gjToolbox:altIrkGauss:state       r0 and v0 disagree in size.
@@ -175,7 +179,7 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %     with no differencing - max|Phi'*J*Phi - J| lies between 0 and
 %     2.2e-16, one ulp of J's unit entries, over s = 2 to 8, h = 0.1 and
 %     0.5 and two linear problems, with |det(Phi) - 1| at most 2.2e-16
-%     (decision D-277; the 1.1e-16 once quoted was the Python mirror's).
+%     (decision D-277).
 %
 %     NO LOCAL ERROR ESTIMATE EXISTS HERE, and the diagnostics say so with
 %     NaN rather than a plausible number. Gauss-Legendre collocation is not
@@ -285,8 +289,7 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %     THE FINAL SWEEP WAS MEASURED, NOT ASSUMED. Over one day at h = 60 it
 %     changes nothing at s = 3 (1.101e-02 m either way) and nothing
 %     measurable at s = 6 (6.14e-07 m with it, 5.24e-07 m without, both
-%     at the floor; the 4.6x once quoted here was the uncompensated
-%     update's floor). It is kept because the stage accelerations the
+%     at the floor). It is kept because the stage accelerations the
 %     dense output and the state transition matrix read must be those of
 %     the CONVERGED stages, and uniformly, because a branch on s would make
 %     the answer depend on the stage count in a way no caller could
@@ -304,14 +307,12 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %     one rounding. r is the exact antiderivative of v by construction.
 %
 %   LIMITATIONS
-%     Fixed step. No events, no variational columns, no Encke, no restart,
-%     no local error estimate, no smoothness monitor. Each is refused or
-%     reported as unmeasured, never quietly skipped. Variational columns
-%     are the natural next feature - the linear columns solve in one
-%     Newton step against the same factorised M - and are deliberately not
-%     in this round (decision D-96). It is excluded from the
-%     substitutability contract test for the same reasons
-%     gjToolbox.altStormerCowell is.
+%     Fixed step. No events, no parameter sensitivities, no Encke, no
+%     restart, no local error estimate, no smoothness monitor. Each is
+%     refused or reported as unmeasured, never quietly skipped.
+%     Variational = "stm" IS supported (decision D-202, THE STATE
+%     TRANSITION MATRIX above). It is excluded from the substitutability
+%     contract test for the same reasons gjToolbox.altStormerCowell is.
 %
 %     gjToolbox.Solution.eval works on the result for stages up to 7 and
 %     interpolates with the GAUSS-JACKSON stencil on the node history - a
@@ -434,13 +435,13 @@ end
 % =========================================================================
 function iRefuseOptions(opts)
 %IREFUSEOPTIONS Every feature this method does not implement, by name.
-%   R4: refuse or report, never degrade. Each of these is accepted by
-%   gjToolbox.Options and honoured by gjToolbox.propagate, so silence here
-%   would mean integrating something other than what was asked for. The
-%   options that merely have NO COUNTERPART - Order, CorrectorIters,
-%   SmoothnessMonitor, EstimateError - are not refused, because refusing
-%   them would stop one option set from serving both integrators; the help
-%   names them and tests/tIrkGauss.m proves they change nothing.
+%   Design rule R4: refuse or report, never degrade. Each of these is
+%   accepted by gjToolbox.Options and honoured by gjToolbox.propagate, so
+%   silence here would mean integrating something other than what was
+%   asked for. The options that merely have NO COUNTERPART - the NOT READ
+%   list in the help's OPTIONS - are not refused, because refusing them
+%   would stop one option set from serving both integrators;
+%   tests/tIrkGauss.m proves they change nothing.
 % THE NEWTON TOLERANCE IS CHECKED HERE, where it is read (decision D-277).
 % Inf or anything at or above 1 accepts the first correction and returns
 % one Newton pass as converged, silently - 57.5 m off after one hour at
@@ -476,7 +477,7 @@ end
 
 % =========================================================================
 function iRefusePlan(plan, dyn)
-%IREFUSEPLAN The two refusals only the PREPARED model and the plan can see.
+%IREFUSEPLAN The three refusals only the PREPARED model and the plan can see.
 if ~isempty(gjToolbox.EnckeSource.locate(dyn))
     iUnsupported("an Encke reference", ...
         "rectification is defined against the summed tables");
@@ -975,7 +976,7 @@ else
     Yv = [];
 end
 
-% "collocation" IS A THIRD FORMULATION, not a variant of either. It stores
+% "collocation" IS A FORMULATION OF ITS OWN, not a variant of another. It stores
 % no running sums and no acceleration window: what a continuation of this
 % arc needs is the final state and the stage count, which is to say a fresh
 % call. gjToolbox.Solution.restart refuses it for that reason, and

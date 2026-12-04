@@ -3,12 +3,14 @@ classdef compensated
 %   Design rule R7. Gauss-Jackson's whole accuracy argument rests on two
 %   running sums that are added to once per step for the length of an arc: a
 %   30-day arc at h = 5 s is 518 400 additions, and a naive accumulator loses
-%   sqrt(N)*eps to them - 1.6e-13 relative, which at 6878 km is a millimetre
-%   of along-track error contributed by the arithmetic alone.
+%   sqrt(N)*eps to them - 1.6e-13 relative, which at 6878 km is 1.1e-6 m, a
+%   micrometre in the sum itself, before the integration turns a position
+%   error into along-track drift that grows with the arc.
 %
 %   MEASURED, on the Python mirror over 1e5 steps of a two-body arc: the
 %   compensated sums give 3.2e-14 relative position error and the naive ones
-%   4.4e-11, a ratio of 1350. P-12 asks for a ratio above 10.
+%   4.4e-11, a ratio of 1350; the handover's requirement P-12 asks for
+%   above 10.
 %
 %   NEUMAIER, NOT KAHAN, and the difference is not academic here. Kahan's
 %   correction is derived assuming |sum| >= |increment|; when the increment
@@ -60,7 +62,9 @@ classdef compensated
 %     which one is correct depends on which operand was larger, and that is
 %     the whole of Neumaier's improvement over Kahan.
 %
-%     THE INLINE FORM, transcribed into gjToolbox.internal.coreStep verbatim:
+%     THE INLINE FORM, transcribed into gjToolbox.internal.coreStep with the
+%     kernel's own names (sSum, aNow, t1 for s, dx, t) and behind its
+%     compensate switch:
 %       t = s + dx;
 %       big = abs(s) >= abs(dx);
 %       c = c + (big .* ((s - t) + dx) + ~big .* ((dx - t) + s));

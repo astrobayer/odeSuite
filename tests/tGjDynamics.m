@@ -679,6 +679,18 @@ classdef tGjDynamics < matlab.unittest.TestCase
             tc.verifyTrue(vectorised.Vectorized);
         end
 
+        function tTheWrappedHandleIsAccelFcn(tc)
+            % [CONTRACT] D-317: the wrapped handle is the property
+            %   AccelFcn, named apart from the method accel(); the old
+            %   name Accel stays readable as a hidden alias. Oracle: the
+            %   very handle passed in.
+            f = @(t, R, V) -R;
+            src = gjToolbox.FunctionHandleSource(f, StateSize = 3);
+            tc.verifyEqual(func2str(src.AccelFcn), func2str(f));
+            tc.verifyEqual(func2str(src.Accel), func2str(f));
+            tc.verifyFalse(ismember("Accel", string(properties(src))));
+        end
+
         function tStateSizeIsProbedNotAssumed(tc)
             % [UNIT] A non-three-dimensional model is supported.
             src = gjToolbox.referenceOscillator([1; 2; 3; 4]);

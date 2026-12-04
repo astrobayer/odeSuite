@@ -29,10 +29,14 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
 %     ParameterRule  string  [1 x 1]  Always "none": a bare handle carries no
 %                                     estimated parameters, because there is
 %                                     no way for it to declare any.
-%     Accel          function_handle  The wrapped @(t, r, v).
+%     AccelFcn       function_handle  The wrapped @(t, r, v). Named apart
+%                                     from the method accel(); the old
+%                                     name Accel stays readable as a
+%                                     hidden alias (D-317).
 %     Gradient       function_handle  The optional @(t, r, v) returning
 %                                     [Gr, Gv], or [] if none was supplied.
-%     Vectorized     logical [1 x 1]  Whether Accel takes n-by-m natively.
+%     Vectorized     logical [1 x 1]  Whether AccelFcn takes n-by-m
+%                                     natively.
 %     (inherited: ParameterSpec, Breakpoints, BreakpointKinds, IsPrepared)
 %
 %   METHODS
@@ -94,7 +98,7 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
     properties (SetAccess = protected)
         StateSize
         ParameterRule = "none"
-        Accel
+        AccelFcn
         Gradient = []
         Vectorized (1, 1) logical = false
     end
@@ -119,7 +123,7 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
                      'one signature serves every source.'], ...
                     gjToolbox.valueSummary(fcn));
             end
-            obj.Accel = fcn;
+            obj.AccelFcn = fcn;
             obj.Gradient = opt.Gradient;
             obj.StateSize = opt.StateSize;
             obj.Breakpoints = opt.Breakpoints;
@@ -144,7 +148,7 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
             %ACCEL Acceleration for every column of R and V.
             obj.requirePrepared();
             if obj.Vectorized
-                A = obj.Accel(t, R, V);
+                A = obj.AccelFcn(t, R, V);
             else
                 % COLLECTED, NOT PRE-ALLOCATED TO size(R). Writing each
                 % column into an array sized from the INPUT turns a handle
@@ -158,7 +162,7 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
                 m = size(R, 2);
                 cols = cell(1, m);
                 for j = 1:m
-                    cols{j} = obj.Accel(t, R(:, j), V(:, j));
+                    cols{j} = obj.AccelFcn(t, R(:, j), V(:, j));
                 end
                 rows = cellfun(@(c) size(c, 1), cols);
                 if any(rows ~= rows(1))
@@ -192,6 +196,18 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
         end
     end
 
+    properties (Dependent, Hidden, SetAccess = private)
+        % The old name of AccelFcn, readable for one release (D-317). It
+        % differed from the method accel() only by case.
+        Accel
+    end
+
+    methods
+        function f = get.Accel(obj)
+            f = obj.AccelFcn;
+        end
+    end
+
     methods (Access = private)
 
         function n = probeStateSize(obj)
@@ -201,7 +217,7 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
             %   scalar oscillator or a six-element stacked state.
             probe = zeros(3, 1);
             try
-                a = obj.Accel(0, probe, probe);
+                a = obj.AccelFcn(0, probe, probe);
             catch err
                 error('gjToolbox:dynamics:handle', ...
                     ['The acceleration handle could not be probed with a ' ...
@@ -232,7 +248,7 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
             % identical columns too, so the probe can only pass for a handle
             % that agrees with itself.
             try
-                A = obj.Accel(0, [r r], [v v]);
+                A = obj.AccelFcn(0, [r r], [v v]);
             catch
                 tf = false;
                 return

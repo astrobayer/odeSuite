@@ -630,8 +630,11 @@ classdef tIrkGauss < matlab.unittest.TestCase
             tc.verifyTrue(isnan(d.LteMean), 'LteMean');
             tc.verifyTrue(isnan(d.DiscontinuitiesFlagged), 'smoothness');
             tc.verifyEqual(d.Rectifications, 0);
-            tc.verifyEqual(d.StartupNodes, 0, ...
-                'collocation is self-starting: no startup nodes at all');
+            % ONE, AS EVERY SELF-STARTING INTEGRATOR REPORTS IT (decision
+            % D-318): the count is the nodes the run holds before its
+            % first step, and collocation holds the initial node.
+            tc.verifyEqual(d.StartupNodes, 1, ...
+                'collocation is self-starting: the initial node only');
         end
 
         function tTheCostIsOneNodeEvaluationAndWholeStageSweeps(tc)

@@ -394,8 +394,11 @@ classdef tRkn < matlab.unittest.TestCase
             sol = tRkn.circular([0 600], 60);
             tc.verifyEqual(string(sol.Sums.Formulation), "rkn", 'marker');
             tc.verifyEqual(sol.Sums.Stages, 17, 'the stage count travels');
+            % COEFFICIENTS DESCRIBE THE INTERPOLANT, which comes from
+            % gjToolbox.coeffTables, so the label names that table and not
+            % the RKN tableau (decision D-318).
             tc.verifyEqual(string(sol.Coefficients.Source), ...
-                "gjToolbox.rknData", 'provenance');
+                "gjToolbox.coeffData", 'provenance of the interpolant');
             tc.verifyError(@() sol.restart(tRkn.twoBody(), [600 1200]), ...
                 'gjToolbox:solution:formulation');
             text = evalc('sol.report()');

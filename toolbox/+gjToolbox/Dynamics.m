@@ -3,7 +3,7 @@ classdef Dynamics
 %   NOT A FORCE MODEL, and it contains no physics (design rule R9). It adds
 %   exactly four things the frozen interface deliberately leaves out.
 %
-%   1 BUDGET COUNTING (R6). Every force evaluation in this toolbox passes
+%   1 BUDGET COUNTING (design rule R6). Every force evaluation in this toolbox passes
 %     through a gjToolbox.Budget, counted by phase. Force evaluations are
 %     the currency of the project: they are the cost function the integrator
 %     exists to minimise and the only machine-independent performance
@@ -27,27 +27,19 @@ classdef Dynamics
 %     refuses a wrapping source the C arc cannot step, validates an entry that
 %     was published early, and requires the kernel to be built.
 %
-%   3 VALIDATION. The GRADIENT check runs at PREPARE time, not at
-%     construction, and the MATLAB tier is what settled that. P-09 asks for
-%     it at construction; the check has to EVALUATE the acceleration to
-%     difference it, and the frozen interface forbids accel() before
-%     prepare() - rightly, because a model that allowed it would be one
-%     doing lazy initialisation. The two requirements cannot both hold, and
-%     the lifecycle is the normative one. prepare() still runs once per run,
-%     before any stepping, so the check is eager in every sense that matters:
-%     a wrong gradient is caught before the first step rather than in month
-%     three. Found by running: forty-three tests failed on
-%     gjToolbox:dynamics:notPrepared raised from inside a constructor.
+%   3 VALIDATION. The supplied GRADIENT is checked against central
+%     differences of the supplied acceleration at PREPARE time, once per
+%     Dynamics value: a sign error or a transpose in Gr yields a plausible
+%     state transition matrix, a slowly converging least squares and a
+%     biased answer, so it is caught before the first step. It cannot run
+%     at construction, because it has to EVALUATE the acceleration and the
+%     frozen interface forbids accel() before prepare().
 %
-%     Shape is checked on the FIRST call and then trusted, with
-%     gjToolbox:dynamics:shapeChanged if it later differs. NaN and Inf are
-%     checked on EVERY call: cheap against any real force model, and it
-%     turns a silent divergence into a diagnosable one that names the time
-%     and the offending column. The GRADIENT is validated EAGERLY at
-%     construction against central differences of the supplied acceleration:
-%     a sign error or a transpose in Gr yields a plausible state transition
-%     matrix, a slowly converging least squares and a biased answer, and the
-%     place to catch that is here, not in month three.
+%     Shape and finiteness are checked on EVERY call: a result that does
+%     not have the shape of R raises gjToolbox:dynamics:shapeChanged, and a
+%     NaN or Inf raises gjToolbox:dynamics:nonFinite naming the time and
+%     the offending column, which turns a silent divergence into a
+%     diagnosable one.
 %
 %   4 THE FINITE-DIFFERENCE FALLBACK, for sources whose hasGradient() is
 %     false. Step rule cbrt(eps)*scale, a one-time gjToolbox:dynamics:
@@ -71,6 +63,14 @@ classdef Dynamics
 %     A = dyn.accel(t, R, V)
 %     [A, Gr, Gv, Gp] = dyn.accelAndGradient(t, R, V)
 %     dyn.charge(phase, calls, m)
+%     dyn = dyn.prepare(context)
+%     dyn = dyn.withPhase(phase)
+%     dyn = dyn.withBudget(budget)
+%     dyn = dyn.withSource(src)
+%     dyn = dyn.withBreakpointSides(tOpen, tClose, direction)
+%     sides = dyn.breakpointSides()
+%     dyn = dyn.release()
+%     dyn = dyn.snapshot()
 %
 %   PROPERTIES
 %     Source        gjToolbox.DynamicsSource  The wrapped source.
@@ -146,13 +146,18 @@ classdef Dynamics
 %                   false to get NO gradient rather than a 1e-8 substitute;
 %                   CountMode ("columns" | "single" | "none", default
 %                   "columns") - how many evaluations one accel() call
-%                   charges to the budget. OUTPUT dyn.
+%                   charges to the budget; Phase (string | gjToolbox.Phase
+%                   | double, default gjToolbox.Phase.Predictor) - the
+%                   phase accel() counts against until withPhase() says
+%                   otherwise. OUTPUT dyn.
 %     prepare       Prepare the source for one run. INPUT context struct
-%                   [1x1]. OUTPUT dyn, with a prepared source. Under
+%                   [1x1]. OUTPUT dyn, with a prepared source. It runs
+%                   the gradient check (ValidateGradient) once per
+%                   Dynamics value. Under
 %                   "native" it also requires the prepared source's
 %                   NativeEntry, validates it for StateSize and binds every
 %                   evaluation to it.
-%     accel         Counted acceleration. INPUTS t double [1x1], R double
+%     accel         Counted acceleration. INPUTS t double [1x1] s, R double
 %                   [n x m], V double [n x m]. OUTPUT A double [n x m].
 %     accelAndGradient  Counted acceleration and partials at column 1.
 %                   INPUTS t, R, V. OUTPUTS A [n x m]; Gr, Gv [n x n]; Gp
@@ -163,18 +168,17 @@ classdef Dynamics
 %                   (string | gjToolbox.Phase | double). OUTPUT dyn.
 %     withSource    A copy bound to a replacement source, rebound.
 %                   INPUT src gjToolbox.DynamicsSource [1x1]. OUTPUT
-%                   obj.
+%                   dyn.
 %     withBreakpointSides  A copy that evaluates on a segment's OWN side
 %                   of a declared breakpoint: the closing node a few ulp
 %                   back along the step, the opening node a few ulp ahead
 %                   along it. One sample on the wrong side of a jump costs
-%                   the whole order - 69 m against 2.7e-05 m measured
-%                   (D-218), and 0.45 m on a backward arc before the
-%                   direction was honoured (D-261).
-%                   INPUTS tOpen, tClose double [1x1], NaN where the node
-%                   is not a declared restart; direction double [1x1],
-%                   the sign of the step (optional, default 1). OUTPUT
-%                   obj.
+%                   the whole order (D-218); on a backward arc "own side"
+%                   is along the step, not along time (D-261).
+%                   INPUTS tOpen, tClose double [1x1], s, NaN where the
+%                   node is not a declared restart; direction double
+%                   [1x1], the sign of the step (optional, default 1).
+%                   OUTPUT dyn.
 %     breakpointSides  What withBreakpointSides set, so the native arc
 %                   nudges as accel() does (D-302). OUTPUT sides double
 %                   [1x3], [tOpen, tClose, direction].
@@ -226,8 +230,8 @@ classdef Dynamics
 %                                         asked for the C engine never
 %                                         quietly becomes a MATLAB run
 %                                         (D-139).
-%     gjToolbox:dynamics:shapeChanged     The acceleration changed shape
-%                                         after the first call.
+%     gjToolbox:dynamics:shapeChanged     The acceleration does not have
+%                                         the shape of R, on any call.
 %     gjToolbox:dynamics:nonFinite        The acceleration is NaN or Inf.
 %                                         The message names t and the
 %                                         offending column.
@@ -261,8 +265,9 @@ classdef Dynamics
 %     the O(eps/h) cancellation and puts the total near eps^(2/3) = 6e-11
 %     relative in the best case, degrading to about 1e-8 for a force model
 %     whose own evaluation is not exact to the last bit. SCALE is not
-%     guessed: it is the norm of the column being differenced, so the step
-%     follows the state instead of assuming metres.
+%     guessed: it is ||x|| / n, the norm of the column being differenced
+%     divided by its length, so the step follows the state instead of
+%     assuming metres; a step that comes out zero is replaced by cbrt(eps).
 %
 %     The eager gradient check compares the supplied Gr and Gv against the
 %     same central differences at ONE probe state. It accepts a block when
@@ -286,7 +291,10 @@ classdef Dynamics
 %
 %   EXAMPLE
 %     mu = 3.986004418e14;
-%     dyn = gjToolbox.Dynamics(@(t, r, v) -mu .* r ./ vecnorm(r) .^ 3);
+%     % A bare handle has no gradient; refusing the finite-difference
+%     % fallback keeps the example free of its warning.
+%     dyn = gjToolbox.Dynamics(@(t, r, v) -mu .* r ./ vecnorm(r) .^ 3, ...
+%         FiniteDifferenceFallback = false);
 %     dyn = dyn.prepare(struct('MaxColumns', 1));
 %     a = dyn.accel(0, [6878e3; 0; 0], [0; 7.6e3; 0]);
 %     dyn.Budget.summary();
@@ -450,20 +458,16 @@ classdef Dynamics
             %   comparison the model makes, and far below any scale the smooth
             %   part of a force model can resolve.
             %
-            %   HELD AS TWO TIMES, NOT AS A WRAPPED HANDLE. The first version
-            %   wrapped BoundAccel and cached the unwrapped one to restore
-            %   later. That cache went stale as soon as anything else rebound
-            %   the dynamics - which happens whenever a parameter window opens
-            %   - and the wrapper then reinstated the pre-switch closure, so a
-            %   newly opened bucket was never forced. Three tests caught it.
-            %   Mapping t where the handle is CALLED cannot go stale, because
-            %   it never holds a handle.
+            %   HELD AS TWO TIMES, NOT AS A WRAPPED HANDLE. A wrapper around
+            %   BoundAccel would have to cache the unwrapped handle, and that
+            %   cache goes stale whenever anything else rebinds the dynamics
+            %   - which happens whenever a parameter window opens. Mapping t
+            %   where the handle is CALLED cannot go stale, because it never
+            %   holds a handle.
             %
             %   ALONG THE STEP, NOT ALONG TIME. A backward arc's closing
-            %   segment lies at LATER times, so "minus for closing, plus for
-            %   opening" put both of its samples on the wrong branch: 0.45 m
-            %   at h = -60 s, O(h^2), against 4.9e-8 m forward. The nudge is
-            %   multiplied by the sign of the step (decision D-261).
+            %   segment lies at LATER times, so the nudge is multiplied by
+            %   the sign of the step (decision D-261).
             %
             %   INPUTS   tOpen      double [1x1]  time of this segment's
             %                                     first node when that node
@@ -505,16 +509,11 @@ classdef Dynamics
         function [A, Gr, Gv, Gp] = accelAndGradient(obj, t, R, V)
             %ACCELANDGRADIENT Both, from one bound handle where fused.
             %   ON THE SEGMENT'S OWN SIDE, ALL FOUR (decision D-304). The
-            %   fused evaluate() and the gradient were asked at the raw t
-            %   while accel() moved it: at a declared restart the fused
-            %   acceleration came from the other branch, 0.074 m/s^2 off on
-            %   tests/fusedStepSource, and Gr and Gv did on every path. The
-            %   finite-difference fallback's own nudge could not help, as
-            %   BoundGradient holds the Dynamics as it was bound, before
-            %   any side was set. No pipeline reached it: the variational
-            %   wrapper's accel() hands the inner dynamics an already
-            %   nudged t, and no alternative sets a side. A sided Dynamics
-            %   now answers accel() and accelAndGradient() on one branch.
+            %   fused evaluate() and the gradient are asked at the same
+            %   nudged t that accel() uses, so a Dynamics with a breakpoint
+            %   side set answers accel() and accelAndGradient() on one
+            %   branch. The time passed to checkResult, which only names
+            %   it in a message, is the raw t the caller asked for.
             ts = obj.onOwnSide(t);
             if obj.Fused
                 [A, Gr, Gv, Gp] = obj.Source.evaluate(ts, R, V, "all");
@@ -534,7 +533,7 @@ classdef Dynamics
             %   It goes through countCall, the SAME CountMode rule accel()
             %   applies, rather than through Budget.count directly: two
             %   places deciding what an evaluation costs would be two rules
-            %   the day either changed (rule R1, decision D-136).
+            %   the day either changed (guide rule G1, decision D-136).
             arguments
                 obj (1, 1) gjToolbox.Dynamics
                 phase
@@ -687,7 +686,7 @@ classdef Dynamics
                     % word and stepping in MATLAB would hand back the
                     % interpreter's speed under the native path's name, the
                     % one outcome a performance option must never produce
-                    % (rule R4).
+                    % (guide rule G4).
                     iRefuseNativeWrapper(obj.Source);
                     if ~isempty(obj.Source.NativeEntry)
                         gjToolbox.DynamicsSource.checkNativeEntry( ...
@@ -784,7 +783,7 @@ classdef Dynamics
                 return
             end
             if ~fallback
-                % OMISSION IS DISTINGUISHABLE FROM CHOICE (rule R5). A
+                % OMISSION IS DISTINGUISHABLE FROM CHOICE (guide rule G5). A
                 % caller who turned the fallback off asked for no gradient
                 % at all, and gets exactly that rather than a silent
                 % 1e-8 substitute.
@@ -846,7 +845,7 @@ classdef Dynamics
             % headline number depend on whether validation happened to be
             % on, which is the one thing it must not depend on. Decision
             % D-55. The probe is still REPORTED, by GradientProbeEvals,
-            % so the number is disclosed rather than hidden (rule R3).
+            % so the number is disclosed rather than hidden (guide rule G3).
             [Fr, Fv, floorR, floorV] = obj.centralDifference( ...
                 0, r, v, false);
             obj.GradientProbeEvals = 4 * n;
@@ -902,7 +901,7 @@ classdef Dynamics
             % THROUGH countCall, NOT Budget.count. Counting in two places
             % is counting by two rules: charging the budget directly would
             % bill 4n evaluations under CountMode "none", which promises
-            % to charge nothing (rule R1).
+            % to charge nothing (guide rule G1).
             if bill
                 obj.countCall(n, 1);
                 obj.countCall(n, 1);
@@ -926,14 +925,13 @@ classdef Dynamics
 
         function checkResult(~, A, R, t)
             %CHECKRESULT Shape and finiteness, on every call.
-            %   P-09 says to check the shape once and then trust it, caching
-            %   n. THIS IS A VALUE CLASS and accel() returns only the
-            %   acceleration, so there is nowhere to cache it that the next
-            %   call would see - and the alternative, making Dynamics a
-            %   handle, would put shared mutable state exactly where rule 5
-            %   of the interface forbids it. The check is therefore repeated
-            %   and costs two integer comparisons, which is below the noise
-            %   of the multiply that produced A.
+            %   EVERY CALL, NOT ONCE. Checking once and trusting would need
+            %   a cache, and THIS IS A VALUE CLASS whose accel() returns only
+            %   the acceleration, so there is nowhere to keep one that the
+            %   next call would see - and making Dynamics a handle would put
+            %   shared mutable state exactly where rule 5 of the interface
+            %   forbids it. The check costs two integer comparisons, which
+            %   is below the noise of the multiply that produced A.
             if size(A, 1) ~= size(R, 1) || size(A, 2) ~= size(R, 2)
                 error('gjToolbox:dynamics:shapeChanged', ...
                     ['The acceleration is %s but the state is %s at ' ...
@@ -977,7 +975,7 @@ function f = iNoiseFloor(Aplus, Aminus, h)
 %   it; dividing by 2h amplifies it by 1 / (2h). That is this number, per
 %   entry, collected in the same Frobenius norm the comparison uses.
 %
-%   IT IS MEASURED, NOT DECLARED (rule R3): the accelerations are the ones
+%   IT IS MEASURED, NOT DECLARED (guide rule G3): the accelerations are the ones
 %   that were actually evaluated and H is the step that was actually taken,
 %   so a model at any scale, in any units, gets its own floor.
 f = norm(eps * max(abs(Aplus), abs(Aminus)) ./ (2 * h.'), 'fro');
@@ -987,7 +985,7 @@ end
 function iCompare(analytic, numeric, tol, noiseFloor, name, srcName)
 %ICOMPARE Agreement, or a message that says which one is wrong.
 %   TWO ALLOWANCES, ADDED, because two different errors bound this
-%   difference and either one of them can dominate (rule R6).
+%   difference and either one of them can dominate (guide rule G6).
 %
 %   TOL * NORM(NUMERIC) is the relative one. An absolute comparison alone
 %   would pass a wrong gradient wherever the accelerations happen to be
@@ -1029,7 +1027,7 @@ error('gjToolbox:dynamics:gradientMismatch', ...
      'against a tolerance of %.3g and a finite-difference noise floor ' ...
      'of %.3g relative.%s A wrong gradient yields a plausible state ' ...
      'transition matrix and a biased least squares, which is why it is ' ...
-     'caught at construction.'], ...
+     'caught at prepare(), before the first step.'], ...
     srcName, name, err / scale, tol, ...
     noiseFactor * noiseFloor / scale, extra);
 end
@@ -1091,6 +1089,10 @@ end
 % =========================================================================
 function varargout = iNativeNotPrepared(srcName)
 %INATIVENOTPREPARED A native evaluation with no entry to follow.
+%   VARARGOUT BECAUSE IT STANDS IN FOR A BOUND CALLER. A handle that is
+%   called with outputs must reach this body to raise its own identifier;
+%   a function with no outputs would fail first with MATLAB's "too many
+%   output arguments", which names neither the dynamics nor the rule.
 error('gjToolbox:dynamics:notPrepared', ...
     ['This gjToolbox.Dynamics is bound natively to %s, whose NativeEntry ' ...
      'exists only between prepare() and release(). Prepare the dynamics ' ...
@@ -1130,6 +1132,10 @@ end
 % =========================================================================
 function varargout = iNoGradient(srcName)
 %INOGRADIENT The refusal a caller gets with the fallback switched off.
+%   VARARGOUT BECAUSE IT STANDS IN FOR A BOUND CALLER. A handle that is
+%   called with outputs must reach this body to raise its own identifier;
+%   a function with no outputs would fail first with MATLAB's "too many
+%   output arguments", which names neither the dynamics nor the rule.
 error('gjToolbox:dynamics:noGradient', ...
     ['%s supplies no analytic gradient and FiniteDifferenceFallback was ' ...
      'set false, so no partials exist. Turn the fallback on to accept ' ...
@@ -1141,6 +1147,10 @@ end
 % =========================================================================
 function varargout = iSnapshotRefusal()
 %ISNAPSHOTREFUSAL A stored snapshot is a record, not a model.
+%   VARARGOUT BECAUSE IT STANDS IN FOR A BOUND CALLER. A handle that is
+%   called with outputs must reach this body to raise its own identifier;
+%   a function with no outputs would fail first with MATLAB's "too many
+%   output arguments", which names neither the dynamics nor the rule.
 error('gjToolbox:dynamics:snapshot', ...
     ['This gjToolbox.Dynamics is a SNAPSHOT stored in a ' ...
      'gjToolbox.Solution: it records how a run was configured and ' ...

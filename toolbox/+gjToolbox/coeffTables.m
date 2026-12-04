@@ -5,10 +5,10 @@ function C = coeffTables(order)
 %
 %   IT SOLVES NOTHING. Not on the first call, not ever. Every number it
 %   returns was derived offline in exact rational arithmetic and frozen into
-%   coeffData (design rule R2). v1.8 solved the monomial system at run time in
-%   double precision, at condition numbers reaching 2.2e12 by order 14, and
-%   the restriction to even orders 4-10 was the scar left by that decision.
-%   The only work here is transposing and packing, done once per order.
+%   coeffData (design rule R2). The predecessor toolbox solved the monomial
+%   system at run time in double precision, at condition numbers reaching
+%   2.2e12 by order 14. The only work here is transposing and packing, done
+%   once per order.
 %
 %   SYNTAX
 %     C = gjToolbox.coeffTables(order)
@@ -18,17 +18,17 @@ function C = coeffTables(order)
 %
 %   OUTPUTS
 %     C  struct  [1 x 1]  Doubles, ready to use. M = order+1. Everything
-%                         gjToolbox.coeffData carries, plus:
+%                         gjToolbox.coeffData carries (its rows are ROWS,
+%                         1-by-M), plus:
 %       .bPredictT  double [M x 1]  pre-transposed predictor row, velocity
 %       .bPredictStepT double [M x 1]  pre-transposed STEP predictor row,
-%                                   velocity. THIS IS THE ONE THE STEPPER
-%                                   MULTIPLIES: the summed relation puts
+%                                   velocity: bPredictStep, the row the
+%                                   stepper multiplies (as the 1-by-M
+%                                   .bPredictStep). The summed relation puts
 %                                   a_(n+1)/2 inside s_(n+1), and the
-%                                   predictor extrapolates it. Using
-%                                   .bPredictT in the stepping loop loses a
-%                                   whole order and looks plausible while
-%                                   doing it, which is why both are carried
-%                                   under names that cannot be confused.
+%                                   predictor extrapolates it; using
+%                                   .bPredict instead loses a whole order and
+%                                   looks plausible while doing it.
 %       .aPredictT  double [M x 1]  pre-transposed predictor row, position.
 %                                   No step twin exists, because S_(n+1)
 %                                   closes before a_(n+1) does.
@@ -37,23 +37,22 @@ function C = coeffTables(order)
 %       .bOrdPredictT .aOrdPredictT .bOrdCorrectT .aOrdCorrectT
 %                   double [M x 1]  pre-transposed ORDINATE rows, for the
 %                                   non-summed Stormer-Cowell recursion of
-%                                   gjToolbox.altStormerCowell. No
-%                                   Gauss-Jackson kernel reads them; they are
-%                                   here so that both formulations fetch
-%                                   their coefficients identically and only
-%                                   the recursion differs.
+%                                   gjToolbox.altStormerCowell
 %       .interp     struct [1 x 1]  dense output, in the fractional step
 %                                   variable sigma in [0,1]:
 %         .b   double [M x (M+1)]  row k is int_0^sigma L_k(u) du as a
 %                                  polynomial in sigma, ascending
 %         .a   double [M x (M+2)]  row k is the double integral, likewise
-%         .bT  double [(M+1) x M]  pre-transposed, so the interpolant is one
-%         .aT  double [(M+2) x M]  matrix multiply and no transpose per call
+%         .bT  double [(M+1) x M]  .b transposed
+%         .aT  double [(M+2) x M]  .a transposed
 %
-%     THE PRE-TRANSPOSED COPIES EXIST BECAUSE OF WHERE THEY ARE USED. A
-%     transpose is cheap; a transpose inside the step loop is paid once per
-%     step for the length of an arc, and a 30-day arc at h = 5 s is 518,400
-%     steps. Storing both orientations costs a few kilobytes once per order.
+%     WHICH PRECOMPUTED COPIES A KERNEL READS (decision D-319). Only the
+%     four ordinate columns .bOrdPredictT .. .aOrdCorrectT, which
+%     gjToolbox.altStormerCowell multiplies. The Gauss-Jackson kernels
+%     multiply the 1-by-M rows coeffData ships; NO KERNEL READS .bPredictT,
+%     .bPredictStepT, .aPredictT, .bCorrectT, .aCorrectT or .interp. They are
+%     kept as the documented contents of this struct, and the tables are
+%     not reshaped to a toolbox-wide orientation.
 %
 %   ERRORS
 %     gjToolbox:coeff:order   ORDER is outside the supported range. The
@@ -77,8 +76,11 @@ function C = coeffTables(order)
 %
 %   EXAMPLE
 %     C = gjToolbox.coeffTables(8);
-%     v = h * (s + C.bCorrect * a);          % a is M-by-n
-%     w = C.interp.bT(:, :)' * a;            % dense output at sigma
+%     a = ones(C.M, 3);                      % ordinates at the nodes, M-by-n
+%     f = C.bCorrect * a;                    % corrector contraction, 1-by-n
+%     sigma = 0.5;                           % fraction of a step
+%     w = (sigma .^ (0:C.M)) * C.interp.bT;  % int_0^sigma L_k, 1-by-M
+%     w * a                                  % = sigma for a = 1: 0.5 0.5 0.5
 %
 %   REFERENCES
 %     Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson

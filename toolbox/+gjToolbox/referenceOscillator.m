@@ -13,7 +13,7 @@ function src = referenceOscillator(omega)
 %
 %   SYNTAX
 %     src = gjToolbox.referenceOscillator(omega)
-%     [r, v, a] = gjToolbox.referenceOscillator.truth(omega, r0, v0, t)
+%   The closed-form truth is gjToolbox.referenceTruthOscillator.
 %
 %   INPUTS
 %     omega  double  [n x 1] or [1 x 1]  Angular frequency per component,

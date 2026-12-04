@@ -1,10 +1,10 @@
 function T = irkTables(stages)
 %IRKTABLES Cached Gauss-Legendre tableau, ready for the stepper to multiply.
 %   The read-side companion to gjToolbox.irkData: it validates the request,
-%   memoises per stage count for the session, and adds the pre-transposed
-%   copies so that gjToolbox.altIrkGauss never transposes inside its Newton
-%   loop. It SOLVES NOTHING - every number here was derived offline (design
-%   rule R2), exactly as gjToolbox.coeffTables solves nothing.
+%   memoises per stage count for the session, and adds pre-transposed copies
+%   (of which gjToolbox.altIrkGauss reads .bT). It SOLVES NOTHING - every
+%   number here was derived offline (design rule R2), exactly as
+%   gjToolbox.coeffTables solves nothing.
 %
 %   WHY A SEPARATE FILE FROM gjToolbox.coeffTables. The Gauss-Jackson tables
 %   are keyed by ORDER and describe a fixed stencil of integer nodes; this one
@@ -19,12 +19,17 @@ function T = irkTables(stages)
 %     stages  double  [1 x 1]  Number of stages, 2 to 8. The order is 2*stages.
 %
 %   OUTPUTS
-%     T  struct  [1 x 1]  Everything gjToolbox.irkData carries, plus:
+%     T  struct  [1 x 1]  Everything gjToolbox.irkData carries (.c and .b
+%                         are ROWS, 1-by-s), plus:
 %       .cT        double  [s x 1]      pre-transposed nodes
 %       .bT        double  [s x 1]      pre-transposed weights
-%       .interpBT  double  [(s+1) x s]  pre-transposed dense-output rows, so
-%                                       the interpolant is one matrix multiply
-%       .interpAT  double  [(s+2) x s]  likewise for the position half
+%       .interpBT  double  [(s+1) x s]  .interpB transposed
+%       .interpAT  double  [(s+2) x s]  .interpA transposed
+%     WHICH PRECOMPUTED COPIES A KERNEL READS (decision D-319). Only .bT,
+%     which gjToolbox.altIrkGauss uses. NO KERNEL READS .cT, .interpBT or
+%     .interpAT; altIrkGauss's dense output works from .interpB and .interpA.
+%     They are kept as the documented contents of this struct, and the
+%     tableau is not reshaped to a toolbox-wide orientation.
 %
 %   ERRORS
 %     gjToolbox:irk:stages  STAGES is not an integer in [2, 8]. Raised BEFORE

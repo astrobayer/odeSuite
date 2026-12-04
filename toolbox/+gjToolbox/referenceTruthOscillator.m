@@ -8,15 +8,20 @@ function [r, v, a] = referenceTruthOscillator(omega, r0, v0, t)
 %     [r, v, a] = gjToolbox.referenceTruthOscillator(omega, r0, v0, t)
 %
 %   INPUTS
-%     omega  double  [n x 1] or [1 x 1]  Angular frequency, rad/s.
+%     omega  double  [n x 1] or [1 x 1]  Angular frequency, rad/s. A scalar
+%                                        is expanded to every component
+%                                        of R0 (gjToolbox.referenceOscillator
+%                                        expands a scalar to three).
 %     r0     double  [n x 1]             Position at t = 0, m.
 %     v0     double  [n x 1]             Velocity at t = 0, m/s.
 %     t      double  [1 x K]             Times, s.
 %
 %   OUTPUTS
-%     r  double  [n x K]  Position at each time, m.
+%     r  double  [n x K]  Position at each time, m, one COLUMN per time.
 %     v  double  [n x K]  Velocity, m/s.
 %     a  double  [n x K]  Acceleration, -omega.^2 .* r, m/s^2.
+%   The histories are n-by-K; gjToolbox.Solution.eval returns K-by-n, so
+%   transpose one of the two before comparing.
 %
 %   ERRORS
 %     gjToolbox:reference:size  R0 and V0 are not the same length, or do

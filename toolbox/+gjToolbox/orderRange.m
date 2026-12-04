@@ -23,9 +23,13 @@ function [kMin, kMax] = orderRange()
 %     (none)
 %
 %   OUTPUTS
+%     With TWO outputs:
 %     kMin  double  [1 x 1]  Lowest supported order, 2 (dimensionless).
 %     kMax  double  [1 x 1]  Highest supported order, 14 (dimensionless).
-%           double  [1 x 2]  With one output: [kMin kMax].
+%     With ONE output (or none):
+%     lim   double  [1 x 2]  [kMin kMax] = [2 14]. The output's class is the
+%                            same but its SIZE depends on nargout, so
+%                            k = gjToolbox.orderRange() is [2 14], not 2.
 %
 %   ERRORS
 %     (none)

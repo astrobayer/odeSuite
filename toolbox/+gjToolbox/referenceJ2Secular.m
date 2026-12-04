@@ -1,4 +1,4 @@
-function rates = referenceJ2Secular(a, e, inc, mu, Re, J2)
+function rates = referenceJ2Secular(sma, e, inc, mu, Re, J2)
 %REFERENCEJ2SECULAR First-order secular rates of the J2 problem.
 %   A WEAK TRUTH, and it says so. The J2 problem has no closed-form
 %   solution, so the long-arc property tests need something to compare a
@@ -22,11 +22,11 @@ function rates = referenceJ2Secular(a, e, inc, mu, Re, J2)
 %   as one would be the mistake this paragraph exists to prevent.
 %
 %   SYNTAX
-%     rates = gjToolbox.referenceJ2Secular(a, e, inc)
-%     rates = gjToolbox.referenceJ2Secular(a, e, inc, mu, Re, J2)
+%     rates = gjToolbox.referenceJ2Secular(sma, e, inc)
+%     rates = gjToolbox.referenceJ2Secular(sma, e, inc, mu, Re, J2)
 %
 %   INPUTS
-%     a    double  [1 x 1]  Semi-major axis, m.
+%     sma  double  [1 x 1]  Semi-major axis, m.
 %     e    double  [1 x 1]  Eccentricity, dimensionless, 0 <= e < 1.
 %     inc  double  [1 x 1]  Inclination, rad.
 %     mu   double  [1 x 1]  Gravitational parameter, m^3/s^2. Default
@@ -42,14 +42,14 @@ function rates = referenceJ2Secular(a, e, inc, mu, Re, J2)
 %                                     inclination 63.4349 deg
 %       .MeanAnomalyDot double [1x1]  the J2 correction to the mean motion,
 %                                     NOT including the Keplerian n
-%       .MeanMotion     double [1x1]  the Keplerian n = sqrt(mu/a^3)
+%       .MeanMotion     double [1x1]  the Keplerian n = sqrt(mu/sma^3)
 %
 %   ERRORS
 %     gjToolbox:reference:elements  A is not positive, or E is outside
 %                                   [0, 1).
 %
 %   ALGORITHM
-%     With n = sqrt(mu/a^3) and p = a(1 - e^2),
+%     With n = sqrt(mu/sma^3) and p = sma(1 - e^2),
 %       dRAAN/dt = -1.5 n J2 (Re/p)^2 cos(i)
 %       dw/dt    =  0.75 n J2 (Re/p)^2 (5 cos^2 i - 1)
 %       dM/dt    =  0.75 n J2 (Re/p)^2 sqrt(1 - e^2) (3 cos^2 i - 1)
@@ -73,7 +73,7 @@ function rates = referenceJ2Secular(a, e, inc, mu, Re, J2)
 %   Generated 2026-09-10 14:10 UTC by Claude Opus 5 (Anthropic).
 
 arguments
-    a (1, 1) double
+    sma (1, 1) double
     e (1, 1) double
     inc (1, 1) double
     mu (1, 1) double = gjToolbox.internal.earthConstants().Mu
@@ -81,15 +81,15 @@ arguments
     J2 (1, 1) double = gjToolbox.internal.earthConstants().J2
 end
 
-if ~(isfinite(a) && a > 0) || ~(isfinite(e) && e >= 0 && e < 1)
+if ~(isfinite(sma) && sma > 0) || ~(isfinite(e) && e >= 0 && e < 1)
     error('gjToolbox:reference:elements', ...
-        ['A must be a positive finite semi-major axis and E must lie in ' ...
-         '[0, 1); got a = %s, e = %s.'], gjToolbox.valueSummary(a), ...
+        ['SMA must be a positive finite semi-major axis and E must lie in ' ...
+         '[0, 1); got sma = %s, e = %s.'], gjToolbox.valueSummary(sma), ...
         gjToolbox.valueSummary(e));
 end
 
-n = sqrt(mu / a ^ 3);
-p = a * (1 - e ^ 2);
+n = sqrt(mu / sma ^ 3);
+p = sma * (1 - e ^ 2);
 factor = 1.5 * n * J2 * (Re / p) ^ 2;
 ci = cos(inc);
 

@@ -3,12 +3,26 @@
 Precise orbit propagation for GRACE-class precise orbit determination, by the
 **doubly summed** Gauss-Jackson method.
 
-> **Status: the critical path to v3.0-minimal is code-complete.**
-> Levels L0 to L6 are written - coefficients, time, the dynamics interface,
-> the numerical kernels, the planner and the driver - with nine runnable
-> examples and the theory document. `GJT_Integrator_Handover.md` is the
-> single point of truth for what is DONE, and a level is ticked there only
-> when `run_gjToolbox` is green on MATLAB.
+> **Status:** see `GJT_Integrator_Handover.md` section 6. The handover is the
+> single point of truth for what is done and what is owed; this README does not
+> restate it.
+
+## Install
+
+```matlab
+cd <the folder holding this README>
+gjToolboxSetup(Save = false);   % path (toolbox, tests, tools, examples) + kernel
+gjToolbox.versionInfo("string")
+```
+
+`gjToolboxSetup` adds `toolbox/`, `tests/`, `tools/` and `examples/` to the path,
+builds the native stepping kernel when it is missing or stale, and indexes the
+help pages. `Save = false` leaves `pathdef.m` alone; without it the setup calls
+`savepath`, which changes the path of every later MATLAB session on the machine.
+The native kernel needs a C compiler (`mex -setup C`); without one the setup
+warns and continues, and every MATLAB binding still works. Pass
+`Build = "never"` to skip the kernel altogether. Distribution is this repository
+only; there is no `.mltbx`.
 
 ## What it does
 
@@ -43,8 +57,9 @@ and 12. See `doc/theory.tex`.
 
 ## Examples
 
-Nine scripts in `examples/`, every one of them executed on every gate run -
-an example that no longer runs is worse than no example.
+The scripts in `examples/` (on the path after the Install step), every one of
+them executed on every gate run - an example that no longer runs is worse than
+no example.
 
 ```matlab
 gjExample01QuickStart        % the smallest complete call
@@ -73,9 +88,14 @@ analytic reference problems used as test fixtures.
 
 ```matlab
 cd <the folder holding this README>
-gjToolboxSetup();      % path + savepath + native kernel (Build = "auto") + Help index
-run_gjToolbox();        % the whole suite -> tests/last_run.txt
+gjToolboxSetup(Save = false);   % as in Install; see there for Save and the compiler
+run_gjToolbox();                % the whole suite -> tests/last_run.txt
 ```
+
+`gjToolboxSetup()` with no arguments also calls `savepath` (it rewrites the
+machine-global `pathdef.m`), and with its default `Build = "auto"` it compiles
+the native kernel when that is missing or older than `csrc/`, which needs a C
+compiler. Pass `Save = false` to keep `pathdef.m` unchanged.
 
 Then **upload `tests/last_run.txt`**. That one file is the whole verdict: it
 carries the environment, the manifest check, the static checks, the totals,
@@ -103,14 +123,6 @@ class loaded, nothing failed, nothing was incomplete, and no warning
 identifier appeared outside the (currently empty) baseline. **The pass count
 alone is not the gate.**
 
-## Install as a toolbox
-
-```matlab
-addpath(fullfile(pwd, "toolbox"));      % from source
-% or: open the .mltbx built by "buildtool package"
-gjToolbox.versionInfo("string")
-```
-
 ## Build
 
 ```matlab
@@ -118,7 +130,8 @@ buildtool            % check + test
 buildtool check      % code analyzer, version-literal scan, help conformance
 buildtool testFull   % adds the speed tests (timings)
 buildtool doc        % regenerate toolbox/doc/html from the help blocks
-buildtool package    % build the .mltbx
+buildtool coeff      % regenerate the coefficient tables and diff them
+buildtool mex        % build the native stepping kernel
 ```
 
 Nothing in the build needs an internet connection, the Symbolic Toolbox or the
@@ -162,7 +175,7 @@ python3 tools/python/make_manifest.py
 buildfile.m          build tasks
 gjToolboxSetup.m     the installation: path, savepath, native kernel, Help-browser index
 GJT_Integrator_Handover.md   the contract this toolbox is built from
-toolbox/             everything that ships (this folder alone is on the path)
+toolbox/             everything that ships (all a user strictly needs on the path)
   +gjToolbox/        THE namespace - flat, plus one sub-namespace for the kernels
     versionInfo.m    the one place a version number exists
     Budget.m Phase.m validators, force-evaluation budget
@@ -180,19 +193,17 @@ doc/                 theory document, coverage, benchmarks
 resources/           frozen regression fixtures
 ```
 
-`toolbox/` is not a namespace, it is the **packaging root**: everything beneath
-it goes into the `.mltbx` and nothing else does. That is what keeps the test
-suite, the build scripts and this handover out of a user's installation.
+`toolbox/` is not a namespace, it is the **shipping root**: everything beneath it
+is what a user needs on the path, and nothing else is. That is what keeps the
+test suite, the build scripts and the handover out of a user's path.
 
 
-## Verification status
+## The Python mirror
 
-MATLAB is not available in the authoring environment, so every claim about
-MATLAB runtime behaviour is **UNVERIFIED** until a `run_gjToolbox` log comes back.
-What *is* measured, by `tools/python/test_l0_mirror.py`, is the decision logic
-of the validators, the budget and `gjToolbox.versionInfo`, plus the repository scanners run
-against the real `.m` files: version literals, help conformance, bracket and
-block balance, ASCII encoding, provenance footers and the manifest.
+`tools/python/test_l0_mirror.py` checks, without MATLAB, the decision logic of
+the validators, the budget and `gjToolbox.versionInfo`, plus the repository
+scanners run against the real `.m` files: version literals, help conformance,
+bracket and block balance, ASCII encoding, provenance footers and the manifest.
 
 ```bash
 cd tools/python && python3 -m unittest test_l0_mirror -v

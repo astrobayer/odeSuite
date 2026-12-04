@@ -6,21 +6,21 @@ function T = mcpiTables(N)
 %   of a function to the nodal values of its integral from -1.
 %
 %   WHY THIS IS BUILT AND NOT SHIPPED, unlike gjToolbox.coeffData and
-%   gjToolbox.irkData. Design rule R2 ships those as constants because v1.8
-%   solved the monomial system on every call at condition numbers reaching
-%   2.2e12, and a run-time solve of an ill-conditioned system is what the
-%   rule exists to stop. NOTHING IS SOLVED HERE. P is the product of three
-%   closed forms - a cosine table, the bidiagonal Chebyshev integration
-%   recurrence, and the discrete transform whose inverse the CGL points give
-%   in closed form - so there is no system, no inverse and no conditioning to
-%   lose. P ITSELF IS SINGULAR, by construction: its first row is the
-%   integral from -1 to -1, zero to roundoff (5.8e-19 at N = 96), so cond(P)
-%   reads 2e17 to 7e18 and says nothing. The number that does is the
-%   condition of P(2:end, 2:end), the map from the values after the first
-%   node to the integral at those nodes: 7.2e1 at N = 8, 9.2e3 at N = 96 and
-%   1.6e4 at N = 128 (decision D-277), eight orders better than the thing
-%   R2 was written about; and P integrates every monomial of degree below N
-%   to 3e-16 (decision D-204).
+%   gjToolbox.irkData. Design rule R2 ships those as constants because the
+%   predecessor toolbox solved the monomial system on every call at condition
+%   numbers reaching 2.2e12, and a run-time solve of an ill-conditioned system
+%   is what the rule exists to stop. NOTHING IS SOLVED HERE. P is the product
+%   of three closed forms - a cosine table, the bidiagonal Chebyshev
+%   integration recurrence, and the discrete transform whose inverse the CGL
+%   points give in closed form - so there is no system, no inverse and no
+%   conditioning to lose. P ITSELF IS SINGULAR, by construction: its first row
+%   is the integral from -1 to -1, zero to roundoff (5.8e-19 at N = 96), so
+%   cond(P) reads 2e17 to 7e18 and says nothing. The number that does is the
+%   condition of P(2:end, 2:end), the map from the values after the first node
+%   to the integral at those nodes: 7.2e1 at N = 8, 9.2e3 at N = 96 and 1.6e4
+%   at N = 128 (decision D-277), eight orders better than the thing R2 was
+%   written about; and P integrates every monomial of degree below N to 3e-16
+%   (decision D-204).
 %
 %   SYNTAX
 %     T = gjToolbox.mcpiTables(N)
@@ -40,6 +40,9 @@ function T = mcpiTables(N)
 %       .Ca      double  [(N+1)x(N+1)]  nodal values -> Chebyshev
 %                                       coefficients, for the dense output
 %       .Source  string  [1 x 1]        "gjToolbox.mcpiTables, closed form"
+%     .nodes is a COLUMN, as listed; the operators are not reshaped to a
+%     toolbox-wide orientation (decision D-319). No kernel reads .Source;
+%     gjToolbox.altMcpi reads .N, .nodes, .P and .Ca.
 %
 %   ERRORS
 %     gjToolbox:mcpiTables:degree  N is not an integer in [8, 128]. Below 8
@@ -92,8 +95,8 @@ function T = mcpiTables(N)
 %
 %   LIMITATIONS
 %     The operators are for ONE segment mapped to [-1, 1]. The chain rule
-%     factor T/2 belongs to the caller, because only the caller knows the
-%     segment length.
+%     factor (segment length)/2 belongs to the caller, because only the
+%     caller knows the segment length.
 %
 %   REFERENCES
 %     Bai, X. and Junkins, J. L. (2011). Modified Chebyshev-Picard iteration

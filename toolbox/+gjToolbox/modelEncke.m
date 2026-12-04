@@ -1,5 +1,5 @@
 function edyn = modelEncke(dyn, mu, opt)
-%MODELENCKE Integrate the deviation from an osculating conic, not the orbit.
+%MODELENCKE Integrate the deviation from an osculating conic.
 %   The best accuracy-per-line item in the toolbox when the arc is
 %   near-Keplerian AND the integrator's own error is the thing that limits
 %   it: the same force-evaluation count buys a smaller truncation error,

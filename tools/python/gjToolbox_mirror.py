@@ -97,10 +97,32 @@ def m(data, mclass: str = "double") -> MValue:
 # gjToolbox.versionInfo
 # ---------------------------------------------------------------------------
 
+def _matlab_release() -> tuple[str, str]:
+    """The version and release date, READ from versionInfo.m (decision D-10).
+
+    The mirror once carried its own "0.1.0", which went unnoticed for eleven
+    releases because versionInfo's help showed a stale banner with the same
+    text (found by the readability review, D-312). A second copy of the one
+    literal D-10 allows is the defect; reading it is the fix.
+    """
+    from pathlib import Path
+    src = (Path(__file__).resolve().parents[2] / "toolbox" / "+gjToolbox"
+           / "versionInfo.m").read_text(encoding="utf-8")
+    ver = re.search(r'^v\.Version\s*=\s*"([^"]+)"', src, re.M)
+    day = re.search(r"^v\.ReleaseDate\s*=\s*datetime\((\d+),\s*(\d+),\s*(\d+)",
+                    src, re.M)
+    if not ver or not day:
+        raise RuntimeError("versionInfo.m: no v.Version / v.ReleaseDate literal")
+    y, mo, d = (int(x) for x in day.groups())
+    return ver.group(1), f"{y:04d}-{mo:02d}-{d:02d}"
+
+
+_VERSION, _RELEASE_DATE = _matlab_release()
+
 VERSION_METADATA = {
     "Name": "Gauss-Jackson Toolbox",
-    "Version": "0.1.0",
-    "ReleaseDate": "2026-09-06",
+    "Version": _VERSION,
+    "ReleaseDate": _RELEASE_DATE,
     "GeneratedBy": "Claude Opus 5 (Anthropic), 2026-07-31",
     "MatlabMin": "R2024b",
     "Uuid": "a851ec74-4ed0-4ea6-bd88-300465f60d2d",

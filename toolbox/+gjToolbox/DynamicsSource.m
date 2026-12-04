@@ -1,5 +1,5 @@
 classdef (Abstract) DynamicsSource
-%DYNAMICSSOURCE The frozen interface between the integrator and force models.
+%DYNAMICSSOURCE The frozen interface between integrator and force models.
 %   THIS DEFINITION IS NORMATIVE. It is reproduced verbatim in the
 %   force-model handover, and changing it is a breaking change to both
 %   toolboxes. Anything a force-model toolbox wants to hand to

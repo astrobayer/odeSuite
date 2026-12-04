@@ -1,5 +1,5 @@
 function cmp = compare(solA, solB, opt)
-%COMPARE Two arcs on a common grid, differenced in the frame orbit people read.
+%COMPARE Two arcs on a common grid, differenced in a frame people read.
 %   EACH SOLUTION IS RESAMPLED WITH ITS OWN NATIVE INTERPOLANT (P-15), and
 %   that is the whole reason this function exists rather than a subtraction
 %   at the caller. Two arcs integrated at different steps do not share

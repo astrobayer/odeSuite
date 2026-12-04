@@ -1,5 +1,5 @@
 classdef Grid
-%GRID The two-part time grid: an epoch, a step, and an integer node index.
+%GRID Two-part time grid: an epoch, a step, an integer node index.
 %   Design rule R3. Absolute time and the step never meet in one arithmetic
 %   expression, because that is where v1.8 lost two of its four silent wrong
 %   numbers. At a real epoch, 7.5e8 s past J2000, eps(t0) is 1.2e-7 s, which

@@ -1,5 +1,5 @@
 classdef EnckeSource < gjToolbox.DynamicsSource
-%ENCKESOURCE The deviation from an osculating conic, as a dynamics source.
+%ENCKESOURCE Deviation from an osculating conic, as a dynamics source.
 %   Built by gjToolbox.modelEncke, which is the documented entry point; this
 %   class is the machinery behind it and is public only because the
 %   namespace is one flat level.

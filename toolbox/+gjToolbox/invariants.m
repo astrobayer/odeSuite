@@ -1,5 +1,5 @@
 function [C, drift, stats] = invariants(varargin)
-%INVARIANTS Conserved quantities along an arc, and whether their drift is SECULAR.
+%INVARIANTS Conserved quantities along an arc, and whether drift is SECULAR.
 %   Generalises the predecessor toolbox's conserved(): it keeps that
 %   function's zero-baseline rule, drops its per-row loop, and adds what a
 %   plot alone cannot give - a NUMBER saying whether the drift is bounded

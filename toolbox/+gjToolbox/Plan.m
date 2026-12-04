@@ -1,5 +1,5 @@
 classdef Plan
-%PLAN Everything decided before the first force evaluation, as one object.
+%PLAN Everything decided before the first force evaluation.
 %   A Plan is what gjToolbox.propagate is handed and what
 %   gjToolbox.Solution stores, so every result carries a complete,
 %   inspectable record of how it was produced. It is also what a user reads

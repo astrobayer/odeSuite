@@ -1,5 +1,5 @@
 classdef VariationalSource < gjToolbox.DynamicsSource
-%VARIATIONALSOURCE The extended second-order system: trajectory plus partials.
+%VARIATIONALSOURCE Trajectory plus partials, as one second-order system.
 %   Built by gjToolbox.modelVariational, which is the documented entry
 %   point; this class is the machinery behind it and is public only because
 %   the namespace is one flat level.

@@ -223,7 +223,7 @@ end
 function [te, ye, ie, stop, evals, scan] = iScan(eventFcn, state, C, grid, ...
     span, scan, tol, maxIter)
 %ISCAN Every step of SPAN, one event-function call per node (D-153).
-iCheckSpan(state, C, span, scan);
+iCheckSpan(state, span, scan);
 evals = 0;
 te = zeros(1, 0);
 ie = zeros(1, 0);
@@ -360,15 +360,27 @@ end
 end
 
 % =========================================================================
-function iCheckSpan(state, C, span, scan)
+function iCheckSpan(state, span, scan)
 %ICHECKSPAN Refuse every shape of SPAN that would leave an interval unseen.
+%   Three checks in order: the two structs' fields and types, the node
+%   sequence against SCAN and the state's window, and the pages per node.
+iCheckSpanFields(span, scan);
+if numel(span.Nodes) == 0
+    return
+end
+iCheckSpanSequence(state, span.Nodes, scan);
+iCheckSpanPages(state, span);
+end
+
+% =========================================================================
+function iCheckSpanFields(span, scan)
+%ICHECKSPANFIELDS SPAN and SCAN are the structs the scan form reads.
 if ~isstruct(span) || ~isscalar(span) || ...
         ~all(isfield(span, {'Nodes', 'R', 'V'}))
     iSpanError(['Span must be a scalar struct with fields Nodes, R and V ' ...
         '(and A for stepped nodes); got %s.'], gjToolbox.valueSummary(span));
 end
 nodes = span.Nodes;
-K = numel(nodes);
 if ~(isnumeric(nodes) && isreal(nodes) && all(nodes == fix(nodes)))
     iSpanError('Span.Nodes must be integer node indices; got %s.', ...
         gjToolbox.valueSummary(nodes));
@@ -379,9 +391,11 @@ if ~isempty(scan) && ~(isstruct(scan) && isscalar(scan) && ...
         'with fields Node, Time and Value; got %s.'], ...
         gjToolbox.valueSummary(scan));
 end
-if K == 0
-    return
 end
+
+% =========================================================================
+function iCheckSpanSequence(state, nodes, scan)
+%ICHECKSPANSEQUENCE Consecutive nodes, continuing SCAN, inside the window.
 if any(diff(nodes(:)) ~= 1)
     iSpanError(['Span.Nodes must be consecutive; they skip between %d and ' ...
         '%d, and every step in the gap would go unexamined.'], ...
@@ -406,6 +420,13 @@ if firstLeft < oldest
         'against, which holds nodes %d to %d.'], firstLeft, oldest, ...
         state.Node);
 end
+end
+
+% =========================================================================
+function iCheckSpanPages(state, span)
+%ICHECKSPANPAGES One n-by-m page per node in R and V, and in A when stepped.
+nodes = span.Nodes;
+K = numel(nodes);
 shape = [state.n, state.m, K];
 iPages(span.R, shape, 'Span.R');
 iPages(span.V, shape, 'Span.V');
@@ -495,7 +516,7 @@ c = a;
 fc = fa;
 d = b - a;
 e = d;
-for iter = 1:maxIter                                              %#ok<NASGU>
+for iter = 1:maxIter
     if fb * fc > 0
         c = a;
         fc = fa;

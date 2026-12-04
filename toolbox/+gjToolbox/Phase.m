@@ -21,7 +21,9 @@ classdef Phase < uint8
 %
 %   PROPERTIES
 %     (enumeration members; the underlying uint8 value is the counter index)
-%     Startup       [1 x 1]  1  Evaluations inside the startup iteration.
+%     Startup       [1 x 1]  1  Evaluations inside the startup iteration,
+%                                and inside every reseed (a declared
+%                                restart rebuilds its stencil here).
 %     Predictor     [1 x 1]  2  The P of PECE: one evaluation per step.
 %     Corrector     [1 x 1]  3  Each C of PECE / PECEC.
 %     Event         [1 x 1]  4  Evaluations spent locating an event.

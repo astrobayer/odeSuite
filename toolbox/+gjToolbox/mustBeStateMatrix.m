@@ -6,6 +6,10 @@ function mustBeStateMatrix(Y)
 %   column-agnostic, so the only structural requirement is 2-D, nonempty, real
 %   and finite. No relation between n and m is imposed here.
 %
+%   WHO IT IS FOR. No toolbox entry point calls it; the kernels receive
+%   states the planner built. It is offered for callers and force-model
+%   authors who take an n-by-m state in their own arguments blocks.
+%
 %   SYNTAX
 %     gjToolbox.mustBeStateMatrix(Y)
 %     arguments, Y double {gjToolbox.mustBeStateMatrix}, end

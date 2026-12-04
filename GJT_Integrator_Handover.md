@@ -13993,8 +13993,8 @@ that does not converge in `invariants` raised `invariants:samples` ("fewer than 
 samples"); it raises `invariants:betaInc`. A malformed `NativeGradient.StateSize` raised
 `dynamics:nativeEntry` with a message naming `NativeEntry`; it raises
 `dynamics:nativeGradient` naming the struct it came from. `Solution.export` to `.csv`
-with a state that is not 3-D failed with a MATLAB indexing error; it raises
-`solution:export`. An identifier cannot be aliased, so the old ones are gone; the
+with a state of more than three components failed with a MATLAB indexing error; it
+raises `solution:export` (one and two components export correctly and still do). An identifier cannot be aliased, so the old ones are gone; the
 CHANGELOG lists them.
 
 **D-317 THREE NAMES THAT SAID THE WRONG THING.** `FunctionHandleSource.Accel` (a

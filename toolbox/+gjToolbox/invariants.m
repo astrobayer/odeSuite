@@ -111,8 +111,15 @@ function [C, drift, stats] = invariants(varargin)
 %                                   this and it is kept: an inconsistent
 %                                   user function otherwise produces a
 %                                   silently ragged history.
-%     gjToolbox:invariants:samples  Fewer than three samples, so no slope
-%                                   and no significance exist.
+%     gjToolbox:invariants:samples  Fewer than three samples, or every
+%                                   sample at one time, so no slope and no
+%                                   significance exist.
+%     gjToolbox:invariants:betaInc  The continued fraction behind the
+%                                   p-value did not converge in 300 terms
+%                                   (decision D-316). A guard: no history
+%                                   measured reaches it (N = 1e3 to 1e6,
+%                                   t statistic 1 to 3). The message names
+%                                   a, b and x.
 %
 %   WARNINGS
 %     gjToolbox:invariants:assumedMu  MU was omitted and Earth's value was
@@ -519,7 +526,7 @@ for m = 1:maxIter
         return
     end
 end
-error('gjToolbox:invariants:samples', ...
+error('gjToolbox:invariants:betaInc', ...
     ['The incomplete beta did not converge for a = %g, b = %g, x = %g ' ...
      'after %d terms.'], a, b, x, maxIter);
 end

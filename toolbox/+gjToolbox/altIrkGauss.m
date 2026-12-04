@@ -142,7 +142,12 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %                                       node, the last correction and the
 %                                       step; the cure is a smaller step,
 %                                       not a larger cap.
-%     gjToolbox:altIrkGauss:denseSpan   A dense-output query lies outside
+%     gjToolbox:altIrkGauss:noDense     The dense output was asked for but
+%                                       the run kept no stage
+%                                       accelerations. A guard: the second
+%                                       output and OutputTimes both make the
+%                                       run keep them (decision D-316).
+%     gjToolbox:altIrkGauss:outsideArc  A dense-output query lies outside
 %                                       the arc. The collocation polynomial
 %                                       of a step says nothing beyond it
 %                                       and will not pretend to.
@@ -858,7 +863,7 @@ end
 function [r, v, a] = iDense(grid, T, history, tq)
 %IDENSE The collocation polynomial of the step containing each query.
 if ~history.HasDense
-    error('gjToolbox:altIrkGauss:denseSpan', ...
+    error('gjToolbox:altIrkGauss:noDense', ...
         ['This solution was computed without the dense output. Call ' ...
          'gjToolbox.altIrkGauss with two outputs to keep the stage ' ...
          'accelerations the polynomial is built from.']);
@@ -872,7 +877,7 @@ ends = sort([history.T(1), history.T(end)]);
 tol = 4 * eps * max(max(abs(tq), abs(h)), 1);
 if any(tq < ends(1) - tol | tq > ends(2) + tol)
     bad = tq(find(tq < ends(1) - tol | tq > ends(2) + tol, 1));
-    error('gjToolbox:altIrkGauss:denseSpan', ...
+    error('gjToolbox:altIrkGauss:outsideArc', ...
         ['Dense-output time %.17g s lies outside the integrated arc ' ...
          '[%.17g %.17g]. The collocation polynomial of a step says ' ...
          'nothing beyond it and will not pretend to.'], bad, ends(1), ...

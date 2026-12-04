@@ -704,8 +704,11 @@ classdef tIrkGauss < matlab.unittest.TestCase
             % beyond it. Extrapolating off the end is the one use of a dense
             % output that looks like interpolation and is not, so it is
             % refused by name rather than served.
+            % THE IDENTIFIER NAMES THIS CONDITION ALONE (decision D-316):
+            % :outsideArc, as altMcpi raises it, and not the :denseSpan
+            % that once also meant "no dense output stored".
             [~, dense] = tIrkGauss.kepler([0 600], 4, 60);
-            id = 'gjToolbox:altIrkGauss:denseSpan';
+            id = 'gjToolbox:altIrkGauss:outsideArc';
             tc.verifyError(@() dense(-1), id, 'before the arc');
             tc.verifyError(@() dense(601), id, 'after the arc');
             % AND BOTH ENDS ARE INSIDE, to the roundoff of a node: a

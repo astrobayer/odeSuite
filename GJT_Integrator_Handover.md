@@ -14178,6 +14178,14 @@ and is not width-dependent.
 *Count predicted before the run:* no test added or removed - default **1189**, `Full`
 **1216**, 52 classes, unchanged from 0.13.0.
 
+*Verdict (CI, 2026-12-04):* run 47300152085 tested `fdad171`, the head #119 was
+merged at (verified: `fdad171` is an ancestor of the merge `d3498ba`). MATLAB gate on
+A8 - R2026a Update 5, PCWIN64, the build the finding was made on - **1189 / 1189**
+GREEN as predicted, 52 of 52 classes, `tVariational` 20 / 20, manifest 296 files,
+warnings none, 209.1 s; static gates + mirror and theory green. *Still owed:* which
+of (a) and (b) the Update 5 run needed - the CI run carried both - and the `Full`
+tier on this head. No version change: the fix is recorded here, not released.
+
 ---
 
 ## 5a.4 Errata found while building L0

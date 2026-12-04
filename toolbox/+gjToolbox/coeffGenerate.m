@@ -437,6 +437,17 @@ end
 % =========================================================================
 function problems = iValidate(T)
 %IVALIDATE Every check that must pass before a table is used or written.
+%   One helper per check, in the order they report; each returns the
+%   problems it found and an empty list when the table passes.
+allNodes = iExactnessNodes(T);
+problems = [iCheckAdamsMoulton(T), iCheckOrdinateRows(T), ...
+    iCheckSummedRecursions(T, allNodes), iCheckStepPredictor(T, allNodes), ...
+    iCheckRowSums(T)];
+end
+
+% =========================================================================
+function problems = iCheckAdamsMoulton(T)
+%ICHECKADAMSMOULTON Check 1: the corrector against the Adams-Moulton rule.
 problems = strings(1, 0);
 nodes = T.nodes;
 top = nodes(end);
@@ -466,16 +477,25 @@ if T.order == 2
         end
     end
 end
+end
+
+% =========================================================================
+function problems = iCheckOrdinateRows(T)
+%ICHECKORDINATEROWS Check 1b: the ordinate rows, exact on every monomial.
+problems = strings(1, 0);
+nodes = T.nodes;
+top = nodes(end);
 
 % 1b. THE ORDINATE ROWS, on every monomial the stencil can represent. The
 %     integral is formed in closed form here, not by comparison with another
 %     row, so a mistake shared with the derivation cannot hide.
 %
-%     ORDER 10 IS A MEASURED CEILING, not a taste, and it is the same one
-%     tCoeffGenerate already records for the summed rows: evaluating a row
-%     against k^d forms intermediates that reach 53 bits at order 10 and 66
-%     at order 11, against the 63 a signed int64 holds. Rat refuses to fall
-%     back to double, correctly, so the check cannot run here above 10.
+%     ORDER 10 IS A MEASURED CEILING, not a taste. Evaluating an ordinate
+%     row against k^d forms intermediates that reach 53 bits at order 10 and
+%     66 at order 11, against the 63 a signed int64 holds. (Check 2 stops at
+%     the same order for its own, wider, figures; see iExactnessNodes.)
+%     Rat refuses to fall back to double, correctly, so the check cannot run
+%     here above 10.
 %     THE COVERAGE IS NOT LOST. coeff_reference.py runs this identical check
 %     in arbitrary precision at EVERY order and refuses to write the file
 %     when it fails, and tCoeffGenerate's byte-for-byte test binds this
@@ -518,9 +538,14 @@ if T.order == 2
         end
     end
 end
+end
 
-% 2. THE DEFINING PROPERTY, on every monomial the method claims to integrate.
-%
+% =========================================================================
+function allNodes = iExactnessNodes(T)
+%IEXACTNESSNODES The nodes checks 2 and 2b evaluate at; none above order 10.
+nodes = T.nodes;
+top = nodes(end);
+
 % ORDERS 11 AND ABOVE ARE NOT CHECKED HERE, AND THIS IS A CAPABILITY LIMIT
 % RATHER THAN A LOOSENED CRITERION. Evaluating a row against k^d forms
 % intermediates that grow far faster than the coefficients do: measured peak
@@ -546,26 +571,37 @@ end
 % exact double-integral helper that does not itself overflow, and that is a
 % round of its own rather than a line in this one.
 exactnessCeiling = 10;
-all_n = [nodes, top + 1];
+allNodes = [nodes, top + 1];
 if T.order > exactnessCeiling
-    all_n = [];
+    allNodes = [];
 end
+end
+
+% =========================================================================
+function problems = iCheckSummedRecursions(T, allNodes)
+%ICHECKSUMMEDRECURSIONS Check 2: the summed recursions are exact.
+problems = strings(1, 0);
+nodes = T.nodes;
+
+% 2. THE DEFINING PROPERTY, on every monomial the method claims to integrate,
+% at the nodes iExactnessNodes returns (none above order 10; see there).
+
 % THE ROWS ARE HOISTED OUT OF THE DEGREE LOOP. They do not depend on the
 % monomial, and recomputing them inside made this check O(order^2 * M^3):
 % at order 14 that is roughly 24 million exact-rational operations, which
 % turns a validation into a coffee break and would have pushed the whole
 % suite past the point where anyone runs it.
-rowsV = repmat(gjToolbox.Rat(0), max(numel(all_n), 1), T.M);
+rowsV = repmat(gjToolbox.Rat(0), max(numel(allNodes), 1), T.M);
 rowsR = rowsV;
-for j = 1:numel(all_n)
-    rowsV(j, :) = iRow(nodes, T.momentsV, all_n(j));
-    rowsR(j, :) = iRow(nodes, T.momentsR, all_n(j));
+for j = 1:numel(allNodes)
+    rowsV(j, :) = iRow(nodes, T.momentsV, allNodes(j));
+    rowsR(j, :) = iRow(nodes, T.momentsR, allNodes(j));
 end
 for d = 0:T.order
-    s = repmat(gjToolbox.Rat(0), 1, numel(all_n));
+    s = repmat(gjToolbox.Rat(0), 1, numel(allNodes));
     S = s;
-    for j = 1:numel(all_n)
-        n = all_n(j);
+    for j = 1:numel(allNodes)
+        n = allNodes(j);
         fr = rowsV(j, :);
         qr = rowsR(j, :);
         fv = gjToolbox.Rat(0);
@@ -578,19 +614,27 @@ for d = 0:T.order
         s(j) = gjToolbox.Rat(int64(n)^(d + 1), int64(d + 1)) - fv;
         S(j) = gjToolbox.Rat(int64(n)^(d + 2), int64((d + 1) * (d + 2))) - qv;
     end
-    for j = 2:numel(all_n)
-        aPrev = gjToolbox.Rat(int64(all_n(j - 1))^d);
-        aThis = gjToolbox.Rat(int64(all_n(j))^d);
+    for j = 2:numel(allNodes)
+        aPrev = gjToolbox.Rat(int64(allNodes(j - 1))^d);
+        aThis = gjToolbox.Rat(int64(allNodes(j))^d);
         if s(j) - s(j - 1) ~= (aPrev + aThis) / gjToolbox.Rat(2)
             problems(end + 1) = sprintf(...
-                'first sum fails at degree %d, node %d', d, all_n(j)); %#ok<AGROW>
+                'first sum fails at degree %d, node %d', d, allNodes(j)); %#ok<AGROW>
         end
         if S(j) - S(j - 1) ~= s(j - 1) + aPrev / gjToolbox.Rat(2)
             problems(end + 1) = sprintf(...
-                'second sum fails at degree %d, node %d', d, all_n(j)); %#ok<AGROW>
+                'second sum fails at degree %d, node %d', d, allNodes(j)); %#ok<AGROW>
         end
     end
 end
+end
+
+% =========================================================================
+function problems = iCheckStepPredictor(T, allNodes)
+%ICHECKSTEPPREDICTOR Check 2b: the step predictor, exact at every degree.
+problems = strings(1, 0);
+nodes = T.nodes;
+top = nodes(end);
 
 % 2b. THE STEP PREDICTOR, asserted as EXACTNESS of the predicted velocity
 % rather than as an identity between two expressions - a wrong extrapolation
@@ -598,7 +642,7 @@ end
 % ceiling as check 2, and for the same reason: evaluating a row against k^d
 % is what overflows, not the answer.
 for d = 0:T.order
-    if isempty(all_n)
+    if isempty(allNodes)
         break
     end
     aStencil = repmat(gjToolbox.Rat(0), 1, T.M);
@@ -632,6 +676,12 @@ for d = 0:T.order
             'position predictor is not exact at degree %d', d);      %#ok<AGROW>
     end
 end
+end
+
+% =========================================================================
+function problems = iCheckRowSums(T)
+%ICHECKROWSUMS Check 3: every velocity row sums to 0, every position row to 1/12.
+problems = strings(1, 0);
 
 % 3. ROW SUMS: exactly 0 and exactly 1/12.
 for i = 1:T.M
@@ -772,7 +822,7 @@ txt = strjoin(parts, newline) + newline;
 end
 
 % =========================================================================
-function path = iWriteAll(target)
+function written = iWriteAll(target)
 %IWRITEALL Write coeffData.m. Refuses to write anything that did not validate.
 if strlength(target) == 0
     % THE DEFAULT IS THIS FILE'S OWN FOLDER, not the repository root.
@@ -793,7 +843,7 @@ if fid < 0
 end
 closer = onCleanup(@() fclose(fid));                              %#ok<NASGU>
 fwrite(fid, unicode2native(char(txt), 'UTF-8'), 'uint8');
-path = target;
+written = target;
 end
 
 % =========================================================================
@@ -1094,7 +1144,7 @@ s = strjoin(lines, newline);
 end
 
 % =========================================================================
-function [single, double_] = iInterpTables(nodes)
+function [interpB, interpA] = iInterpTables(nodes)
 %IINTERPTABLES Dense-output quadratures, exactly, in the ordinate basis.
 %   P interpolates the stencil ordinates, so P = sum_k a_k L_k and both
 %   int_0^sigma P and int_0^sigma int_0^u P are LINEAR IN THE ORDINATES. Row k
@@ -1108,8 +1158,8 @@ function [single, double_] = iInterpTables(nodes)
 %   constants. It also makes them the same kind of object as every other
 %   coefficient here - exact, and checkable against its own double.
 M = numel(nodes);
-single = repmat(gjToolbox.Rat(0), M, M + 1);
-double_ = repmat(gjToolbox.Rat(0), M, M + 2);
+interpB = repmat(gjToolbox.Rat(0), M, M + 1);
+interpA = repmat(gjToolbox.Rat(0), M, M + 2);
 for i = 1:M
     k = nodes(i);
     others = nodes(nodes ~= k);
@@ -1120,8 +1170,8 @@ for i = 1:M
     end
     for d = 1:numel(c)
         if c(d) ~= 0
-            single(i, d + 1) = gjToolbox.Rat(c(d), int64(d) * den);
-            double_(i, d + 2) = gjToolbox.Rat(c(d), int64(d) * int64(d + 1) * den);
+            interpB(i, d + 1) = gjToolbox.Rat(c(d), int64(d) * den);
+            interpA(i, d + 2) = gjToolbox.Rat(c(d), int64(d) * int64(d + 1) * den);
         end
     end
 end

@@ -255,108 +255,13 @@ for q = 1:K
         continue
     end
     if closed
-        % TO THE NEAREST WHOLE PERIOD, NOT THE ONE BELOW. FLOOR sent a
-        % small negative dt almost a full revolution round, so tRed sat
-        % near P and the Lagrange g below was a difference of two numbers
-        % of size P: energy drifted 1.4e-12 at e = 0.9 and 4.4e-12
-        % relative at e = 0.999 (decision D-266). ROUND keeps |tRed| <=
-        % P/2, so chi never passes half a revolution either way.
-        revolutions(q) = round(tq / period);
-        % k*P is formed exactly as p + pe; tq - p is exact by Sterbenz's
-        % lemma once k ~= 0, since then tq and p agree to within P/2.
-        [p, pe] = iTwoProd(revolutions(q), period);
-        tRed = ((tq - p) - pe) - revolutions(q) * periodLo;
-        % ...and kept to double-double for the polish (decision D-308).
-        [tRedHi(q), tRedLo(q)] = iTwoSum(tq - p, ...
-            -(pe + revolutions(q) * periodLo));
+        [tRed, revolutions(q), tRedHi(q), tRedLo(q)] = iReduceTime(tq, ...
+            period, periodLo);
     else
         tRed = tq;
     end
-
-    % A BRACKET, KEPT FOR THE WHOLE ITERATION. F(chi) below is strictly
-    % increasing - its derivative is |r| > 0 - so its root is unique, and
-    % a Newton step that leaves the interval known to hold it is replaced
-    % by bisection. Unguarded, Newton cycled at high eccentricity and the
-    % oracle refused 27 of 301 elliptic times at e = 0.99 (decision
-    % D-267). On a closed orbit chi = +-2 pi/sqrt(alpha) is exactly one
-    % revolution, where F = sqrt(mu) (+-P - tRed), and |tRed| <= P/2 puts
-    % the root strictly between the two. On an open one F(0) =
-    % -sqrt(mu) tRed, so the root has the sign of tRed.
-    if closed
-        lo = -2 * pi / sqrt(alpha);
-        hi = -lo;
-    elseif tRed > 0
-        lo = 0;
-        hi = Inf;
-    else
-        lo = -Inf;
-        hi = 0;
-    end
-    chi = iInitialGuess(r0n, sigma0, alpha, tRed, sqmu, closed, ...
-        parabolic);
-    if ~(chi > lo && chi < hi)
-        chi = sqmu * tRed / r0n;
-    end
-    converged = false;
-    prev = Inf;
-    rel = Inf;
-    for it = 1:opt.MaxIter
-        z = alpha * chi * chi;
-        [c, s] = iStumpff(z);
-        f = chi * chi * c * sigma0 + (1 - alpha * r0n) * chi ^ 3 * s + ...
-            r0n * chi - sqmu * tRed;
-        fp = chi * chi * c + sigma0 * chi * (1 - z * s) + ...
-            r0n * (1 - z * c);
-        if f < 0
-            lo = chi;
-        elseif f > 0
-            hi = chi;
-        end
-        next = chi - f / fp;
-        if ~(next >= lo && next <= hi)
-            % Newton left the bracket. Both ends are finite here: a step
-            % from f < 0 moves up and can only pass a finite hi, one from
-            % f > 0 has just made hi finite and moves down past lo. The
-            % ends are INCLUDED: at convergence a step below one ulp leaves
-            % chi where it is, which is the bracket end the noisy sign of f
-            % just put there, and treating that as an exit bisected a
-            % converged chi back across the bracket for twenty steps.
-            next = 0.5 * (lo + hi);
-        end
-        step = chi - next;
-        chi = next;
-        iterations(q) = it;
-        rel = abs(step) / max(1, abs(chi));
-        if rel <= opt.Tol
-            converged = true;
-            break
-        end
-        % STAGNATION IS CONVERGENCE, ONCE THE STEP IS ALREADY SMALL. The
-        % residual is a difference of terms of size sqrt(mu)*dt, so how
-        % finely chi can be resolved depends on the conditioning of that
-        % cancellation - and on a hyperbolic arc run backwards it settles
-        % about three ulp of chi above the requested 1e-14, where Newton
-        % stops making progress and the iteration ran to the cap and
-        % refused an answer it already had. Demanding more is demanding
-        % what the arithmetic does not hold. The stall floor keeps this
-        % from accepting a transient non-monotone step far from the root,
-        % which Newton does take on a near-parabolic orbit. Decision D-59.
-        stall = 1e-10;
-        if it >= 3 && abs(step) >= prev && rel <= stall
-            converged = true;
-            break
-        end
-        prev = abs(step);
-    end
-    if ~converged
-        error('gjToolbox:reference:noConvergence', ...
-            ['The universal anomaly did not converge at dt = %.17g s: ' ...
-             'last RELATIVE Newton step %.3g against a tolerance of ' ...
-             '%.3g after %d iterations. An oracle that returned an ' ...
-             'unconverged answer would corrupt every measurement taken ' ...
-             'against it, so it refuses instead.'], tq, rel, opt.Tol, ...
-            opt.MaxIter);
-    end
+    [chi, fp, iterations(q)] = iSolveChi(r0n, sigma0, alpha, tRed, sqmu, ...
+        closed, parabolic, tq, opt.Tol, opt.MaxIter);
 
     if closed
         % THE CLOSED CONIC IS FINISHED IN DOUBLE-DOUBLE (decision D-308),
@@ -368,24 +273,7 @@ for q = 1:K
         polish(q) = true;
         continue
     end
-    z = alpha * chi * chi;
-    [c, ~, w] = iStumpff(z);
-    fLag = 1 - chi * chi * c / r0n;
-    % g WITHOUT THE SUBTRACTION. The textbook g = tRed - chi^3 S/sqrt(mu)
-    % cancels two terms of size tRed whenever g is small against tRed, which
-    % a highly eccentric arc reaches near apoapsis. Substituting Kepler's
-    % equation for sqrt(mu) tRed removes the chi^3 S term exactly
-    % (decision D-266). The factor 1 - z S that remains is itself formed
-    % without cancellation, as sin(sqrt z)/sqrt z (ISTUMPFF's W): 1 - z S
-    % cancels to zero at half a revolution, which the nearest-period
-    % reduction reaches (decision D-270).
-    gLag = (sigma0 * chi * chi * c + r0n * chi * w) / sqmu;
-    rq = fLag * r0 + gLag * v0;
-    rqn = norm(rq);
-    fDot = -sqmu * chi * w / (r0n * rqn);
-    gDot = 1 - chi * chi * c / rqn;
-    r(:, q) = rq;
-    v(:, q) = fDot * r0 + gDot * v0;
+    [r(:, q), v(:, q)] = iOpenConicState(chi, alpha, r0, v0, r0n, sigma0, sqmu);
     chiOut(q) = chi;
 end
 
@@ -396,6 +284,143 @@ end
 
 info = struct('Iterations', iterations, 'Chi', chiOut, 'Alpha', alpha, ...
     'Revolutions', revolutions);
+end
+
+% =========================================================================
+function [tRed, k, tHi, tLo] = iReduceTime(tq, period, periodLo)
+%IREDUCETIME A time on a closed orbit, less the nearest whole number of periods.
+%   K is that number; TRED the reduced time in double, THI + TLO the same
+%   time in double-double for the polish.
+% TO THE NEAREST WHOLE PERIOD, NOT THE ONE BELOW. FLOOR sent a small
+% negative dt almost a full revolution round, so tRed sat near P and the
+% Lagrange g was a difference of two numbers of size P: energy drifted
+% 1.4e-12 at e = 0.9 and 4.4e-12 relative at e = 0.999 (decision D-266).
+% ROUND keeps |tRed| <= P/2, so chi never passes half a revolution either
+% way.
+k = round(tq / period);
+% k*P is formed exactly as p + pe; tq - p is exact by Sterbenz's
+% lemma once k ~= 0, since then tq and p agree to within P/2.
+[p, pe] = iTwoProd(k, period);
+tRed = ((tq - p) - pe) - k * periodLo;
+% ...and kept to double-double for the polish (decision D-308).
+[tHi, tLo] = iTwoSum(tq - p, -(pe + k * periodLo));
+end
+
+% =========================================================================
+function [chi, fp, iters] = iSolveChi(r0n, sigma0, alpha, tRed, sqmu, ...
+    closed, parabolic, tq, tol, maxIter)
+%ISOLVECHI The universal anomaly at one reduced time, by bracketed Newton.
+%   ITERS is the number of steps taken; FP the slope dF/dchi at the last
+%   one, which the double-double polish reuses. Refuses rather than return
+%   an unconverged chi.
+iters = 0;
+% A BRACKET, KEPT FOR THE WHOLE ITERATION. F(chi) below is strictly
+% increasing - its derivative is |r| > 0 - so its root is unique, and
+% a Newton step that leaves the interval known to hold it is replaced
+% by bisection. Unguarded, Newton cycled at high eccentricity and the
+% oracle refused 27 of 301 elliptic times at e = 0.99 (decision
+% D-267). On a closed orbit chi = +-2 pi/sqrt(alpha) is exactly one
+% revolution, where F = sqrt(mu) (+-P - tRed), and |tRed| <= P/2 puts
+% the root strictly between the two. On an open one F(0) =
+% -sqrt(mu) tRed, so the root has the sign of tRed.
+if closed
+    lo = -2 * pi / sqrt(alpha);
+    hi = -lo;
+elseif tRed > 0
+    lo = 0;
+    hi = Inf;
+else
+    lo = -Inf;
+    hi = 0;
+end
+chi = iInitialGuess(r0n, sigma0, alpha, tRed, sqmu, closed, ...
+    parabolic);
+if ~(chi > lo && chi < hi)
+    chi = sqmu * tRed / r0n;
+end
+converged = false;
+prev = Inf;
+rel = Inf;
+for it = 1:maxIter
+    z = alpha * chi * chi;
+    [c, s] = iStumpff(z);
+    f = chi * chi * c * sigma0 + (1 - alpha * r0n) * chi ^ 3 * s + ...
+        r0n * chi - sqmu * tRed;
+    fp = chi * chi * c + sigma0 * chi * (1 - z * s) + ...
+        r0n * (1 - z * c);
+    if f < 0
+        lo = chi;
+    elseif f > 0
+        hi = chi;
+    end
+    next = chi - f / fp;
+    if ~(next >= lo && next <= hi)
+        % Newton left the bracket. Both ends are finite here: a step
+        % from f < 0 moves up and can only pass a finite hi, one from
+        % f > 0 has just made hi finite and moves down past lo. The
+        % ends are INCLUDED: at convergence a step below one ulp leaves
+        % chi where it is, which is the bracket end the noisy sign of f
+        % just put there, and treating that as an exit bisected a
+        % converged chi back across the bracket for twenty steps.
+        next = 0.5 * (lo + hi);
+    end
+    step = chi - next;
+    chi = next;
+    iters = it;
+    rel = abs(step) / max(1, abs(chi));
+    if rel <= tol
+        converged = true;
+        break
+    end
+    % STAGNATION IS CONVERGENCE, ONCE THE STEP IS ALREADY SMALL. The
+    % residual is a difference of terms of size sqrt(mu)*dt, so how
+    % finely chi can be resolved depends on the conditioning of that
+    % cancellation - and on a hyperbolic arc run backwards it settles
+    % about three ulp of chi above the requested 1e-14, where Newton
+    % stops making progress and the iteration ran to the cap and
+    % refused an answer it already had. Demanding more is demanding
+    % what the arithmetic does not hold. The stall floor keeps this
+    % from accepting a transient non-monotone step far from the root,
+    % which Newton does take on a near-parabolic orbit. Decision D-59.
+    stall = 1e-10;
+    if it >= 3 && abs(step) >= prev && rel <= stall
+        converged = true;
+        break
+    end
+    prev = abs(step);
+end
+if ~converged
+    error('gjToolbox:reference:noConvergence', ...
+        ['The universal anomaly did not converge at dt = %.17g s: ' ...
+         'last RELATIVE Newton step %.3g against a tolerance of ' ...
+         '%.3g after %d iterations. An oracle that returned an ' ...
+         'unconverged answer would corrupt every measurement taken ' ...
+         'against it, so it refuses instead.'], tq, rel, tol, ...
+        maxIter);
+end
+end
+
+% =========================================================================
+function [r, v] = iOpenConicState(chi, alpha, r0, v0, r0n, sigma0, sqmu)
+%IOPENCONICSTATE The state on an open conic from the converged chi, in double.
+z = alpha * chi * chi;
+[c, ~, w] = iStumpff(z);
+fLag = 1 - chi * chi * c / r0n;
+% g WITHOUT THE SUBTRACTION. The textbook g = tRed - chi^3 S/sqrt(mu)
+% cancels two terms of size tRed whenever g is small against tRed, which
+% a highly eccentric arc reaches near apoapsis. Substituting Kepler's
+% equation for sqrt(mu) tRed removes the chi^3 S term exactly
+% (decision D-266). The factor 1 - z S that remains is itself formed
+% without cancellation, as sin(sqrt z)/sqrt z (ISTUMPFF's W): 1 - z S
+% cancels to zero at half a revolution, which the nearest-period
+% reduction reaches (decision D-270).
+gLag = (sigma0 * chi * chi * c + r0n * chi * w) / sqmu;
+rq = fLag * r0 + gLag * v0;
+rqn = norm(rq);
+fDot = -sqmu * chi * w / (r0n * rqn);
+gDot = 1 - chi * chi * c / rqn;
+r = rq;
+v = fDot * r0 + gDot * v0;
 end
 
 % =========================================================================

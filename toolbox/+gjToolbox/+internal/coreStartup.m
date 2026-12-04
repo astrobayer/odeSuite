@@ -26,7 +26,8 @@ function [state, report] = coreStartup(dyn, grid, R0, V0, C, opt)
 %
 %   SYNTAX
 %     [state, report] = gjToolbox.internal.coreStartup(dyn, grid, R0, V0, C)
-%     [state, report] = gjToolbox.internal.coreStartup(dyn, grid, R0, V0, C, opts)
+%     [state, report] = gjToolbox.internal.coreStartup(..., Mode = "onesided", ...
+%         BaseNode = b)
 %
 %   INPUTS
 %     dyn   gjToolbox.Dynamics [1 x 1]  Prepared dynamics.
@@ -39,28 +40,37 @@ function [state, report] = coreStartup(dyn, grid, R0, V0, C, opt)
 %                           trajectory; further columns are variational.
 %     V0    double [n x m]  Velocity at the base node, m/s.
 %     C     struct [1 x 1]  Coefficient tables from gjToolbox.coeffTables.
-%     opts  struct [1 x 1]  Optional. Fields, with defaults:
-%             .Mode    string  "centred" | "onesided" | "onesidedBack" |
-%                              "seeded". Default "centred". "onesidedBack"
-%                              puts the base node at the NEWEST end of the
-%                              stencil instead of the oldest, which is what
-%                              a restart at a breakpoint needs: the state
-%                              there must come back unchanged and the run
-%                              continue forward from it (decision D-57).
-%             .BaseNode double The absolute grid node the stencil is hung
-%                              from, and the node R0 and V0 belong to.
-%                              Default 0. state.Node comes back as
-%                              BaseNode + max(offset), so a mid-arc
-%                              restart keeps its place on the grid.
-%             .MaxIter double  Iteration cap. Default 12.
-%             .Tol     double  Relative convergence tolerance. Default
-%                              8*eps.
-%             .Floor   double  Absolute floor on the acceleration scale,
-%                              m/s^2. Default 0, meaning "use the measured
-%                              scale". A nonzero floor is for a model that
-%                              is legitimately zero somewhere.
-%             .Seed    struct  For "seeded": .R, .V, .A, each [n x m x M],
-%                              the caller's own stencil.
+%     Name-value options, all optional:
+%     Mode      string [1 x 1]  One of four: "centred" (the default),
+%                               "onesided" (nodes 0..M-1 after the base,
+%                               never before it), "onesidedBack" (nodes
+%                               -(M-1)..0, the base the NEWEST node, its
+%                               state returned unchanged; no toolbox caller
+%                               uses it, since a restart hangs a FORWARD
+%                               stencil, decision D-57) and "seeded" (the
+%                               caller's own stencil in Seed, on the same
+%                               nodes as "onesidedBack", no force call).
+%     BaseNode  double [1 x 1]  The absolute grid node the stencil is hung
+%                               from, and the node R0 and V0 belong to.
+%                               Default 0. state.Node comes back as
+%                               BaseNode + max(offset), so a mid-arc
+%                               restart keeps its place on the grid.
+%     MaxIter   double [1 x 1]  Iteration cap. Default 12.
+%     Tol       double [1 x 1]  Relative convergence tolerance. Default
+%                               8*eps.
+%     Floor     double [1 x 1]  Absolute floor on the acceleration scale,
+%                               m/s^2. Default 0, meaning "use the measured
+%                               scale". A nonzero floor is for a model that
+%                               is legitimately zero somewhere.
+%     Seed      struct [1 x 1]  For "seeded". Required: .A double
+%                               [n x m x M], the stencil accelerations,
+%                               oldest first, the newest at the base node.
+%                               Optional, for a bitwise resume (D-56): .sHalf
+%                               and .S, the compensated sums at the base
+%                               node (gjToolbox.compensated), used only when
+%                               both are present, and with them .Aw and
+%                               .Slot, the ring buffer verbatim. R0 and V0
+%                               are then the state returned as is.
 %
 %   OUTPUTS
 %     state   struct [1 x 1]  The kernel's working state. Fields:
@@ -84,7 +94,7 @@ function [state, report] = coreStartup(dyn, grid, R0, V0, C, opt)
 %                             the startup at all (decision D-56).
 %
 %   ERRORS
-%     gjToolbox:startup:mode           MODE is not one of the three.
+%     gjToolbox:startup:mode           MODE is not one of the four.
 %     gjToolbox:startup:noConvergence  The iteration did not reach Tol
 %                                      within MaxIter. Reports the achieved
 %                                      residual, the iteration count and the
@@ -103,15 +113,17 @@ function [state, report] = coreStartup(dyn, grid, R0, V0, C, opt)
 %                                      wrong by tens of orbit radii.
 %     gjToolbox:startup:seed           MODE is "seeded" and the supplied
 %                                      stencil is missing or the wrong size.
-%     gjToolbox:startup:size           R0 and V0 disagree or are empty, or
+%     gjToolbox:startup:size           R0 and V0 disagree or are empty,
 %                                      the grid is too short for the
-%                                      stencil.
+%                                      stencil, or (an internal assertion)
+%                                      the stencil is not contiguous.
 %
 %   ALGORITHM
-%     1. Guess the stencil states with a fixed-step RK4, outward from node 0
-%        in both directions for "centred", forward only for "onesided" and
-%        backward only for "onesidedBack".
-%     2. Seed the sums from the EXACT relations at node 0,
+%     1. Guess the stencil states with a fixed-step RK4, outward from the
+%        base node in both directions for "centred", forward only for
+%        "onesided" and backward only for "onesidedBack". "seeded" makes
+%        no force call: it takes Seed.A as the converged stencil.
+%     2. Seed the sums from the EXACT relations at the base node,
 %          s_0 = v_0/h   - b(0).A,      S_0 = r_0/h^2 - a(0).A
 %        and propagate them to the other stencil nodes with the trapezoidal
 %        recurrences.
@@ -313,13 +325,12 @@ switch mode
         % values that do not exist. The accuracy cost is about one digit.
         offsets = 0:(C.M - 1);
     case {"seeded", "onesidedBack"}
-        % THE MIRROR IMAGE, AND IT IS WHAT A RESTART NEEDS. Restarting at
-        % a breakpoint means the boundary node must come out as the NEWEST
-        % node of the new stencil, with the state there unchanged, so the
-        % run continues forward from where it stopped. A forward stencil
-        % puts the boundary state at the OLDEST node and hands back a
-        % state M-1 steps into the future instead - which is not a
-        % tolerance question: the arc jumps. Decision D-57.
+        % THE MIRROR IMAGE: the base node is the NEWEST node of the
+        % stencil, and its state comes back unchanged. That is what a
+        % RESUME needs - the stored window's newest entry is the boundary
+        % node (decision D-57). A RESTART does not use it: it hangs a
+        % FORWARD stencil from the boundary, because every node of a
+        % backward one is on the old side of the discontinuity (D-57).
         offsets = -(C.M - 1):0;
     otherwise
         error('gjToolbox:startup:mode', ...
@@ -365,13 +376,12 @@ end
 
 idx0 = find(offsets == 0, 1);
 residual = Inf;
-iterations = 0;
 for iterations = 1:opt.MaxIter
     [s, S] = iSums(A, R0, V0, C, offsets, idx0, h);
     newA = zeros(n, m, M);
     for j = 1:M
-        rj = h ^ 2 * (S(:, :, j) + iContract(A, C.aSummed(j, :)));
-        vj = h * (s(:, :, j) + iContract(A, C.bSummed(j, :)));
+        rj = h ^ 2 * (S(:, :, j) + iContractPages(A, C.aSummed(j, :)));
+        vj = h * (s(:, :, j) + iContractPages(A, C.bSummed(j, :)));
         % BASE + OFFSET, and the missing "base" here was invisible for
         % as long as every startup began at node 0. A restart based at a
         % breakpoint then ITERATED at the start of the arc while seeding
@@ -451,8 +461,8 @@ function [s, S] = iSums(A, R0, V0, C, offsets, idx0, h)
 [n, m, M] = size(A);
 s = zeros(n, m, M);
 S = zeros(n, m, M);
-s(:, :, idx0) = V0 / h - iContract(A, C.bSummed(idx0, :));
-S(:, :, idx0) = R0 / h ^ 2 - iContract(A, C.aSummed(idx0, :));
+s(:, :, idx0) = V0 / h - iContractPages(A, C.bSummed(idx0, :));
+S(:, :, idx0) = R0 / h ^ 2 - iContractPages(A, C.aSummed(idx0, :));
 
 for j = (idx0 + 1):M
     s(:, :, j) = s(:, :, j - 1) + (A(:, :, j - 1) + A(:, :, j)) / 2;
@@ -462,17 +472,17 @@ for j = (idx0 - 1):-1:1
     s(:, :, j) = s(:, :, j + 1) - (A(:, :, j) + A(:, :, j + 1)) / 2;
     S(:, :, j) = S(:, :, j + 1) - s(:, :, j) - A(:, :, j) / 2;
 end
-% OFFSETS IS NOT READ HERE, and that is the point: the recurrences step from
-% one stencil slot to the next, and the slots are contiguous by
-% construction. Reading the node number instead would let a non-contiguous
-% stencil pass silently.
+% OFFSETS IS READ ONLY BY THE CHECK BELOW, and that is the point: the
+% recurrences step from one stencil slot to the next, and the slots are
+% contiguous by construction. Reading the node number in the recurrences
+% instead would let a non-contiguous stencil pass silently.
 assert(all(diff(offsets) == 1), ...
     'gjToolbox:startup:size', 'the stencil is not contiguous');
 end
 
 % =========================================================================
-function out = iContract(A, row)
-%ICONTRACT sum_j row(j) * A(:,:,j), as one matrix-vector product.
+function out = iContractPages(A, row)
+%ICONTRACTPAGES sum_j row(j) * A(:,:,j), as one matrix-vector product.
 [n, m, M] = size(A);
 out = reshape(reshape(A, n * m, M) * row(:), n, m);
 end
@@ -549,8 +559,8 @@ if resumed
     state.R = R0;
     state.V = V0;
 else
-    state.R = h ^ 2 * (STop + iContract(A, C.aSummed(top, :)));
-    state.V = h * (sTop + iContract(A, C.bSummed(top, :)));
+    state.R = h ^ 2 * (STop + iContractPages(A, C.aSummed(top, :)));
+    state.V = h * (sTop + iContractPages(A, C.bSummed(top, :)));
 end
 state.Epoch = grid.Epoch;
 % THE ORIGIN TRAVELS WITH THE STATE, as the epoch does, because the native
@@ -563,7 +573,7 @@ stencil = struct('Nodes', base + offsets(keep), ...
     'R', zeros(n, m, K), 'V', zeros(n, m, K), 'A', A(:, :, keep));
 for q = 1:K
     j = keep(q);
-    stencil.R(:, :, q) = h ^ 2 * (S(:, :, j) + iContract(A, C.aSummed(j, :)));
-    stencil.V(:, :, q) = h * (s(:, :, j) + iContract(A, C.bSummed(j, :)));
+    stencil.R(:, :, q) = h ^ 2 * (S(:, :, j) + iContractPages(A, C.aSummed(j, :)));
+    stencil.V(:, :, q) = h * (s(:, :, j) + iContractPages(A, C.bSummed(j, :)));
 end
 end

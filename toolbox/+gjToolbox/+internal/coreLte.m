@@ -71,6 +71,11 @@ function est = coreLte(rPred, rCorr, vPred, vCorr, C, h)
 %     otherwise report a meaningless relative error on its small components.
 %
 %   EXAMPLE
+%     C = gjToolbox.coeffTables(8);
+%     rPred = [6878e3; 0; 0];
+%     rCorr = rPred + [1e-6; 0; 0];         % a 1 um predictor-corrector gap
+%     vPred = [0; 7613; 0];
+%     vCorr = vPred + [0; 1e-9; 0];
 %     est = gjToolbox.internal.coreLte(rPred, rCorr, vPred, vCorr, C, 60);
 %     fprintf('local error %.3g m\n', est.maxPosition);
 %

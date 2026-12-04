@@ -30,6 +30,8 @@
 %
 % Helpers
 %   earthConstants   Earth's gravity constants, the one copy every default reads.
+%   stepLastNode     Resolve and check the node a stepper call stops at.
+%   stepReport       Assemble a stepper call's output struct and warn on weak
 %   ternary          Choose between two values by a logical scalar, for message text.
 %
 % See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.PLAN.

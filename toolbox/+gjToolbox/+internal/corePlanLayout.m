@@ -56,11 +56,13 @@ function plan = corePlanLayout(dyn, grid, opts)
 %     gjToolbox:plan:native             DYN is bound natively and the run
 %                                       asks for something the C arc cannot
 %                                       honour: Variational other than
-%                                       "none", an OutputFcn, CorrectorIters
-%                                       "auto", or a Budget with a finite
-%                                       MaxEvals. Raised before any force
-%                                       evaluation, naming every one at
-%                                       once (decision D-134).
+%                                       "none" from a source that declares
+%                                       no NativeGradient (D-238), an
+%                                       OutputFcn, CorrectorIters "auto", or
+%                                       a Budget with a finite MaxEvals.
+%                                       Raised before any force evaluation,
+%                                       naming every one at once (decision
+%                                       D-134).
 %     gjToolbox:plan:gradient           Variational without a gradient.
 %     gjToolbox:plan:outputTimes        An output time is outside the span,
 %                                       or is not finite (decision D-283).
@@ -124,8 +126,12 @@ function plan = corePlanLayout(dyn, grid, opts)
 %     it would be the thing a Plan exists to prevent (decision D-134).
 %
 %   EXAMPLE
+%     opts = gjToolbox.Options(Order = 8, Step = 60);
+%     dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
+%     [grid, ctx] = gjToolbox.internal.corePlanGrid([0 86400], opts, 3);
+%     dyn = dyn.prepare(ctx);                % stage 2 needs it prepared
 %     plan = gjToolbox.internal.corePlanLayout(dyn, grid, opts);
-%     plan.BudgetEstimate.Total
+%     plan.BudgetEstimate.Total              % 2958
 %
 %   REFERENCES
 %     (none) This function implements no published algorithm.
@@ -251,7 +257,7 @@ if ~isempty(why)
          'honour %s. The run has not started. Remove %s, or build the ' ...
          'dynamics with Binding = "auto" to step this run in MATLAB.'], ...
         class(dyn.Source), strjoin(why, "; nor "), ...
-        gjToolbox.internal.ternary(numel(why) == 1, "it", "them"));
+        gjToolbox.internal.ternary(isscalar(why), "it", "them"));
 end
 engine = "native";
 end
@@ -273,12 +279,12 @@ if ~isempty(modelBreaks)
     % source may declare a whole day's bucket edges and be run over any arc
     % inside the day, and an edge the arc never reaches says nothing about
     % it. The ends themselves stay, because the side a segment evaluates on
-    % at node 0 or N is read from them (decision D-218). The 1e-9 steps is
+    % at node 0 or N is read from them (decision D-218). The allowance is
     % the off-node tolerance below: one test, one tolerance.
-    inArc = k >= -1e-9 & k <= grid.N + 1e-9;
+    inArc = k >= -iOffNodeTol() & k <= grid.N + iOffNodeTol();
     % NOT A TIME AT ALL. NaN compares false with everything, so it would be
     % neither inside nor off a node; it is a defect in the source.
-    offNode = ~isfinite(k) | (inArc & abs(k - round(k)) > 1e-9);
+    offNode = ~isfinite(k) | (inArc & abs(k - round(k)) > iOffNodeTol());
     if any(offNode)
         error('gjToolbox:plan:breakpointOffNode', ...
             ['%s returned a breakpoint at %.17g s, which is %.6g steps ' ...
@@ -349,6 +355,14 @@ T = table(time(:), origin(:), mode(:), 'VariableNames', ...
 end
 
 % =========================================================================
+function tol = iOffNodeTol()
+%IOFFNODETOL How far from a whole node index a time may lie, in steps.
+%   One tolerance for every "is this on a node" test of the planner: a
+%   source's breakpoints and its parameter windows' edges.
+tol = 1e-9;
+end
+
+% =========================================================================
 function [edges, nodes] = iWindowEdges(dyn, grid, opts, spec)
 %IWINDOWEDGES The window edges of a run that carries sensitivities.
 %   STRICTLY INSIDE THE SPAN: an edge at the arc's start is where the columns
@@ -366,7 +380,7 @@ if isempty(edges)
     return
 end
 k = grid.indexOf(edges);
-offNode = abs(k - round(k)) > 1e-9;
+offNode = abs(k - round(k)) > iOffNodeTol();
 if any(offNode)
     error('gjToolbox:plan:breakpointOffNode', ...
         ['%s declared a parameter window with an edge at %.17g s, which is ' ...
@@ -553,11 +567,12 @@ probe = (edges(1:end - 1) + edges(2:end)) / 2;
 if isempty(probe)
     probe = mean(span);
 end
-open = zeros(1, numel(probe));
+openCount = zeros(1, numel(probe));
 for k = 1:numel(probe)
-    open(k) = sum(spec.ActiveFrom <= probe(k) & spec.ActiveTo >= probe(k));
+    openCount(k) = sum(spec.ActiveFrom <= probe(k) & ...
+        spec.ActiveTo >= probe(k));
 end
-carried = max([open, 1]);
+carried = max([openCount, 1]);
 
 map.Parameter = next:(next + carried - 1);
 map.ParameterId = 1:carried;

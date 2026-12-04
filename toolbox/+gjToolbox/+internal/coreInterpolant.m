@@ -100,8 +100,16 @@ function [R, V, A] = coreInterpolant(state, C, sigma, opt)
 %     node - up to 375 m.
 %
 %   EXAMPLE
-%     [R, V] = gjToolbox.internal.coreInterpolant(state, C, -0.5);   % mid-interval
+%     C = gjToolbox.coeffTables(8);
+%     g = gjToolbox.Grid.fromSeconds(60, 100);
+%     dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
+%     dyn = dyn.prepare(struct());
+%     s0 = gjToolbox.internal.coreStartup(dyn, g, [6878e3; 0; 0], ...
+%         [0; 7613; 0], C);
+%     state = gjToolbox.internal.coreStep(dyn, g, s0, C, LastNode = 20);
+%     [R, V] = gjToolbox.internal.coreInterpolant(state, C, -0.5); % mid-step
 %     [R, V] = gjToolbox.internal.coreInterpolant(state, C, [0 -0.25 -0.5 -1]);
+%     size(R)                                                  % [3 1 4]
 %
 %   REFERENCES
 %     Hairer, E., Norsett, S. P. and Wanner, G. (1993). Solving Ordinary
@@ -130,20 +138,26 @@ end
 x = j + sigma;
 lo = C.nodes(1);
 hi = C.nodes(end);
-if any(x < lo - 1 - 1e-12 | x > hi + 1 + 1e-12)
+% THE ROUNDOFF ALLOWANCE ON A STENCIL INDEX, in steps, used by both tests
+% below: a query meant to sit on an edge is neither refused nor warned
+% about for a rounding below it.
+indexTol = 1e-12;
+beyondOneStep = x < lo - 1 - indexTol | x > hi + 1 + indexTol;
+if any(beyondOneStep)
     error('gjToolbox:interpolant:range', ...
         ['A query at stencil index %.6g lies more than one step outside ' ...
          'the window [%d, %d]. One step of extrapolation is allowed, for ' ...
          'event refinement; beyond that the polynomial is being read ' ...
          'where it says nothing.'], ...
-        x(find(x < lo - 1 - 1e-12 | x > hi + 1 + 1e-12, 1)), lo, hi);
+        x(find(beyondOneStep, 1)), lo, hi);
 end
-if any(x < lo - 1e-12 | x > hi + 1e-12)
+outsideWindow = x < lo - indexTol | x > hi + indexTol;
+if any(outsideWindow)
     warning('gjToolbox:interpolant:extrapolating', ...
         ['A query at stencil index %.6g is outside the window [%d, %d] ' ...
          'and is being extrapolated. That is supported for event ' ...
          'refinement and is worth knowing about anywhere else.'], ...
-        x(find(x < lo - 1e-12 | x > hi + 1e-12, 1)), lo, hi);
+        x(find(outsideWindow, 1)), lo, hi);
 end
 
 n = state.n;
@@ -153,8 +167,8 @@ h = state.h;
 K = numel(sigma);
 
 % The window, oldest first, as (n*m)-by-M.
-order = mod(state.Slot + (0:M - 1), M) + 1;
-W = state.Aw(:, order);
+readOrder = mod(state.Slot + (0:M - 1), M) + 1;
+W = state.Aw(:, readOrder);
 
 % THE TWO INTEGRALS OF EVERY BASIS POLYNOMIAL, FROM THE BASE TO EACH QUERY,
 % BY GAUSS-LEGENDRE QUADRATURE OF THE BASIS ITSELF (decision D-264):
@@ -297,8 +311,8 @@ end
 % =========================================================================
 function L = iLagrangeRows(nodes, x)
 %ILAGRANGEROWS The Lagrange basis on NODES, at every X. M-by-K.
-%   Used only for the acceleration output, which is the one quantity the
-%   integral tables do not already carry.
+%   Used only for the acceleration output; the position and velocity
+%   integrate the basis from iLagrangeProducts by quadrature (D-264).
 M = numel(nodes);
 K = numel(x);
 L = ones(M, K);

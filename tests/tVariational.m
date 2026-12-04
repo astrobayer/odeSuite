@@ -448,11 +448,18 @@ classdef tVariational < matlab.unittest.TestCase
             %   parameter unit: 3.03e-06 under "stm+params" against the
             %   trajectory's 5.17e-09 m on the bucket arc. Measured after:
             %   LteMax and LteMean equal to the bit under all three modes.
+            %   THE TRAJECTORY ITSELF IS COMPARED FIRST (D-326): on R2026a
+            %   Update 5 the variational runs' LteMean moved by 8e-04
+            %   relative while LteMax held. Column 1 was contracted inside
+            %   an n*m-row BLAS product and the startup stopped on a
+            %   residual over every column; D-326 removes both. A moved
+            %   trajectory is reported as such, before the LTE it moves.
             mu = tVariational.Mu;
             r0 = [6.878e6; 0; 0];
             v0 = [0; sqrt(mu / 6.878e6); 0];
             modes = ["none", "stm", "stm+params"];
             d = cell(1, 3);
+            R = cell(1, 3);
             for k = 1:3
                 src = bucketDynamicsSource(Buckets = 4, Seconds = 900, ...
                     Only = 0, Mu = mu);
@@ -461,9 +468,12 @@ classdef tVariational < matlab.unittest.TestCase
                     gjToolbox.Options(Order = 8, Step = 60, ...
                     Startup = "onesided", Variational = modes(k)));
                 d{k} = sol.Diagnostics;
+                R{k} = sol.R;
             end
             tc.verifyGreaterThan(d{1}.LteMax, 0);
             for k = 2:3
+                tc.verifyEqual(R{k}, R{1}, 'AbsTol', 0, ...
+                    modes(k) + ": the trajectory moved with the columns");
                 tc.verifyEqual(d{k}.LteMax, d{1}.LteMax, 'AbsTol', 0, modes(k));
                 tc.verifyEqual(d{k}.LteMean, d{1}.LteMean, 'AbsTol', 0, modes(k));
             end

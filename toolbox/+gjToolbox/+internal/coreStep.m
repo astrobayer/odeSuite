@@ -266,7 +266,7 @@ for k = 1:steps
     % ---- one matrix multiply for both predictor contractions ---------
     readOrder = mod(slot + (0:M - 1), M) + 1;     % oldest slot first
     perm(readOrder, :) = predictBlock;
-    contrib = Aw * perm;
+    contrib = iContractWindow(Aw, perm, n, m);
     Rp = h2 * (Snext + reshape(contrib(:, 1), n, m));
     Vp = h * (sHalf + reshape(contrib(:, 2), n, m));
 
@@ -286,7 +286,7 @@ for k = 1:steps
         % corrector's stencil ENDS at the node being corrected, which is
         % what makes it a corrector rather than a second predictor.
         Aw(:, newSlot) = A1(:);
-        contrib2 = Aw * perm2;
+        contrib2 = iContractWindow(Aw, perm2, n, m);
         sFull = sHalf + A1 / 2;
         Rnew = h2 * (Snext + reshape(contrib2(:, 1), n, m));
         Vnew = h * (sFull + reshape(contrib2(:, 2), n, m));
@@ -360,6 +360,24 @@ end
 out = gjToolbox.internal.stepReport(nodes(1:taken), tOut(1:taken), Rh, ...
     Vh, Ah, dyn.Budget.total - startEvals, worstTheta, lteAll(1:taken), ...
     stopped);
+end
+
+% =========================================================================
+function Y = iContractWindow(Aw, P, n, m)
+%ICONTRACTWINDOW Aw * P, with the trajectory's rows contracted on their own.
+%   THE TRAJECTORY MUST NOT DEPEND ON THE COLUMNS THAT RIDE WITH IT
+%   (decision D-326). Aw * P is one BLAS product over n*m rows, and MKL
+%   may pick its kernel, and with it how the first n rows are rounded, by
+%   the row count - the effect coreInterpolant met across query counts. On
+%   R2026a Update 5 the same arc with and without variational columns
+%   stopped agreeing to the bit (tVariational, LteMean 8e-04 relative).
+%   Rows 1..n are column 1 of the n-by-m state, so they are contracted by
+%   the same n-row product a single-column run makes. At m = 1 this is the
+%   one product it always was, to the bit.
+Y = Aw * P;
+if m > 1
+    Y(1:n, :) = Aw(1:n, :) * P;
+end
 end
 
 % =========================================================================

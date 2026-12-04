@@ -22,13 +22,21 @@ classdef Solution
 %     sol = gjToolbox.Solution(fields)
 %     [r, v, a] = sol.eval(tq)
 %     Phi = sol.stm(t1, t2)
+%     S = sol.sensitivity(t)
+%     inv = sol.invariants()
+%     inv = sol.invariants(mu)
+%     sol.report()
 %     rep = sol.report()
+%     sol = sol.append(other)
+%     sol2 = sol.restart(dyn, tspan)
+%     sol.export(filename)
 %
 %   PROPERTIES
 %     Grid           gjToolbox.Grid [1 x 1]  The time grid of the run.
 %     T              double [N x 1]  Node times, s, on the axis of opts.Epoch.
 %     Nodes          double [N x 1]  The grid node of every row.
-%     R, V, A        double [N x n]  Trajectory: column 1 of the state.
+%     R, V, A        double [N x n]  Trajectory: column 1 of the state, in
+%                                    m, m/s and m/s^2.
 %     RColumns       double [n x m x N]  Position of EVERY state column (the
 %                                    trajectory, then the variational
 %                                    columns), or empty.
@@ -92,12 +100,15 @@ classdef Solution
 %       still contracting above roundoff, so one corrector iteration never
 %       yields one. NaN is "not measured", never "zero" (D-233).
 %       .CondPhi is cond(Phi) where it is inverted: .Final at the last node,
-%       .Closed at each window closing, and .Max; NaN without transition
-%       columns.
+%       .Closed at each window closing, and .Max. It is present for every
+%       integrator, NaN without transition columns (decision D-318).
 %       .Rectifications counts how often an Encke run re-osculated its
 %       conic; zero for every other formulation.
-%       .StartupNodes is how many leading rows of T came from the startup
-%       stencil (or, for a restart, the one join node) rather than a step.
+%       .StartupNodes is how many nodes the run held before its first
+%       step: the startup stencil's for the summed and ordinate forms, the
+%       one join node for a restart, and 1 for a self-starting integrator
+%       (altIrkGauss, altMcpi, altRkn1210), whose first node is the
+%       initial state (decision D-318).
 %       An adaptive integrator adds .Steps (.Taken, .Rejected, .Min and .Max
 %       of |h|, decision D-200); a Picard run adds .Picard
 %       (.WorstIterations, .TotalIterations, .Degree, .Parallel, D-204).
@@ -130,7 +141,12 @@ classdef Solution
 %                  Phi(t,t0) (Phi(t_j,t0) \ S(t_j)) after it closed at t_j
 %                  (L3.3, decision D-187).
 %     invariants   Two-body invariants along the arc. INPUT mu double [1x1],
-%                  optional. OUTPUT inv struct [1x1].
+%                  m^3/s^2, optional, default the Earth's GM of
+%                  gjToolbox.internal.earthConstants (3.986004418e14).
+%                  OUTPUT inv struct [1x1], the fields of
+%                  gjToolbox.referenceInvariants: Energy, AngularMomentum,
+%                  EnergyDrift, MomentumDrift, SemiMajorAxis, Eccentricity,
+%                  EccentricityVect.
 %     report       A formatted numerical health report. INPUTS none. OUTPUT
 %                  rep string [1x1] when requested, otherwise printed. ONE
 %                  call that tells a user whether to trust the run. It
@@ -141,13 +157,19 @@ classdef Solution
 %                  restart and a fresh run from the last state both are.
 %                  That row is dropped. OUTPUT sol.
 %     restart      Continue from the stored sums. INPUTS dyn
-%                  gjToolbox.Dynamics [1x1], tspan double [1x2] on the same
+%                  gjToolbox.Dynamics [1x1] (a constructed Dynamics; a bare
+%                  handle or source is not wrapped here), tspan double [1x2] on the same
 %                  axis, starting where this arc ends - at the node its
 %                  sums were stored at, or it is refused. OUTPUT sol, whose
 %                  first row is the join node. Refused for a run that
 %                  carried sensitivity columns.
 %     export       Write to .mat or .csv. INPUT filename string [1x1].
-%                  OUTPUT none.
+%                  OUTPUT none. A .mat file holds the whole Solution as
+%                  the variable "solution". A .csv file holds the
+%                  trajectory only, one row per node: t (s), then x, y, z
+%                  (m) and vx, vy, vz (m/s) for as many of the n
+%                  components as there are (n <= 3); no acceleration,
+%                  events or epoch.
 %
 %   ERRORS
 %     gjToolbox:solution:fields      A required field is missing; Nodes does
@@ -212,6 +234,10 @@ classdef Solution
 %     parameter that closed at one node in one call.
 %
 %   EXAMPLE
+%     mu = 3.986004418e14;
+%     r0 = [6878e3; 0; 0];
+%     v0 = [0; sqrt(mu / 6878e3); 0];
+%     dyn = gjToolbox.referenceTwoBody(mu);
 %     sol = gjToolbox.propagate(dyn, [0 86400], r0, v0);
 %     sol.report();
 %     [r, v] = sol.eval(0:10:86400);
@@ -451,13 +477,13 @@ classdef Solution
             end
         end
 
-        function inv = invariants(obj, mu)
+        function invariantSet = invariants(obj, mu)
             %INVARIANTS Two-body energy and angular momentum along the arc.
             arguments
                 obj (1, 1) gjToolbox.Solution
                 mu (1, 1) double = gjToolbox.internal.earthConstants().Mu
             end
-            inv = gjToolbox.referenceInvariants(obj.R.', obj.V.', mu);
+            invariantSet = gjToolbox.referenceInvariants(obj.R.', obj.V.', mu);
         end
 
         function out = report(obj)
@@ -786,15 +812,15 @@ classdef Solution
             [~, ~, ext] = fileparts(filename);
             switch lower(ext)
                 case ".mat"
-                    solution = obj;                               %#ok<NASGU>
+                    solution = obj;
                     save(filename, 'solution');
                 case ".csv"
                     names = ["t", "x", "y", "z", "vx", "vy", "vz"];
                     n = size(obj.R, 2);
                     keep = [1, 1 + (1:n), 4 + (1:n)];
-                    T = array2table([obj.T, obj.R, obj.V], ...
+                    rows = array2table([obj.T, obj.R, obj.V], ...
                         'VariableNames', cellstr(names(keep(1:1 + 2 * n))));
-                    writetable(T, filename);
+                    writetable(rows, filename);
                 otherwise
                     error('gjToolbox:solution:export', ...
                         ['Only .mat and .csv are supported; got "%s". A ' ...
@@ -981,8 +1007,8 @@ function [r, v, a] = iInterpolate(sol, tq)
 % ROWS ARE READ THROUGH THE NODES THEY RECORD, and nothing assumes row 1 is
 % node 0 (D-159). Every history propagate stores begins at its own grid's
 % node 0 - a resumed arc included, since it reports its join node (D-160). A
-% history that does not, tSolution builds one, is read through its record
-% here. The window is M consecutive ROWS, so it is M
+% history that does not begin at node 0 (tSolution builds one) is read
+% through its record here. The window is M consecutive ROWS, so it is M
 % consecutive NODES only when the rows are contiguous, and that is checked
 % rather than assumed.
 nodes = sol.Nodes;
@@ -1089,10 +1115,8 @@ if isfield(a, 'CondPhi') && isfield(b, 'CondPhi')
         'Closed', [a.CondPhi.Closed, b.CondPhi.Closed], ...
         'Max', max([a.CondPhi.Max, b.CondPhi.Max]));
 end
-% AN ADAPTIVE RUN'S STEP RECORD (D-200): the counts add, the extremes are
-% the extremes of the two. A joined arc whose step count came from one half
-% alone would understate the cost of exactly the runs this field exists to
-% explain.
+% A PICARD RUN'S ITERATION RECORD (D-204): the worst of the two, the
+% totals added, the second arc's degree.
 if isfield(a, 'Picard') && isfield(b, 'Picard')
     d.Picard = struct( ...
         'WorstIterations', max(a.Picard.WorstIterations, ...
@@ -1102,6 +1126,10 @@ if isfield(a, 'Picard') && isfield(b, 'Picard')
         'Degree', b.Picard.Degree, ...
         'Parallel', a.Picard.Parallel || b.Picard.Parallel);
 end
+% AN ADAPTIVE RUN'S STEP RECORD (D-200): the counts add, the extremes are
+% the extremes of the two. A joined arc whose step count came from one half
+% alone would understate the cost of exactly the runs this field exists to
+% explain.
 if isfield(a, 'Steps') && isfield(b, 'Steps')
     d.Steps = struct('Taken', a.Steps.Taken + b.Steps.Taken, ...
         'Rejected', a.Steps.Rejected + b.Steps.Rejected, ...

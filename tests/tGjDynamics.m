@@ -585,6 +585,21 @@ classdef tGjDynamics < matlab.unittest.TestCase
                 'gjToolbox:dynamics:shapeChanged');
         end
 
+        function tAMalformedBudgetOrWantIsRefusedAtTheCall(tc)
+            % [CONTRACT] D-320: Budget = 42 was accepted and failed at the
+            %   first accel() with MATLAB:structRefFromNonStruct; a
+            %   mistyped evaluate() want was read as "all". Both are now
+            %   refused where they are given. Oracle: the identifiers.
+            src = gjToolbox.referenceTwoBody();
+            tc.verifyError(@() gjToolbox.Dynamics(src, Budget = 42), ...
+                'gjToolbox:dynamics:budget');
+            dyn = gjToolbox.Dynamics(src, Budget = gjToolbox.Budget());
+            tc.verifyClass(dyn.Budget, 'gjToolbox.Budget');
+            src = src.prepare(struct());
+            tc.verifyError(@() src.evaluate(0, [7e6; 0; 0], [0; 7.5e3; 0], ...
+                "acel"), 'MATLAB:validators:mustBeMember');
+        end
+
         function tSnapshotRefusesToBeCalled(tc)
             % [CONTRACT] A stored snapshot is a record, not a model.
             dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
@@ -677,6 +692,18 @@ classdef tGjDynamics < matlab.unittest.TestCase
             vectorised = gjToolbox.FunctionHandleSource( ...
                 @(t, R, V) -R, StateSize = 3);
             tc.verifyTrue(vectorised.Vectorized);
+        end
+
+        function tTheWrappedHandleIsAccelFcn(tc)
+            % [CONTRACT] D-317: the wrapped handle is the property
+            %   AccelFcn, named apart from the method accel(); the old
+            %   name Accel stays readable as a hidden alias. Oracle: the
+            %   very handle passed in.
+            f = @(t, R, V) -R;
+            src = gjToolbox.FunctionHandleSource(f, StateSize = 3);
+            tc.verifyEqual(func2str(src.AccelFcn), func2str(f));
+            tc.verifyEqual(func2str(src.Accel), func2str(f));
+            tc.verifyFalse(ismember("Accel", string(properties(src))));
         end
 
         function tStateSizeIsProbedNotAssumed(tc)

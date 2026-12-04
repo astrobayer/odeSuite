@@ -5,6 +5,11 @@ function mustBeFiniteHandle(f, nIn)
 %   or shadowed function is the classic way an arc dies 40 minutes into a
 %   30-day propagation, so the check is made once, up front.
 %
+%   WHO IT IS FOR. No toolbox entry point calls it:
+%   gjToolbox.FunctionHandleSource checks a handle's arity itself, with its
+%   own identifier. It is offered for callers and force-model authors who
+%   take an acceleration handle in their own arguments blocks.
+%
 %   SYNTAX
 %     gjToolbox.mustBeFiniteHandle(f)
 %     gjToolbox.mustBeFiniteHandle(f, nIn)

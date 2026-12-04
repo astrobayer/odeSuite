@@ -7,6 +7,10 @@ function mustBeStepSize(h)
 %   would silently turn the node composition into integer arithmetic (design
 %   rule R3).
 %
+%   WHO IT IS FOR. No toolbox entry point calls it: gjToolbox.Options
+%   validates Step itself, with its own identifier. It is offered for
+%   callers who take a step size in their own arguments blocks.
+%
 %   SYNTAX
 %     gjToolbox.mustBeStepSize(h)
 %     arguments, h (1,1) double {gjToolbox.mustBeStepSize}, end

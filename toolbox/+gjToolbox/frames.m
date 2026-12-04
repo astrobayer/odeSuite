@@ -85,7 +85,7 @@ classdef frames
 %     r = [6878e3; 0; 0];
 %     v = [0; 7.613e3; 0];
 %     M = gjToolbox.frames.rtn(r, v);
-%     radialOffset = gjToolbox.frames.toRtn([10; 0; 0], r, v)   % [10 0 0]
+%     radialOffset = gjToolbox.frames.toRtn([10; 0; 0], r, v)   % [10; 0; 0]
 %
 %   REFERENCES
 %     Vallado, D. A. (2013). Fundamentals of Astrodynamics and Applications,

@@ -632,6 +632,25 @@ classdef tNative < matlab.unittest.TestCase
             tc.verifyEqual(budget.total, 0);
         end
 
+        function tANativeGradientShapeIsReportedAsOne(tc)
+            % [CONTRACT] D-316: a malformed NativeGradient.StateSize is a
+            %   NativeGradient defect, so it raises dynamics:nativeGradient
+            %   and names that struct - not dynamics:nativeEntry naming
+            %   NativeEntry, as the shared helper did. Oracle: the
+            %   identifier and the field name in the message. Pure MATLAB,
+            %   no kernel needed.
+            g = struct('AbiVersion', ...
+                gjToolbox.DynamicsSource.NativeGradientAbiVersion, ...
+                'GradientPtr', uint64(1), 'StateSize', 0, 'Parameters', 0);
+            tc.verifyError(@() gjToolbox.DynamicsSource.checkNativeGradient( ...
+                g, 3), 'gjToolbox:dynamics:nativeGradient');
+            try
+                gjToolbox.DynamicsSource.checkNativeGradient(g, 3);
+            catch err
+                tc.verifySubstring(err.message, "NativeGradient.StateSize");
+            end
+        end
+
         function tTheAdapterRefusesWhatItCannotServe(tc)
             % [CONTRACT] D-238: varCreate checks the gradient struct and
             %   the column layout; a freed or foreign handle is refused by

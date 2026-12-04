@@ -32,10 +32,6 @@ function mustBeOrder(k)
 %     numbers themselves do not fit. Orders above 14 must therefore be
 %     refused rather than rounded.
 %
-%     An earlier version of this text quoted 56 bits and seven bits of
-%     headroom, from the specification's own table. Re-deriving that table,
-%     as the specification asks, does not reproduce it.
-%
 %   EXAMPLE
 %     gjToolbox.mustBeOrder(8);    % ok
 %     gjToolbox.mustBeOrder(11);   % ok, odd orders are supported

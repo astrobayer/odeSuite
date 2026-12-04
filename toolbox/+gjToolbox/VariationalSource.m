@@ -12,7 +12,7 @@ classdef VariationalSource < gjToolbox.DynamicsSource
 %   integrated by the same Gauss-Jackson kernel, on the same grid, as extra
 %   columns of the n-by-m state matrix. No separate integrator, no
 %   first-order stacking, no second error budget. That is design rule R4,
-%   and it is the single most important capability v1.8 lacked.
+%   and it is the capability the predecessor toolbox lacked.
 %
 %   ONE GRADIENT PER CALL, APPLIED TO EVERY COLUMN. Gr, Gv and Gp are
 %   evaluated once, at the TRAJECTORY column, and then applied to all the
@@ -27,6 +27,8 @@ classdef VariationalSource < gjToolbox.DynamicsSource
 %
 %   SYNTAX
 %     src = gjToolbox.VariationalSource(dyn, mode, columnMap)
+%     src = gjToolbox.VariationalSource(dyn, mode, columnMap, windows)
+%     [R, V] = gjToolbox.VariationalSource.initialState(columnMap, r0, v0)
 %
 %   PROPERTIES
 %     StateSize      double  [1 x 1]  n, from the inner dynamics.
@@ -52,11 +54,17 @@ classdef VariationalSource < gjToolbox.DynamicsSource
 %                                     0 for none; empty when unset. Set by
 %                                     gjToolbox.propagate before every
 %                                     segment (decision D-187).
+%     Adapter        uint64  [1 x 1] | []  The native adapter's handle
+%                                     (csrc/gj_variational.h, D-238), built
+%                                     at prepare when the inner dynamics is
+%                                     bound natively, freed at release;
+%                                     empty otherwise.
 %
 %   METHODS
 %     VariationalSource  Constructor. INPUTS dyn gjToolbox.Dynamics; mode
 %                   string [1x1]; columnMap struct [1x1]; windows double
-%                   [q x 2]. OUTPUT src.
+%                   [q x 2], s (optional, default zeros(0, 2): every
+%                   carried column always forced). OUTPUT src.
 %     prepare       Prepare the inner dynamics. INPUT context struct [1x1].
 %                   OUTPUT src.
 %     accel         The extended right-hand side. INPUTS t double [1x1], R
@@ -106,9 +114,13 @@ classdef VariationalSource < gjToolbox.DynamicsSource
 %     is forced while t is inside its Windows row (decision D-187).
 %
 %   EXAMPLE
+%     r0 = [6878e3; 0; 0];
+%     v0 = [0; 7.613e3; 0];
+%     dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
 %     vdyn = gjToolbox.modelVariational(dyn, "stm");
 %     [R0, V0] = gjToolbox.VariationalSource.initialState( ...
 %         vdyn.Source.ColumnMap, r0, v0);
+%     disp(size(R0))      % 3 7: the trajectory and six Phi columns
 %
 %   REFERENCES
 %     Montenbruck, O. and Gill, E. (2000). Satellite Orbits, section 7.1,
@@ -161,7 +173,7 @@ classdef VariationalSource < gjToolbox.DynamicsSource
             obj.Windows = windows;
             obj.StateSize = dyn.StateSize;
             obj.ParameterRule = dyn.Source.ParameterRule;
-            % THE KINDS TRAVEL WITH THE TIMES (rule R2). Carrying one
+            % THE KINDS TRAVEL WITH THE TIMES (guide rule G2). Carrying one
             % without the other silently demotes every "interpolate" the
             % inner source declared back to a restart, which costs
             % evaluations and produces a trajectory rather than an error.

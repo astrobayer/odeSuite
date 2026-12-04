@@ -12,7 +12,9 @@ classdef (Abstract) DynamicsSource
 %
 %     CONSTRUCT  Once per model. Expensive and SHAREABLE across runs and
 %                across parfor workers. Parse coefficient files, resolve
-%                data products, validate the analytic gradient. Nothing here
+%                data products. (The analytic gradient is checked by
+%                gjToolbox.Dynamics at PREPARE, because the check has to
+%                evaluate the acceleration.) Nothing here
 %                may depend on the arc, the grid or the column count,
 %                because none of them exist yet.
 %     PREPARE    Once per RUN, and once per parfor worker. Moderate cost,
@@ -69,9 +71,11 @@ classdef (Abstract) DynamicsSource
 %       arc: those outside its nodes are dropped by the planner, so a
 %       source may declare a whole day's bucket edges for a shorter arc
 %       (decision D-279).
-%     5 SOURCES MUST BE PARFOR-SAFE. Either value semantics throughout, or a
-%       reset() returning an independent copy. No shared mutable handle
-%       state crossing a worker boundary.
+%     5 SOURCES MUST BE PARFOR-SAFE. Value semantics throughout: parfor
+%       ships the constructed value to each worker, and every worker
+%       prepares its own copy. No shared mutable handle state crossing a
+%       worker boundary; anything process-bound (a file handle, a native
+%       entry) is built in prepare() and freed in release().
 %
 %   WHAT THE INTEGRATOR PROMISES IN RETURN - the reverse contract
 %     prepare() is called exactly once per run, after the grid is built and
@@ -232,13 +236,30 @@ classdef (Abstract) DynamicsSource
 %                                     toolbox speaks. csrc/gj_native.h is
 %                                     its authority; the two are compared
 %                                     mechanically rather than remembered.
+%     NativeGradientAbiVersion double [1x1]  (Constant) The same for
+%                                     NativeGradient, versioned separately
+%                                     (D-238).
 %     IsPrepared     logical [1 x 1]  False until prepare() has run.
 %
 %   METHODS
-%     prepare       (Abstract) Bind to one run. INPUT context struct [1x1]
-%                   with fields Grid, Epoch, Span, StencilSpan, MaxColumns,
-%                   WantGradient, WantParamPartials, CorrectorIters. OUTPUT
-%                   obj, a prepared copy.
+%     prepare       (Abstract) Bind to one run. INPUT context struct [1x1],
+%                   built by the planner, with exactly these fields:
+%                     .Grid              gjToolbox.Grid  the run's time base
+%                     .Epoch             datetime [1x1]  the arc's epoch,
+%                                        unzoned, read as TAI; every t is
+%                                        an offset from it
+%                     .Span              double [1x2]    the arc, offsets, s
+%                     .StencilSpan       double [1x2]    where evaluations
+%                                        may occur, offsets, s
+%                     .MaxColumns        double [1x1]    m, for workspace
+%                     .WantGradient      logical [1x1]   false lets a term
+%                                        skip its second-derivative tables
+%                     .WantParamPartials logical [1x1]   Gp will be asked for
+%                     .CorrectorIters    double [1x1]    expected corrector
+%                                        passes per step (evaluations per
+%                                        step are 1 + this)
+%                   A source called on its own may get fewer fields (the
+%                   EXAMPLEs pass struct()). OUTPUT obj, a prepared copy.
 %     accel         (Abstract) Acceleration. INPUTS t double [1x1] offset in
 %                   s from context.Epoch, R double [n x m], V double [n x m].
 %                   OUTPUT A double [n x m], m/s^2.
@@ -257,8 +278,9 @@ classdef (Abstract) DynamicsSource
 %                   not (I1 of issue #22).
 %     evaluate      Fused acceleration and partials, for models that share
 %                   work between them. INPUTS t, R, V, want string [1x1]
-%                   ("accel" or "all"). OUTPUTS A, Gr, Gv, Gp. The base
-%                   class calls accel and gradient in turn.
+%                   ("accel" or "all", default "all"; anything else is
+%                   refused). OUTPUTS A, Gr, Gv, Gp. The base class calls
+%                   accel and gradient in turn.
 %     isFused       Whether evaluate() is cheaper than two calls. INPUTS
 %                   none. OUTPUT tf logical [1x1]. Default false.
 %     release       Teardown, called under onCleanup. INPUTS none. OUTPUT
@@ -269,6 +291,7 @@ classdef (Abstract) DynamicsSource
 %                   [1x1]. OUTPUT none; errors on a malformed spec.
 %     checkNativeGradient (Static) Validate a NativeGradient (D-238).
 %                   INPUTS g struct [1x1]; n double [1x1] (optional).
+%                   OUTPUT none; errors on a malformed struct.
 %     declaresNativeGradient  OUTPUT tf: will prepare() publish a
 %                   NativeGradient? false in the base class (D-238).
 %     checkNativeEntry  (Static) Validate a NativeEntry. INPUTS entry
@@ -310,6 +333,9 @@ classdef (Abstract) DynamicsSource
 %     helpers that keep every implementation's ParameterSpec the same shape.
 %
 %   EXAMPLE
+%     % A classdef body: save it as ConstantDrag.m on the path, then
+%     % gjToolbox.Dynamics(ConstantDrag(), FiniteDifferenceFallback =
+%     % false) wraps it (it declares no gradient).
 %     classdef ConstantDrag < gjToolbox.DynamicsSource
 %         properties (SetAccess = protected)
 %             StateSize = 3
@@ -352,7 +378,7 @@ classdef (Abstract) DynamicsSource
         % literal is compared against the header's #define by the Python
         % mirror, mechanically, because the failure it prevents - a header
         % bumped while this promise was not - produces a stepper that
-        % refuses every conforming model (rule R1).
+        % refuses every conforming model (guide rule G1).
         NativeAbiVersion = 1
         % The gradient struct's version (csrc/gj_native.h,
         % GJ_NATIVE_GRADIENT_ABI_VERSION), separate from the entry's so
@@ -377,7 +403,7 @@ classdef (Abstract) DynamicsSource
         % a variational run on the native binding is refused. Same lifetime
         % rule as NativeEntry.
         NativeGradient = []
-        % EMPTY IS NOT "restart", IT IS "I DID NOT SAY" (rule R5). The
+        % EMPTY IS NOT "restart", IT IS "I DID NOT SAY" (guide rule G5). The
         % planner reads an empty kind list as every model breakpoint
         % restarting, which is what every source got before this property
         % existed - so omission keeps the old behaviour bit for bit, and a
@@ -393,8 +419,10 @@ classdef (Abstract) DynamicsSource
     end
 
     methods
-        function [Gr, Gv, Gp] = gradient(obj, t, r, v)
+        function [Gr, Gv, Gp] = gradient(obj, t, r, v) %#ok<INUSD,STOUT>
             %GRADIENT Analytic partials. The base class REFUSES.
+            %   t, r and v are unused here and named anyway: this is the
+            %   signature a subclass overrides, and the help documents it.
             %   Rule 3: a source that returns zeros here instead of
             %   declaring the absence is a defect, because zeros are
             %   indistinguishable from a forgotten implementation and
@@ -418,7 +446,7 @@ classdef (Abstract) DynamicsSource
                 t (1, 1) double
                 R double
                 V double
-                want (1, 1) string = "all"
+                want (1, 1) string {mustBeMember(want, ["accel", "all"])} = "all"
             end
             A = obj.accel(t, R, V);
             if want == "accel"
@@ -523,8 +551,10 @@ classdef (Abstract) DynamicsSource
                      'loses the low bits silently.'], ...
                     gjToolbox.valueSummary(entry.EntryPtr));
             end
-            iPositiveInteger(entry.StateSize, "StateSize");
-            iPositiveInteger(entry.MaxColumns, "MaxColumns");
+            iPositiveInteger(entry.StateSize, "NativeEntry.StateSize", ...
+                'gjToolbox:dynamics:nativeEntry');
+            iPositiveInteger(entry.MaxColumns, "NativeEntry.MaxColumns", ...
+                'gjToolbox:dynamics:nativeEntry');
             if nargin > 1 && ~isempty(n) && entry.StateSize ~= n
                 error('gjToolbox:dynamics:nativeEntry', ...
                     ['NativeEntry.StateSize is %d but the run needs %d. ' ...
@@ -559,7 +589,8 @@ classdef (Abstract) DynamicsSource
                 error('gjToolbox:dynamics:nativeGradient', ...
                     'NativeGradient.GradientPtr must be a nonzero uint64 scalar.');
             end
-            iPositiveInteger(g.StateSize, "StateSize");
+            iPositiveInteger(g.StateSize, "NativeGradient.StateSize", ...
+                'gjToolbox:dynamics:nativeGradient');
             if ~(isnumeric(g.Parameters) && isscalar(g.Parameters) && ...
                     g.Parameters >= 0 && g.Parameters == fix(g.Parameters))
                 error('gjToolbox:dynamics:nativeGradient', ...
@@ -613,13 +644,11 @@ classdef (Abstract) DynamicsSource
                     p, numel(spec.ActiveFrom), numel(spec.ActiveTo));
             end
             if any(spec.ActiveTo < spec.ActiveFrom)
+                k = find(spec.ActiveTo < spec.ActiveFrom, 1);
                 error('gjToolbox:dynamics:spec', ...
                     ['Parameter %d closes before it opens: ActiveFrom ' ...
-                     '%g, ActiveTo %g.'], find(spec.ActiveTo < ...
-                    spec.ActiveFrom, 1), ...
-                    spec.ActiveFrom(find(spec.ActiveTo < ...
-                    spec.ActiveFrom, 1)), ...
-                    spec.ActiveTo(find(spec.ActiveTo < spec.ActiveFrom, 1)));
+                     '%g, ActiveTo %g.'], k, spec.ActiveFrom(k), ...
+                    spec.ActiveTo(k));
             end
             if ~(isstring(spec.Id) && isscalar(spec.Id))
                 error('gjToolbox:dynamics:spec', ...
@@ -631,12 +660,14 @@ classdef (Abstract) DynamicsSource
 end
 
 % =========================================================================
-function iPositiveInteger(value, name)
-%IPOSITIVEINTEGER One rule, so the two shape fields cannot drift apart.
+function iPositiveInteger(value, name, id)
+%IPOSITIVEINTEGER One rule for every shape field of a native struct.
+%   NAME is the field as the caller wrote it ("NativeEntry.StateSize") and
+%   ID the identifier of the struct it came from, so a malformed
+%   NativeGradient is reported as one (decision D-316).
 if ~(isnumeric(value) && isscalar(value) && isfinite(value) && ...
         value == fix(value) && value >= 1)
-    error('gjToolbox:dynamics:nativeEntry', ...
-        'NativeEntry.%s must be a positive integer; got %s.', ...
+    error(id, '%s must be a positive integer; got %s.', ...
         name, gjToolbox.valueSummary(value));
 end
 end

@@ -197,7 +197,8 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 %     decomposition (and the f(q) form the Python mirror uses).
 %     Montenbruck, O. and Gill, E. (2000). Satellite Orbits, section 4.2.
 %     Knuth, D. E. (1997). The Art of Computer Programming, vol. 2, 3rd
-%     ed., section 4.2.2, for the error-free sum (TwoSum).
+%     ed., section 4.2, part 2 ("Accuracy of floating point
+%     arithmetic"), for the error-free sum (TwoSum).
 %     Dekker, T. J. (1971). A floating-point technique for extending the
 %     available precision. Numer. Math. 18, 224-242, for the error-free
 %     product and Veltkamp's split (TwoProd, Split).

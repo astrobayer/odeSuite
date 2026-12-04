@@ -65,7 +65,7 @@ function inv = referenceInvariants(r, v, mu)
 arguments
     r (3, :) double
     v (3, :) double
-    mu (1, 1) double = 3.986004418e14
+    mu (1, 1) double = gjToolbox.internal.earthConstants().Mu
 end
 
 if size(r, 2) ~= size(v, 2)

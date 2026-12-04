@@ -53,7 +53,7 @@ function src = referenceTwoBody(mu)
 %   Generated 2026-09-10 14:10 UTC by Claude Opus 5 (Anthropic).
 
 arguments
-    mu (1, 1) double = 3.986004418e14
+    mu (1, 1) double = gjToolbox.internal.earthConstants().Mu
 end
 
 if ~(isfinite(mu) && isreal(mu) && mu > 0)

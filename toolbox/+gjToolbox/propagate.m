@@ -353,10 +353,10 @@ end
 % convergence test has to be told the size of the terms it was differenced
 % from; with the default floor of zero the residual cannot reach the
 % tolerance and the arc dies in the startup with a message about the step
-% being too large. See gjToolbox.EnckeSource.roundoffFloor.
+% being too large. See gjToolbox.EnckeSource.scaleFloor.
 reseedFloor = 0;
 if ~isempty(encke)
-    reseedFloor = encke.roundoffFloor();
+    reseedFloor = encke.scaleFloor();
     startupOpts = [startupOpts, {'Floor', reseedFloor}];
 end
 [state, startupReport] = gjToolbox.internal.coreStartup(dyn, grid, R0, V0, C, ...
@@ -392,14 +392,14 @@ terminal = false;
 
 if isempty(resume)
     stencil = startupReport.Stencil;
-    startupNodes = numel(stencil.Offsets);
+    startupNodes = numel(stencil.Nodes);
     if watching
         [evt, scan, terminal] = iLocate(evt, scan, opts.Events, encke, ...
             state, iStencilSpan(stencil, true(1, startupNodes)), C, grid);
     end
-    first = struct('T', arrayfun(@(k) grid.offset(k), stencil.Offsets(:)), ...
+    first = struct('T', arrayfun(@(k) grid.offset(k), stencil.Nodes(:)), ...
         'R', stencil.R, 'V', stencil.V, 'A', stencil.A, ...
-        'Nodes', stencil.Offsets(:));
+        'Nodes', stencil.Nodes(:));
 else
     startupNodes = 1;
     if watching
@@ -566,7 +566,7 @@ for b = 1:numel(boundaries)
         % this the arc would be missing M-1 nodes after every breakpoint
         % that rebuilt its table, and the gap would be invisible: the
         % times either side are both on the grid.
-        keep = reseedReport.Stencil.Offsets > before;
+        keep = reseedReport.Stencil.Nodes > before;
         if any(keep)
             out2 = iStencilSpan(reseedReport.Stencil, keep);
             out2.T = arrayfun(@(k) grid.offset(k), out2.Nodes);
@@ -887,7 +887,7 @@ end
 % =========================================================================
 function span = iStencilSpan(stencil, keep)
 %ISTENCILSPAN The KEEP nodes of a startup or restart stencil, as a span.
-span = struct('Nodes', stencil.Offsets(keep), ...
+span = struct('Nodes', stencil.Nodes(keep), ...
     'R', stencil.R(:, :, keep), ...
     'V', stencil.V(:, :, keep), ...
     'A', stencil.A(:, :, keep));
@@ -900,7 +900,7 @@ function restarts = iAddRestart(restarts, stencil, node, grid, encke)
 %   (D-261), so its row there is the opening side's acceleration; the arc's
 %   row at that node is the closing segment's. Encke stencils are deviations
 %   and are recorded as totals, like every other reported row (D-262).
-here = stencil.Offsets == node;
+here = stencil.Nodes == node;
 if ~any(here)
     return
 end

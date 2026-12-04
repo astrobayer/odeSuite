@@ -137,9 +137,10 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 %                  [n x m x K], t double [1 x K]. OUTPUTS the same, total.
 %     toDeviation  Remove the conic from column 1. INPUTS R, V double
 %                  [n x m], t double [1x1]. OUTPUTS the same, deviations.
-%     roundoffFloor  The scale the right-hand side is differenced at, for
+%     scaleFloor   The scale the right-hand side is differenced at, for
 %                  the startup's convergence test. INPUTS none. OUTPUT
-%                  floor double [1x1], m/s^2.
+%                  aScale double [1x1], m/s^2. Formerly roundoffFloor,
+%                  which stays as a hidden alias for one release (D-317).
 %     triggered    Is |d|/|r_ref| past Tolerance. INPUTS t double [1x1], R
 %                  double [n x m]. OUTPUT tf logical [1x1].
 %     rectify      Re-osculate and carry the table across. INPUTS
@@ -220,7 +221,7 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 
     properties (SetAccess = private)
         Inner
-        Mu (1, 1) double = 3.986004418e14
+        Mu (1, 1) double = gjToolbox.internal.earthConstants().Mu
         Perturbation (1, 1) string = "derived"
         Epoch (1, 1) double = 0
         ConicR (3, 1) double = [1; 0; 0]
@@ -381,8 +382,8 @@ classdef EnckeSource < gjToolbox.DynamicsSource
             V(:, 1) = V(:, 1) - vRef;
         end
 
-        function floor = roundoffFloor(obj)
-            %ROUNDOFFFLOOR The scale the Encke acceleration is DIFFERENCED at.
+        function aScale = scaleFloor(obj)
+            %SCALEFLOOR The scale the Encke acceleration is DIFFERENCED at.
             %   THE STARTUP'S CONVERGENCE TEST NEEDS IT. The test is
             %   max|a_new - a_old| <= Tol * max(|a|, Floor), and for Encke
             %   |a| is the PERTURBATION - 1.5e-2 m/s^2 for J2 at LEO - while
@@ -404,7 +405,7 @@ classdef EnckeSource < gjToolbox.DynamicsSource
             %   0.01023 m either way. It is not a loosened tolerance - it
             %   is the statement of what a difference of two 8.4 m/s^2
             %   terms can resolve at all.
-            floor = obj.Mu / (obj.ConicR.' * obj.ConicR);
+            aScale = obj.Mu / (obj.ConicR.' * obj.ConicR);
         end
 
         function tf = triggered(obj, t, R)
@@ -555,6 +556,15 @@ classdef EnckeSource < gjToolbox.DynamicsSource
             %RELEASE Tear down the inner dynamics too.
             obj.Inner = obj.Inner.release();
             obj.IsPrepared = false;
+        end
+    end
+
+    methods (Hidden)
+        function aScale = roundoffFloor(obj)
+            %ROUNDOFFFLOOR Deprecated name of scaleFloor (decision D-317).
+            %   It returned a SCALE, about 8.4 m/s^2 in LEO, never a roundoff
+            %   floor. Kept for one release; call scaleFloor.
+            aScale = obj.scaleFloor();
         end
     end
 

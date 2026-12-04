@@ -354,7 +354,7 @@ if ~isempty(given)
     p = iCheckProblem(given);
     return
 end
-mu = 3.986004418e14;
+mu = gjToolbox.internal.earthConstants().Mu;
 a = 6.878e6;
 r0 = [a; 0; 0];
 v0 = [0; sqrt(mu / a); 0];
@@ -432,7 +432,8 @@ bad = isempty(v) || ~isnumeric(v) || ~isreal(v) || any(~isfinite(v)) ...
 if bad
     error('gjToolbox:workPrecision:sweep', ...
         '%s must be a non-empty row of finite%s values; got %s.', ...
-        name, iTernary(positive, " positive", ""), gjToolbox.valueSummary(v));
+        name, gjToolbox.internal.ternary(positive, " positive", ""), ...
+        gjToolbox.valueSummary(v));
 end
 end
 
@@ -773,16 +774,6 @@ targets = table(tSeries, tTarget, tEvals, tStatus, 'VariableNames', ...
     {'Series', 'Target', 'ForceEvals', 'Status'});
 slopes = table(series(:), sSlope, sPoints, 'VariableNames', ...
     {'Series', 'Slope', 'Points'});
-end
-
-% =========================================================================
-function s = iTernary(c, a, b)
-%ITERNARY The conditional expression MATLAB does not have.
-if c
-    s = a;
-else
-    s = b;
-end
 end
 
 % =========================================================================

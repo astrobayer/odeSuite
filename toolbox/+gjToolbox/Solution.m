@@ -455,7 +455,7 @@ classdef Solution
             %INVARIANTS Two-body energy and angular momentum along the arc.
             arguments
                 obj (1, 1) gjToolbox.Solution
-                mu (1, 1) double = 3.986004418e14
+                mu (1, 1) double = gjToolbox.internal.earthConstants().Mu
             end
             inv = gjToolbox.referenceInvariants(obj.R.', obj.V.', mu);
         end
@@ -469,7 +469,7 @@ classdef Solution
             % called any of their outputs a Gauss-Jackson solution would be
             % the one line of this file that is not measured (R3).
             lines(end + 1) = iHeaderFor(iFormulationOf(obj.Sums));
-            lines(end + 1) = sprintf("  order %d, step %.17g s, %d nodes", ...
+            lines(end + 1) = sprintf("  %s, step %.17g s, %d nodes", ...
                 iMethodOrder(obj), obj.Grid.Step, numel(obj.T));
             % THE ENGINE IS READ FROM THE PLAN THAT RAN, like the header:
             % a report that inferred it from the dynamics' binding would be
@@ -508,7 +508,7 @@ classdef Solution
                     why);
             else
                 lines(end + 1) = sprintf("  contraction  %.3g%s", ...
-                    d.Contraction, iTernary(d.Contraction > 0.5, ...
+                    d.Contraction, gjToolbox.internal.ternary(d.Contraction > 0.5, ...
                     "   WEAK - the step is large for this order", ""));
             end
             lines(end + 1) = sprintf("  startup      %d iterations", ...
@@ -520,7 +520,7 @@ classdef Solution
                 lines(end + 1) = sprintf("  picard       %d iterations " + ...
                     "worst, %d total, degree %d%s", ...
                     d.Picard.WorstIterations, d.Picard.TotalIterations, ...
-                    d.Picard.Degree, iTernary(d.Picard.Parallel, ...
+                    d.Picard.Degree, gjToolbox.internal.ternary(d.Picard.Parallel, ...
                     ", nodes in parallel", ""));
             end
             if isfield(d, 'Steps')
@@ -758,8 +758,8 @@ classdef Solution
                      'resuming across that change would continue from ' ...
                      'sums that mean something else, silently and by a ' ...
                      'whole orbit radius.'], ...
-                    iTernary(isempty(stored), "without", "with"), ...
-                    iTernary(isempty(live), "has none", "has"));
+                    gjToolbox.internal.ternary(isempty(stored), "without", "with"), ...
+                    gjToolbox.internal.ternary(isempty(live), "has none", "has"));
             end
             if ~isempty(stored)
                 % ONLY THE CONIC TRAVELS, AND IT TRAVELS UNSHIFTED. The
@@ -1140,18 +1140,18 @@ end
 end
 
 % =========================================================================
-function k = iMethodOrder(obj)
-%IMETHODORDER The order of the METHOD that ran, for the report line.
+function label = iMethodOrder(obj)
+%IMETHODORDER The order of the METHOD that ran, as report text.
 %   Coefficients describes the INTERPOLANT (decision D-207), so it is the
 %   right answer only for a formulation whose interpolant IS its own
-%   stencil. A formulation that carries its own order says so in Sums, and
-%   this reads it from there when it is offered - which keeps the report
-%   line naming the method rather than the interpolant it happens to be
-%   readable through.
-if isstruct(obj.Sums) && isfield(obj.Sums, 'Order')
-    k = obj.Sums.Order;
+%   stencil. A Picard run is described by its Chebyshev DEGREE, which is
+%   not an order and is reported as a degree (decision D-318) - which keeps
+%   the report line naming the method rather than the interpolant it
+%   happens to be readable through.
+if isstruct(obj.Sums) && isfield(obj.Sums, 'Degree')
+    label = sprintf("degree %d", obj.Sums.Degree);
 else
-    k = obj.Coefficients.Order;
+    label = sprintf("order %d", obj.Coefficients.Order);
 end
 end
 
@@ -1201,15 +1201,5 @@ switch form
         why = " (this method has no corrector)";
     otherwise
         why = "";
-end
-end
-
-% =========================================================================
-function out = iTernary(cond, a, b)
-%ITERNARY A readable inline choice, for report text only.
-if cond
-    out = a;
-else
-    out = b;
 end
 end

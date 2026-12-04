@@ -156,7 +156,7 @@ arguments
     r0 (:, 1) double
     v0 (:, 1) double
     dt (1, :) double
-    mu (1, 1) double = 3.986004418e14
+    mu (1, 1) double = gjToolbox.internal.earthConstants().Mu
     opt.Tol (1, 1) double {mustBePositive} = 1e-14
     opt.MaxIter (1, 1) double {mustBePositive} = 60
 end

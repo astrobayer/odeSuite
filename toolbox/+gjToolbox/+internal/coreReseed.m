@@ -75,7 +75,7 @@ function [state, report] = coreReseed(dyn, grid, state, C, mode, opt)
 %                             terms it was differenced from, and a
 %                             tolerance relative to the small result asks
 %                             for digits that were already spent. See
-%                             gjToolbox.EnckeSource.roundoffFloor.
+%                             gjToolbox.EnckeSource.scaleFloor.
 %
 %   OUTPUTS
 %     state   struct [1 x 1]  Reseeded, on the new grid.
@@ -184,7 +184,7 @@ switch mode
                  'node 0 is at %.17g s and the boundary, node %d, is at ' ...
                  '%.17g s%s. Build it with Origin set to the boundary time.'], ...
                 newGrid.offset(0), state.Node, boundary, ...
-                iTernary(sameEpoch, "", ", and the epochs differ"));
+                gjToolbox.internal.ternary(sameEpoch, "", ", and the epochs differ"));
         end
         state = iInterpolateReseed(dyn, grid, state, C, newGrid);
         report = struct('Mode', mode, ...
@@ -271,20 +271,10 @@ state.Node = 0;
 end
 
 % =========================================================================
-function out = iTernary(condition, a, b)
-%ITERNARY A readable inline choice, for message text only.
-if condition
-    out = a;
-else
-    out = b;
-end
-end
-
-% =========================================================================
 function stencil = iNoStencil()
 %INOSTENCIL The empty stencil the two non-restart modes report.
 %   EVERY MODE REPORTS THE SAME FIELDS. A struct whose shape depends on
 %   which branch produced it makes the caller test the mode again in order
 %   to know what it is holding, which is the mode being decided twice.
-stencil = struct('Offsets', zeros(1, 0), 'R', [], 'V', [], 'A', []);
+stencil = struct('Nodes', zeros(1, 0), 'R', [], 'V', [], 'A', []);
 end

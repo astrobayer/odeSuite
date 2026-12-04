@@ -77,9 +77,9 @@ function src = referenceJ2(mu, Re, J2)
 %   Generated 2026-09-10 14:10 UTC by Claude Opus 5 (Anthropic).
 
 arguments
-    mu (1, 1) double = 3.986004418e14
-    Re (1, 1) double = 6378136.6
-    J2 (1, 1) double = 1.0826359e-3
+    mu (1, 1) double = gjToolbox.internal.earthConstants().Mu
+    Re (1, 1) double = gjToolbox.internal.earthConstants().Re
+    J2 (1, 1) double = gjToolbox.internal.earthConstants().J2
 end
 
 if ~(isfinite(mu) && mu > 0) || ~(isfinite(Re) && Re > 0) || ~isfinite(J2)

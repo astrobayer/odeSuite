@@ -76,7 +76,7 @@ function [state, report] = coreStartup(dyn, grid, R0, V0, C, opt)
 %     report  struct [1 x 1]  Diagnostics. Fields .Iterations, .Residual,
 %                             .ForceEvals, .Mode, .Converged, and .Stencil.
 %       .Stencil struct [1 x 1]  The converged stencil AS A TRAJECTORY, for
-%                             the nodes at or after t0. Fields .Offsets
+%                             the nodes at or after t0. Fields .Nodes
 %                             [1 x K], .R .V .A [n x m x K]. The caller
 %                             prepends these to its history, or the arc
 %                             starts at the top of the stencil instead of
@@ -559,7 +559,7 @@ state.Origin = grid.Origin;
 
 keep = idx0:M;
 K = numel(keep);
-stencil = struct('Offsets', base + offsets(keep), ...
+stencil = struct('Nodes', base + offsets(keep), ...
     'R', zeros(n, m, K), 'V', zeros(n, m, K), 'A', A(:, :, keep));
 for q = 1:K
     j = keep(q);

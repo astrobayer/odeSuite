@@ -76,9 +76,9 @@ arguments
     a (1, 1) double
     e (1, 1) double
     inc (1, 1) double
-    mu (1, 1) double = 3.986004418e14
-    Re (1, 1) double = 6378136.6
-    J2 (1, 1) double = 1.0826359e-3
+    mu (1, 1) double = gjToolbox.internal.earthConstants().Mu
+    Re (1, 1) double = gjToolbox.internal.earthConstants().Re
+    J2 (1, 1) double = gjToolbox.internal.earthConstants().J2
 end
 
 if ~(isfinite(a) && a > 0) || ~(isfinite(e) && e >= 0 && e < 1)

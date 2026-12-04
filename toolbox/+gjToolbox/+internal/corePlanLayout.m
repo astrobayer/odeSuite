@@ -251,19 +251,9 @@ if ~isempty(why)
          'honour %s. The run has not started. Remove %s, or build the ' ...
          'dynamics with Binding = "auto" to step this run in MATLAB.'], ...
         class(dyn.Source), strjoin(why, "; nor "), ...
-        iTernary(numel(why) == 1, "it", "them"));
+        gjToolbox.internal.ternary(numel(why) == 1, "it", "them"));
 end
 engine = "native";
-end
-
-% =========================================================================
-function out = iTernary(condition, a, b)
-%ITERNARY A readable inline choice, for message text only.
-if condition
-    out = a;
-else
-    out = b;
-end
 end
 
 % =========================================================================

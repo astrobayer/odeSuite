@@ -1,4 +1,4 @@
-function cmp = compare(a, b, opt)
+function cmp = compare(solA, solB, opt)
 %COMPARE Two arcs on a common grid, differenced in the frame orbit people read.
 %   EACH SOLUTION IS RESAMPLED WITH ITS OWN NATIVE INTERPOLANT (P-15), and
 %   that is the whole reason this function exists rather than a subtraction
@@ -87,21 +87,21 @@ function cmp = compare(a, b, opt)
 %   Generated 2026-09-11 15:55 UTC by Claude (Anthropic).
 
 arguments
-    a (1, 1) gjToolbox.Solution
-    b
+    solA (1, 1) gjToolbox.Solution
+    solB
     opt.Times (1, :) double = []
     opt.Frame (1, 1) string {mustBeMember(opt.Frame, ["rtn", "xyz"])} = "rtn"
 end
 
-iCheckEpoch(a, b);
-tq = iTimes(a, b, opt.Times);
+iCheckEpoch(solA, solB);
+tq = iTimes(solA, solB, opt.Times);
 % EVAL RETURNS K-BY-N, which is what a caller reads, and everything below
 % works in the 3-BY-N orientation gjToolbox.frames takes. The transpose is
 % here, once, rather than at four call sites.
-[rA, vA] = a.eval(tq);
+[rA, vA] = solA.eval(tq);
 rA = rA.';
 vA = vA.';
-[rB, vB] = iSample(b, tq);
+[rB, vB] = iSample(solB, tq);
 
 dR = rA - rB;
 dV = vA - vB;

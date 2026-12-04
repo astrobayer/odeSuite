@@ -17,6 +17,10 @@
   purpose: every time quantity in the toolbox is double, and an int32 step
   would silently turn the node composition into integer arithmetic (design
   rule R3).
+
+  WHO IT IS FOR. No toolbox entry point calls it: gjToolbox.Options
+  validates Step itself, with its own identifier. It is offered for
+  callers who take a step size in their own arguments blocks.
 </pre>
 <h2>SYNTAX</h2>
 <pre>    gjToolbox.mustBeStepSize(h)
@@ -39,7 +43,7 @@
     gjToolbox.mustBeStepSize(-5);    % ok, backward integration
 
   See also GJTOOLBOX.MUSTBEORDER, GJTOOLBOX.MUSTBEMONOTONICTIME.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
 </div>
 </body>
 </html>

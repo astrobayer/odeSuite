@@ -9,8 +9,8 @@
 <div class="content">
 <p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
 <h1>gjToolbox.VariationalSource</h1>
-<p class="lead">The extended second-order system: trajectory plus partials.</p>
-<pre>VARIATIONALSOURCE The extended second-order system: trajectory plus partials.
+<p class="lead">Trajectory plus partials, as one second-order system.</p>
+<pre>VARIATIONALSOURCE Trajectory plus partials, as one second-order system.
   Built by gjToolbox.modelVariational, which is the documented entry
   point; this class is the machinery behind it and is public only because
   the namespace is one flat level.
@@ -23,7 +23,7 @@
   integrated by the same Gauss-Jackson kernel, on the same grid, as extra
   columns of the n-by-m state matrix. No separate integrator, no
   first-order stacking, no second error budget. That is design rule R4,
-  and it is the single most important capability v1.8 lacked.
+  and it is the capability the predecessor toolbox lacked.
 
   ONE GRADIENT PER CALL, APPLIED TO EVERY COLUMN. Gr, Gv and Gp are
   evaluated once, at the TRAJECTORY column, and then applied to all the
@@ -38,6 +38,8 @@
 </pre>
 <h2>SYNTAX</h2>
 <pre>    src = gjToolbox.VariationalSource(dyn, mode, columnMap)
+    src = gjToolbox.VariationalSource(dyn, mode, columnMap, windows)
+    [R, V] = gjToolbox.VariationalSource.initialState(columnMap, r0, v0)
 </pre>
 <h2>PROPERTIES</h2>
 <pre>    StateSize      double  [1 x 1]  n, from the inner dynamics.
@@ -63,11 +65,17 @@
                                     0 for none; empty when unset. Set by
                                     gjToolbox.propagate before every
                                     segment (decision D-187).
+    Adapter        uint64  [1 x 1] | []  The native adapter's handle
+                                    (csrc/gj_variational.h, D-238), built
+                                    at prepare when the inner dynamics is
+                                    bound natively, freed at release;
+                                    empty otherwise.
 </pre>
 <h2>METHODS</h2>
 <pre>    VariationalSource  Constructor. INPUTS dyn gjToolbox.Dynamics; mode
                   string [1x1]; columnMap struct [1x1]; windows double
-                  [q x 2]. OUTPUT src.
+                  [q x 2], s (optional, default zeros(0, 2): every
+                  carried column always forced). OUTPUT src.
     prepare       Prepare the inner dynamics. INPUT context struct [1x1].
                   OUTPUT src.
     accel         The extended right-hand side. INPUTS t double [1x1], R
@@ -117,16 +125,20 @@
     is forced while t is inside its Windows row (decision D-187).
 </pre>
 <h2>EXAMPLE</h2>
-<pre>    vdyn = gjToolbox.modelVariational(dyn, "stm");
+<pre>    r0 = [6878e3; 0; 0];
+    v0 = [0; 7.613e3; 0];
+    dyn = gjToolbox.Dynamics(gjToolbox.referenceTwoBody());
+    vdyn = gjToolbox.modelVariational(dyn, "stm");
     [R0, V0] = gjToolbox.VariationalSource.initialState( ...
         vdyn.Source.ColumnMap, r0, v0);
+    disp(size(R0))      % 3 7: the trajectory and six Phi columns
 </pre>
 <h2>REFERENCES</h2>
 <pre>    Montenbruck, O. and Gill, E. (2000). Satellite Orbits, section 7.1,
     for the second-order variational equations.
 
   See also GJTOOLBOX.MODELVARIATIONAL, GJTOOLBOX.DYNAMICS.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
 </div>
 </body>
 </html>

@@ -145,7 +145,9 @@
     3 Run the members, each with its OWN gjToolbox.Budget carrying the
       MaxEvals of DYN's budget - one arc, held to the ceiling one arc of
       that dynamics is held to - catching a member's error, an exceeded
-      ceiling included, into its slot (decision D-169).
+      ceiling included, into its slot (decision D-169). MaxEvals holds
+      the evaluations a member SPENDS; each member's
+      opts.MaxForceEvals still caps its PREDICTED count at planning.
     4 Aggregate. Every number in the summary is read from what came back.
 </pre>
 <h2>LIMITATIONS</h2>
@@ -174,7 +176,7 @@
 
   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.DYNAMICS, GJTOOLBOX.OPTIONS,
   GJTOOLBOX.COMPARE.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
 </div>
 </body>
 </html>

@@ -16,6 +16,10 @@
   matrix columns, parameter sensitivities or ensemble members. The kernel is
   column-agnostic, so the only structural requirement is 2-D, nonempty, real
   and finite. No relation between n and m is imposed here.
+
+  WHO IT IS FOR. No toolbox entry point calls it; the kernels receive
+  states the planner built. It is offered for callers and force-model
+  authors who take an n-by-m state in their own arguments blocks.
 </pre>
 <h2>SYNTAX</h2>
 <pre>    gjToolbox.mustBeStateMatrix(Y)
@@ -40,7 +44,7 @@
 <pre>    gjToolbox.mustBeStateMatrix(zeros(6, 7));   % state + 6 STM columns
 
   See also GJTOOLBOX.MUSTBESTATEVECTOR.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
 </div>
 </body>
 </html>

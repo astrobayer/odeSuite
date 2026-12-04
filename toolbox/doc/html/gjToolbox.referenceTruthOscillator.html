@@ -19,15 +19,20 @@
 <pre>    [r, v, a] = gjToolbox.referenceTruthOscillator(omega, r0, v0, t)
 </pre>
 <h2>INPUTS</h2>
-<pre>    omega  double  [n x 1] or [1 x 1]  Angular frequency, rad/s.
+<pre>    omega  double  [n x 1] or [1 x 1]  Angular frequency, rad/s. A scalar
+                                       is expanded to every component
+                                       of R0 (gjToolbox.referenceOscillator
+                                       expands a scalar to three).
     r0     double  [n x 1]             Position at t = 0, m.
     v0     double  [n x 1]             Velocity at t = 0, m/s.
     t      double  [1 x K]             Times, s.
 </pre>
 <h2>OUTPUTS</h2>
-<pre>    r  double  [n x K]  Position at each time, m.
+<pre>    r  double  [n x K]  Position at each time, m, one COLUMN per time.
     v  double  [n x K]  Velocity, m/s.
     a  double  [n x K]  Acceleration, -omega.^2 .* r, m/s^2.
+  The histories are n-by-K; gjToolbox.Solution.eval returns K-by-n, so
+  transpose one of the two before comparing.
 </pre>
 <h2>ERRORS</h2>
 <pre>    gjToolbox:reference:size  R0 and V0 are not the same length, or do
@@ -47,7 +52,7 @@
 <pre>    (none) Closed form.
 
   See also GJTOOLBOX.REFERENCEOSCILLATOR.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
 </div>
 </body>
 </html>

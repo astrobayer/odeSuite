@@ -58,7 +58,10 @@
       .bp             double  [17 x 1]   embedded velocity weights
       .bhat           double  [17 x 1]   high-order position weights
       .bphat          double  [17 x 1]   high-order velocity weights
-      .source         string  [1 x 1]    the citation, for diagnostics
+      .Source         string  [1 x 1]    the citation, for diagnostics
+  The abscissae and the weights are COLUMNS, as listed; the tables are not
+  reshaped to a toolbox-wide orientation (decision D-319). No kernel reads
+  .Source; it is there for a reader of the table.
 </pre>
 <h2>ERRORS</h2>
 <pre>    (none) This function takes no input and returns constants.
@@ -68,7 +71,7 @@
 </pre>
 <h2>EXAMPLE</h2>
 <pre>    C = gjToolbox.rknData();
-    max(abs(sum(C.A, 2) - C.c .^ 2 / 2))     % the row condition, ~1e-17
+    max(abs(sum(C.A, 2) - C.c .^ 2 / 2))     % the row condition, ~1e-15
 </pre>
 <h2>REFERENCES</h2>
 <pre>    Dormand, J. R., El-Mikkawy, M. E. A. and Prince, P. J. (1987).
@@ -76,7 +79,7 @@
     Numerical Analysis 7, 423-430.
 
   See also GJTOOLBOX.ALTRKN1210, GJTOOLBOX.COEFFDATA.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
 </div>
 </body>
 </html>

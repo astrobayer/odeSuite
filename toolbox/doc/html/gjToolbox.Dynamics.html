@@ -14,7 +14,7 @@
   NOT A FORCE MODEL, and it contains no physics (design rule R9). It adds
   exactly four things the frozen interface deliberately leaves out.
 
-  1 BUDGET COUNTING (R6). Every force evaluation in this toolbox passes
+  1 BUDGET COUNTING (design rule R6). Every force evaluation in this toolbox passes
     through a gjToolbox.Budget, counted by phase. Force evaluations are
     the currency of the project: they are the cost function the integrator
     exists to minimise and the only machine-independent performance
@@ -38,27 +38,19 @@
     refuses a wrapping source the C arc cannot step, validates an entry that
     was published early, and requires the kernel to be built.
 
-  3 VALIDATION. The GRADIENT check runs at PREPARE time, not at
-    construction, and the MATLAB tier is what settled that. P-09 asks for
-    it at construction; the check has to EVALUATE the acceleration to
-    difference it, and the frozen interface forbids accel() before
-    prepare() - rightly, because a model that allowed it would be one
-    doing lazy initialisation. The two requirements cannot both hold, and
-    the lifecycle is the normative one. prepare() still runs once per run,
-    before any stepping, so the check is eager in every sense that matters:
-    a wrong gradient is caught before the first step rather than in month
-    three. Found by running: forty-three tests failed on
-    gjToolbox:dynamics:notPrepared raised from inside a constructor.
+  3 VALIDATION. The supplied GRADIENT is checked against central
+    differences of the supplied acceleration at PREPARE time, once per
+    Dynamics value: a sign error or a transpose in Gr yields a plausible
+    state transition matrix, a slowly converging least squares and a
+    biased answer, so it is caught before the first step. It cannot run
+    at construction, because it has to EVALUATE the acceleration and the
+    frozen interface forbids accel() before prepare().
 
-    Shape is checked on the FIRST call and then trusted, with
-    gjToolbox:dynamics:shapeChanged if it later differs. NaN and Inf are
-    checked on EVERY call: cheap against any real force model, and it
-    turns a silent divergence into a diagnosable one that names the time
-    and the offending column. The GRADIENT is validated EAGERLY at
-    construction against central differences of the supplied acceleration:
-    a sign error or a transpose in Gr yields a plausible state transition
-    matrix, a slowly converging least squares and a biased answer, and the
-    place to catch that is here, not in month three.
+    Shape and finiteness are checked on EVERY call: a result that does
+    not have the shape of R raises gjToolbox:dynamics:shapeChanged, and a
+    NaN or Inf raises gjToolbox:dynamics:nonFinite naming the time and
+    the offending column, which turns a silent divergence into a
+    diagnosable one.
 
   4 THE FINITE-DIFFERENCE FALLBACK, for sources whose hasGradient() is
     false. Step rule cbrt(eps)*scale, a one-time gjToolbox:dynamics:
@@ -82,6 +74,14 @@
     A = dyn.accel(t, R, V)
     [A, Gr, Gv, Gp] = dyn.accelAndGradient(t, R, V)
     dyn.charge(phase, calls, m)
+    dyn = dyn.prepare(context)
+    dyn = dyn.withPhase(phase)
+    dyn = dyn.withBudget(budget)
+    dyn = dyn.withSource(src)
+    dyn = dyn.withBreakpointSides(tOpen, tClose, direction)
+    sides = dyn.breakpointSides()
+    dyn = dyn.release()
+    dyn = dyn.snapshot()
 </pre>
 <h2>PROPERTIES</h2>
 <pre>    Source        gjToolbox.DynamicsSource  The wrapped source.
@@ -157,13 +157,18 @@
                   false to get NO gradient rather than a 1e-8 substitute;
                   CountMode ("columns" | "single" | "none", default
                   "columns") - how many evaluations one accel() call
-                  charges to the budget. OUTPUT dyn.
+                  charges to the budget; Phase (string | gjToolbox.Phase
+                  | double, default gjToolbox.Phase.Predictor) - the
+                  phase accel() counts against until withPhase() says
+                  otherwise. OUTPUT dyn.
     prepare       Prepare the source for one run. INPUT context struct
-                  [1x1]. OUTPUT dyn, with a prepared source. Under
+                  [1x1]. OUTPUT dyn, with a prepared source. It runs
+                  the gradient check (ValidateGradient) once per
+                  Dynamics value. Under
                   "native" it also requires the prepared source's
                   NativeEntry, validates it for StateSize and binds every
                   evaluation to it.
-    accel         Counted acceleration. INPUTS t double [1x1], R double
+    accel         Counted acceleration. INPUTS t double [1x1] s, R double
                   [n x m], V double [n x m]. OUTPUT A double [n x m].
     accelAndGradient  Counted acceleration and partials at column 1.
                   INPUTS t, R, V. OUTPUTS A [n x m]; Gr, Gv [n x n]; Gp
@@ -174,18 +179,17 @@
                   (string | gjToolbox.Phase | double). OUTPUT dyn.
     withSource    A copy bound to a replacement source, rebound.
                   INPUT src gjToolbox.DynamicsSource [1x1]. OUTPUT
-                  obj.
+                  dyn.
     withBreakpointSides  A copy that evaluates on a segment's OWN side
                   of a declared breakpoint: the closing node a few ulp
                   back along the step, the opening node a few ulp ahead
                   along it. One sample on the wrong side of a jump costs
-                  the whole order - 69 m against 2.7e-05 m measured
-                  (D-218), and 0.45 m on a backward arc before the
-                  direction was honoured (D-261).
-                  INPUTS tOpen, tClose double [1x1], NaN where the node
-                  is not a declared restart; direction double [1x1],
-                  the sign of the step (optional, default 1). OUTPUT
-                  obj.
+                  the whole order (D-218); on a backward arc "own side"
+                  is along the step, not along time (D-261).
+                  INPUTS tOpen, tClose double [1x1], s, NaN where the
+                  node is not a declared restart; direction double
+                  [1x1], the sign of the step (optional, default 1).
+                  OUTPUT dyn.
     breakpointSides  What withBreakpointSides set, so the native arc
                   nudges as accel() does (D-302). OUTPUT sides double
                   [1x3], [tOpen, tClose, direction].
@@ -208,6 +212,8 @@
                                         configured, not a callable model.
     gjToolbox:dynamics:source           SRC is neither a function handle
                                         nor a gjToolbox.DynamicsSource.
+    gjToolbox:dynamics:budget           Budget is neither empty nor a
+                                        scalar gjToolbox.Budget (D-320).
     gjToolbox:dynamics:binding          An unknown binding; "mex"
                                         requested from a source that
                                         declares no MEX entry point;
@@ -235,8 +241,8 @@
                                         asked for the C engine never
                                         quietly becomes a MATLAB run
                                         (D-139).
-    gjToolbox:dynamics:shapeChanged     The acceleration changed shape
-                                        after the first call.
+    gjToolbox:dynamics:shapeChanged     The acceleration does not have
+                                        the shape of R, on any call.
     gjToolbox:dynamics:nonFinite        The acceleration is NaN or Inf.
                                         The message names t and the
                                         offending column.
@@ -270,8 +276,9 @@
     the O(eps/h) cancellation and puts the total near eps^(2/3) = 6e-11
     relative in the best case, degrading to about 1e-8 for a force model
     whose own evaluation is not exact to the last bit. SCALE is not
-    guessed: it is the norm of the column being differenced, so the step
-    follows the state instead of assuming metres.
+    guessed: it is ||x|| / n, the norm of the column being differenced
+    divided by its length, so the step follows the state instead of
+    assuming metres; a step that comes out zero is replaced by cbrt(eps).
 
     The eager gradient check compares the supplied Gr and Gv against the
     same central differences at ONE probe state. It accepts a block when
@@ -295,7 +302,10 @@
 </pre>
 <h2>EXAMPLE</h2>
 <pre>    mu = 3.986004418e14;
-    dyn = gjToolbox.Dynamics(@(t, r, v) -mu .* r ./ vecnorm(r) .^ 3);
+    % A bare handle has no gradient; refusing the finite-difference
+    % fallback keeps the example free of its warning.
+    dyn = gjToolbox.Dynamics(@(t, r, v) -mu .* r ./ vecnorm(r) .^ 3, ...
+        FiniteDifferenceFallback = false);
     dyn = dyn.prepare(struct('MaxColumns', 1));
     a = dyn.accel(0, [6878e3; 0; 0], [0; 7.6e3; 0]);
     dyn.Budget.summary();
@@ -306,7 +316,7 @@
 
   See also GJTOOLBOX.DYNAMICSSOURCE, GJTOOLBOX.BUDGET,
   GJTOOLBOX.MODELVARIATIONAL.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
 </div>
 </body>
 </html>

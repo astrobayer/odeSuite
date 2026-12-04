@@ -15,6 +15,11 @@
   exists and can be called - not numeric finiteness. A handle to a deleted
   or shadowed function is the classic way an arc dies 40 minutes into a
   30-day propagation, so the check is made once, up front.
+
+  WHO IT IS FOR. No toolbox entry point calls it:
+  gjToolbox.FunctionHandleSource checks a handle's arity itself, with its
+  own identifier. It is offered for callers and force-model authors who
+  take an acceleration handle in their own arguments blocks.
 </pre>
 <h2>SYNTAX</h2>
 <pre>    gjToolbox.mustBeFiniteHandle(f)
@@ -47,7 +52,7 @@
 <pre>    gjToolbox.mustBeFiniteHandle(@(t, r, v) -mu * r / norm(r)^3, 3);
 
   See also GJTOOLBOX.MUSTBEDYNAMICS.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
 </div>
 </body>
 </html>

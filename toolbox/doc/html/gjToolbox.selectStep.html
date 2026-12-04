@@ -40,9 +40,12 @@
 <h2>SYNTAX</h2>
 <pre>    rec = gjToolbox.selectStep(dyn, tspan, r0, v0, targetAccuracy)
     rec = gjToolbox.selectStep(..., Mu = mu, Orders = 4:2:14, Probe = 0.02)
+    rec = gjToolbox.selectStep(..., Steps = [30 60 120])
 </pre>
 <h2>INPUTS</h2>
-<pre>    dyn             gjToolbox.Dynamics | function_handle  The model.
+<pre>    dyn             gjToolbox.Dynamics | gjToolbox.DynamicsSource |
+                    function_handle  The model, in any form
+                    gjToolbox.propagate accepts.
     tspan           double [1 x 2]  The FULL arc, in seconds.
     r0              double [n x 1]  Initial position, m.
     v0              double [n x 1]  Initial velocity, m/s.
@@ -81,6 +84,11 @@
                                factor under 0.5, or an unmeasurable one,
                                which means it converged below roundoff
       Recommended     logical  the cheapest that meets the target
+    rec.Properties.UserData  struct [1 x 1]  The probe's own cost:
+      ProbeForceEvals  double  evaluations the probe spent, all pairs
+      ProbeFraction    double  probed length over the arc length
+      ProbeShareOfRun  double  ProbeForceEvals over the recommended
+                               pair's predicted ForceEvals
 </pre>
 <h2>ERRORS</h2>
 <pre>    gjToolbox:selectStep:target  TARGETACCURACY is not positive and finite.
@@ -104,8 +112,11 @@
       period where a period can be inferred) at every candidate pair, and
       record the largest local error and the corrector contraction.
     2 Extrapolate, with the model above.
-    3 Cost. Predicted evaluations are the planner's own arithmetic, so the
-      two cannot disagree.
+    3 Cost. Predicted evaluations follow the planner's budget arithmetic
+      for the startup, copied by hand rather than called, and two
+      evaluations per step after it. They can differ from
+      gjToolbox.Plan's estimate by the centred startup's floor(order/2)
+      steps, which the planner credits and this does not.
     4 Flag. A pair whose measured contraction exceeds 0.5 is marked
       unstable and is never recommended, however cheap. The probe runs
       TWO corrector iterations so that this column is a verdict: with
@@ -140,7 +151,7 @@
     for the in-track amplification of an energy error.
 
   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.INTERNAL.CORELTE, GJTOOLBOX.PLAN.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
 </div>
 </body>
 </html>

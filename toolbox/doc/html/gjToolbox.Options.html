@@ -58,17 +58,37 @@
                                      backward arc. A RUN IS ONE STEP SIZE
                                      (decision D-175): a row, a column or
                                      an [h, segmentEndTime] schedule is
-                                     refused.
-    Epoch              (NaT)         datetime (unzoned TAI), a scalar or
+                                     refused. What the step IS depends on
+                                     the integrator that reads it:
+                                       gjToolbox.propagate,
+                                       gjToolbox.altStormerCowell,
+                                       gjToolbox.altIrkGauss
+                                         the integration step;
+                                       gjToolbox.altMcpi
+                                         the SEGMENT length, one
+                                         Chebyshev-Picard segment per
+                                         grid step;
+                                       gjToolbox.altRkn1210
+                                         the REPORTING step: the
+                                         integration step is adaptive.
+    Epoch              datetime or double [1x1] or [1x2]  (NaT)
+                                     datetime (unzoned TAI), a scalar or
                                      two-part TAI MJD, or NaT for an arc
                                      with no absolute epoch.
     Startup            string  ("centred")  "centred" | "onesided" |
                                      "seeded". "centered" is accepted and
                                      stored as "centred". Onesided is the
                                      normal case in real processing and
-                                     costs about one digit.
-    CorrectorIters     (1)           1 = PECE, 2 = PECEC, or "auto"; a
-                                     real, finite double (decision D-291).</pre>
+                                     costs about one digit. "seeded" is
+                                     set by gjToolbox.Solution.restart
+                                     together with the stored sums it
+                                     resumes from; it is not for direct
+                                     use, and set by hand it is refused
+                                     at the startup
+                                     (gjToolbox:startup:seed).
+    CorrectorIters     double or string  (1)  1 = PECE, 2 = PECEC, or
+                                     "auto"; a real, finite double
+                                     (decision D-291).</pre>
 <h2>WITH ANALYTIC GRADIENTS THE</h2>
 <pre>                                     CONTRACTION CAN BE PREDICTED rather
                                      than measured: theta ~ h^2 |gamma*|
@@ -105,10 +125,18 @@
                                      "stm+params".
     EstimateError      logical (true)  Run the Milne device.
     SmoothnessMonitor  logical (true)
-    Events             ([])           Function handle, ODE convention.
-                                     Called once at every node of the
-                                     arc; a terminal event ends the run
-                                     at the node closing its step. See
+    Events             function_handle  ([])
+                                     [value, isterminal, direction] =
+                                     f(t, r, v), the outputs as in
+                                     MATLAB's ODE event functions but the
+                                     INPUTS are three: t double [1x1], s
+                                     on the tspan axis; r, v double
+                                     [n x 1], m and m/s, the trajectory
+                                     (column 1) as a total. A two-input
+                                     @(t, y) is refused. Called once at
+                                     every node of the arc; a terminal
+                                     event ends the run at the node
+                                     closing its step. See
                                      gjToolbox.propagate. A crossing is
                                      found by a SIGN CHANGE between two
                                      nodes, so two crossings inside one
@@ -129,7 +157,8 @@
                                      equal eval at those times (decision
                                      D-190). Finite and real (decision
                                      D-291).
-    OutputSelection    ("all")        "all" | "final" | "nodes" | an index
+    OutputSelection    string or double [1xK]  ("all")
+                                     "all" | "final" | "nodes" | an index
                                      vector. THE MEMORY POLICY: a 30-day
                                      5 s arc with m = 13 is 174 MB if you
                                      keep everything. "all" keeps every
@@ -139,14 +168,29 @@
                                      nodes it lists - non-negative
                                      integers, strictly increasing - with
                                      the column history (decision D-178).
-    OutputFcn          ([])           stop = f(t, R, V, A), called per
-                                     step. Lets a precise-orbit-
+    OutputFcn          function_handle  ([])
+                                     stop = f(t, R, V, A), called once
+                                     per step with the node it closed:
+                                     t double [1x1], s on the tspan axis;
+                                     R, V, A double [n x m], m, m/s,
+                                     m/s^2, every state column (the
+                                     trajectory first), as totals;
+                                     stop logical [1x1], true ends the
+                                     run. Lets a precise-orbit-
                                      determination run accumulate normal
                                      equations without materialising the
                                      trajectory.
-    MaxForceEvals      double  (Inf)  The ceiling on force evaluations:
-                                     an integer &gt;= 0, or Inf for none.
-                                     NaN is refused (decision D-286).
+    MaxForceEvals      double  (Inf)  The ceiling on the PREDICTED force
+                                     evaluations: an integer &gt;= 0, or Inf
+                                     for none. NaN is refused (decision
+                                     D-286). It is compared with the
+                                     plan's BudgetEstimate.Total before
+                                     any evaluation
+                                     (gjToolbox:plan:budget). The
+                                     evaluations actually SPENT are held
+                                     to the dynamics' own counter,
+                                     gjToolbox.Budget.MaxEvals
+                                     (gjToolbox:budget:exceeded).
     Parallel           string  ("off")  "off" | "batch" | "nodes".
                                      "batch" parallelises over ARCS, in
                                      gjToolbox.propagateBatch. NEVER over
@@ -158,8 +202,12 @@
                                      here whose force evaluations within
                                      an iteration are independent, which
                                      is the whole reason that component
-                                     exists (decision D-204). Every other
-                                     integrator ignores it.
+                                     exists (decision D-204).
+                                     gjToolbox.propagate warns that it
+                                     cannot honour it on one arc
+                                     (gjToolbox:propagate:
+                                     parallelIgnored); the remaining
+                                     integrators do not read it.
 
   An option set does not carry Verbose. Nothing that integrates one arc
   prints, so the switch belongs to gjToolbox.propagateBatch, which takes
@@ -173,6 +221,9 @@
     correctorEstimate The expected corrector evaluations per step, for the
                       budget. INPUTS none. OUTPUT k double [1x1].
     disp              Print only the non-defaults. INPUTS none.
+    defaults          (Static) Every option's default, in one place.
+                      INPUTS none. OUTPUT d struct [1x1], one field per
+                      property above.
 </pre>
 <h2>ERRORS</h2>
 <pre>    gjToolbox:options:order      Order is not a real double integer in
@@ -211,7 +262,7 @@
 <pre>    (none) This class implements no published algorithm.
 
   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.INTERNAL.COREPLAN, GJTOOLBOX.SOLUTION.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
 </div>
 </body>
 </html>

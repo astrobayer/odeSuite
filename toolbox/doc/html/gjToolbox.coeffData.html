@@ -9,19 +9,20 @@
 <div class="content">
 <p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
 <h1>gjToolbox.coeffData</h1>
-<p class="lead">Exact Gauss-Jackson coefficient tables. GENERATED - DO NOT EDIT.</p>
-<pre>COEFFDATA Exact Gauss-Jackson coefficient tables. GENERATED - DO NOT EDIT.
+<p class="lead">Exact Gauss-Jackson coefficients. GENERATED - DO NOT EDIT.</p>
+<pre>COEFFDATA Exact Gauss-Jackson coefficients. GENERATED - DO NOT EDIT.
   Constant tables for the doubly summed Gauss-Jackson method, derived once
   offline in exact rational arithmetic and frozen here. Design rule R2: the
-  coefficients are constants, not something solved at run time. v1.8 solved
-  the monomial system in double precision on every call, at condition
-  numbers reaching 2.2e12 by order 14; nothing in this file was computed in
-  floating point.
+  coefficients are constants, not something solved at run time. The
+  predecessor toolbox solved the monomial system in double precision on
+  every call, at condition numbers reaching 2.2e12 by order 14; nothing in
+  this file was computed in floating point.
 
-  THIS FILE IS GENERATED. Regenerate with "buildtool coeff", which rewrites
-  it and fails if the result differs from what is committed. Do not edit it
-  by hand: the next regeneration will silently discard the edit, and the
-  diff that would have shown it is exactly what the build task checks.
+  THIS FILE IS GENERATED, by either of two writers that produce the same
+  bytes: gjToolbox.coeffGenerate("write") and tools/python/coeff_reference.py.
+  tCoeffGenerate and "buildtool coeff" regenerate it and fail if the result
+  differs from what is committed. Do not edit it by hand: the next
+  regeneration will silently discard the edit.
 
   WHAT IS STORED, AND WHY BOTH FORMS
     &lt;name&gt;Num, &lt;name&gt;Den   the exact rational, as int64 pairs
@@ -46,7 +47,7 @@
       .order       double  [1 x 1]  the order
       .half        double  [1 x 1]  floor(order/2)
       .M           double  [1 x 1]  stencil size, order+1
-      .nodes       double  [1 x M]  node offsets; odd orders TRAIL
+      .nodes       double  [1 x M]  node offsets, a ROW; odd orders TRAIL
       .bSummed     double  [M x M]  velocity rows, n = nodes
       .aSummed     double  [M x M]  position rows
       .bPredict    double  [1 x M]  one-sided velocity predictor row
@@ -80,9 +81,19 @@
                                     Adams-Bashforth and Adams-Moulton
                                     coefficients and are checked against
                                     published values.
+      .interpB     double  [M x (M+1)]  dense output in the fractional
+                                    step sigma in [0,1]: row k is
+                                    int_0^sigma L_k(u) du as a polynomial
+                                    in sigma, ascending
+      .interpA     double  [M x (M+2)]  the double integral, likewise
       .errorConst  struct  [1 x 1]  leading error constants: vPredict,
                                     vCorrect, rPredict, rCorrect
       plus &lt;name&gt;Num and &lt;name&gt;Den for every one of the above.
+  Every row is a ROW vector, as listed; the tables are not reshaped to a
+  toolbox-wide orientation (decision D-319). NO KERNEL READS interpB,
+  interpA or any &lt;name&gt;Num/&lt;name&gt;Den: the Num/Den pairs exist for the tests
+  that grade each double against its rational, and interpB/interpA only
+  reach gjToolbox.coeffTables' .interp, which no kernel reads either.
 </pre>
 <h2>ERRORS</h2>
 <pre>    gjToolbox:coeff:order   ORDER is outside the supported range.
@@ -100,7 +111,7 @@
     integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
 
   See also GJTOOLBOX.COEFFGENERATE, GJTOOLBOX.COEFFTABLES, GJTOOLBOX.RAT.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
 </div>
 </body>
 </html>

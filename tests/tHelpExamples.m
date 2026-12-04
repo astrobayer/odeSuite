@@ -3,7 +3,7 @@ classdef tHelpExamples < matlab.unittest.TestCase
 %   Class map (every test declares its class in its own H1 comment):
 %     [CONTRACT]  the documented interface: what the help text promises
 %
-%   WHY THIS EXISTS. The readability review of 0.12.0 pasted every help
+%   WHY THIS EXISTS. The readability review (D-312) pasted every help
 %   EXAMPLE into a fresh MATLAB and fifteen of them failed: undefined dyn,
 %   r0 and v0, a 'TAI' time zone the same help says does not exist, a
 %   matrix product of the wrong shape (decision D-314). Nothing ran them:

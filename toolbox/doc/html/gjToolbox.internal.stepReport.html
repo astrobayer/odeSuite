@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.internal.stepReport</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.internal.stepReport</h1>
+<p class="lead">Assemble a stepper call's output struct and warn on weak contraction.</p>
+<pre>STEPREPORT Assemble a stepper call's output struct and warn on weak contraction.
+  The one copy of what both steppers do after their last step:
+  gjToolbox.internal.coreStep and gjToolbox.internal.coreStepNative hand
+  it what they measured, and it issues the weak-contraction warning and
+  builds the output struct, field for field the same for both engines
+  (decision D-323). The values are copied, not computed, except the
+  maximum and mean of LTE.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    out = gjToolbox.internal.stepReport(nodes, T, R, V, A, forceEvals, ...
+        theta, lte, stopped)
+</pre>
+<h2>INPUTS</h2>
+<pre>    nodes       double [1 x K]       Node indices reached.
+    T           double [1 x K]       Their offsets, s.
+    R           double [n x m x K]   Position history, m; [] when not
+                                     collected.
+    V           double [n x m x K]   Velocity history, m/s; [] likewise.
+    A           double [n x m x K]   Acceleration history, m/s^2; []
+                                     likewise.
+    forceEvals  double [1 x 1]       Evaluations charged by the call.
+    theta       double [1 x 1]       Worst corrector contraction measured;
+                                     NaN when none was measured.
+    lte         double [1 x K]       Per-step position error estimate of
+                                     the trajectory column, m.
+    stopped     logical [1 x 1]      An OutputFcn asked to stop.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    out  struct [1 x 1]  Fields .Nodes, .T, .R, .V, .A, .ForceEvals,
+                         .Steps (= K), .Theta, .LteMax and .LteMean (max
+                         and mean of LTE, both 0 when K = 0) and .Stopped.
+                         gjToolbox.internal.coreStep documents each.
+</pre>
+<h2>ERRORS</h2>
+<pre>    (none) It raises no error of its own.
+</pre>
+<h2>WARNINGS</h2>
+<pre>    gjToolbox:step:weakContraction  THETA exceeded 0.5: the step is large
+                                    enough that the corrector is barely
+                                    converging. Issued once, with the
+                                    measured value. NaN never warns.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    The warning first, then the struct in the field order above. The
+    empty-arc case sets LteMax and LteMean to 0 rather than the empty
+    result of max over nothing.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    out = gjToolbox.internal.stepReport(1:2, [60 120], [], [], [], 4, ...
+        NaN, [1e-9 2e-9], false);
+    out.LteMax                                               % 2e-09
+</pre>
+<h2>REFERENCES</h2>
+<pre>    (none) This function implements no published algorithm.
+
+  See also GJTOOLBOX.INTERNAL.CORESTEP, GJTOOLBOX.INTERNAL.CORESTEPNATIVE,
+  GJTOOLBOX.INTERNAL.STEPLASTNODE.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
+</div>
+</body>
+</html>

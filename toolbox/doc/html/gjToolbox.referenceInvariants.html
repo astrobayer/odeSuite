@@ -25,8 +25,10 @@
     inv = gjToolbox.referenceInvariants(r, v, mu)
 </pre>
 <h2>INPUTS</h2>
-<pre>    r   double  [3 x K]  Position history, m.
-    v   double  [3 x K]  Velocity history, m/s.
+<pre>    r   double  [3 x K]  Position history, m, one COLUMN per time.
+    v   double  [3 x K]  Velocity history, m/s, one column per time.
+  The histories are 3-by-K, as gjToolbox.referenceKepler returns them;
+  gjToolbox.Solution.eval returns K-by-3, so pass its output transposed.
     mu  double  [1 x 1]  Gravitational parameter, m^3/s^2. Default
                          3.986004418e14.
 </pre>
@@ -59,7 +61,10 @@
     exactly where a POD arc lives.
 </pre>
 <h2>EXAMPLE</h2>
-<pre>    [r, v] = gjToolbox.referenceKepler(r0, v0, 0:60:86400);
+<pre>    mu = 3.986004418e14;
+    r0 = [6878e3; 0; 0];
+    v0 = [0; sqrt(mu / 6878e3); 0];
+    [r, v] = gjToolbox.referenceKepler(r0, v0, 0:60:86400);
     inv = gjToolbox.referenceInvariants(r, v);
     max(abs(inv.EnergyDrift))
 </pre>
@@ -68,7 +73,7 @@
     4th ed., section 1.3 and algorithm 9.
 
   See also GJTOOLBOX.REFERENCEKEPLER, GJTOOLBOX.REFERENCETWOBODY.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.12.0 (2026-12-03)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
 </div>
 </body>
 </html>

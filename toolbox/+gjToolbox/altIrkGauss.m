@@ -52,7 +52,9 @@ function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
 %             gjToolbox.altStormerCowell this is a comparison harness, and
 %             a harness builds ONE option set for both integrators. A
 %             number is refused here rather than read as a step size
-%             (decision D-252).
+%             (decision D-252). Of the four alternatives, altRkn1210 and
+%             altStormerCowell take a bare step h in this position;
+%             altIrkGauss and altMcpi refuse one (decision D-321).
 %
 %   NAME-VALUE ARGUMENTS
 %     Stages  double [1 x 1]  Stage count s, 2 to 8; the order is 2*s.

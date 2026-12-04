@@ -49,7 +49,10 @@ function sol = altRkn1210(dyn, tspan, r0, v0, opt)
 %     r0     double [n x 1]  Initial position, m.
 %     v0     double [n x 1]  Initial velocity, m/s.
 %     h      double [1 x 1]  REPORTING step, s. A shorthand for
-%                            gjToolbox.Options(Step = h).
+%                            gjToolbox.Options(Step = h). Of the four
+%                            alternatives, altRkn1210 and altStormerCowell
+%                            take a bare step here; altIrkGauss and altMcpi
+%                            refuse one (decision D-321).
 %     opts   gjToolbox.Options [1 x 1]  The full option set. Name-value
 %                            trailing arguments are NOT accepted here, as in
 %                            gjToolbox.altStormerCowell: a comparison builds

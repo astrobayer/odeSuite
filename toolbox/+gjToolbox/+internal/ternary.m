@@ -10,11 +10,11 @@ function out = ternary(condition, a, b)
 %
 %   INPUTS
 %     condition  logical [1 x 1]  Which value to return.
-%     a          any              Returned when CONDITION is true.
-%     b          any              Returned when CONDITION is false.
+%     a          any     [any]    Returned when CONDITION is true.
+%     b          any     [any]    Returned when CONDITION is false.
 %
 %   OUTPUTS
-%     out        any              A or B, unchanged.
+%     out        any     [any]    A or B, unchanged.
 %
 %   ERRORS
 %     (none) MATLAB's own if-statement rules apply to CONDITION.

@@ -271,6 +271,17 @@ classdef tEncke < matlab.unittest.TestCase
             tc.verifyEqual(old.Source.ConicTime, 120);
         end
 
+        function tAnUnknownPerturbationModeIsRefused(tc)
+            % [CONTRACT] D-320: an unknown mode was accepted and read as
+            %   "direct" by accel() and as "derived" by gradient() - an
+            %   inconsistent model. The constructor now refuses it with
+            %   MATLAB's own mustBeMember identifier.
+            dyn = gjToolbox.Dynamics(gjToolbox.referenceJ2());
+            tc.verifyError(@() gjToolbox.EnckeSource(dyn, tEncke.Mu, 0, ...
+                tEncke.R0, tEncke.V0, 0.05, "drect"), ...
+                'MATLAB:validators:mustBeMember');
+        end
+
         function tTwoDimensionalDynamicsIsRefused(tc)
             % [CONTRACT] A conic is three-dimensional and says so.
             two = gjToolbox.Dynamics( ...

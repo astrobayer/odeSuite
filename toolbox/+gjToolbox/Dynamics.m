@@ -197,6 +197,8 @@ classdef Dynamics
 %                                         configured, not a callable model.
 %     gjToolbox:dynamics:source           SRC is neither a function handle
 %                                         nor a gjToolbox.DynamicsSource.
+%     gjToolbox:dynamics:budget           Budget is neither empty nor a
+%                                         scalar gjToolbox.Budget (D-320).
 %     gjToolbox:dynamics:binding          An unknown binding; "mex"
 %                                         requested from a source that
 %                                         declares no MEX entry point;
@@ -338,7 +340,7 @@ classdef Dynamics
                 opt.Binding (1, 1) string {mustBeMember(opt.Binding, ...
                     ["auto", "scalar", "vectorized", "mex", ...
                      "native"])} = "auto"
-                opt.Budget = []
+                opt.Budget {iMustBeBudgetOrEmpty} = []
                 opt.ValidateGradient (1, 1) logical = true
                 opt.GradientTolerance (1, 1) double ...
                     {mustBePositive, mustBeFinite} = 1e-6
@@ -951,6 +953,18 @@ classdef Dynamics
             end
         end
     end
+end
+
+% =========================================================================
+function iMustBeBudgetOrEmpty(b)
+%IMUSTBEBUDGETOREMPTY The Budget option: empty (one is made) or a counter.
+%   Anything else used to be accepted here and failed at the first accel()
+%   with a struct-indexing error that named neither option (D-320).
+if ~(isempty(b) || (isa(b, 'gjToolbox.Budget') && isscalar(b)))
+    error('gjToolbox:dynamics:budget', ...
+        ['Budget must be empty, so that one is made, or a scalar ' ...
+         'gjToolbox.Budget; got %s.'], gjToolbox.valueSummary(b));
+end
 end
 
 % =========================================================================

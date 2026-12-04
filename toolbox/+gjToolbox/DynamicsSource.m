@@ -418,7 +418,7 @@ classdef (Abstract) DynamicsSource
                 t (1, 1) double
                 R double
                 V double
-                want (1, 1) string = "all"
+                want (1, 1) string {mustBeMember(want, ["accel", "all"])} = "all"
             end
             A = obj.accel(t, R, V);
             if want == "accel"

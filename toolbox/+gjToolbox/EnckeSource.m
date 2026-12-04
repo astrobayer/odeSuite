@@ -243,7 +243,7 @@ classdef EnckeSource < gjToolbox.DynamicsSource
                 r0 (:, 1) double
                 v0 (:, 1) double
                 tol (1, 1) double {mustBePositive, mustBeFinite}
-                mode (1, 1) string
+                mode (1, 1) string {mustBeMember(mode, ["derived", "direct"])}
             end
             if dyn.StateSize ~= 3 || numel(r0) ~= 3 || numel(v0) ~= 3
                 error('gjToolbox:encke:dimension', ...

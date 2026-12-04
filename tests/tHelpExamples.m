@@ -75,7 +75,7 @@ classdef tHelpExamples < matlab.unittest.TestCase
             code = tHelpExamples.exampleOf(helpFile);
             tc.assertNotEmpty(code, sprintf( ...
                 '%s has no EXAMPLE section', helpFile));
-            if startsWith(strtrim(code), "classdef")
+            if tHelpExamples.isClassdef(code)
                 tc.verifyTrue(iLoadsAsClass(tc, code), sprintf( ...
                     'the classdef EXAMPLE of %s does not load', helpFile));
                 return
@@ -126,6 +126,15 @@ classdef tHelpExamples < matlab.unittest.TestCase
                     names.([sets{s, 3} base]) = [sets{s, 2} base];
                 end
             end
+        end
+
+        function tf = isClassdef(code)
+            %ISCLASSDEF Is the first line that is not a comment a classdef.
+            %   An example that is a class body may open with comment lines
+            %   saying which file to save it as.
+            lines = strtrim(splitlines(string(code)));
+            lines = lines(lines ~= "" & ~startsWith(lines, "%"));
+            tf = ~isempty(lines) && startsWith(lines(1), "classdef");
         end
 
         function code = exampleOf(name)

@@ -25,7 +25,12 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
 %         BreakpointKinds = ["restart" "interpolate"])
 %
 %   PROPERTIES
-%     StateSize      double  [1 x 1]  n. Probed from the handle unless given.
+%     StateSize      double  [1 x 1]  n. Unless given, probed by calling
+%                                     the handle ONCE with a 3-by-1 zero
+%                                     state and counting what comes back,
+%                                     so an elementwise handle (-w^2 * r)
+%                                     always reports 3: pass StateSize
+%                                     for any other n.
 %     ParameterRule  string  [1 x 1]  Always "none": a bare handle carries no
 %                                     estimated parameters, because there is
 %                                     no way for it to declare any.
@@ -41,7 +46,8 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
 %
 %   METHODS
 %     FunctionHandleSource  Constructor. INPUTS fcn function_handle taking
-%                   (t, r, v); StateSize double [1x1] (optional, probed);
+%                   (t, r, v); StateSize double [1x1] (optional, probed;
+%                   see PROPERTIES);
 %                   Gradient function_handle (optional); Vectorized
 %                   ("auto" | "on" | "off", default "auto"); Breakpoints
 %                   double [1xB] offsets in s (optional); BreakpointKinds
@@ -58,8 +64,11 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
 %   ERRORS
 %     gjToolbox:dynamics:handle       FCN is not a function handle, or does
 %                                     not accept three arguments.
-%     gjToolbox:dynamics:stateSize    The handle returned an acceleration
-%                                     whose length is not the state size.
+%     gjToolbox:dynamics:stateSize    The StateSize probe returned an
+%                                     empty acceleration. (A result of the
+%                                     wrong LENGTH is refused later, by
+%                                     gjToolbox.Dynamics, as
+%                                     gjToolbox:dynamics:shapeChanged.)
 %     gjToolbox:dynamics:notPrepared  accel() before prepare().
 %     gjToolbox:dynamics:noGradient   gradient() with no Gradient supplied.
 %     gjToolbox:dynamics:shapeChanged The handle returned columns of
@@ -212,9 +221,11 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
 
         function n = probeStateSize(obj)
             %PROBESTATESIZE Call the handle once and measure what came back.
-            %   MEASURED, NOT DECLARED. Guessing 3 from "it is an orbit"
-            %   would be right until the first time someone integrates a
-            %   scalar oscillator or a six-element stacked state.
+            %   ONE CALL WITH A 3-BY-1 ZERO STATE, and n is what comes
+            %   back. That finds n for a handle whose output length is
+            %   fixed by the model; an elementwise handle returns the
+            %   length it was given, 3, whatever it models - which is why
+            %   the help says to pass StateSize for any other n.
             probe = zeros(3, 1);
             try
                 a = obj.AccelFcn(0, probe, probe);

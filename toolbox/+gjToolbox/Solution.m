@@ -176,7 +176,12 @@ classdef Solution
 %                                    not have one entry per row; or, built
 %                                    without Nodes, a row of T is not a node
 %                                    of Grid.
-%     gjToolbox:solution:noStm       stm() on a run without Variational.
+%     gjToolbox:solution:noStm       stm() on a run that carried no state
+%                                    transition columns (Variational
+%                                    "none" or "params").
+%     gjToolbox:solution:noSensitivity  sensitivity() on a run that
+%                                    carried no sensitivity columns
+%                                    (decision D-316).
 %     gjToolbox:solution:noHistory   A method needs .RColumns and the
 %                                    output policy dropped it, or eval() needs a
 %                                    contiguous node history and the rows
@@ -192,7 +197,10 @@ classdef Solution
 %                                    or step, or a first row that is not
 %                                    this arc's last node, or a position
 %                                    that does not match there.
-%     gjToolbox:solution:export      An unsupported file extension.
+%     gjToolbox:solution:export      An unsupported file extension, or a
+%                                    .csv of a state with more than three
+%                                    components, which its x, y, z
+%                                    columns cannot name (decision D-316).
 %     gjToolbox:solution:formulation restart() or append() was given a
 %                                    solution the summed kernel did not
 %                                    produce, or two solutions from
@@ -443,7 +451,7 @@ classdef Solution
             end
             map = obj.ColumnMap;
             if isempty(map.Parameter)
-                error('gjToolbox:solution:noStm', ...
+                error('gjToolbox:solution:noSensitivity', ...
                     ['This run carried no sensitivity columns: ' ...
                      'Variational was "%s".'], obj.Options.Variational);
             end
@@ -817,6 +825,16 @@ classdef Solution
                 case ".csv"
                     names = ["t", "x", "y", "z", "vx", "vy", "vz"];
                     n = size(obj.R, 2);
+                    % THE COLUMNS ARE NAMED FOR THREE COMPONENTS AT MOST
+                    % (decision D-316); a longer state used to fail inside
+                    % the name indexing below with MATLAB:badsubscript.
+                    if n > 3
+                        error('gjToolbox:solution:export', ...
+                            ['A .csv names its columns x, y, z and vx, vy, ' ...
+                             'vz, so it holds a state of at most three ' ...
+                             'components; this one has %d. Export to .mat, ' ...
+                             'which keeps the whole Solution.'], n);
+                    end
                     keep = [1, 1 + (1:n), 4 + (1:n)];
                     rows = array2table([obj.T, obj.R, obj.V], ...
                         'VariableNames', cellstr(names(keep(1:1 + 2 * n))));

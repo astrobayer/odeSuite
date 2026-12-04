@@ -182,7 +182,7 @@ Every function file, without exception:
 
 ```matlab
 function [out1, out2] = gjToolbox.thing(in1, in2, opts)
-%GJTOOLBOX.THING One-line H1 summary, imperative mood, ends with a period.
+%THING One-line H1 summary that says what it does (D-312), ends with a period.
 %   Longer description: what it does, what it assumes, and the one thing a user
 %   is most likely to get wrong. Two to six sentences. State the reference
 %   (author, year) for any published algorithm.
@@ -221,7 +221,7 @@ function [out1, out2] = gjToolbox.thing(in1, in2, opts)
 %   See also GJPROPAGATE, GJOPTIONS.
 
 %   Gauss-Jackson Toolbox — see gjToolbox.versionInfo for version and build provenance.
-%   Generated 2026-07-23 by Claude Opus 4.8 (Anthropic).
+%   Generated 2026-07-23 by Claude Opus 4.8 (Anthropic).   <- model when known (D-312)
 ```
 
 **Rules that follow from this template**
@@ -13909,6 +13909,173 @@ and the suspected S-001 to S-007 - is decided above (5a.3bp to 5a.3bs) and relea
 orbitintegration and NonGravForces red against referenceSystem 7.0.0; the owner's pool
 naming dtm2020's licence `LICENSE_MCM_DTM.txt`; toolboxInstaller recording worktree path
 entries. What it left for L11: a Picard `Solution` storing its expansion (D-303).
+
+## 5a.3bt THE READABILITY REVIEW, D-312 TO D-324
+## *(2026-12-04)*
+
+*A readability and usability review of `main` at `55ea436` (0.12.0, after #115), run
+with the `matlab-readability-review` procedure: every one of the 68 files under
+`toolbox/+gjToolbox` read in full by five group reviewers, a mechanical pre-pass
+(`checkcode -cyc`, identifiers raised against documented, section order, shadowing,
+`requiredFilesAndProducts`), and every help EXAMPLE and the README quick start RUN on a
+fresh path. The report (kept with the session, not in the repository) has 32 High, 35
+Medium and 12 Low rows. Its headline: the code is consistent and validated, the TEXT is
+behind it - 15 help EXAMPLEs fail as written, the README's quick start fails, about 25
+help blocks or comments describe behaviour that has since changed, and four names
+collide at the interface. The owner: "Fix all". SCOPE, FROZEN: every High, Medium and
+Low row of that report, and the one defect it found outside readability that its own
+text depends on (`buildtool coeff`, E-012). The other "outside this review" items are
+numerical and are NOT in this scope; they are listed at the end of this entry for a
+later round. Every change here leaves results bit-identical except where a decision
+below says a refusal or a label changes.*
+
+| Decision | Item |
+|---|---|
+| D-312 | The conventions as practised: the H1 form, the footer, what the help template binds |
+| D-313 | The error-identifier rule, recorded |
+| D-314 | Every help EXAMPLE runs, and a test makes it stay so |
+| D-315 | Encke's osculation time is `ConicTime`, not `Epoch` |
+| D-316 | One identifier per condition: five identifiers corrected or added |
+| D-317 | Three names that said the wrong thing: `AccelFcn`, `scaleFloor`, `Stencil.Nodes` |
+| D-318 | A Solution's labels: a Picard degree is not an order; `CondPhi` and `StartupNodes` everywhere |
+| D-319 | The coefficient tables: one spelling, orientation documented, not reshaped |
+| D-320 | Validation that refuses only what already failed or was wrong |
+| D-321 | `propagate`'s calling forms, and which integrator takes a bare step |
+| D-322 | The README is an entry point, not a status board; `buildtool coeff` works |
+| D-323 | Structure: the long functions split, the copies made one, results unchanged |
+| D-324 | Option names for anything new |
+
+**D-312 THE CONVENTIONS AS PRACTISED.** The section 2.1 template writes the H1 line as
+`%GJTOOLBOX.THING`; all 66 help blocks write `%THING`, which is what MATLAB's own
+namespaced functions do and what `lookfor` and `help gjToolbox.thing` read. The
+TEMPLATE is corrected, not the 66 files. D-20's footer names the model; 23 files say
+`by Claude (Anthropic)`, because their authoring session did not record one. A model
+name that was not recorded is not reconstructed: the footer names the model WHEN
+KNOWN. The template's section order stands, with the optional sections placed as
+practised: SYNTAX, INPUTS, OUTPUTS (classes: PROPERTIES, METHODS), OPTIONS, ERRORS,
+WARNINGS, ACCURACY, ALGORITHM, LIMITATIONS, EXAMPLE, REFERENCES, See also. The
+H1 line SAYS WHAT THE FUNCTION DOES (`lookfor` finds it); "THE entry point" did not.
+A help block states the current rule and the current numbers; how it got there
+belongs in the decision it cites, not in the help ("before D-308 ..." moves here).
+
+**D-313 THE ERROR-IDENTIFIER RULE.** `gjToolbox:<area>:<reason>`, where `<area>` is
+an AREA name (`dynamics`, `plan`, `grid`, `step`, `startup`, `solution`, ...) when
+several files can raise the same condition, and otherwise the function's own name
+(`altMcpi`, `workPrecision`). Both forms are in use, roughly half each, and both are
+kept: renaming a shipped identifier breaks every caller's `catch`. One identifier names
+ONE condition, and one condition has ONE identifier across the toolbox (D-316 applies
+this).
+
+**D-314 EVERY HELP EXAMPLE RUNS.** Fifteen EXAMPLE sections (eight public, seven
+internal) failed when pasted unchanged - undefined `dyn`/`r0`/`v0`, a `'TAI'` time
+zone the same help says does not exist, a matrix product of the wrong shape - because
+nothing ran them: the gate runs `examples/`, `doc_sync` compares pages, neither
+executes a help block. Each is rewritten to run from a fresh workspace, and a new
+`[CONTRACT]` test class extracts the EXAMPLE section of every public file and every
+`gjToolbox.internal` kernel and runs it in its own function workspace with figures
+suppressed. An example that cannot run in the gate (it needs the built native kernel,
+or it is a classdef body to be saved as a file) is listed in the test with the reason,
+and the reason is checked (the kernel is reported absent, the text is a classdef).
+
+**D-315 ENCKE'S OSCULATION TIME IS `ConicTime`.** `EnckeSource.Epoch` and
+`modelEncke(..., Epoch = t0)` held a DOUBLE offset in seconds, while `Options.Epoch` and
+the planner context's `Epoch` are a DATETIME (unzoned TAI). A user reading one passes
+the other. The property and the option are `ConicTime`; `modelEncke` still accepts
+`Epoch` for one release, warning `gjToolbox:modelEncke:epochDeprecated`, and
+`EnckeSource.Epoch` stays readable as a hidden alias.
+
+**D-316 ONE IDENTIFIER PER CONDITION.**
+`gjToolbox:altIrkGauss:denseSpan` covered both "no dense output stored" and "query
+outside the arc"; it becomes `:noDense` and `:outsideArc`, the two `altMcpi` already
+uses for the same two conditions. `Solution.sensitivity` on a run without sensitivity
+columns raised `solution:noStm`; it raises `solution:noSensitivity`. An incomplete beta
+that does not converge in `invariants` raised `invariants:samples` ("fewer than three
+samples"); it raises `invariants:betaInc`. A malformed `NativeGradient.StateSize` raised
+`dynamics:nativeEntry` with a message naming `NativeEntry`; it raises
+`dynamics:nativeGradient` naming the struct it came from. `Solution.export` to `.csv`
+with a state that is not 3-D failed with a MATLAB indexing error; it raises
+`solution:export`. An identifier cannot be aliased, so the old ones are gone; the
+CHANGELOG lists them.
+
+**D-317 THREE NAMES THAT SAID THE WRONG THING.** `FunctionHandleSource.Accel` (a
+property) differed from `accel()` (a method) only by case: it is `AccelFcn`, with
+`Accel` readable as a hidden alias. `EnckeSource.roundoffFloor` returns mu/|r|^2,
+about 8.4 m/s^2 in LEO - a SCALE the rectification threshold is taken against, not a
+roundoff floor: it is `scaleFloor`, with `roundoffFloor` kept as a hidden alias for
+one release. The startup report's `Stencil.Offsets` held absolute NODE INDICES where
+every other "offset" in the toolbox is seconds; it is `Stencil.Nodes` (internal), which
+also makes `coreEvents`' statement that a stencil is a valid `Span` true.
+
+**D-318 A SOLUTION'S LABELS.** A Picard solution carried `Sums.Order = 32` (the
+Chebyshev degree) beside `Coefficients.Order = 8`; `Sums` carries `Degree` only and the
+report prints "degree". `altRkn1210` labelled its interpolant coefficients
+`"gjToolbox.rknData"`; they come from `coeffTables` and say `"gjToolbox.coeffData"`.
+`Diagnostics.CondPhi` is documented as always present and now is, for every
+integrator (NaN without columns). `StartupNodes` counts the nodes a run holds before
+its first step; a self-starting integrator holds one, so `altIrkGauss` reports 1, as
+`altMcpi` and `altRkn1210` do.
+
+**D-319 THE COEFFICIENT TABLES.** `rknData` spells its provenance field `.Source`, as
+`mcpiTables` does. Node and abscissa vectors keep their orientations (a row in
+`coeffData` and `irkData`, a column in `mcpiTables` and `rknData`): each kernel's
+arithmetic is written for its table, and reshaping a table to satisfy a convention
+would move arithmetic for no reader. Each table's help now STATES its orientation, and
+states which precomputed copies no kernel reads.
+
+**D-320 VALIDATION THAT REFUSES ONLY WHAT ALREADY FAILED OR WAS WRONG.**
+`EnckeSource`'s `mode` accepted `"drect"`, which `accel` read as direct and `gradient`
+as derived - an inconsistent model, a wrong answer: it is validated. `Dynamics`'
+`Budget = 42` failed later with `MATLAB:structRefFromNonStruct`, `evaluate`'s `want` read
+a typo as "all": both validated. `invariants` parsed its name-value pairs by hand
+behind a public `varargin` (against R8); each calling form is now validated by an
+`arguments` block, and `Vectorized` is in SYNTAX. No input that worked before is
+refused.
+
+**D-321 `propagate`'S CALLING FORMS.** `propagate` accepts name-value options after
+`v0` (`propagate(dyn, tspan, r0, v0, Step = 60)`); it always did and it is now
+documented. The positional step `h` stays: L6.3 specifies it as the one shorthand, and
+R8 forbids positional OPTION overloads, of which `h` is the single documented,
+type-distinct exception. Of the alternatives, `altRkn1210` and `altStormerCowell` take
+`h`, `altIrkGauss` and `altMcpi` refuse it (D-252); every alternative's help now says
+which.
+
+**D-322 THE README AND `buildtool coeff`.** Followed literally, the README's Install
+added `toolbox/` and its Examples then failed (the examples folder was not on the
+path); it named a `buildtool package` task and an `.mltbx` that do not exist
+(distribution is GitHub only); and it restated the project status at "L0 to L6",
+against rule 6. Install is `gjToolboxSetup(Save = false)` and comes first; the status
+block points here. `buildtool coeff` called `coeffGenerate(tmp)` with a file path as the
+MODE and failed with "Unknown mode"; it calls `coeffGenerate("write", Target = tmp)`.
+
+**D-323 STRUCTURE, RESULTS UNCHANGED.** Functions above McCabe 15 are split along
+their existing section breaks with the expressions moved, not rewritten:
+`propagate`'s `iRun` (35), `Options.validate` (43), `coeffGenerate`'s `iValidate` (35),
+`referenceKepler` (29), `coreStep` (24, whose pre- and post-loop blocks it shared by copy
+with `coreStepNative`), `altIrkGauss`' `iRun`, `coreEvents`' `iCheckSpan`, `selectStep`,
+`Solution.append`, `modelVariational`, and `mustBeDynamics` (whose L0 "degraded branch"
+was dead). Five copies of `iTernary` and five of the default `mu` literal become one
+each (`gjToolbox.internal.ternary`, `gjToolbox.internal.earthConstants`). Locals that
+shadowed built-ins (`diag`, `cond`, `inv`, `open`, `floor`, `pi`, `single`, `path`) are
+renamed. The evidence that nothing moved is the unchanged gate: every frozen answer and
+every bitwise test passes untouched.
+
+**D-324 OPTION NAMES FOR ANYTHING NEW.** Tolerances and caps are spelled five ways
+(`Tol`, `Tolerance`, `CorrectorTol`, `GradientTolerance`, `RelTol`; `MaxIter`,
+`MaxCorrectorIters`). The shipped names stay. A NEW option spells the quantity in full
+(`Tolerance`, `MaxIterations`) with a qualifier in front where one is needed
+(`GradientTolerance`).
+
+*Outside this review, recorded for a later round (numerical, not readability):*
+`coreReseed`'s "interpolate" keeps the old grid's Origin and Epoch on a new grid;
+`corePlanGrid`'s `MaxColumns` ignores parameter columns; the planner's budget credits
+only a "centred" startup; `coreEvents`' Brent returns an unconverged root silently at
+MaxIter (now DOCUMENTED, D-314's text, not changed); `EnckeSource.gradient` bypasses the
+breakpoint side (D-304); `FunctionHandleSource`'s size probe evaluates at r = 0;
+`VariationalSource`'s `varFree` swallows every error; NaN parameter windows; the
+joined `LteMean` unweighted; `iWhyNoContraction` comparing "auto" as text; `selectStep`'s
+`startsWith('gjToolbox:startup')` prefix and its hand-copied cost model; `altMcpi`'s
+dense output still using `cos(acos(tau)*k)`; the precomputed table transposes no kernel
+reads; a plain `propagate` with a bare handle warning about an STM it does not compute.
 ---
 
 ## 5a.4 Errata found while building L0

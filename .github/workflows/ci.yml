@@ -90,10 +90,13 @@ on:
           unrelated to this repository would turn a pull request red for
           something that is not the code. A dispatch is the opposite
           situation: somebody asked for the numbers and is watching.
+          "docs" compiles doc/theory.tex on a GitHub-hosted runner and
+          nothing else (D-327).
         type: choice
         options:
           - fast
           - speed
+          - docs
         default: fast
 
 permissions:
@@ -103,114 +106,21 @@ permissions:
 jobs:
 
   # ------------------------------------------------------------------
-  # STATIC GATES AND THE MIRROR. No MATLAB, so a structural defect fails
-  # in seconds instead of after minutes of environment provisioning.
-  #
-  # These are ONE job rather than two on purpose. The repository checks
-  # cost milliseconds and the mirror costs about six seconds; splitting
-  # them would buy the cheap-fails-first ordering for the price of a
-  # second checkout and a second Python provisioning, roughly twenty
-  # seconds each. Step order inside one job gives the same ordering for
-  # nothing. If the mirror ever grows past a minute, split it.
-  # ------------------------------------------------------------------
-  static:
-    name: static gates + mirror (no MATLAB)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-
-      - name: Set up Python
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with:
-          python-version: '3.12'
-
-      - name: Install mirror dependencies
-        # The first CI run failed here, and it was the right failure: the
-        # authoring sandbox ships numpy and a bare hosted runner does not, so
-        # an undeclared dependency was invisible until a clean machine tried
-        # it. That is what this tier is for.
-        run: python3 -m pip install --upgrade pip -r tools/python/requirements.txt
-
-      - name: Record the oracle versions
-        # A measurement without its oracle version is not reproducible.
-        run: |
-          python3 -c "import sys, numpy; \
-            print('python', sys.version.split()[0], '| numpy', numpy.__version__)"
-
-      - name: Ship manifest matches the tree
-        # FIRST, before anything reads a source file. If the tree is not the
-        # tree that was shipped, every result below describes something else.
-        # Under CI git's content addressing already guarantees the transfer,
-        # so this exercises the manifest code path rather than relying on it -
-        # the manifest exists for the Tier-B chat handoff, where there is no
-        # git and a zip can silently lose a file.
-        working-directory: tools/python
-        run: python3 make_manifest.py --check
-
-      - name: Manifest checker fault-injection self-test
-        # VALIDATION_GUIDE Part 3: every check ships a self-test proving it
-        # fires on a broken tree and stays silent on a healthy one. A check
-        # without a fixture proving it fires is not a check.
-        working-directory: tools/python
-        run: python3 make_manifest.py --self-test
-
-      - name: Repository checks (structure, help, version literals, paths)
-        # Deliberately re-run as part of the full mirror below; running the
-        # cheap class on its own first is what makes a structural defect fail
-        # in under a second instead of after the derivation tests.
-        working-directory: tools/python
-        run: python3 -m unittest -v test_l0_mirror.TestRepository
-
-      - name: Documentation sync gate
-        # Two gates, reading different things: every public source has a page
-        # whose TEXT still carries its help block (a stamp gate would pass
-        # over exactly the rot that costs), and no source mentions a name the
-        # namespace migration retired. Both fire on planted defects in the
-        # same invocation - see doc_sync.py --self-test, run below.
-        working-directory: tools/python
-        run: python3 doc_sync.py
-
-      - name: Documentation gate fault-injection self-test
-        working-directory: tools/python
-        run: python3 doc_sync.py --self-test
-
-      - name: Emitter prose blocks are in step
-        # coeffData.m is emitted twice - by the Python reference, which writes
-        # the committed file, and by gjToolbox.coeffGenerate, which must
-        # reproduce it byte for byte. The NUMBERS are derived and cannot
-        # drift; the PROSE was written twice by hand and drifted immediately,
-        # by 49 lines, the first time the byte-for-byte gate ever ran. It is
-        # generated from one side now, and this catches a drift here in
-        # milliseconds instead of in the MATLAB job minutes later.
-        working-directory: tools/python
-        run: python3 sync_header.py --check
-
-      - name: Python mirror
-        # The mirror is the pre-validation instrument, not a fallback
-        # (VALIDATION_GUIDE Part 8). It carries the exact-rational derivation
-        # of the Gauss-Jackson coefficients, so a change to the arithmetic
-        # that disagrees with the mathematics fails here, before MATLAB.
-        working-directory: tools/python
-        run: python3 -m unittest -v test_l0_mirror
-
-  # ------------------------------------------------------------------
   # THE THEORY DOCUMENT. Until this job existed, doc/theory.tex was
   # compiled by NOBODY: "buildtool doc" runs pdflatex only when pdflatex
   # is on PATH and prints SKIP otherwise, the authoring machine has no
   # TeX, and this workflow installed none. The document could have been
   # broken LaTeX with every gate green (decision D-231).
   #
-  # ITS OWN JOB, ALWAYS ON. A separate job runs in parallel with the
-  # MATLAB gate, which takes three and a half minutes, so compiling here
-  # costs no wall clock on the critical path. It is deliberately NOT
-  # behind a paths filter: a check that runs only when someone touched
-  # the file it guards is a check that stops firing the moment a macro
-  # moves to an included file, and this project has been bitten by
-  # conditional checks before.
+  # ON A DISPATCH WITH tier = docs ONLY (D-327, owner 2026-12-09: hosted
+  # minutes are spent where asked for). It is still NOT behind a paths
+  # filter - D-231's reason stands - it is behind a person asking. A pull
+  # request that changes doc/ should be followed by one docs dispatch on
+  # its branch before it is marked ready.
   # ------------------------------------------------------------------
   latex:
     name: theory document compiles
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.tier == 'docs' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -283,8 +193,7 @@ jobs:
           retention-days: 7
 
   # ------------------------------------------------------------------
-  # MATLAB. Public repository, so setup-matlab licenses base MATLAB with
-  # no token. Runs only after the static gates pass.
+  # MATLAB, with the static gates in front of it (D-327).
   # ------------------------------------------------------------------
   # THE MATLAB GATE on the local runner, through the organisation's shared
   # workflow (CI_GUIDE stage 2, 2026-11-22): gate job, MATLAB probe, checkout,
@@ -292,13 +201,14 @@ jobs:
   # there; the build, the gate, the reference pages and the opt-in dump are
   # one MATLAB session. Check: "local / MATLAB local".
   #
-  # if: always() - AND THE REASON IS NOT TOLERANCE FOR A RED STATIC JOB.
-  # The session regenerates toolbox/doc/html after the gate, also when the
-  # gate is red, and the artefact is the ONLY route by which a Tier-B session
-  # can repair a stale reference page (D-25). With a bare "needs: static", a
-  # static job that fails because a page is stale would skip the job that
-  # produces the fix. The ordering is kept; the escape hatch is not gated
-  # behind the check that reports the problem it exists to solve.
+  # THE ESCAPE HATCH OF D-25, KEPT INSIDE ONE JOB (D-327). The session
+  # regenerates toolbox/doc/html after the gate, also when the gate is red,
+  # and the artefact is the ONLY route by which a Tier-B session can repair a
+  # stale reference page. When the static gates were a hosted job this was
+  # `needs: static` + `if: always()`; now the two documentation gates in the
+  # script defer their verdict to a marker file that the command reads after
+  # the pages are exported, so a stale page still reaches the artefact and
+  # the job is still red.
   #
   # GJT_FULL is ONE AUTHORITY for "is this a full run", set by the command
   # from a string "true"/"false" written here: true exactly when a dispatch
@@ -307,10 +217,42 @@ jobs:
   # Likewise the opt-in dump of the pages as base64
   # into the log, for a session that cannot download artefacts.
   local:
-    needs: static
-    if: always()
-    uses: astrobayer/ci-actions/.github/workflows/matlab-local.yml@v1.6.0
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.tier != 'docs' }}
+    uses: astrobayer/ci-actions/.github/workflows/matlab-local.yml@v2.1.0
     with:
+      # THE STATIC GATES AND THE MIRROR, in Git Bash on A8 before MATLAB
+      # starts (D-327; they were a hosted job until 2026-12-09). Same
+      # commands, same order: the manifest first, then the cheap
+      # repository class, then the documentation and prose gates, then the
+      # whole mirror. A failure here stops the job before the licence is
+      # touched. numpy is the PINNED one of tools/python/requirements.txt,
+      # in a venv built per run; the interpreter is the newest of
+      # 3.13 / 3.12 the py launcher has, else python3, and both versions
+      # are printed because a measurement without its oracle is not
+      # reproducible.
+      script: |
+        PYBASE=""
+        for v in 3.13 3.12; do
+          if py -$v --version >/dev/null 2>&1; then PYBASE="py -$v"; break; fi
+        done
+        if [ -z "$PYBASE" ]; then PYBASE=python3; fi
+        $PYBASE -m venv "$RUNNER_TEMP/mirror-venv"
+        PY="$RUNNER_TEMP/mirror-venv/Scripts/python"
+        "$PY" -m pip install --quiet --disable-pip-version-check -r tools/python/requirements.txt
+        "$PY" -c "import sys, numpy; print('python', sys.version.split()[0], '| numpy', numpy.__version__)"
+        cd tools/python
+        "$PY" make_manifest.py --check
+        "$PY" make_manifest.py --self-test
+        "$PY" -m unittest -v test_l0_mirror.TestRepository
+        "$PY" doc_sync.py --self-test
+        "$PY" -m unittest -v test_l0_mirror
+        # DEFERRED, NOT SKIPPED: a stale page must not stop the MATLAB
+        # session that regenerates it (D-25). The two prose gates write a
+        # marker instead of failing; the command below errors on it AFTER
+        # the pages are exported.
+        rm -f "$RUNNER_TEMP/odesuite-docgate-red"
+        "$PY" doc_sync.py || echo doc_sync >> "$RUNNER_TEMP/odesuite-docgate-red"
+        "$PY" sync_header.py --check || echo sync_header >> "$RUNNER_TEMP/odesuite-docgate-red"
       timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && (inputs.tier == 'speed' || github.event.inputs.tier == 'speed')) && 20 || 8 }}
       artifact-name: last_run-and-doc-html
       artifacts: |
@@ -354,3 +296,7 @@ jobs:
             fprintf(2, 'reference pages: %s\n', pageError.message);
         end
         if ~isempty(gateError), rethrow(gateError); end
+        marker = fullfile(getenv('RUNNER_TEMP'), 'odesuite-docgate-red');
+        if isfile(marker)
+            error('ci:docGate', 'documentation gate red: %s', strjoin(strtrim(readlines(marker)), ' '));
+        end

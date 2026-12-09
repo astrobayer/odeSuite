@@ -218,7 +218,7 @@ jobs:
   # into the log, for a session that cannot download artefacts.
   local:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.tier != 'docs' }}
-    uses: astrobayer/ci-actions/.github/workflows/matlab-local.yml@v2.1.1
+    uses: astrobayer/ci-actions/.github/workflows/matlab-local.yml@v2.1.2
     with:
       # THE STATIC GATES AND THE MIRROR, in Git Bash on A8 before MATLAB
       # starts (D-327; they were a hosted job until 2026-12-09). Same

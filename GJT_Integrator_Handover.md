@@ -14188,6 +14188,48 @@ tier on this head. No version change: the fix is recorded here, not released.
 
 ---
 
+## 5a.3bw ONE JOB ON A8 PER PULL REQUEST, D-327
+## *(2026-12-09)*
+
+**The ask (owner, 2026-12-09).** "The work is consuming too many resources on
+Github ... quick test rounds for the development with occasional in-depth rounds on
+speed. The work shall be done on the A8 runner as much as possible." Measured across
+the organisation: about 3750 billed hosted minutes in two weeks, against a free-plan
+quota of 2000 a month. Every pull request here started three jobs - the hosted
+`static` job, the hosted `latex` job and the A8 gate - and a hosted job is billed by
+the rounded minute.
+
+**D-327 THE STATIC GATES RUN IN FRONT OF MATLAB ON A8; THE THEORY DOCUMENT ON
+REQUEST.** (a) `ci.yml`'s `static` job is gone. Its commands run, in the same
+order, as the `script` input of `matlab-local.yml@v2.1.0` (Git Bash on A8, before
+MATLAB starts): the manifest check and its self-test, `TestRepository`, the
+documentation self-test, the whole mirror. numpy is the pinned one, in a venv per
+run; the interpreter is the newest of 3.13 / 3.12 the py launcher has, else
+`python3`, and the versions are printed. (b) D-25's escape hatch is kept inside one
+job: `doc_sync.py` and `sync_header.py --check` write a marker instead of failing,
+and the MATLAB command errors on it after the reference pages are exported, so a
+stale page still reaches the artefact and the job is still red. `needs: static` and
+`if: always()` went with the job they referred to. (c) `latex` (D-231, D-232) runs on
+a dispatch with the new tier `docs` only. D-231's reason against a paths filter
+stands; the check is behind a person asking, not behind a file pattern. A pull
+request that changes `doc/` gets one docs dispatch on its branch before it is marked
+ready. (d) The required check is `local / MATLAB local` alone (ci-admin
+`settings/repos.json`).
+
+**numpy 2.4.4 -> 2.5.5.** A8 has Python 3.15 only, and numpy 2.4.4 has no wheel for it
+(the first real run failed building it from source). 2.5.5 has one; the mirror's 171 tests
+pass on it (sandbox, Python 3.13). The pin moves; the oracle's numbers did not.
+
+**What is given up.** A static failure is no longer reported in seconds from a
+hosted runner: it is reported in the A8 job's first minute, after the queue. And
+`theory.tex` is no longer compiled on every pull request.
+
+**Verdict.** Local tier (sandbox, no MATLAB): manifest OK, mirror 171 OK, doc_sync
+OK, header sync OK. CI on A8: open at the time of writing; the first run is also the
+first time the venv is built on A8's interpreter.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

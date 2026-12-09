@@ -14216,6 +14216,10 @@ request that changes `doc/` gets one docs dispatch on its branch before it is ma
 ready. (d) The required check is `local / MATLAB local` alone (ci-admin
 `settings/repos.json`).
 
+**numpy 2.4.4 -> 2.5.5.** A8 has Python 3.15 only, and numpy 2.4.4 has no wheel for it
+(the first real run failed building it from source). 2.5.5 has one; the mirror's 171 tests
+pass on it (sandbox, Python 3.13). The pin moves; the oracle's numbers did not.
+
 **What is given up.** A static failure is no longer reported in seconds from a
 hosted runner: it is reported in the A8 job's first minute, after the queue. And
 `theory.tex` is no longer compiled on every pull request.

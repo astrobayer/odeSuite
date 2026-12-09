@@ -19,7 +19,7 @@
 f75bf482e63c  24579-0299883750      71  .github/workflows/release.yml
 ddd720011ce7  04810-0309049103     594  CHANGELOG.md
 f2d06e65da38  53958-0835372085      90  CLAUDE.md
-b3a1868518c1  10521-1416764976   15084  GJT_Integrator_Handover.md
+d6174ee9fb6f  31630-2024644178   15088  GJT_Integrator_Handover.md
 c3b6eb0fec79  24536-1598007226     214  README.md
 f5aca3b16fe0  31688-1615222375     354  buildfile.m
 6768d73f2c40  23257-1195030948     153  csrc/gj_arc.c
@@ -305,7 +305,7 @@ aceaf1847573  23300-0328753172      74  tools/python/lagrange.py
 7a112cfb6b51  34553-0096640238     277  tools/python/make_doc_html.py
 13b2c0f0971c  15894-1736244192     325  tools/python/make_manifest.py
 ba924c6bbfa3  10759-0046149586     453  tools/python/repo_checks.py
-acc635ce03ce  36268-0058442985      21  tools/python/requirements.txt
+e2b72a51aa02  53229-0082324167      24  tools/python/requirements.txt
 c92228b28eee  50698-1127086916     487  tools/python/rkn_reference.py
 af43eadaa68f  51609-0100198210      48  tools/python/roundeddiv.py
 00a67c421f05  62249-0680876946     102  tools/python/sync_header.py

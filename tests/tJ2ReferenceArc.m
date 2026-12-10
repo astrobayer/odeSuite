@@ -413,10 +413,10 @@ classdef tJ2ReferenceArc < matlab.unittest.TestCase
     end
 
     % =====================================================================
-    methods (Test, TestTags = {'speed'})
-
+    methods (Test, TestTags = {'cost'})
+        % D-328: deterministic cost laws, out of the Full-only tier.
         function tStep9SevenColumnsCostTheSameForceEvaluationsAsOne(tc)
-            % [SPEED] STEP 9. L10.3 asks that m = 7 cost under twice m = 1.
+            % [COST] STEP 9. L10.3 asks that m = 7 cost under twice m = 1.
             %
             % WHAT IS ASSERTED IS THE FORCE-EVALUATION RATIO, NOT THE WALL
             % CLOCK, and the difference is the whole finding. The gradient

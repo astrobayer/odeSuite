@@ -5,7 +5,7 @@ classdef tReseed < matlab.unittest.TestCase
 %     [PROPERTY]    an identity that must hold for all inputs in a set
 %     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
 %     [PRECISION]   roundoff, conditioning, scale and epoch invariance
-%     [SPEED]       cost, in force evaluations first and seconds second
+%     [COST]        a deterministic cost law: force evaluations, memory (D-328)
 %     [REGRESSION]  frozen fixture comparison
 %
 %   THE TEST THAT JUSTIFIES THE WHOLE COMPONENT asserts BOTH halves of the
@@ -88,10 +88,10 @@ classdef tReseed < matlab.unittest.TestCase
     end
 
     % =====================================================================
-    methods (Test, TestTags = {'speed'})
-
+    methods (Test, TestTags = {'cost'})
+        % D-328: deterministic cost laws, out of the Full-only tier.
         function tInterpolateCostsOnePerStencilNode(tc)
-            % [SPEED] Exactly order+1 force evaluations, and no more.
+            % [COST] Exactly order+1 force evaluations, and no more.
             order = 8;
             [~, ~, report] = tReseed.stepSizeChange(order);
             tc.verifyEqual(report.ForceEvals, order + 1);
@@ -101,7 +101,7 @@ classdef tReseed < matlab.unittest.TestCase
         end
 
         function tRestartCostIsReported(tc)
-            % [SPEED] The reduced-dynamic overhead, measured not assumed.
+            % [COST] The reduced-dynamic overhead, measured not assumed.
             %   At h = 5 s with 15-minute buckets a day is 96 restarts
             %   against 34 560 base evaluations. P-18 sets 15 per cent as
             %   the criterion; a one-sided startup does not meet it and the

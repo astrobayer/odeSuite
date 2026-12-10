@@ -2,7 +2,7 @@ classdef tAlternatives < matlab.unittest.TestCase
 %TALTERNATIVES The L8 acceptance gate: substitutability and the crossovers.
 %   Class map (every test declares its class in its own H1 comment):
 %     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
-%     [SPEED]       cost, in force evaluations first and seconds second
+%     [COST]        a deterministic cost law: force evaluations, memory (D-328)
 %
 %   WHAT THIS FILE IS FOR. L8's gate text is one sentence: "All alternatives
 %   are drop-in substitutable (except stormerCowell, deliberately excluded);
@@ -202,10 +202,10 @@ classdef tAlternatives < matlab.unittest.TestCase
     end
 
     % =====================================================================
-    methods (Test, TestTags = {'speed'})
-
+    methods (Test, TestTags = {'cost'})
+        % D-328: deterministic cost laws, out of the Full-only tier.
         function tTheCrossoversAreWhereTheyAreMeasured(tc)
-            % [SPEED] L8's third clause. Force evaluations to reach a stated
+            % [COST] L8's third clause. Force evaluations to reach a stated
             % accuracy on one circular LEO day, every method counted by the
             % same gjToolbox.Budget, no extrapolation across the roundoff
             % bend.

@@ -6,6 +6,7 @@ classdef tValidators < matlab.unittest.TestCase
 %     [CONTRACT]    the documented interface: shapes, identifiers, counts
 %     [PRECISION]   roundoff, conditioning, scale and epoch invariance
 %     [SPEED]       cost, in force evaluations first and seconds second
+%     [COST]        a deterministic cost law: force evaluations, memory (D-328)
 %     [REGRESSION]  frozen fixture comparison
 %
 %   Every validator gets: one accepted case, at least three rejected cases,
@@ -277,8 +278,12 @@ classdef tValidators < matlab.unittest.TestCase
                 t * 1e6);
         end
 
+    end
+
+    methods (Test, TestTags = {'cost'})
+        % D-328: deterministic cost laws, out of the Full-only tier.
         function tValidatorsAreNotOnAPerStepPath(tc)
-            % [SPEED] Confirms the claim in the specification: validators run
+            % [COST] Confirms the claim in the specification: validators run
             % per construction, never per step. gjToolbox.Budget - the object
             % that IS on the per-step path - must not call any of them.
             root = fileparts(fileparts(mfilename('fullpath')));
@@ -291,6 +296,5 @@ classdef tValidators < matlab.unittest.TestCase
             tc.verifyFalse(any(contains(hot, "mustBe")), ...
                 'A validator is being called from the counting hot path.');
         end
-
     end
 end

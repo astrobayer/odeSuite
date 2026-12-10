@@ -451,3 +451,86 @@ def gitignore_dead_patterns(text: str,
                     f"git does not ignore {path!r} by this line - it "
                     f"matches nothing it was written for")))
     return findings
+
+
+# ---------------------------------------------------------------------------
+# the speed tier holds wall clock only (D-328, ci-admin CI_GUIDE D-27)
+# ---------------------------------------------------------------------------
+
+# An assertion that compares against an exact or logical answer, not against a
+# time budget. A speed test that makes one is making a correctness claim, and a
+# correctness claim that runs only when someone starts the speed tier by hand
+# is the defect D-206 and D-328 found twice.
+EXACT_ASSERTION = re.compile(
+    r"\.(verify|assert)(Equal|True|False|Error|Empty|NotEmpty|That|Size|"
+    r"Class|Warning|Length|NumElements)\s*\(")
+REPRESENTATIVE = re.compile(r"%\s*Representative:\s*(.*)")
+TEST_NAME = re.compile(r"\b(t\w+)/(t\w+)\b")
+
+
+def read_test_methods(folder: Path) -> dict:
+    """{(class, method): (tags, body lines)} for every test of ``folder``."""
+    methods = {}
+    for path in sorted(folder.glob("t*.m")):
+        tags = None
+        current = None
+        for line in path.read_text(encoding="utf-8").splitlines():
+            block = re.match(r"\s*methods\s*\((.*)\)", line)
+            if block:
+                current = None
+                inside = block.group(1)
+                tags = (set(re.findall(r"'(\w+)'", inside))
+                        if re.match(r"\s*Test\b", inside) else None)
+                continue
+            fn = re.match(r"(\s+)function\s+(?:[^=\n]*=\s*)?(\w+)\s*\(", line)
+            if fn:
+                current = None
+                if tags is not None and len(fn.group(1)) >= 4:
+                    current = (path.stem, fn.group(2))
+                    methods[current] = (tags, [])
+                continue
+            if current is not None:
+                methods[current][1].append(line)
+    return methods
+
+
+def speed_tier_findings(folder: Path | None = None) -> list[str]:
+    """A speed test that asserts an exact answer must name a fast twin.
+
+    Every test tagged 'speed' whose body makes an EXACT_ASSERTION carries a
+    comment "% Representative: tClass/tMethod ..." naming at least one test
+    of this suite outside the speed tag. Everything else in the speed tier
+    asserts only against a time, which is what the tag is for (D-328).
+    """
+    folder = folder or REPO_ROOT / "tests"
+    methods = read_test_methods(folder)
+    findings = []
+    for (cls, name), (tags, body) in sorted(methods.items()):
+        if "speed" not in tags:
+            continue
+        code = [b for b in body if not b.lstrip().startswith("%")]
+        if not any(EXACT_ASSERTION.search(b) for b in code):
+            continue
+        named = []
+        for i, b in enumerate(body):
+            m = REPRESENTATIVE.search(b)
+            if m:
+                named = TEST_NAME.findall(m.group(1))
+                for more in body[i + 1:]:
+                    if not more.lstrip().startswith("%"):
+                        break
+                    named += TEST_NAME.findall(more)
+                break
+        key = f"{cls}/{name}"
+        if not named:
+            findings.append(f"{key} is tagged speed, asserts an exact answer "
+                            "and names no Representative")
+            continue
+        for target in named:
+            if target not in methods:
+                findings.append(f"{key} names {'/'.join(target)}, which is "
+                                "no test method")
+            elif "speed" in methods[target][0]:
+                findings.append(f"{key} names {'/'.join(target)}, which is "
+                                "itself in the speed tier")
+    return findings

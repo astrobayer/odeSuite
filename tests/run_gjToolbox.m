@@ -558,11 +558,18 @@ function reg = iKnownTags()
 %   written. It is listed there, with "external only when the Koblick files
 %   are on the path", and that list is the authority (decision D-219).
 %
+%   "cost" SPLIT FROM "speed" AT D-328 (ci-admin CI_GUIDE D-27). "speed"
+%   meant "cost, in force evaluations first and seconds second", so thirteen
+%   tests that assert only deterministic counts, laws and arithmetic sat in
+%   the Full-only tier and ran on no pull request - D-212's own rule, read
+%   above, says they belong in the default tier. "cost" is that tier's name
+%   for them; "speed" keeps the wall clock alone.
+%
 %   INPUTS   (none)
 %   OUTPUTS  reg  table [n x 3]  .Tag string, .FullOnly logical, .Why string
 tag = ["unit"; "property"; "contract"; "precision"; "regression"; ...
-       "reference"; "external"; "speed"];
-fullOnly = [false; false; false; false; false; false; false; true];
+       "reference"; "external"; "cost"; "speed"];
+fullOnly = [false; false; false; false; false; false; false; false; true];
 why = [ ...
     "one function, one behaviour, in isolation"
     "an identity that must hold across a set of inputs"
@@ -571,6 +578,7 @@ why = [ ...
     "an answer this toolbox produced before and must keep producing"
     "agreement with an authority NOT built here"
     "needs a resource that may not be present; SKIPS when it is not"
+    "a deterministic cost law: force-evaluation counts, memory arithmetic"
     "a ratio against a baseline on the same machine"];
 reg = table(tag, fullOnly, why, 'VariableNames', {'Tag', 'FullOnly', 'Why'});
 end

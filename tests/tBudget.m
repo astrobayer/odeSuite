@@ -255,6 +255,8 @@ classdef tBudget < matlab.unittest.TestCase
     methods (Test, TestTags = {'speed'})
 
         function tAmortisedCountingIsCheap(tc)
+            % Representative: tBudget/tCountAcceptsAnIncrement (the count;
+            % the one-second budget is the wall clock this tag exists for).
             % [SPEED] Specification gate: 1e7 counted evaluations must cost
             % under 1 s, so that counting is never the bottleneck next to a
             % 30 microsecond force model. Counted the way the kernel counts

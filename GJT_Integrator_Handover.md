@@ -14270,7 +14270,9 @@ unchanged. `tRunner`'s tripwire literal names "cost".
 **Verdict.** Static (sandbox, no MATLAB): manifest OK, TestRepository and the whole
 mirror OK, doc_sync OK, header sync OK. matthiaspc (R2026a, a clone at 1e5e650):
 `run_gjToolbox("Strict", true)` **1205 / 1205, GREEN**, 139 s; `Tag = "speed"`
-11 / 11. CI on A8: this pull request's run. No release: tests and checks only, the
+11 / 11. CI on A8 (run 48624860669 on c46d93b, R2026a): **1205 / 1205, GREEN**,
+the suite 237 s, the job 6:24 against D-27's 5-minute aim (6:03 before; reported, not
+cut); the two new TestRepository tests ran in both static passes. No release: tests and checks only, the
 version stays 0.13.0.
 
 ---

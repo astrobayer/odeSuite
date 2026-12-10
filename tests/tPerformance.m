@@ -1,8 +1,10 @@
 classdef tPerformance < matlab.unittest.TestCase
 %TPERFORMANCE The performance suite of component L9.5.
 %   Class map (every test declares its class in its own H1 comment):
-%     [SPEED]  a cost, gated where it is deterministic and reported where it
-%             is not
+%     [COST]   a cost, gated where it is deterministic and reported where it
+%             is not. Tagged "cost" since D-328: every assertion is on a
+%             count, so the class runs on every pull request; the times are
+%             printed only.
 %
 %   THE GATING RULE IS THE COMPONENT'S OWN, AND IT IS FOLLOWED LITERALLY.
 %   L9.5 says to gate on FORCE EVALUATIONS, which are deterministic and
@@ -94,10 +96,10 @@ classdef tPerformance < matlab.unittest.TestCase
     end
 
     % =====================================================================
-    methods (Test, TestTags = {'speed'})
-
+    methods (Test, TestTags = {'cost'})
+        % D-328: deterministic cost laws, out of the Full-only tier.
         function tTheStartupCostsExactlyWhatItsStencilAndIterationsCost(tc)
-            % [SPEED] L9.5 ITEM 1's ONE MISSING COUNT. PECE, PECEC and the
+            % [COST] L9.5 ITEM 1's ONE MISSING COUNT. PECE, PECEC and the
             % reseed are already asserted exactly elsewhere; the startup was
             % only ever bounded - tStartup asserts "> 60" and a ratio.
             %
@@ -136,7 +138,7 @@ classdef tPerformance < matlab.unittest.TestCase
         end
 
         function tSteppingCostsExactlyTwoEvaluationsPerStep(tc)
-            % [SPEED] L9.5 ITEM 3's FIRST HALF, and O(N) as an IDENTITY rather
+            % [COST] L9.5 ITEM 3's FIRST HALF, and O(N) as an IDENTITY rather
             % than an asymptotic claim. The total is the startup plus two
             % evaluations for every step the stepper takes, so doubling the
             % arc adds exactly 2 per extra step and nothing else.
@@ -174,7 +176,7 @@ classdef tPerformance < matlab.unittest.TestCase
         end
 
         function tTheMemoryEstimateIsTheArithmeticItClaims(tc)
-            % [SPEED] L9.5 ITEM 7's GATEABLE HALF. The measured PEAK is not
+            % [COST] L9.5 ITEM 7's GATEABLE HALF. The measured PEAK is not
             % assertable here and the record says why: D-178 records that
             % Plan.summary prints MemoryEstimate as "peak memory" while
             % counting only the stored history and the stencil, so a run's
@@ -218,8 +220,43 @@ classdef tPerformance < matlab.unittest.TestCase
                 got.final.TotalBytes, tPerformance.baseline().ThirtyDayAllMB);
         end
 
+        function tDenseOutputIsReportedAgainstItsBaseline(tc)
+            % [COST] L9.5 ITEM 5. The component asks for 2e5 queries under
+            % 50 ms. THEY ARE NOT, and the record says so with a measurement
+            % rather than leaving it to be found: 270 ms after decision
+            % D-221 removed the part of the cost that scaled with the arc,
+            % down from 686 ms before it. What remains is per-group - 1441
+            % distinct base nodes means 1441 interpolant calls at about 53 us
+            % each - and reaching 50 ms needs the interpolation batched
+            % across groups, which is a much larger change.
+            %
+            % SO THE TIME IS REPORTED AND THE COUNT IS ASSERTED. Dense
+            % evaluation must cost NO force evaluations at all: it reads the
+            % stored history and interpolates it. That is the claim a user
+            % actually relies on when they ask for a million output times,
+            % and it is deterministic.
+            s = fixtures.leoState();
+            sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(s.Mu), ...
+                [0 86400], s.R0, s.V0, gjToolbox.Options(Order = 8, ...
+                Step = 60, OutputSelection = "all"));
+            before = sol.Diagnostics.ForceEvals.total;
+            tq = linspace(10, 86390, 2e5).';
+            sol.eval(tq(1:100));
+            t0 = tic;
+            sol.eval(tq);
+            ms = toc(t0) * 1000;
+            tc.verifyEqual(sol.Diagnostics.ForceEvals.total, before, ...
+                'dense output must cost no force evaluations');
+            b = tPerformance.baseline();
+            fprintf(['    [perf] dense output 2e5 queries: %.0f ms; ' ...
+                'baseline %.0f on %s/%s (spread %.0f-%.0f). The ' ...
+                'component asks for 50; see D-221.\n'], ms, ...
+                b.DenseMsFor2e5, b.Machine, b.Release, b.DenseSpread(1), ...
+                b.DenseSpread(2));
+        end
+
         function tTheInterpreterOverheadIsReportedAgainstItsBaseline(tc)
-            % [SPEED] L9.5 ITEM 2, AND IT IS REPORTED RATHER THAN GATED. This
+            % [COST] L9.5 ITEM 2, AND IT IS REPORTED RATHER THAN GATED. This
             % is the number that decides whether a MEX kernel is worth
             % writing, and it is pure wall-clock.
             %
@@ -257,43 +294,8 @@ classdef tPerformance < matlab.unittest.TestCase
             tc.verifyGreaterThan(median(us), 0, 'the timing must have run');
         end
 
-        function tDenseOutputIsReportedAgainstItsBaseline(tc)
-            % [SPEED] L9.5 ITEM 5. The component asks for 2e5 queries under
-            % 50 ms. THEY ARE NOT, and the record says so with a measurement
-            % rather than leaving it to be found: 270 ms after decision
-            % D-221 removed the part of the cost that scaled with the arc,
-            % down from 686 ms before it. What remains is per-group - 1441
-            % distinct base nodes means 1441 interpolant calls at about 53 us
-            % each - and reaching 50 ms needs the interpolation batched
-            % across groups, which is a much larger change.
-            %
-            % SO THE TIME IS REPORTED AND THE COUNT IS ASSERTED. Dense
-            % evaluation must cost NO force evaluations at all: it reads the
-            % stored history and interpolates it. That is the claim a user
-            % actually relies on when they ask for a million output times,
-            % and it is deterministic.
-            s = fixtures.leoState();
-            sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(s.Mu), ...
-                [0 86400], s.R0, s.V0, gjToolbox.Options(Order = 8, ...
-                Step = 60, OutputSelection = "all"));
-            before = sol.Diagnostics.ForceEvals.total;
-            tq = linspace(10, 86390, 2e5).';
-            sol.eval(tq(1:100));
-            t0 = tic;
-            sol.eval(tq);
-            ms = toc(t0) * 1000;
-            tc.verifyEqual(sol.Diagnostics.ForceEvals.total, before, ...
-                'dense output must cost no force evaluations');
-            b = tPerformance.baseline();
-            fprintf(['    [perf] dense output 2e5 queries: %.0f ms; ' ...
-                'baseline %.0f on %s/%s (spread %.0f-%.0f). The ' ...
-                'component asks for 50; see D-221.\n'], ms, ...
-                b.DenseMsFor2e5, b.Machine, b.Release, b.DenseSpread(1), ...
-                b.DenseSpread(2));
-        end
-
         function tThePerformancePointersStillLand(tc)
-            % [SPEED] The counts this class points at rather than repeating.
+            % [COST] The counts this class points at rather than repeating.
             % A POINTER THAT ROTS IS WORSE THAN NO POINTER, and the event
             % one matters most: tEvents asserts that locating an event costs
             % ZERO extra force evaluations, which is strictly stronger than

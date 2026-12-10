@@ -5,7 +5,8 @@ classdef tRunner < matlab.unittest.TestCase
 %     [PROPERTY]    an identity that must hold for all inputs in a set
 %     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
 %     [PRECISION]   roundoff, conditioning, scale and epoch invariance
-%     [SPEED]       cost, in force evaluations first and seconds second
+%     [COST]        a deterministic cost law: force evaluations, memory (D-328)
+%     [SPEED]       cost in seconds, against a baseline on the same machine
 %     [REGRESSION]  frozen fixture comparison
 %
 %   WHY THIS CLASS NEVER CALLS RUN_GJTOOLBOX
@@ -98,7 +99,7 @@ classdef tRunner < matlab.unittest.TestCase
             tags = run_gjToolbox('testHook', 'resolveTags', opt);
             tc.verifyEqual(sort(tags), sort(["unit", "property", ...
                 "contract", "precision", "regression", "reference", ...
-                "external"]));
+                "external", "cost"]));
         end
 
         function tPerfIsTheOnlyTagOutsideTheDefault(tc)

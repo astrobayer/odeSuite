@@ -14228,6 +14228,53 @@ hosted runner: it is reported in the A8 job's first minute, after the queue. And
 OK, header sync OK. CI on A8: open at the time of writing; the first run is also the
 first time the venv is built on A8's interpreter.
 
+## 5a.3bx THE COST TAG: DETERMINISTIC COST LAWS RUN ON EVERY PULL REQUEST, D-328
+## *(2026-12-10)*
+
+**The ask (owner, 2026-12-10).** ci-admin `docs/CI_GUIDE.md` D-27 across the
+organisation: a test's tier follows from what it protects, not from its time; a
+correctness test leaves the pull-request tier only if a fast test keeps its code path
+at its tolerance. "Go" on the inventory, then "Go" on the proposal with its
+recommended option (a), a new tag.
+
+**What the inventory found.** D-212 already states the rule ("a slow-but-deterministic
+tag does NOT belong here"), and "speed" is the only Full-only tag. But "speed" meant
+"cost, in force evaluations first and seconds second" (tRunner's class map), so tests
+that assert only force-evaluation counts, cost laws, memory arithmetic or a static scan
+were tagged "speed" and ran on no pull request - the gap D-206 had already met once
+(tRkn, tMcpi), closed then test by test. On `main` (9baf3cf) the speed tier held 27
+tests and took 10.3 s on matthiaspc.
+
+**D-328 "cost" IS A DEFAULT-TIER TAG FOR DETERMINISTIC COST LAWS; "speed" KEEPS THE
+WALL CLOCK.** (a) `iKnownTags` gains "cost" (FullOnly false): "a deterministic cost
+law: force-evaluation counts, memory arithmetic". (b) Sixteen tests move from "speed"
+to "cost", unchanged except the class-map marker [COST]: tReseed (2), tPerformance (6:
+the whole class, whose own rule is "every assertion below is on a count"),
+tJ2ReferenceArc step 9, tIrkGauss, tRkn (2), tValidators/tValidatorsAreNotOnAPerStepPath,
+tWorkPrecision/tTheDefaultStudyIsTheDeliverable, tAlternatives crossovers, tMcpi serial
+cost. Three were found while building, beyond the 13 of the proposal - the
+tAlternatives and tRkn crossovers and the tMcpi serial cost: they assert count ratios
+with margins, and none reads a clock. (c) The eleven left under
+"speed" read a clock. One of them, tBudget/tAmortisedCountingIsCheap, also asserts a
+count; it names `tBudget/tCountAcceptsAnIncrement` as its representative.
+(d) `repo_checks.speed_tier_findings` (TestRepository, so the static script runs it):
+a "speed" test whose code makes an exact assertion (verifyEqual, verifyTrue, ...)
+names a "% Representative: tClass/tMethod" outside the speed tag. On `main` it names
+fifteen tests; on this tree none; its own test fires on five injected defects.
+**Its reach, stated:** it cannot see a count claim made with verifyLessThan or
+verifyGreaterThan (the tMcpi and tRkn crossovers were moved by reading, not by it).
+
+**Counts.** Default tier 1189 + 16 = **1205**; speed 27 - 16 = **11**; Full 1216,
+unchanged. `tRunner`'s tripwire literal names "cost".
+
+**Verdict.** Static (sandbox, no MATLAB): manifest OK, TestRepository and the whole
+mirror OK, doc_sync OK, header sync OK. matthiaspc (R2026a, a clone at 1e5e650):
+`run_gjToolbox("Strict", true)` **1205 / 1205, GREEN**, 139 s; `Tag = "speed"`
+11 / 11. CI on A8 (run 48624860669 on c46d93b, R2026a): **1205 / 1205, GREEN**,
+the suite 237 s, the job 6:24 against D-27's 5-minute aim (6:03 before; reported, not
+cut); the two new TestRepository tests ran in both static passes. No release: tests and checks only, the
+version stays 0.13.0.
+
 ---
 
 ## 5a.4 Errata found while building L0

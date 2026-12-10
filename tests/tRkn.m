@@ -5,7 +5,7 @@ classdef tRkn < matlab.unittest.TestCase
 %     [PROPERTY]    an identity that must hold for all inputs in a set
 %     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
 %     [PRECISION]   roundoff, conditioning, scale and epoch invariance
-%     [SPEED]       cost, in force evaluations first and seconds second
+%     [COST]        a deterministic cost law: force evaluations, memory (D-328)
 %
 %   WHAT THIS FILE IS FOR. gjToolbox.altRkn1210 is the toolbox's ONE-STEP
 %   witness. It shares no startup, no difference table, no reseed and no
@@ -180,7 +180,9 @@ classdef tRkn < matlab.unittest.TestCase
             % is the one tag the default tier does not run - so the mutation
             % that stops re-using the cached stage failed 0 of the 20
             % default-tier tests and only 1 of the 22 with speed included.
-            % A pull request could not have seen it (decision D-206).
+            % A pull request could not have seen it (decision D-206). Since
+            % D-328 that test is tagged "cost" and runs in the default tier
+            % too; this one stays as the cached-stage guard it was written as.
             sol = tRkn.circular([0 5400], 60, RelTol = 1e-11);
             d = sol.Diagnostics;
             tc.verifyEqual(d.Steps.Rejected, 0, 'a smooth arc rejects none');
@@ -678,10 +680,27 @@ classdef tRkn < matlab.unittest.TestCase
     end
 
     % =====================================================================
-    methods (Test, TestTags = {'speed'})
+
+    methods (Test, TestTags = {'cost'})
+        % D-328: deterministic cost laws, out of the Full-only tier.
+        function tTheCostPerAcceptedStepIsSeventeen(tc)
+            % [COST] THE STAGE COUNT, MEASURED RATHER THAN DECLARED. 17 per
+            % accepted step - 16 stages plus the acceleration at the node
+            % reached, which is the next step's first stage and the row this
+            % integrator reports - and 16 per rejected one. A method that
+            % silently stopped re-using the cached first stage would cost 18
+            % and still pass every accuracy test in this file.
+            sol = tRkn.circular([0 5400], 60, RelTol = 1e-11);
+            d = sol.Diagnostics;
+            tc.verifyEqual(d.Steps.Rejected, 0, 'a smooth arc rejects none');
+            % Plus one for the initial node's acceleration, and one for the
+            % velocity probe that cleared the model before the run.
+            tc.verifyEqual(d.ForceEvals.total, 17 * d.Steps.Taken + 2, ...
+                'force evaluations against the stage count');
+        end
 
         function tTheCrossoverAgainstTheSummedKernelIsWhereItIsClaimed(tc)
-            % [SPEED] IN FORCE EVALUATIONS, BOTH SIDES MEASURED IN THIS RUN,
+            % [COST] IN FORCE EVALUATIONS, BOTH SIDES MEASURED IN THIS RUN,
             % and the claim is a RATIO and a direction rather than a time.
             % L8's crossover: the summed kernel wins on a circular orbit,
             % this method wins on an eccentric one.
@@ -724,22 +743,6 @@ classdef tRkn < matlab.unittest.TestCase
                 eccRkn.Diagnostics.ForceEvals.total;
             tc.verifyGreaterThan(eccRatio, 1.5, sprintf( ...
                 'eccentric: this method must win, ratio %.2f', eccRatio));
-        end
-
-        function tTheCostPerAcceptedStepIsSeventeen(tc)
-            % [SPEED] THE STAGE COUNT, MEASURED RATHER THAN DECLARED. 17 per
-            % accepted step - 16 stages plus the acceleration at the node
-            % reached, which is the next step's first stage and the row this
-            % integrator reports - and 16 per rejected one. A method that
-            % silently stopped re-using the cached first stage would cost 18
-            % and still pass every accuracy test in this file.
-            sol = tRkn.circular([0 5400], 60, RelTol = 1e-11);
-            d = sol.Diagnostics;
-            tc.verifyEqual(d.Steps.Rejected, 0, 'a smooth arc rejects none');
-            % Plus one for the initial node's acceleration, and one for the
-            % velocity probe that cleared the model before the run.
-            tc.verifyEqual(d.ForceEvals.total, 17 * d.Steps.Taken + 2, ...
-                'force evaluations against the stage count');
         end
     end
 

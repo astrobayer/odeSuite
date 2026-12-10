@@ -5,7 +5,7 @@ classdef tWorkPrecision < matlab.unittest.TestCase
 %     [PROPERTY]    an identity that must hold for all inputs in a set
 %     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
 %     [PRECISION]   roundoff, conditioning, order of convergence
-%     [SPEED]       cost, in force evaluations first and seconds second
+%     [COST]        a deterministic cost law: force evaluations, memory (D-328)
 %
 %   THE ANALYSIS IS TESTED WITHOUT INTEGRATING ANYTHING. The part of
 %   gjToolbox.workPrecision that can be silently wrong is not the
@@ -474,10 +474,10 @@ classdef tWorkPrecision < matlab.unittest.TestCase
     end
 
     % =====================================================================
-    methods (Test, TestTags = {'speed'})
-
+    methods (Test, TestTags = {'cost'})
+        % D-328: deterministic cost laws, out of the Full-only tier.
         function tTheDefaultStudyIsTheDeliverable(tc)
-            % [SPEED] THE NUMBERS COMPONENT L9.5 ASKS FOR, printed rather than
+            % [COST] THE NUMBERS COMPONENT L9.5 ASKS FOR, printed rather than
             %   asserted: force evaluations to reach 1e-3, 1e-6 and 1e-9 m
             %   of final position error, for Gauss-Jackson orders 8, 10 and
             %   12 and for ode113. This is the data behind the Alternatives

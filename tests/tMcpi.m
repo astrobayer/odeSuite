@@ -5,7 +5,7 @@ classdef tMcpi < matlab.unittest.TestCase
 %     [PROPERTY]    an identity that must hold for all inputs in a set
 %     [CONTRACT]    the documented interface: shapes, identifiers, gate rules
 %     [PRECISION]   roundoff, conditioning, scale and epoch invariance
-%     [SPEED]       cost, in force evaluations first and seconds second
+%     [COST]        a deterministic cost law: force evaluations, memory (D-328)
 %
 %   WHAT THIS FILE IS FOR. gjToolbox.altMcpi is the only formulation here
 %   whose force evaluations inside one arc are independent, and it pays
@@ -156,7 +156,8 @@ classdef tMcpi < matlab.unittest.TestCase
             % TIER. The mutation was caught only by the [SPEED] test, and
             % speed is the one tag the default tier does not run - so on a
             % pull request the ordering was unguarded. The band is 15, above
-            % the measured 12 and below the broken 20.
+            % the measured 12 and below the broken 20. (Since D-328 that
+            % test is tagged "cost" and runs in the default tier as well.)
             sol = tMcpi.arc([0 5400], 1350, 32);
             worst = sol.Diagnostics.Picard.WorstIterations;
             tc.verifyLessThan(worst, 15, sprintf( ...
@@ -594,10 +595,10 @@ classdef tMcpi < matlab.unittest.TestCase
     end
 
     % =====================================================================
-    methods (Test, TestTags = {'speed'})
-
+    methods (Test, TestTags = {'cost'})
+        % D-328: deterministic cost laws, out of the Full-only tier.
         function tTheSerialCostIsWhatTheHelpSays(tc)
-            % [SPEED] THE CLAIM THIS COMPONENT MUST NOT OVERSELL. The
+            % [COST] THE CLAIM THIS COMPONENT MUST NOT OVERSELL. The
             % component text says MCPI costs 5-15x MORE force evaluations
             % than Gauss-Jackson in serial, and that is a FIXED-SETTING
             % claim. Measured over one day: 25409 against 2958, which is

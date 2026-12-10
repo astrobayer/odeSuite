@@ -689,6 +689,49 @@ class TestIrkGauss(unittest.TestCase):
 # ===========================================================================
 class TestRepository(unittest.TestCase):
 
+    def test_the_speed_tier_holds_wall_clock_only(self):
+        """[CONTRACT] A speed test that asserts an exact answer names a fast twin.
+
+        D-328 (ci-admin CI_GUIDE D-27): "speed" is the one tag the default
+        tier does not run, so a correctness claim kept there runs on no pull
+        request. On main before D-328 this check names fifteen such tests;
+        sixteen moved to the tag "cost", and the one left keeps its count
+        claim under a named representative.
+        """
+        self.assertEqual(rc.speed_tier_findings(), [])
+
+    def test_the_speed_tier_check_fires(self):
+        """[CONTRACT] The check fires on each defect it claims to catch."""
+        healthy = (
+            "classdef tA < matlab.unittest.TestCase\n"
+            "    methods (Test, TestTags = {'unit'})\n"
+            "        function tFast(tc)\n            tc.verifyEqual(1, 1);\n"
+            "        end\n    end\n"
+            "    methods (Test, TestTags = {'speed'})\n"
+            "        function tSlow(tc)\n"
+            "            % Representative: tA/{target}\n"
+            "            tc.verifyEqual(1, 1);\n"
+            "            tc.verifyLessThan(toc(tic), 1);\n        end\n"
+            "        function tClock(tc)\n"
+            "            tc.verifyLessThan(toc(tic), 1);\n        end\n"
+            "    end\n"
+            "    methods (Static)\n        function h()\n        end\n"
+            "    end\nend\n")
+        cases = [("tFast", 0), ("tSlow", 1), ("tClock", 1), ("tGone", 1),
+                 ("h", 1)]
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "tA.m"
+            for target, expected in cases:
+                path.write_text(healthy.replace("{target}", target),
+                                encoding="utf-8")
+                found = rc.speed_tier_findings(Path(root))
+                self.assertEqual(len(found), expected, (target, found))
+            path.write_text(healthy.replace("Representative", "Note")
+                            .replace("{target}", "tFast"), encoding="utf-8")
+            found = rc.speed_tier_findings(Path(root))
+            self.assertEqual(len(found), 1, found)
+            self.assertIn("names no Representative", found[0])
+
     def test_every_mirror_module_is_imported_by_this_file(self):
         """[CONTRACT] AN UNIMPORTED MIRROR IS DEAD CODE THAT LOOKS LIVE.
 

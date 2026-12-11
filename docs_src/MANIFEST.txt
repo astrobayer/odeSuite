@@ -17,9 +17,9 @@
 
 3d1b0f491791  56526-0140070200     308  .github/workflows/ci.yml
 5e0b0c98e0ec  24588-0299896853      71  .github/workflows/release.yml
-f8784a1cb5f1  33688-1088430234     629  CHANGELOG.md
+c93767bf467b  59714-1942182092     636  CHANGELOG.md
 612d6970c34f  63293-0878770555      91  CLAUDE.md
-01b885fb8af4  58340-1857152187   15218  GJT_Integrator_Handover.md
+ec1559c24dfc  23420-2051091470   15236  GJT_Integrator_Handover.md
 d720e2a382f5  60888-1941513304     222  README.md
 fd9500b47cc9  34793-1659227989     355  buildfile.m
 6768d73f2c40  23257-1195030948     153  csrc/gj_arc.c
@@ -35,7 +35,7 @@ c6d6c50d3f14  54255-1926602145     778  csrc/gj_stepper_mex.c
 783154ba7b85  46988-1349302262     178  csrc/gj_variational.c
 0c9d29478330  46741-0196679778      43  csrc/gj_variational.h
 b0beb7e5729a  64721-0651199676     878  doc/theory.tex
-352e832fb2ea  59308-1370660359     192  docs/DATA_POOL.md
+184473664b7a  09390-1580567851     194  docs/DATA_POOL.md
 f4063cdb1437  64176-0223770662      51  examples/gjExample01QuickStart.m
 1e66f22c2450  43469-0187011067      53  examples/gjExample02Accuracy.m
 e3f27723d215  64221-0104878942      42  examples/gjExample03DenseOutput.m
@@ -194,7 +194,7 @@ e1b6cd6a293d  06293-0281925491      77  toolbox/+gjToolbox/referenceTruthOscilla
 56e7cbda3e86  34789-0385829796     350  toolbox/+gjToolbox/rknData.m
 9a73289d3231  21029-1654631190     373  toolbox/+gjToolbox/selectStep.m
 2313085a6009  11415-0300406829      76  toolbox/+gjToolbox/valueSummary.m
-62d902202046  00340-0165380646     180  toolbox/+gjToolbox/versionInfo.m
+f7f36d1f5179  00341-0165382921     180  toolbox/+gjToolbox/versionInfo.m
 69638b71460b  61000-1244989459     868  toolbox/+gjToolbox/workPrecision.m
 a353a906aab7  07408-1058481702     108  toolbox/doc/html/gjToolbox.Budget.html
 8154454ec70f  48555-0932678261     102  toolbox/doc/html/gjToolbox.Comparison.html

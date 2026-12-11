@@ -16,9 +16,11 @@ stored once, in one folder, whichever toolbox documents it or reads it (sections
 and 3). The pool is a layout, not a place the code knows:
 
 - **Every function takes absolute paths.** A function that reads, lists, verifies or
-  downloads data is given the absolute path of the file or folder it works on. A
-  relative path is refused with an error (`<toolbox>:path:notAbsolute`), not resolved
-  against the current folder.
+  downloads data is given the absolute path of the folder it works on, and for a file
+  either its absolute path or a bare file name that MATLAB finds on its path (`which`,
+  the current folder included). Anything else - a name with a folder part, a folder
+  named relative - is refused with an error (`<toolbox>:path:notAbsolute`), not
+  resolved against the current folder.
 - **No function looks a data folder up.** No environment variable and no preference is
   read by a function that works on data, and no setup stores a data location. A
   function that needs the pool root (one that composes file names from the layout of

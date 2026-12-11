@@ -8,6 +8,13 @@ This file is the *only* narrative record of version history; the version
 number itself lives exclusively in `toolbox/+gjToolbox/versionInfo.m` (design decision
 D-10), and `buildtool check` fails if any source file hard-codes one.
 
+## [0.14.1] - 2026-12-11
+
+`docs/DATA_POOL.md` sections 1 to 5 are the common text as amended the same day
+(decision D-330): a function that reads a file takes its absolute path or a bare
+file name that `which` finds on the MATLAB path; folders stay absolute. odeSuite
+reads no data, so no function changes.
+
 ## [0.14.0] - 2026-12-11
 
 One setup and one test entry point, named after the repository, as in every

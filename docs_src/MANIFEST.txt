@@ -271,7 +271,7 @@ aa81f0a4f3d1  07698-0764529310      91  toolbox/doc/html/gjToolbox.versionInfo.h
 7d7f0f870255  29112-0238040626     288  toolbox/doc/html/gjToolbox.workPrecision.html
 2d0201846fbc  55481-0946943878      78  toolbox/doc/html/helptoc.xml
 e4bf3d962892  40957-1481629537      90  toolbox/doc/html/index.html
-a0e66660371c  50809-0014784664      14  toolbox/info.xml
+169e05189891  50810-0014784815      14  toolbox/info.xml
 379793e63c24  36654-0349578415      48  toolbox/resources/functionSignatures.json
 63ba3f6f75c1  56789-0628563848      90  tools/+gjToolboxBuild/buildMex.m
 adf5696f724e  48897-0086054191      44  tools/+gjToolboxBuild/compilerName.m

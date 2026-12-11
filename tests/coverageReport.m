@@ -12,7 +12,7 @@ function report = coverageReport(opt)
 %
 %   THE THREE TESTS THAT DO NOT PASS HERE ARE REPORTED, NOT HIDDEN. Running
 %   the suite through a bare TestRunner is not the same as running it through
-%   run_gjToolbox: three tests assert that a warning is RAISED, and MATLAB
+%   runTest_odeSuite: three tests assert that a warning is RAISED, and MATLAB
 %   does not re-raise a warning already issued in the session, so they fail
 %   without the runner's warning-state handling. That is a property of this
 %   harness rather than of the toolbox, and it is printed so that a reader
@@ -56,7 +56,7 @@ function report = coverageReport(opt)
 %     IT MEASURES THE SHIPPED NAMESPACE ONLY. tools/ and tests/ are not
 %     instrumented: the gate's question is about what a user receives.
 %
-%   See also RUN_GJTOOLBOX.
+%   See also RUNTEST_ODESUITE.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.
@@ -122,7 +122,7 @@ fprintf(['  files the suite never enters at all : %d   (the gate asks ' ...
     'for 0)\n'], report.FilesWithNoFunctionEntered);
 if ~isempty(report.NotPassed)
     fprintf(['  %d test(s) did not pass HERE - see this file''s help; ' ...
-        'through run_gjToolbox they do:\n'], numel(report.NotPassed));
+        'through runTest_odeSuite they do:\n'], numel(report.NotPassed));
     fprintf('     %s\n', report.NotPassed{:});
 end
 end

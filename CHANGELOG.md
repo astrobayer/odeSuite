@@ -8,6 +8,41 @@ This file is the *only* narrative record of version history; the version
 number itself lives exclusively in `toolbox/+gjToolbox/versionInfo.m` (design decision
 D-10), and `buildtool check` fails if any source file hard-codes one.
 
+## [0.14.0] - 2026-12-11
+
+One setup and one test entry point, named after the repository, as in every
+astrobayer toolbox (decision D-329; ci-admin `docs/SETUP_TEST_DATA.md`).
+Results are bit-identical; what changes is how the toolbox is set up and tested.
+
+### Changed (breaking)
+- `gjToolboxSetup` is `setup_odeSuite`. Options, outputs and identifiers are
+  unchanged. No alias: the old name is gone.
+- `run_gjToolbox` (in `tests/`) is `runTest_odeSuite` (in the repository root).
+  The tier is its first, optional argument: `runTest_odeSuite("fast")`
+  (default) or `runTest_odeSuite("deep")`. The option `Full` is removed;
+  `runTest_odeSuite("deep")` replaces `run_gjToolbox("Full", true)`. An unknown
+  tier raises `gjToolbox:runTests:badTier`.
+- `runTest_odeSuite` calls `setup_odeSuite(Save = false)` and restores the
+  path it found. It no longer leaves `toolbox/` and `tools/` on the path.
+- `buildtool testFull` is `buildtool testDeep`. The CI dispatch tier `speed`
+  is `deep`.
+
+### Added
+- `setup_odeSuite` checks the MATLAB release and the toolboxes it needs
+  (none) before it saves the path; a missing or outdated one raises
+  `gjToolbox:setup:missingDependency` and nothing is fetched. Its report has a
+  `Needs` field. It puts the repository root on the path, so both entry
+  points are callable from any folder.
+- `runTest_odeSuite(..., "Exit", true)` ends a batch MATLAB with status 0 for
+  a green gate and 1 otherwise. The summary and the log name the tier.
+- `tSetup` tests the dependency check on stub rows; `tRunner` the tier, the
+  exit code and that the two entry points are in the root and nowhere else.
+
+### Documentation
+- `docs/DATA_POOL.md` sections 1 to 5 are the common text of 2026-12-11;
+  section 6 says what of it applies to a toolbox without data and lists what
+  changed.
+
 ## [0.13.0] - 2026-12-04
 
 The readability review of 0.12.0 (decisions D-313 to D-325). Results are

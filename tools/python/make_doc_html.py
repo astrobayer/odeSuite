@@ -200,7 +200,7 @@ def check() -> list[str]:
             findings.append(f"{name} is missing from toolbox/doc/html")
         elif target.read_text(encoding="utf-8") != text:
             findings.append(f"{name} differs from its source help block")
-    # WHAT GIT IGNORES IS NOT AN ORPHAN (D-157). gjToolboxSetup() writes its
+    # WHAT GIT IGNORES IS NOT AN ORPHAN (D-157). setup_odeSuite() writes its
     # search index and custom_toolbox.json into this folder every session, and
     # this rule used to tell the user to delete them - and then fail the
     # repository checks on every tree the setup call had touched.

@@ -1,7 +1,7 @@
 # Gauss-Jackson Toolbox SHIP MANIFEST -- GENERATED, never hand-edited.
 #
 # Regenerated every round by tools/python/make_manifest.py, and verified by
-# tests/run_gjToolbox.m against what actually arrived BEFORE it discovers a single
+# runTest_odeSuite.m against what actually arrived BEFORE it discovers a single
 # test class.
 #
 # Columns: sha12  s1-s2  lines  path
@@ -15,13 +15,13 @@
 # anything is counted, so a zip round trip through a Windows tool does not
 # report the whole tree as altered.
 
-59c7f52c0967  20684-1691337861     302  .github/workflows/ci.yml
-f75bf482e63c  24579-0299883750      71  .github/workflows/release.yml
-ddd720011ce7  04810-0309049103     594  CHANGELOG.md
-f2d06e65da38  53958-0835372085      90  CLAUDE.md
-86d124bfac7d  39064-1674639212   15135  GJT_Integrator_Handover.md
-c3b6eb0fec79  24536-1598007226     214  README.md
-f5aca3b16fe0  31688-1615222375     354  buildfile.m
+3d1b0f491791  56526-0140070200     308  .github/workflows/ci.yml
+5e0b0c98e0ec  24588-0299896853      71  .github/workflows/release.yml
+f8784a1cb5f1  33688-1088430234     629  CHANGELOG.md
+612d6970c34f  63293-0878770555      91  CLAUDE.md
+c4ae022d2e26  21785-1480645555   15214  GJT_Integrator_Handover.md
+d720e2a382f5  60888-1941513304     222  README.md
+fd9500b47cc9  34793-1659227989     355  buildfile.m
 6768d73f2c40  23257-1195030948     153  csrc/gj_arc.c
 2efd96615d18  45893-0851183985      89  csrc/gj_arc.h
 19dfd53d4f8b  11975-1571373513     184  csrc/gj_bench.c
@@ -35,7 +35,7 @@ c6d6c50d3f14  54255-1926602145     778  csrc/gj_stepper_mex.c
 783154ba7b85  46988-1349302262     178  csrc/gj_variational.c
 0c9d29478330  46741-0196679778      43  csrc/gj_variational.h
 b0beb7e5729a  64721-0651199676     878  doc/theory.tex
-058fc41c0733  24700-1029328819     133  docs/DATA_POOL.md
+352e832fb2ea  59308-1370660359     192  docs/DATA_POOL.md
 f4063cdb1437  64176-0223770662      51  examples/gjExample01QuickStart.m
 1e66f22c2450  43469-0187011067      53  examples/gjExample02Accuracy.m
 e3f27723d215  64221-0104878942      42  examples/gjExample03DenseOutput.m
@@ -52,8 +52,9 @@ b93b130c14b5  19174-1816244776     135  examples/gjExample13Alternatives.m
 adf4d028ba4f  02869-0016075544     148  examples/gjExample14Validation.m
 3c6a63f05722  13631-0584840066     157  examples/gjExample15Breakpoints.m
 27d0465b7245  34419-1584639553     375  examples/gjExample16J2ReferenceArc.m
-cd0c5a206bc0  38823-1128639311     343  gjToolboxSetup.m
 7a64b5df6d10  48613-0078419084      14  resources/perfBaseline.json
+2ff0595ff449  35052-0374934926    1906  runTest_odeSuite.m
+1ac5a0438743  57753-1969855259     488  setup_odeSuite.m
 8c3a76e52188  58122-0421809493      78  tests/+fixtures/circular.m
 b1902dba0bf1  24686-0824801976     116  tests/+fixtures/discontinuous.m
 5578291f4088  34395-0194109064      67  tests/+fixtures/eccentricState.m
@@ -65,19 +66,18 @@ b9b9e50c0397  07461-1907816627     147  tests/+fixtures/publishedGj8.m
 334a41a96974  60793-1003528130     113  tests/+fixtures/tolerance.m
 63f90b939f85  39496-1781548755     160  tests/bucketDynamicsSource.m
 a282cd8e6245  20068-0157020831      63  tests/callCounter.m
-c989495177fa  19779-1062315745     128  tests/coverageReport.m
+c447cbc516fe  20609-1066265813     128  tests/coverageReport.m
 5c16fdf9dd9c  45462-1957220007     200  tests/fusedStepSource.m
 f90ffed31bcc  46881-0232786218      70  tests/mockDynamicsLog.m
 bd2a871afb83  21404-1149716850     222  tests/mockDynamicsSource.m
 472a5a29bf20  36330-1687803482     153  tests/nativeJ2Source.m
 1d35e4377fab  29249-0595171195     107  tests/nativeStepSource.m
-727b6f8bc59c  33895-1128178550    1820  tests/run_gjToolbox.m
 6dd1c1fa93bc  57889-1225678281     315  tests/tAlternatives.m
 6821bb7919fd  38707-0223807758     467  tests/tBatch.m
 6c29f683437c  63023-1091207069     322  tests/tBudget.m
-a39ec2cd6613  15327-1927422658     596  tests/tCoeffGenerate.m
-f6f21ef89b8a  64404-1134850007     353  tests/tCoeffTables.m
-ba8a82553eb1  48921-0927678281     294  tests/tCoeffVerify.m
+124de892e460  15625-1936144683     596  tests/tCoeffGenerate.m
+b40129e95c60  64702-1140093076     353  tests/tCoeffTables.m
+5f5e517c9eae  49219-0931735078     294  tests/tCoeffVerify.m
 6580f030252c  54990-0769341474     290  tests/tCoefficientProperties.m
 d7aa64b2247f  11353-2041073081     171  tests/tCompensated.m
 1ccd047e32be  56119-0694513300     178  tests/tContents.m
@@ -93,7 +93,7 @@ ddc22a5c6284  07467-1245978628     996  tests/tGjDynamics.m
 ffcf3aeb2eae  20515-0444444548     329  tests/tGjOptions.m
 9cc5d5ef4725  59248-1148298598     722  tests/tGjPropagate.m
 8939f7f07c08  35038-1704490263     291  tests/tGjSelectStep.m
-15cce892249b  43856-1083824208     610  tests/tGrid.m
+2b27e955c0ef  44154-1092811576     610  tests/tGrid.m
 b19f9a8c604c  23529-0957734896     212  tests/tHelpExamples.m
 7880ea97bd39  10482-0987754988     461  tests/tInterpolant.m
 93a2829116c0  53912-1120915726     366  tests/tInvariants.m
@@ -103,23 +103,23 @@ d0500751466c  07191-1280833247     351  tests/tIrkTables.m
 b635e2121f79  21934-1686412259     319  tests/tLte.m
 96ea220cd890  01673-0487235883     732  tests/tMcpi.m
 03038ad72da2  40502-1277499714     142  tests/tMexState.m
-e687d0ff4860  07722-1199701334    1217  tests/tNative.m
+dbea170894c3  07731-1200208357    1217  tests/tNative.m
 606fe36480ad  36121-1757357165     321  tests/tPerformance.m
 af870f44eb23  29153-0561765617     618  tests/tPlan.m
 48efe2a28e19  23276-0874793784     485  tests/tPrecision.m
-041c16726539  02137-0001603683     336  tests/tRat.m
+8e54c3846d5e  02435-0006053544     336  tests/tRat.m
 cba08b78755b  52931-1250861911     610  tests/tReference.m
 c25e0d2095ab  05763-1624111440     237  tests/tRegression.m
 86c298ad487e  40329-1723950306     308  tests/tReseed.m
 ca6803cabfe1  00876-0714547179     807  tests/tRkn.m
-adbc0d52fc9e  20411-0773982208     619  tests/tRunner.m
-a6694069301b  31360-1626466911     317  tests/tSetup.m
+9bd1bd65d2e3  29055-1319521402     702  tests/tRunner.m
+616314c4492d  30949-0510057393     453  tests/tSetup.m
 b66ac4ca1118  00858-0086263270     585  tests/tSolution.m
 af6943ea275b  16788-1237620998     439  tests/tStartup.m
 c508eb3caedb  61144-0878286625     683  tests/tStep.m
 9d9336b9bcfd  50875-1774477552     680  tests/tStormerCowell.m
 fb468e7c7917  22911-2054993320     152  tests/tTheoryDocument.m
-8e18ac4bfed2  49698-0455988603     240  tests/tToolboxMetadata.m
+474e82077b94  49996-0458599431     240  tests/tToolboxMetadata.m
 9b910cb5a70d  60112-1811005079     300  tests/tValidators.m
 3eb9d874d591  56171-1207004865     539  tests/tVariational.m
 701897536c00  17881-0867203451     195  tests/tVersionInfo.m
@@ -194,7 +194,7 @@ e1b6cd6a293d  06293-0281925491      77  toolbox/+gjToolbox/referenceTruthOscilla
 56e7cbda3e86  34789-0385829796     350  toolbox/+gjToolbox/rknData.m
 9a73289d3231  21029-1654631190     373  toolbox/+gjToolbox/selectStep.m
 2313085a6009  11415-0300406829      76  toolbox/+gjToolbox/valueSummary.m
-63e623ccf2c8  00293-0164856728     180  toolbox/+gjToolbox/versionInfo.m
+62d902202046  00340-0165380646     180  toolbox/+gjToolbox/versionInfo.m
 69638b71460b  61000-1244989459     868  toolbox/+gjToolbox/workPrecision.m
 a353a906aab7  07408-1058481702     108  toolbox/doc/html/gjToolbox.Budget.html
 8154454ec70f  48555-0932678261     102  toolbox/doc/html/gjToolbox.Comparison.html
@@ -271,23 +271,23 @@ aa81f0a4f3d1  07698-0764529310      91  toolbox/doc/html/gjToolbox.versionInfo.h
 7d7f0f870255  29112-0238040626     288  toolbox/doc/html/gjToolbox.workPrecision.html
 2d0201846fbc  55481-0946943878      78  toolbox/doc/html/helptoc.xml
 e4bf3d962892  40957-1481629537      90  toolbox/doc/html/index.html
-8c4dc665c6af  50808-0014784511      14  toolbox/info.xml
+a0e66660371c  50809-0014784664      14  toolbox/info.xml
 379793e63c24  36654-0349578415      48  toolbox/resources/functionSignatures.json
-49d2a361b7f4  56753-0628479528      90  tools/+gjToolboxBuild/buildMex.m
-5d01d2bf860c  48888-0086041583      44  tools/+gjToolboxBuild/compilerName.m
+63ba3f6f75c1  56789-0628563848      90  tools/+gjToolboxBuild/buildMex.m
+adf5696f724e  48897-0086054191      44  tools/+gjToolboxBuild/compilerName.m
 70f940a07ecd  21699-0990477235     253  tools/+gjToolboxBuild/exportHelpHtml.m
 9f7305659da2  50030-0216855477      84  tools/+gjToolboxBuild/helpBlock.m
 36731ff4e453  41400-0193414763      66  tools/+gjToolboxBuild/listSourceFiles.m
-1ba359b38b42  59615-0418604993      81  tools/+gjToolboxBuild/mexState.m
+83c79e422e93  59633-0418643190      81  tools/+gjToolboxBuild/mexState.m
 cc8747ca2ab8  60562-0099709786      46  tools/+gjToolboxBuild/qualifiedName.m
 cbfb6bf2a6ab  16946-0043195344      33  tools/+gjToolboxBuild/repoRoot.m
-a4e91d5e7f9f  49991-0607988658      91  tools/+gjToolboxBuild/scanHardcodedVersions.m
+634b95f303cf  54878-0628067975      92  tools/+gjToolboxBuild/scanHardcodedVersions.m
 c81e659ea761  55884-0673608746     105  tools/+gjToolboxBuild/scanHelpConformance.m
 706cfed3efeb  56052-0400929626      85  tools/+gjToolboxBuild/writeInfoXml.m
 7308d6b8a4e6  13643-0297542010      64  tools/python/bits.py
 145598bf71e1  37918-0044391233     748  tools/python/coeff_reference.py
 73c2b858d253  44418-0661429552     115  tools/python/derive.py
-5f3652cbfca8  58077-1729888005     287  tools/python/doc_sync.py
+f6eedd355e53  21785-2088961194     292  tools/python/doc_sync.py
 7faebcf8be2e  27140-0222719131     425  tools/python/gjToolbox_mirror.py
 152b5ec5824b  09449-1944231414     192  tools/python/gj_diag_mirror.py
 918b4b1efa71  32517-1571872690     242  tools/python/gj_encke_mirror.py
@@ -302,12 +302,12 @@ cdace2ec7ca4  57141-1353624601     170  tools/python/gj_reference_mirror.py
 3acc4afe7435  49701-0911386462     115  tools/python/gj_wp_mirror.py
 a91d5e1f9735  42566-0313151953     499  tools/python/irk_reference.py
 aceaf1847573  23300-0328753172      74  tools/python/lagrange.py
-7a112cfb6b51  34553-0096640238     277  tools/python/make_doc_html.py
-13b2c0f0971c  15894-1736244192     325  tools/python/make_manifest.py
-f0ae1532af53  10990-1214071486     536  tools/python/repo_checks.py
+904b2650bd77  34562-0096665698     277  tools/python/make_doc_html.py
+9bab5da09196  15563-1731804437     325  tools/python/make_manifest.py
+4e6437189793  17888-1366574067     538  tools/python/repo_checks.py
 e2b72a51aa02  53229-0082324167      24  tools/python/requirements.txt
 c92228b28eee  50698-1127086916     487  tools/python/rkn_reference.py
 af43eadaa68f  51609-0100198210      48  tools/python/roundeddiv.py
 00a67c421f05  62249-0680876946     102  tools/python/sync_header.py
-1135fcba3305  37960-1105282137    3488  tools/python/test_l0_mirror.py
+62c6763b3730  37972-1106849663    3488  tools/python/test_l0_mirror.py
 04cedbc49372  49127-0967899419     129  tools/python/units_audit.py

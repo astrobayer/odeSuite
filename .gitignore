@@ -14,7 +14,7 @@ helpsearch-v*/
 #
 # packaged .mltbx files
 release/
-# written by every run_gjToolbox call; CI uploads it, nobody commits it (S1)
+# written by every runTest_odeSuite call; CI uploads it, nobody commits it (S1)
 tests/last_run.txt
 # generated coverage report
 doc/coverage/
@@ -34,7 +34,7 @@ toolbox/+gjToolbox/buildstamp.txt
 # for a user who installed from source and never ran the build.
 # docs_src/MANIFEST.txt is COMMITTED on purpose: it is the transfer check.
 #
-# Beside the pages, "gjToolboxSetup()" (builddocsearchdb) writes this file,
+# Beside the pages, "setup_odeSuite()" (builddocsearchdb) writes this file,
 # which holds the absolute path of the machine it ran on, and its search
 # index, which helpsearch-v*/ above covers. Neither is ever committed, and
 # make_manifest.py lists nothing that git ignores (D-157).

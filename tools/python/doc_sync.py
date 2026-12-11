@@ -38,10 +38,10 @@ THIS IS A CHECKER, NOT A GENERATOR, AND THE DISTINCTION IS THE POINT
 WHERE IT RUNS, AND THE GAP THAT LEAVES
     In the ``static`` CI job, which every branch must pass before the MATLAB
     job starts, so a stale reference already blocks a green CI run.  It is NOT
-    inside ``run_gjToolbox``: the check is pure text over files, so a MATLAB
+    inside ``runTest_odeSuite``: the check is pure text over files, so a MATLAB
     implementation would buy no capability and would be a second reader of one
     rule.  The consequence is stated rather than hidden: a purely local
-    ``run_gjToolbox()`` does not judge documentation sync, and its log says so.
+    ``runTest_odeSuite()`` does not judge documentation sync, and its log says so.
 
 USAGE
     python3 tools/python/doc_sync.py             # both gates
@@ -63,7 +63,8 @@ import repo_checks as rc
 HTML_DIR = rc.REPO_ROOT / "toolbox" / "doc" / "html"
 NON_PAGE = {"index.html"}
 
-# Names the 2026-08-01 namespace migration retired (handover section 10).
+# Names the 2026-08-01 namespace migration retired (handover section 10), and
+# the two the setup convention of 2026-12-11 retired (D-329).
 # Matched CASE-INSENSITIVELY, which is the whole point: the migration was run
 # on the lowercase forms and the uppercase See-also headers survived it.
 RETIRED = [
@@ -73,6 +74,10 @@ RETIRED = [
     r"\bgjOptions\b", r"\bgjDynamics\b", r"\bgjSelectStep\b",
     r"\bgjCompare\b", r"\bgjInvariants\b", r"\bgjConserved\b",
     r"\brun_gjt\b", r"\bgjt_setup\b", r"\bgjbuild\b",
+    # The two entry points D-329 (2026-12-11) renamed after the repository:
+    # setup_odeSuite and runTest_odeSuite. No alias was kept, so a source that
+    # still names the old ones points at nothing.
+    r"\brun_gjToolbox\b", r"\bgjToolboxSetup\b",
 ]
 _RETIRED_RE = re.compile("|".join(RETIRED), re.IGNORECASE)
 
@@ -157,7 +162,7 @@ def check_sync() -> list[str]:
 
 
 def check_retired(roots=("toolbox", "tests", "tools", "buildfile.m",
-                         "gjToolboxSetup.m")) -> list[str]:
+                         "setup_odeSuite.m", "runTest_odeSuite.m")) -> list[str]:
     """No source mentions a name the namespace migration retired.
 
     Only sources are scanned. The handover's section 10 IS the old-to-new map

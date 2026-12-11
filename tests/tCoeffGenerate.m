@@ -25,7 +25,7 @@ classdef tCoeffGenerate < matlab.unittest.TestCase
 %
 %   SYNTAX
 %     results = runtests('tCoeffGenerate')
-%     results = run_gjToolbox("Suite", "tCoeffGenerate")
+%     results = runTest_odeSuite("Suite", "tCoeffGenerate")
 %
 %   INPUTS
 %     (none) A test class takes no arguments.

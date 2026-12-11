@@ -9,7 +9,7 @@ function plan = buildfile
 %     buildtool                 % default tasks: check, test
 %     buildtool check
 %     buildtool test
-%     buildtool testFull
+%     buildtool testDeep
 %     buildtool coverage
 %     buildtool coeff
 %     buildtool doc
@@ -41,7 +41,7 @@ function plan = buildfile
 plan = buildplan(localfunctions);
 
 plan("test").Dependencies     = "check";
-plan("testFull").Dependencies = "check";
+plan("testDeep").Dependencies = "check";
 plan("coverage").Dependencies = "check";
 plan("doc").Dependencies      = "check";
 
@@ -89,7 +89,7 @@ end
 
 % --- 3. Help-text conformance --------------------------------------------
 hf = gjToolboxBuild.scanHelpConformance(["toolbox", "tools", ...
-    "gjToolboxSetup.m", string(fullfile('tests', 'run_gjToolbox.m'))]);
+    "setup_odeSuite.m", "runTest_odeSuite.m"]);
 hard = hf(strlength(hf.Missing) > 0, :);
 soft = hf(strlength(hf.Missing) == 0 & strlength(hf.Warnings) > 0, :);
 if height(hard) > 0
@@ -114,24 +114,23 @@ end
 % =========================================================================
 function testTask(~)
 %Run the gate: every deterministic tag, through the ONE runner (D-32).
-%   This task does not construct a suite of its own. tests/run_gjToolbox.m is the
+%   This task does not construct a suite of its own. runTest_odeSuite.m is the
 %   single definition of "the suite"; a second one here would drift from it,
 %   and the two would eventually disagree about what a green gate means. The
 %   runner also writes tests/last_run.txt, which is the artefact a reviewer
 %   is asked to read, so running the gate and producing the evidence are the
 %   same act.
 iAddPaths();
-run_gjToolbox("Strict", true, "Label", "buildtool test");
+runTest_odeSuite("fast", "Strict", true, "Label", "buildtool test");
 fprintf('PASS  test: see tests/last_run.txt for the full record.\n');
 end
 
 % =========================================================================
-function testFullTask(~)
-%Run every tag: the default tier plus the speed tier.
+function testDeepTask(~)
+%Run the deep tier: every tag, the fast tier plus the speed tag (D-329).
 iAddPaths();
-run_gjToolbox("Full", true, "Strict", true, ...
-    "Label", "buildtool testFull");
-fprintf('PASS  testFull: see tests/last_run.txt for the full record.\n');
+runTest_odeSuite("deep", "Strict", true, "Label", "buildtool testDeep");
+fprintf('PASS  testDeep: see tests/last_run.txt for the full record.\n');
 end
 
 % =========================================================================
@@ -141,7 +140,7 @@ function coverageTask(~)
 %   gate on purpose. The plugin needs one runner across the whole suite,
 %   which is incompatible with the per-file invocation that makes a load
 %   failure attributable - and attribution is worth more in a gate than a
-%   coverage number is. So the gate runs file by file in run_gjToolbox, and this
+%   coverage number is. So the gate runs file by file in runTest_odeSuite, and this
 %   task builds the folder-level suite once, purely to measure. It does not
 %   decide anything.
 iAddPaths();
@@ -245,7 +244,7 @@ end
 function mexTask(~)
 %Build the native stepping kernel into toolbox/+gjToolbox/private.
 %   THE BUILD LIVES IN gjToolboxBuild.buildMex, not here (D-236).
-%   gjToolboxSetup builds the kernel when it is missing or stale (D-241) and
+%   setup_odeSuite builds the kernel when it is missing or stale (D-241) and
 %   can only call a function on the path, which a buildfile local function
 %   is not. One definition, two callers: this task and the setup cannot
 %   drift apart.
@@ -265,7 +264,7 @@ iAddPaths();
 if isempty(which('gjToolbox.workPrecision'))
     error('gjToolboxBuild:bench:missing', ...
         ['gjToolbox.workPrecision is not on the path. Run ' ...
-         'gjToolboxSetup() first; this task does not set the path for ' ...
+         'setup_odeSuite() first; this task does not set the path for ' ...
          'the toolbox it measures.']);
 end
 root = gjToolboxBuild.repoRoot();
@@ -281,10 +280,12 @@ end
 % Local helpers - not tasks.
 % =========================================================================
 function iAddPaths()
-%IADDPATHS Put toolbox/, tools/ and tests/ on the path for the build.
-%   tests/ is included because the test tasks delegate to tests/run_gjToolbox.m
-%   rather than constructing a suite of their own.
+%IADDPATHS Put the root, toolbox/, tools/ and tests/ on the path for the build.
+%   The root is included because the test tasks delegate to
+%   runTest_odeSuite.m, which lives there, rather than constructing a suite
+%   of their own.
 root = fileparts(mfilename('fullpath'));
+addpath(root);
 addpath(fullfile(root, 'toolbox'));
 addpath(fullfile(root, 'tools'));
 addpath(fullfile(root, 'tests'));
@@ -294,7 +295,7 @@ end
 function iRunCoverage(tags)
 %IRUNCOVERAGE Build a tag-selected folder suite and measure its coverage.
 %   NOT the gate. See COVERAGETASK for why this construction is deliberately
-%   different from the one in tests/run_gjToolbox.m.
+%   different from the one in runTest_odeSuite.m.
 import matlab.unittest.TestSuite
 import matlab.unittest.selectors.HasTag
 import matlab.unittest.plugins.CodeCoveragePlugin

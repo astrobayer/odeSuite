@@ -22,7 +22,7 @@
 #
 # D-10 IS NOT TRIPPED BY THE PIN BELOW
 #   scanHardcodedVersions reads .m files under toolbox, tests, tools,
-#   buildfile.m and gjToolboxSetup.m. A workflow file is none of those, so
+#   buildfile.m and setup_odeSuite.m. A workflow file is none of those, so
 #   the action's version tag is not a hard-coded version literal in the
 #   sense D-10 forbids.
 #

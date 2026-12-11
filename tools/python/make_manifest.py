@@ -10,7 +10,7 @@ WHY THIS EXISTS
     as a mysterious result.  This project has already seen a whole source tree
     silently replaced mid-session, so the risk is not hypothetical.
 
-    So the tree ships with a list of what is in it, and ``tests/run_gjToolbox.m``
+    So the tree ships with a list of what is in it, and ``runTest_odeSuite.m``
     checks that list BEFORE it discovers a single suite.  A transfer loss
     becomes one plain sentence at the top of the log instead of a hunt.
 
@@ -57,7 +57,7 @@ WHAT IS OUT OF SCOPE, STATED RATHER THAN HIDDEN
       says what that is (D-157).  The manifest describes what ships, and a
       build output is not shipped: ``tests/last_run.txt``, which the verifying
       run rewrites; the help search index and ``custom_toolbox.json`` that
-      ``gjToolboxSetup()`` writes; the files ``buildtool bench``, ``coverage``
+      ``setup_odeSuite()`` writes; the files ``buildtool bench``, ``coverage``
       and ``package`` write.  Until D-157 a list of names here kept out three
       of them and the rest walked in, so the first gate session after any of
       those commands found the manifest stale.  git never reports a TRACKED
@@ -66,7 +66,7 @@ WHAT IS OUT OF SCOPE, STATED RATHER THAN HIDDEN
 WHY IT REFUSES OUTSIDE A GIT WORK TREE
     Without git nothing can tell a build output from a source, and a fallback
     that listed every text file would be this defect again, quietly.  Only
-    GENERATING and ``--check`` need a clone; ``run_gjToolbox`` verifies the
+    GENERATING and ``--check`` need a clone; ``runTest_odeSuite`` verifies the
     listed entries without walking the tree, so a zip still verifies in MATLAB.
 
 USAGE
@@ -113,7 +113,7 @@ HEADER = """\
 # Gauss-Jackson Toolbox SHIP MANIFEST -- GENERATED, never hand-edited.
 #
 # Regenerated every round by tools/python/make_manifest.py, and verified by
-# tests/run_gjToolbox.m against what actually arrived BEFORE it discovers a single
+# runTest_odeSuite.m against what actually arrived BEFORE it discovers a single
 # test class.
 #
 # Columns: sha12  s1-s2  lines  path
@@ -137,7 +137,7 @@ def normalise(raw: bytes) -> bytes:
 def digest(path: Path) -> tuple[str, int, int, int]:
     """Return (sha12, s1, s2, lines) for one file.
 
-    The arithmetic mirrors IFILEDIGEST in tests/run_gjToolbox.m exactly; the two are
+    The arithmetic mirrors IFILEDIGEST in runTest_odeSuite.m exactly; the two are
     written from this specification rather than translated from each other, so
     that agreement between them is evidence and not a tautology.
     """
@@ -147,7 +147,7 @@ def digest(path: Path) -> tuple[str, int, int, int]:
     if n == 0:
         return sha12, 0, 0, 0
     s1 = sum(b) % 65521
-    # Weight DESCENDING, matching run_gjToolbox.  A plain sum is blind to
+    # Weight DESCENDING, matching runTest_odeSuite.  A plain sum is blind to
     # reordering; the weight is what makes a transposition visible.
     s2 = sum(v * (n - i) for i, v in enumerate(b)) % 2147483647
     lines = b.count(b"\n") + (0 if b.endswith(b"\n") else 1)

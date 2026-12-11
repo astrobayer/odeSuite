@@ -25,11 +25,11 @@ for *this* toolbox. Same precedence: handover wins.
 ## Commands
 
 ```matlab
-gjToolboxSetup(Save = false);     % path + kernel build if stale + Help index; Save = true (default) also savepaths
-run_gjToolbox();                  % THE gate -> tests/last_run.txt
-run_gjToolbox("Full", true);      % adds the speed tier (timings)
-run_gjToolbox("Suite", "tRat");   % narrow the SAME run
-buildtool                         % check + test; test delegates to run_gjToolbox
+setup_odeSuite(Save = false);        % path + kernel build if stale + Help index; Save = true (default) also savepaths
+runTest_odeSuite();                  % THE gate, tier "fast" -> tests/last_run.txt
+runTest_odeSuite("deep");            % adds the speed tag (timings)
+runTest_odeSuite("Suite", "tRat");   % narrow the SAME run
+buildtool                            % check + test; test delegates to runTest_odeSuite
 buildtool doc                     % regenerate toolbox/doc/html from the help
 ```
 
@@ -41,7 +41,7 @@ cd tools/python && python3 -m unittest test_l0_mirror -v    # the mirror
 
 ## Hard rules
 
-1. **One runner, one log.** `tests/run_gjToolbox.m` is the only way to run
+1. **One runner, one log.** `runTest_odeSuite.m` (repository root) is the only way to run
    tests and `tests/last_run.txt` is the only artefact a review reads. CI and
    the local machine produce the same file; the header's `invoked` line says
    which. Handover §8 rule S1.
@@ -75,7 +75,8 @@ gets no CI runs at all — then record both verdicts separately, CI and MCP.
 ```
 toolbox/+gjToolbox/     THE namespace, flat; +internal/ the kernels (D-257); private/ the MEX
 toolbox/doc/html/       generated reference pages ("doc gjToolbox.Rat")
-tests/run_gjToolbox.m   the gate entry point
+setup_odeSuite.m        THE setup (root)
+runTest_odeSuite.m      the gate entry point (root): runTest_odeSuite(tier)
 tools/+gjToolboxBuild/  repository scanners; not shipped in the .mltbx
 tools/python/           the mirror, the derivation, the manifest generator
 docs_src/MANIFEST.txt   what a zip contains; verified before anything else

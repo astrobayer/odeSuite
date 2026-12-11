@@ -12,7 +12,8 @@
 # licensing token in the secret MLM_LICENSE_TOKEN. That is the first thing to
 # check when this job fails - not the test code.
 #
-# WHAT THE GATE IS. run_gjToolbox is the single gate entry point: it verifies
+# WHAT THE GATE IS. runTest_odeSuite(tier), in the repository root, is the
+# single gate entry point (D-329; it was tests/run_gjToolbox.m): it verifies
 # the ship manifest, runs the static half (version-literal scan, help
 # conformance, code analyzer), runs every discovered test class in its own
 # runtests call so a load failure is attributable, harvests the warning
@@ -43,16 +44,18 @@
 # the two ever disagree, the registry is right and this comment is stale.
 #
 # AND "NOT GATED" IS NOT "NOT RUN". The full set, speed included, is available
-# on this workflow as the dispatch input tier = speed, so the machine-dependent
+# on this workflow as the dispatch input tier = deep (called "speed" before
+# D-329, "full" before D-242), so the machine-dependent
 # tag can be executed deliberately on the runner without a timing flake
 # blocking a merge. Dispatched on 2026-09-17 (then the "full" input): 961 of
 # 961, green, no warnings (decision D-224).
 #
 # TWO TIERS, ONE WORKFLOW (D-242, PLAN_USER_DATA_LEAN_CI D5/D6). A pull
 # request always runs tier "fast", the default tag set, and the MATLAB job is
-# stopped after 8 minutes: the fast tier's budget is 5. tier "speed" runs only
-# on workflow_dispatch and gets 20, because it adds the timings. odeSuite reads
-# no data, so it has no "realdata" tier.
+# stopped after 8 minutes: the fast tier's budget is 5. tier "deep" runs only
+# on workflow_dispatch and gets 20, because it adds the timings. The two names
+# are the tiers of runTest_odeSuite, the same in every astrobayer toolbox
+# (D-329). odeSuite reads no data, so its deep tier has no "realdata" tag.
 #
 # gjToolbox | 2026-08-23 | Claude Opus 5 (Anthropic)
 
@@ -84,7 +87,7 @@ on:
       tier:
         description: >-
           "fast" is the default tag set, what every pull request runs.
-          "speed" runs the FULL tag set - the deterministic tags plus "speed"
+          "deep" runs the FULL tag set - the deterministic tags plus "speed"
           (the timings, called "perf" before D-242). The speed tag is the only
           machine-dependent one, and a runner that is busy for reasons
           unrelated to this repository would turn a pull request red for
@@ -95,7 +98,7 @@ on:
         type: choice
         options:
           - fast
-          - speed
+          - deep
           - docs
         default: fast
 
@@ -210,10 +213,10 @@ jobs:
   # the pages are exported, so a stale page still reaches the artefact and
   # the job is still red.
   #
-  # GJT_FULL is ONE AUTHORITY for "is this a full run", set by the command
-  # from a string "true"/"false" written here: true exactly when a dispatch
-  # asked for tier "speed", read from both `inputs` and `github.event.inputs`.
-  # The job's timeout reads the same condition: 8 minutes, 20 for speed.
+  # GJT_TIER is ONE AUTHORITY for "which tier is this", set by the command
+  # from a string "fast"/"deep" written here: "deep" exactly when a dispatch
+  # asked for tier "deep", read from both `inputs` and `github.event.inputs`.
+  # The job's timeout reads the same condition: 8 minutes, 20 for deep.
   # Likewise the opt-in dump of the pages as base64
   # into the log, for a session that cannot download artefacts.
   local:
@@ -253,14 +256,14 @@ jobs:
         rm -f "$RUNNER_TEMP/odesuite-docgate-red"
         "$PY" doc_sync.py || echo doc_sync >> "$RUNNER_TEMP/odesuite-docgate-red"
         "$PY" sync_header.py --check || echo sync_header >> "$RUNNER_TEMP/odesuite-docgate-red"
-      timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && (inputs.tier == 'speed' || github.event.inputs.tier == 'speed')) && 20 || 8 }}
+      timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && (inputs.tier == 'deep' || github.event.inputs.tier == 'deep')) && 20 || 8 }}
       artifact-name: last_run-and-doc-html
       artifacts: |
         tests/last_run.txt
         toolbox/doc/html/
       log-file: tests/last_run.txt
       command: |
-        setenv('GJT_FULL', '${{ (github.event_name == 'workflow_dispatch' && (inputs.tier == 'speed' || github.event.inputs.tier == 'speed')) && 'true' || 'false' }}');
+        setenv('GJT_TIER', '${{ (github.event_name == 'workflow_dispatch' && (inputs.tier == 'deep' || github.event.inputs.tier == 'deep')) && 'deep' || 'fast' }}');
         dumpPages = strcmp('${{ (github.event_name == 'workflow_dispatch' && (inputs.dump_doc_html == true || github.event.inputs.dump_doc_html == 'true')) && 'true' || 'false' }}', 'true');
         buildtool mex
         fprintf('pwd: %s\n', pwd);
@@ -271,15 +274,18 @@ jobs:
         fprintf('test classes on disk: %d\n', n);
         assert(n >= 5, 'repo layout: only %d test classes in tests/', n);
         % THE RAW VALUE, not the interpreted one: empty means the plumbing failed.
-        fprintf('GJT_FULL from the environment: "%s"\n', getenv('GJT_FULL'));
-        full = strcmp(getenv('GJT_FULL'), 'true');
-        gjToolboxSetup(RegisterDocs = false, Save = false);
+        fprintf('GJT_TIER from the environment: "%s"\n', getenv('GJT_TIER'));
+        tier = string(getenv('GJT_TIER'));
+        assert(any(tier == ["fast", "deep"]), 'GJT_TIER is "%s", not a tier', tier);
         gateError = [];
         try
-            run_gjToolbox("Strict", true, "Label", "CI", "Full", full);
+            runTest_odeSuite(tier, "Strict", true, "Label", "CI");
         catch gateError
         end
         try
+            % The runner restored the path it found, so this session sets its
+            % own for the page export.
+            setup_odeSuite(RegisterDocs = false, Save = false, Build = "never", Verbose = false);
             pages = gjToolboxBuild.exportHelpHtml();
             fprintf('regenerated %d reference page(s)\n', numel(pages));
             if dumpPages

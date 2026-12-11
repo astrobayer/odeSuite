@@ -816,8 +816,8 @@ class TestRepository(unittest.TestCase):
         self.assertEqual(hard, [], f"\n{hard}")
 
     def test_help_conformance_of_the_root_deliverables(self):
-        """[CONTRACT] run_gjToolbox and gjToolboxSetup follow the function template."""
-        findings = rc.scan_help_conformance(["gjToolboxSetup.m", "tests/run_gjToolbox.m"])
+        """[CONTRACT] runTest_odeSuite and setup_odeSuite follow the function template."""
+        findings = rc.scan_help_conformance(["setup_odeSuite.m", "runTest_odeSuite.m"])
         hard = [f for f in findings if f[2]]
         self.assertEqual(hard, [], f"\n{hard}")
 
@@ -1282,10 +1282,10 @@ class TestRepository(unittest.TestCase):
 
         The real .gitignore goes into a scratch repository, and a file is
         planted under every pattern in it (a text file inside each folder
-        pattern), plus the two files gjToolboxSetup() writes, where it writes
+        pattern), plus the two files setup_odeSuite() writes, where it writes
         them, plus one source. The generator must list the source and nothing
         else. Until D-157 a list of names kept three build outputs out and let
-        the rest in, so the first gate session after gjToolboxSetup(), or after
+        the rest in, so the first gate session after setup_odeSuite(), or after
         buildtool bench, coverage or package, found the manifest stale.
 
         AND IT HAS TEETH: with git's answer taken away, the same tree lists
@@ -1324,18 +1324,18 @@ class TestRepository(unittest.TestCase):
                 self.assertEqual(listed(), exposed)
 
     def test_every_discovered_test_file_is_a_classdef(self):
-        """[CONTRACT] run_gjToolbox globs tests/t*.m and runs the classdef ones."""
+        """[CONTRACT] runTest_odeSuite globs tests/t*.m and runs the classdef ones."""
         for f in sorted((rc.REPO_ROOT / "tests").glob("t*.m")):
             head = [ln.strip()
                     for ln in f.read_text(encoding="utf-8").splitlines()
                     if ln.strip() and not ln.strip().startswith("%")]
             self.assertTrue(head and head[0].startswith("classdef"),
                             f"{f.name} matches the discovery glob but is not "
-                            "a classdef, so run_gjToolbox would skip it")
+                            "a classdef, so runTest_odeSuite would skip it")
 
     def test_runner_and_setup_are_present(self):
         """[CONTRACT] The single driver and the single setup script shipped."""
-        for rel in ("tests/run_gjToolbox.m", "gjToolboxSetup.m", "tests/tRunner.m",
+        for rel in ("runTest_odeSuite.m", "setup_odeSuite.m", "tests/tRunner.m",
                     "docs_src/MANIFEST.txt", "GJT_Integrator_Handover.md"):
             self.assertTrue((rc.REPO_ROOT / rel).exists(), rel)
 
@@ -1361,7 +1361,7 @@ class TestRepository(unittest.TestCase):
         # folder, which is where internals go now that a sub-namespace no
         # longer marks them.
         required += ["toolbox/+gjToolbox/private/.gitkeep",
-                     "tests/run_gjToolbox.m", "gjToolboxSetup.m",
+                     "runTest_odeSuite.m", "setup_odeSuite.m",
                      "tests/tRunner.m", "docs_src/MANIFEST.txt",
                      "GJT_Integrator_Handover.md"]
         missing = [r for r in required if not (rc.REPO_ROOT / r).exists()]

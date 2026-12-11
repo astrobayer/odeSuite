@@ -4,7 +4,7 @@ function mexFile = buildMex()
 %   asks the built gateway for its test model, checks the entry with the rule
 %   a force model is held to, and evaluates it once. This is the ONE
 %   definition of the native build: "buildtool mex" calls it, and so does
-%   gjToolboxSetup when the kernel is missing or stale (Build = "auto",
+%   setup_odeSuite when the kernel is missing or stale (Build = "auto",
 %   decision D-241), because a git pull brings the C sources but not the
 %   binary, and the native binding then refuses with gjToolbox:native:notBuilt
 %   (decision D-236).
@@ -14,7 +14,7 @@ function mexFile = buildMex()
 %   would be a global symbol called gj_stepper, which is the one thing a
 %   namespaced toolbox exists to avoid.
 %
-%   The toolbox/ folder must be on the path (gjToolboxSetup puts it there);
+%   The toolbox/ folder must be on the path (setup_odeSuite puts it there);
 %   this function does not set the path for the toolbox it builds.
 %
 %   SYNTAX
@@ -47,12 +47,12 @@ function mexFile = buildMex()
 %     load is not a call, so the result is loaded, checked and evaluated.
 %
 %   EXAMPLE
-%     gjToolboxSetup(RegisterDocs = false, Save = false);
+%     setup_odeSuite(RegisterDocs = false, Save = false);
 %     gjToolboxBuild.buildMex();
 %     entry = gjToolbox.nativeStepper("model");
 %
 %   See also GJTOOLBOX.NATIVESTEPPER, GJTOOLBOX.DYNAMICSSOURCE,
-%   GJTOOLBOXBUILD.MEXSTATE, GJTOOLBOXSETUP, MEX, BUILDTOOL.
+%   GJTOOLBOXBUILD.MEXSTATE, SETUP_ODESUITE, MEX, BUILDTOOL.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build provenance.
 %   Generated 2026-11-08 11:30 UTC by Claude Opus 5.5 (Anthropic).

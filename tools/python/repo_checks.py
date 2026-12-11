@@ -109,7 +109,8 @@ def _has_section(block: list[str], name: str) -> bool:
 
 
 def scan_hardcoded_versions(
-        roots=("toolbox", "tests", "tools", "buildfile.m", "gjToolboxSetup.m")):
+        roots=("toolbox", "tests", "tools", "buildfile.m", "setup_odeSuite.m",
+               "runTest_odeSuite.m")):
     """Mirror of gjToolboxBuild.scanHardcodedVersions."""
     findings = []
     for f in list_source_files(roots):
@@ -218,7 +219,8 @@ def strip_code(line: str, in_block_comment: bool) -> tuple[str, bool]:
 
 
 def structural_lint(
-        roots=("toolbox", "tests", "tools", "buildfile.m", "gjToolboxSetup.m")):
+        roots=("toolbox", "tests", "tools", "buildfile.m", "setup_odeSuite.m",
+               "runTest_odeSuite.m")):
     """Bracket balance, block/END balance, encoding and provenance footer."""
     problems = []
     for f in list_source_files(roots):
@@ -323,7 +325,7 @@ _LITERAL = re.compile(r"""['"]([^'"]+)['"]""")
 
 
 def path_literal_lint(roots=("toolbox", "tests", "tools", "buildfile.m",
-                             "gjToolboxSetup.m")):
+                             "setup_odeSuite.m", "runTest_odeSuite.m")):
     """Report fullfile() literal chains that misspell an existing file.
 
     Returns a list of (relative_file, line_number, message).

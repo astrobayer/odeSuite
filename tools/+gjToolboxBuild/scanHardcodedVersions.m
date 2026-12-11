@@ -19,7 +19,8 @@ function findings = scanHardcodedVersions(roots)
 %     roots  string  [1 x r]  Folders and/or files to scan, absolute or
 %                             relative to the repository root. Optional;
 %                             default ["toolbox" "tests" "tools"
-%                             "buildfile.m" "gjToolboxSetup.m"].
+%                             "buildfile.m" "setup_odeSuite.m"
+%                             "runTest_odeSuite.m"].
 %
 %   OUTPUTS
 %     findings  table  [f x 4]  One row per offending line, empty when clean.
@@ -49,7 +50,7 @@ function findings = scanHardcodedVersions(roots)
 
 arguments
     roots (1, :) string = ["toolbox", "tests", "tools", "buildfile.m", ...
-        "gjToolboxSetup.m"]
+        "setup_odeSuite.m", "runTest_odeSuite.m"]
 end
 
 root    = gjToolboxBuild.repoRoot();

@@ -1,6 +1,18 @@
-function summary = run_gjToolbox(varargin)
-%RUN_GJTOOLBOX Run the whole Gauss-Jackson test suite and write tests/last_run.txt.
-%   THIS IS THE ONE RUNNER. It is both the narrow tool and the acceptance
+function summary = runTest_odeSuite(varargin)
+%RUNTEST_ODESUITE Run the Gauss-Jackson test suite, one tier, into tests/last_run.txt.
+%   THIS IS THE ONE RUNNER, and the only test entry point of the repository,
+%   named after it as in every astrobayer toolbox (decision D-329,
+%   docs/DATA_POOL.md section 5). A developer, "buildtool test" and the CI
+%   job call this file and nothing else. It runs one of two TIERS:
+%     "fast"  (default) every deterministic tag. What every pull request
+%             runs. It reads no data folder and no network.
+%     "deep"  the fast tier plus the tag "speed", the wall-clock timings,
+%             whose verdict depends on the machine. It runs only when
+%             somebody starts it.
+%   odeSuite reads no data, so there is no "realdata" tag and no DataPool
+%   option here (docs/DATA_POOL.md section 6).
+%
+%   It is both the narrow tool and the acceptance
 %   gate: with no arguments it verifies the shipped tree, runs every static
 %   check that "buildtool check" runs, executes every discovered test class,
 %   and writes ONE file that carries the whole verdict. There is no second
@@ -11,16 +23,21 @@ function summary = run_gjToolbox(varargin)
 %   Upload tests/last_run.txt; everything needed to judge the round is in it.
 %
 %   SYNTAX
-%     run_gjToolbox()
-%     summary = run_gjToolbox()
-%     summary = run_gjToolbox("Suite", "tBudget")
-%     summary = run_gjToolbox("Name", "*Exceeded*")
-%     summary = run_gjToolbox("Full", true)
-%     summary = run_gjToolbox("Tag", ["unit" "speed"])
-%     summary = run_gjToolbox("LogFile", "C:\temp\gjt.txt")
-%     summary = run_gjToolbox("Strict", true)
+%     runTest_odeSuite()
+%     summary = runTest_odeSuite()
+%     summary = runTest_odeSuite(tier)
+%     summary = runTest_odeSuite("deep")
+%     summary = runTest_odeSuite(..., "Suite", "tBudget")
+%     summary = runTest_odeSuite(..., "Name", "*Exceeded*")
+%     summary = runTest_odeSuite(..., "Tag", ["unit" "speed"])
+%     summary = runTest_odeSuite(..., "LogFile", "C:\temp\gjt.txt")
+%     summary = runTest_odeSuite(..., "Strict", true)
+%     runTest_odeSuite(tier, "Exit", true)
 %
 %   INPUTS
+%     tier             string  [1 x 1]  "fast" or "deep". Optional and
+%                                       positional, ahead of the name-value
+%                                       pairs. Default "fast".
 %     Suite            string  [1 x 1]  Run only this test class. A bare name
 %                                       ("tBudget"), a file name ("tBudget.m")
 %                                       or a path. Default "" (every class).
@@ -28,14 +45,11 @@ function summary = run_gjToolbox(varargin)
 %                                       RUNTESTS, e.g. "*Exceeded*".
 %                                       Default "" (no filter).
 %     Tag              string  [1 x t]  Explicit tag selection, overriding the
-%                                       default. Default: every DETERMINISTIC
-%                                       tag - unit, property, contract,
-%                                       precision, regression, reference and
-%                                       external. Full adds "speed", the only
+%                                       tier's set. Default: the tier's -
+%                                       for "fast" every DETERMINISTIC tag
+%                                       of the registry in IKNOWNTAGS; "deep"
+%                                       adds "speed", the only
 %                                       machine-dependent one.
-%     Full             logical [1 x 1]  Shorthand for the testFull tag set.
-%                                       Ignored when Tag is given.
-%                                       Default false.
 %     LogFile          string  [1 x 1]  Where to write the single output file.
 %                                       Default tests/last_run.txt. Pass ""
 %                                       to disable logging entirely.
@@ -50,6 +64,10 @@ function summary = run_gjToolbox(varargin)
 %                                       exists because one runner writing one
 %                                       file means the file must say who
 %                                       asked for it.
+%     Exit             logical [1 x 1]  End MATLAB when the run is over, with
+%                                       status 0 for a green gate and 1
+%                                       otherwise. For batch runs
+%                                       (matlab -batch). Default false.
 %     AllowIncomplete  logical [1 x 1]  Treat incomplete (filtered or errored)
 %                                       test points as acceptable. Default
 %                                       false: at this stage of the project no
@@ -102,6 +120,7 @@ function summary = run_gjToolbox(varargin)
 %                                     Non-empty means NOT green: the run
 %                                     happened, but something that observes
 %                                     it is broken
+%       .tier        char    [1 x k]  'fast' or 'deep', as asked for
 %       .tags        string  [1 x t]  the tag selection actually used
 %       .tagAudit    struct  [1 x 1]  the tree's tags against that selection;
 %                                     .ok false means a tag exists that no
@@ -116,8 +135,9 @@ function summary = run_gjToolbox(varargin)
 %                                     summary is not a result
 %
 %   ERRORS
-%     gjToolbox:runTests:noToolbox      The parent of tests/ has no toolbox/ folder,
-%                               so this is not a Gauss-Jackson repository.
+%     gjToolbox:runTests:noToolbox      The folder of this file has no toolbox/
+%                               folder, so it is not the repository root.
+%     gjToolbox:runTests:badTier        The tier is neither "fast" nor "deep".
 %     gjToolbox:runTests:noSuchSuite    The Suite value matches no file in tests/.
 %                               The message lists what does exist.
 %     gjToolbox:runTests:gateFailed     Strict was true and the gate was not green.
@@ -134,6 +154,10 @@ function summary = run_gjToolbox(varargin)
 %                               could not be printed. The log is unaffected.
 %
 %   ALGORITHM
+%     0. Remember the path, call setup_odeSuite(Save = false) - which sets
+%        the path for this session, builds the native kernel when it is
+%        stale and writes nothing else - and restore the path found when
+%        the run ends, however it ends.
 %     1. Verify docs_src/MANIFEST.txt against the tree BEFORE discovering a
 %        single suite. The zip is the only channel between the authoring
 %        sandbox and this machine and transfers lose files; a lost class drops
@@ -174,30 +198,32 @@ function summary = run_gjToolbox(varargin)
 %
 %   NESTING
 %     A test class may want to assert the runner's own contract, which would
-%     mean calling run_gjToolbox while run_gjToolbox is running: unbounded mutual
+%     mean calling runTest_odeSuite while runTest_odeSuite is running: unbounded mutual
 %     recursion. The outer call runs normally; any call made while one is in
 %     progress returns at once with .nested true and does no work. Tests
 %     should reach the pure helpers through the test hook instead, which is
 %     what tests/tRunner.m does.
 %
 %   EXAMPLE
-%     summary = run_gjToolbox();
+%     summary = runTest_odeSuite();
 %     if ~summary.green
 %         disp({summary.suite(~[summary.suite.loaded]).name});
 %     end
-%     summary = run_gjToolbox("Full", true, "Strict", true);
+%     summary = runTest_odeSuite("deep", "Strict", true);
 %
 %   REFERENCES
 %     Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson
 %     integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
 %
-%   See also GJTOOLBOXSETUP, BUILDTOOL, RUNTESTS, MATLAB.UNITTEST.TESTRESULT.
+%   See also SETUP_ODESUITE, BUILDTOOL, RUNTESTS, MATLAB.UNITTEST.TESTRESULT.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build provenance.
 %   Generated 2026-07-31 22:12 UTC by Claude Opus 5 (Anthropic).
+%   Revised 2026-12-11 14:20 UTC by Claude Fable 5.2 (Anthropic): moved from
+%   tests/ to the root under the repository's name, tier argument, Exit (D-329).
 
-here = fileparts(mfilename('fullpath'));      % .../tests
-root = fileparts(here);                       % repository root
+root = fileparts(mfilename('fullpath'));      % repository root
+here = fullfile(root, 'tests');               % .../tests
 
 % The test hook is dispatched FIRST: it takes its own argument list, does no
 % run, and must work whether or not a run is in progress.
@@ -210,13 +236,22 @@ end
 if exist(fullfile(root, 'toolbox'), 'dir') ~= 7
     error('gjToolbox:runTests:noToolbox', ...
         ['%s contains no toolbox/ folder, so this is not a Gauss-Jackson ' ...
-         'repository root. Run the copy of run_gjToolbox that lives in the ' ...
-         'tests/ folder of the tree you mean to test.'], root);
+         'repository root. Run the runTest_odeSuite that sits beside the ' ...
+         'toolbox/ folder of the tree you mean to test.'], root);
 end
-addpath(fullfile(root, 'toolbox'));
-addpath(fullfile(root, 'tools'));
 
 opt = iParseOptions(varargin{:});
+
+% THE PATH THIS CALL FOUND IS THE PATH IT LEAVES (D-329). A nested call
+% returns below before it touches anything, so only the outer run sets up.
+if iRunDepth('get') == 0
+    pathBefore = path;
+    restorePath = onCleanup(@() path(pathBefore));              %#ok<NASGU>
+    setup_odeSuite('Save', false, 'RegisterDocs', false, 'Verbose', false);
+else
+    addpath(fullfile(root, 'toolbox'));
+    addpath(fullfile(root, 'tools'));
+end
 logFile = iResolveLogFile(opt.LogFile, here);
 
 % BEFORE discovery, on purpose. If files went missing in transfer then the
@@ -231,7 +266,7 @@ iPrintManifest(manifest);
 if iRunDepth('get') > 0
     summary = iNestedCallSummary(files);
     if nargout == 0
-        fprintf(['run_gjToolbox: nested call ignored (already running). The ' ...
+        fprintf(['runTest_odeSuite: nested call ignored (already running). The ' ...
                  'outer run reports the result.\n']);
         clear summary
     end
@@ -282,6 +317,7 @@ summary.unexpected = iUnexpectedWarnings(summary.warnings);
 summary.manifest   = manifest;
 summary.static     = static;
 summary.env        = env;
+summary.tier       = char(opt.Tier);
 summary.tags       = tags;
 summary.tagAudit   = tagAudit;
 summary.label      = label;
@@ -307,6 +343,11 @@ catch err
          '%s - read it there.'], err.identifier, err.message, summary.logFile);
 end
 
+if opt.Exit
+    % The log is on disk and the summary printed; nothing is owed after this.
+    exit(iExitCode(summary));
+end
+
 if opt.Strict && ~summary.green
     error('gjToolbox:runTests:gateFailed', ...
         ['The gate is not green: %d failed, %d incomplete, %d file(s) did ' ...
@@ -323,27 +364,29 @@ end
 function out = iTestHook(what, varargin)
 %ITESTHOOK Reach the runner's pure helpers from a test class.
 %   The runner's contract has to be tested, and the obvious way - calling
-%   run_gjToolbox from a class - is the one thing it must not do, because the
+%   runTest_odeSuite from a class - is the one thing it must not do, because the
 %   nesting guard correctly refuses it and every such test would then assert
 %   against a zeroed summary instead of against behaviour. So the PIECES are
 %   tested rather than the re-entrant whole.
 %
 %   SYNTAX
-%     inventory = run_gjToolbox('testHook', 'inventoryWarnings', capture)
-%     found     = run_gjToolbox('testHook', 'discoverSuites', testDir, wanted)
+%     inventory = runTest_odeSuite('testHook', 'inventoryWarnings', capture)
+%     found     = runTest_odeSuite('testHook', 'discoverSuites', testDir, wanted)
 %                 -> struct with .files and .skipped
-%     summary   = run_gjToolbox('testHook', 'nestedCallSummary', files)
-%     depth     = run_gjToolbox('testHook', 'runDepth', action)
-%     report    = run_gjToolbox('testHook', 'verifyManifest', root)
-%     d         = run_gjToolbox('testHook', 'fileDigest', path)
-%     ids       = run_gjToolbox('testHook', 'unexpectedWarnings', inventory)
-%     base      = run_gjToolbox('testHook', 'baselineWarnings')
-%     tf        = run_gjToolbox('testHook', 'isProjectWarning', id)
-%     r         = run_gjToolbox('testHook', 'attempt', fcn, fallback)
+%     summary   = runTest_odeSuite('testHook', 'nestedCallSummary', files)
+%     depth     = runTest_odeSuite('testHook', 'runDepth', action)
+%     report    = runTest_odeSuite('testHook', 'verifyManifest', root)
+%     d         = runTest_odeSuite('testHook', 'fileDigest', path)
+%     ids       = runTest_odeSuite('testHook', 'unexpectedWarnings', inventory)
+%     base      = runTest_odeSuite('testHook', 'baselineWarnings')
+%     tf        = runTest_odeSuite('testHook', 'isProjectWarning', id)
+%     r         = runTest_odeSuite('testHook', 'attempt', fcn, fallback)
 %                 -> struct with .value and .problems
-%     tags      = run_gjToolbox('testHook', 'resolveTags', opt)
-%     label     = run_gjToolbox('testHook', 'resolveLabel', requested)
-%     text      = run_gjToolbox('testHook', 'printSummary', summary)
+%     tags      = runTest_odeSuite('testHook', 'resolveTags', opt)
+%     opt       = runTest_odeSuite('testHook', 'parseOptions', varargin)
+%     code      = runTest_odeSuite('testHook', 'exitCode', summary)
+%     label     = runTest_odeSuite('testHook', 'resolveLabel', requested)
+%     text      = runTest_odeSuite('testHook', 'printSummary', summary)
 %
 %   INPUTS
 %     what      char  [1 x c]  Name of the helper to call.
@@ -360,9 +403,9 @@ function out = iTestHook(what, varargin)
 %     re-enter the runner to reach a pure function.
 %
 %   EXAMPLE
-%     ids = run_gjToolbox('testHook', 'baselineWarnings');
+%     ids = runTest_odeSuite('testHook', 'baselineWarnings');
 %
-%   See also RUN_GJTOOLBOX.
+%   See also RUNTEST_ODESUITE.
 switch char(what)
     case 'inventoryWarnings'
         out = iInventoryWarnings(varargin{:});
@@ -391,6 +434,10 @@ switch char(what)
         out = struct('value', {value}, 'problems', {problems});
     case 'resolveTags'
         out = iResolveTags(varargin{:});
+    case 'parseOptions'
+        out = iParseOptions(varargin{:});
+    case 'exitCode'
+        out = iExitCode(varargin{:});
     case 'knownTags'
         out = iKnownTags();
     case 'scanTags'
@@ -405,6 +452,7 @@ switch char(what)
              'discoverSuites, nestedCallSummary, runDepth, ' ...
              'verifyManifest, fileDigest, unexpectedWarnings, ' ...
              'baselineWarnings, isProjectWarning, attempt, resolveTags, ' ...
+             'parseOptions, exitCode, ' ...
              'knownTags, scanTags, ' ...
              'resolveLabel, ' ...
              'printSummary.'], char(what));
@@ -412,8 +460,40 @@ end
 end
 
 % =========================================================================
-function opt = iParseOptions(opt)
-%IPARSEOPTIONS Name-value overlay for the runner, via an arguments block.
+function opt = iParseOptions(varargin)
+%IPARSEOPTIONS The tier and the name-value options of the runner.
+%   THE TIER IS POSITIONAL AND OPTIONAL, AHEAD OF NAME-VALUE PAIRS, and an
+%   arguments block cannot say that: with an optional positional argument,
+%   runTest_odeSuite("Suite", "tRat") would bind "Suite" to the tier. Pairs
+%   come in twos, so an ODD argument count means the first one is the tier.
+%   That one decision is made here; everything else is the arguments block
+%   of IPARSEPAIRS (design rule R8).
+%   INPUTS   varargin  cell [1 x n]  what runTest_odeSuite was called with
+%   OUTPUTS  opt       struct [1x1]  the options, plus .Tier string [1x1]
+%   ERRORS   gjToolbox:runTests:badTier  the tier is not "fast" or "deep"
+tier = "fast";
+if mod(numel(varargin), 2) == 1
+    tier = varargin{1};
+    varargin(1) = [];
+    ok = (ischar(tier) && isrow(tier)) || (isstring(tier) && isscalar(tier));
+    if ~ok || ~any(strcmp(string(tier), ["fast", "deep"]))
+        shown = '<not text>';
+        if ok
+            shown = char(tier);
+        end
+        error('gjToolbox:runTests:badTier', ...
+            ['The tier is "%s"; it is "fast" (default: every ' ...
+             'deterministic tag) or "deep" (adds the speed tag). ' ...
+             'Name-value options follow the tier.'], shown);
+    end
+end
+opt = iParsePairs(varargin{:});
+opt.Tier = string(tier);
+end
+
+% =========================================================================
+function opt = iParsePairs(opt)
+%IPARSEPAIRS Name-value overlay for the runner, via an arguments block.
 %   Design rule R8: validation lives in an ARGUMENTS block, never in
 %   hand-rolled parsing. LogFile defaults to MISSING rather than to a path, so
 %   that "" can mean "no log at all" without colliding with the default.
@@ -421,12 +501,20 @@ arguments
     opt.Suite           (1, 1) string  = ""
     opt.Name            (1, 1) string  = ""
     opt.Tag             (1, :) string  = string.empty(1, 0)
-    opt.Full            (1, 1) logical = false
     opt.LogFile         (1, 1) string  = string(missing)
     opt.Strict          (1, 1) logical = false
+    opt.Exit            (1, 1) logical = false
     opt.AllowIncomplete (1, 1) logical = false
     opt.Label           (1, 1) string  = ""
 end
+end
+
+% =========================================================================
+function code = iExitCode(summary)
+%IEXITCODE The process status for Exit = true: 0 green, 1 anything else.
+%   INPUTS   summary  struct [1x1]  the run; field .green
+%   OUTPUTS  code     double [1x1]  0 or 1
+code = double(~(isfield(summary, 'green') && isequal(summary.green, true)));
 end
 
 % =========================================================================
@@ -447,7 +535,7 @@ function label = iResolveLabel(requested)
 %IRESOLVELABEL Who asked for this run, for the record in the log header.
 %   ONE RUNNER AND ONE LOG FILE IS THE RULE (section 8, S1), and it is the
 %   right one: a reviewer must never have to work out which of several files
-%   is the current result. The cost is that a bare run_gjToolbox() call and a
+%   is the current result. The cost is that a bare runTest_odeSuite() call and a
 %   "buildtool test" both land in tests/last_run.txt with an identical header,
 %   so the file could not say which produced it. It says now.
 %
@@ -462,13 +550,13 @@ if strlength(requested) > 0
     return
 end
 st = dbstack('-completenames');
-% st(1) is this function, st(2) is run_gjToolbox itself; anything beyond that
+% st(1) is this function, st(2) is runTest_odeSuite itself; anything beyond that
 % is a caller.
 if numel(st) > 2
     [~, who] = fileparts(st(3).file);
     label = sprintf('called from %s', who);
 else
-    label = 'run_gjToolbox, called directly';
+    label = 'runTest_odeSuite, called directly';
 end
 end
 
@@ -476,7 +564,7 @@ end
 function tags = iResolveTags(opt)
 %IRESOLVETAGS The tag selection this run hands to RUNTESTS.
 %   THE SPLIT IS DETERMINISM, AND IT USED TO BE HABIT. The default runs every
-%   tag whose verdict does not depend on the machine; Full adds the one that
+%   tag whose verdict does not depend on the machine; "deep" adds the one that
 %   does. Only "speed" is machine-dependent, for a measured reason: a budget is
 %   a ratio against a recorded baseline ON THE SAME MACHINE, and a hosted
 %   runner is a different machine every run.
@@ -508,14 +596,14 @@ function tags = iResolveTags(opt)
 %
 %   An explicit Tag still wins over both, because a caller who names tags has
 %   already made the decision.
-%   INPUTS   opt   struct [1x1]  parsed options; fields .Tag and .Full
+%   INPUTS   opt   struct [1x1]  parsed options; fields .Tag and .Tier
 %   OUTPUTS  tags  string [1xt]  tag names, never empty
 if ~isempty(opt.Tag)
     tags = opt.Tag;
     return
 end
 reg = iKnownTags();
-if opt.Full
+if opt.Tier == "deep"
     tags = reg.Tag(:).';
 else
     tags = reg.Tag(~reg.FullOnly).';
@@ -675,16 +763,16 @@ if isempty(audit.counts)
 end
 if audit.excluded > 0
     left = audit.counts.Tag(~audit.counts.Selected);
-    fprintf(['run_gjToolbox -- tag audit: %d point(s) not in this tier ' ...
+    fprintf(['runTest_odeSuite -- tag audit: %d point(s) not in this tier ' ...
         '(%s)\n'], audit.excluded, strjoin(left(:).', ', '));
 else
-    fprintf('run_gjToolbox -- tag audit: every discovered point is in tier\n');
+    fprintf('runTest_odeSuite -- tag audit: every discovered point is in tier\n');
 end
 for k = 1:numel(audit.failed)
-    fprintf('run_gjToolbox -- tag audit could not read %s\n', audit.failed{k});
+    fprintf('runTest_odeSuite -- tag audit could not read %s\n', audit.failed{k});
 end
 if ~audit.ok
-    fprintf(['run_gjToolbox -- TAG AUDIT FAILED: a tag no tier names, so ' ...
+    fprintf(['runTest_odeSuite -- TAG AUDIT FAILED: a tag no tier names, so ' ...
         'these points CANNOT RUN\n']);
     for k = 1:height(audit.unknown)
         fprintf('    %s: tag "%s", %d point(s) never selected\n', ...
@@ -697,8 +785,8 @@ end
 
 % =========================================================================
 function n = iRunDepth(action)
-%IRUNDEPTH The one place the nesting depth of run_gjToolbox is stored.
-%   A persistent declared inside run_gjToolbox would be invisible to the ONCLEANUP
+%IRUNDEPTH The one place the nesting depth of runTest_odeSuite is stored.
+%   A persistent declared inside runTest_odeSuite would be invisible to the ONCLEANUP
 %   handler, which would then decrement a different variable and latch the
 %   guard forever. Keeping the counter here is what lets entry and cleanup
 %   reach the same one.
@@ -727,13 +815,13 @@ end
 
 % =========================================================================
 function summary = iNestedCallSummary(files)
-%INESTEDCALLSUMMARY The summary a nested run_gjToolbox call returns.
+%INESTEDCALLSUMMARY The summary a nested runTest_odeSuite call returns.
 %   Shape compatible with a real run so a caller can index it without a
 %   special case, but reporting nothing and explicitly NOT green: a nested
 %   call did no work and must never be read as a passing gate.
 blank = struct('name', '', 'loaded', false, 'passed', 0, 'failed', 0, ...
     'incomplete', 0, 'total', 0, 'secs', NaN, ...
-    'message', 'not run: nested run_gjToolbox call');
+    'message', 'not run: nested runTest_odeSuite call');
 suite = repmat(blank, 1, numel(files));
 for k = 1:numel(files)
     [~, suite(k).name] = fileparts(files{k});
@@ -763,6 +851,7 @@ summary.manifest   = iBlankManifest();
 summary.static     = iBlankStatic();
 summary.env        = struct();
 summary.setupErrors = cell(1, 0);
+summary.tier       = 'fast';
 summary.tags       = string.empty(1, 0);
 summary.tagAudit   = struct('ok', true, 'unknown', table(), ...
     'counts', table(), 'excluded', 0, 'failed', {cell(1, 0)});
@@ -950,15 +1039,11 @@ catch err
 end
 try
     % The two root-level deliverables are function files too, so the
-    % same help template applies to them. Test CLASSES are excluded:
-    % they follow the class map of section 4.1, not the function
-    % template.
-    % FULLFILE, not a literal 'tests/run_gjToolbox.m': a forward slash inside a
-    % path literal is a Windows trap, and this file has to be right on both
-    % platforms. Test CLASSES are excluded on purpose - they follow the class
-    % map of section 4.1, not the function help template.
+    % same help template applies to them. Test CLASSES are excluded on
+    % purpose: they follow the class map of section 4.1, not the function
+    % help template.
     static.help = gjToolboxBuild.scanHelpConformance(["toolbox", "tools", ...
-        "gjToolboxSetup.m", string(fullfile('tests', 'run_gjToolbox.m'))]);
+        "setup_odeSuite.m", "runTest_odeSuite.m"]);
 catch err
     static.errors{end + 1} = sprintf('help scan failed: %s', err.message);
 end
@@ -1083,7 +1168,7 @@ function [summary, capture] = iRunSuites(files, nameFilter, tags)
 %   INPUTS   files       cellstr [1xF]  absolute paths of the classes
 %            nameFilter  string  [1x1]  test-name filter, or ""
 %            tags        string  [1xt]  tag selection
-%   OUTPUTS  summary     struct  [1x1]  see RUN_GJTOOLBOX
+%   OUTPUTS  summary     struct  [1x1]  see RUNTEST_ODESUITE
 %            capture     cell    [1xF]  console text of each file
 summary = iBlankSummary();
 blank = struct('name', '', 'loaded', false, 'passed', 0, 'failed', 0, ...
@@ -1093,7 +1178,7 @@ capture    = cell(1, numel(files));
 loadErrors = cell(1, numel(files));
 nLoadErr   = 0;
 
-fprintf('\nrun_gjToolbox -- %d test class(es) discovered, tags: %s\n', ...
+fprintf('\nrunTest_odeSuite -- %d test class(es) discovered, tags: %s\n', ...
     numel(files), strjoin(tags, ' '));
 fprintf('%s\n', repmat('-', 1, 72));
 
@@ -1220,7 +1305,7 @@ end
 function ids = iUnexpectedWarnings(inventory)
 %IUNEXPECTEDWARNINGS The inventory identifiers that are not in the baseline.
 %   A pure function of its argument, so a test can exercise the gate rule
-%   without provoking a real warning and without re-entering run_gjToolbox.
+%   without provoking a real warning and without re-entering runTest_odeSuite.
 %   INPUTS   inventory  struct  [1xK]  fields .identifier and .count
 %   OUTPUTS  ids        cellstr [1xU]  identifiers outside the baseline
 %   ERRORS   gjToolbox:runTests:badInventory  INVENTORY has no .identifier field
@@ -1230,7 +1315,7 @@ if isempty(inventory)
 end
 if ~isstruct(inventory) || ~isfield(inventory, 'identifier')
     error('gjToolbox:runTests:badInventory', ...
-        ['INVENTORY must be the struct array run_gjToolbox puts in ' ...
+        ['INVENTORY must be the struct array runTest_odeSuite puts in ' ...
          'summary.warnings, with an ''identifier'' field.']);
 end
 known = iBaselineWarnings();
@@ -1464,7 +1549,7 @@ end
 function iPrintManifest(report)
 %IPRINTMANIFEST The manifest verdict, on the console, before anything else.
 if report.ok
-    fprintf('\nrun_gjToolbox -- manifest OK, %d file(s) verified\n', report.checked);
+    fprintf('\nrunTest_odeSuite -- manifest OK, %d file(s) verified\n', report.checked);
     return
 end
 fprintf('\n%s\n', repmat('!', 1, 72));
@@ -1481,10 +1566,10 @@ function iPrintStatic(static)
 %IPRINTSTATIC The static half of the gate, on the console.
 if static.ok
     if static.ranAnalyzer
-        fprintf(['run_gjToolbox -- static checks OK (version scan, help ' ...
+        fprintf(['runTest_odeSuite -- static checks OK (version scan, help ' ...
             'conformance, code analyzer)\n']);
     else
-        fprintf(['run_gjToolbox -- static checks OK (version scan, help ' ...
+        fprintf(['runTest_odeSuite -- static checks OK (version scan, help ' ...
             'conformance; code analyzer NOT AVAILABLE)\n']);
     end
     return
@@ -1598,7 +1683,7 @@ end
 closer = onCleanup(@() fclose(fid));                            %#ok<NASGU>
 
 env = summary.env;
-fprintf(fid, '=== run_gjToolbox log ===\n');
+fprintf(fid, '=== runTest_odeSuite log ===\n');
 fprintf(fid, 'when     : %s\n', env.when);
 fprintf(fid, 'toolbox  : %s\n', env.banner);
 fprintf(fid, 'matlab   : %s\n', env.matlab);
@@ -1615,6 +1700,7 @@ fprintf(fid, 'suite    : %s\n', ...
     iTernary(strlength(opt.Suite) == 0, '<all>', char(opt.Suite)));
 fprintf(fid, 'filter   : %s\n', ...
     iTernary(strlength(opt.Name) == 0, '<none>', char(opt.Name)));
+fprintf(fid, 'tier     : %s\n', summary.tier);
 fprintf(fid, 'tags     : %s\n', strjoin(summary.tags, ' '));
 fprintf(fid, 'result   : %d / %d passed, %d failed, %d incomplete\n', ...
     summary.passed, summary.total, summary.failed, summary.incomplete);

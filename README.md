@@ -11,14 +11,17 @@ Precise orbit propagation for GRACE-class precise orbit determination, by the
 
 ```matlab
 cd <the folder holding this README>
-gjToolboxSetup(Save = false);   % path (toolbox, tests, tools, examples) + kernel
+setup_odeSuite();                % path, saved; release check; kernel; help index
 gjToolbox.versionInfo("string")
 ```
 
-`gjToolboxSetup` adds `toolbox/`, `tests/`, `tools/` and `examples/` to the path,
-builds the native stepping kernel when it is missing or stale, and indexes the
-help pages. `Save = false` leaves `pathdef.m` alone; without it the setup calls
-`savepath`, which changes the path of every later MATLAB session on the machine.
+`setup_odeSuite` is the only setup. It adds the repository root, `toolbox/`,
+`tests/`, `tools/` and `examples/` to the path, checks the MATLAB release and the
+toolboxes it needs (none), saves the path with `savepath` so it is there in
+every later session, builds the native stepping kernel when it is missing or
+stale, and indexes the help pages. `Save = false` leaves `pathdef.m` alone and
+lasts for the session. It downloads nothing and stores no setting: odeSuite
+reads no data (`docs/DATA_POOL.md` section 6).
 The native kernel needs a C compiler (`mex -setup C`); without one the setup
 warns and continues, and every MATLAB binding still works. Pass
 `Build = "never"` to skip the kernel altogether. Distribution is this repository
@@ -88,31 +91,36 @@ analytic reference problems used as test fixtures.
 
 ```matlab
 cd <the folder holding this README>
-gjToolboxSetup(Save = false);   % as in Install; see there for Save and the compiler
-run_gjToolbox();                % the whole suite -> tests/last_run.txt
+runTest_odeSuite();              % the fast tier -> tests/last_run.txt
 ```
 
-`gjToolboxSetup()` with no arguments also calls `savepath` (it rewrites the
-machine-global `pathdef.m`), and with its default `Build = "auto"` it compiles
-the native kernel when that is missing or older than `csrc/`, which needs a C
-compiler. Pass `Save = false` to keep `pathdef.m` unchanged.
+`runTest_odeSuite` is the only test entry point. It calls
+`setup_odeSuite(Save = false)` itself, so the path is set for the run, the native
+kernel is compiled when it is missing or older than `csrc/` (which needs a C
+compiler), `pathdef.m` is not touched, and the path it found is restored when
+the run ends. It runs one of two tiers:
+
+```matlab
+runTest_odeSuite("fast")        % default: every deterministic tag; every pull request
+runTest_odeSuite("deep")        % adds the speed tag (timings); only when you start it
+```
 
 Then **upload `tests/last_run.txt`**. That one file is the whole verdict: it
 carries the environment, the manifest check, the static checks, the totals,
 which classes loaded, the per-class seconds, the warning inventory and the raw
 console output with every failure diagnostic and every measured PERF number.
 
-`run_gjToolbox` is the **one runner**. There is deliberately no second engine that
+`runTest_odeSuite` is the **one runner**. There is deliberately no second engine that
 could disagree with it about what "the suite" means:
 
 ```matlab
-run_gjToolbox("Full", true)              % adds the speed tag (timings)
-run_gjToolbox("Suite", "tBudget")        % narrow the SAME run
-run_gjToolbox("Name", "*Exceeded*")      % narrow by test name
-run_gjToolbox("Strict", true)            % throw when the gate is not green
+runTest_odeSuite("Suite", "tBudget")           % narrow the SAME run
+runTest_odeSuite("Name", "*Exceeded*")         % narrow by test name
+runTest_odeSuite("deep", "Strict", true)       % throw when the gate is not green
+runTest_odeSuite("fast", "Exit", true)         % batch: end MATLAB with status 0 or 1
 ```
 
-`buildtool test` and `buildtool testFull` call the same runner, so they write
+`buildtool test` and `buildtool testDeep` call the same runner, so they write
 the same `tests/last_run.txt`. That is deliberate: one file, always the
 current one. The header's `invoked` line says which of them produced it, and a
 run you want to keep gets its own file with `LogFile`.
@@ -128,7 +136,7 @@ alone is not the gate.**
 ```matlab
 buildtool            % check + test
 buildtool check      % code analyzer, version-literal scan, help conformance
-buildtool testFull   % adds the speed tests (timings)
+buildtool testDeep   % the deep tier: adds the speed tests (timings)
 buildtool doc        % regenerate toolbox/doc/html from the help blocks
 buildtool coeff      % regenerate the coefficient tables and diff them
 buildtool mex        % build the native stepping kernel
@@ -162,7 +170,7 @@ The zip is the only channel between the authoring sandbox and the MATLAB that
 is the ground truth, and transfers lose files. A lost file does not announce
 itself: a missing test class simply drops out of a discovery-based runner and
 the total still reads green over what did arrive. So the tree ships with a
-list of what is in it, and `run_gjToolbox` verifies that list **before** it discovers
+list of what is in it, and `runTest_odeSuite` verifies that list **before** it discovers
 a single class. After any edit, regenerate it:
 
 ```bash
@@ -173,7 +181,8 @@ python3 tools/python/make_manifest.py
 
 ```
 buildfile.m          build tasks
-gjToolboxSetup.m     the installation: path, savepath, native kernel, Help-browser index
+setup_odeSuite.m     THE setup: path, savepath, release check, native kernel, Help index
+runTest_odeSuite.m   THE test entry point: runTest_odeSuite(tier); writes tests/last_run.txt
 GJT_Integrator_Handover.md   the contract this toolbox is built from
 toolbox/             everything that ships (all a user strictly needs on the path)
   +gjToolbox/        THE namespace - flat, plus one sub-namespace for the kernels
@@ -184,7 +193,6 @@ toolbox/             everything that ships (all a user strictly needs on the pat
   doc/html/          reference pages that "doc" opens, generated from the help
   info.xml           declares doc/html to the Help browser
 tests/               one test class per source file
-  run_gjToolbox.m    THE test driver; writes tests/last_run.txt
 tools/+gjToolboxBuild/  build helpers and repository scanners (not shipped)
 tools/python/        Python mirror, and the ship-manifest generator
 docs_src/            MANIFEST.txt - what this zip contains

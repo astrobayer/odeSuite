@@ -14277,6 +14277,86 @@ version stays 0.13.0.
 
 ---
 
+## 5a.3by ONE SETUP AND ONE TEST ENTRY POINT, NAMED AFTER THE REPOSITORY, D-329
+## *(2026-12-11)*
+
+**The ask (owner, 2026-12-11).** Across the organisation: "The setup of the various
+repos is currently very confusing. Some do add path permanently, some download data,
+some do testing, some have a data pool". Four rules, decided with the pilots
+(gracefoReading 4.0.0, referenceSystem 9.0.0) and written down in ci-admin
+`docs/SETUP_TEST_DATA.md` and `docs/CI_GUIDE.md` D-28: one `setup_<reponame>.m` and
+one `runTest_<reponame>.m` in the repository root; no setup downloads; every function
+takes absolute paths. "Go for odeSuite", the third repository.
+
+**What the inventory found.** odeSuite already had one setup and one runner, no
+download, no data, no environment variable and no preference (`docs/DATA_POOL.md`
+section 6). What differed was the names, the place of the runner (`tests/`), the tier
+switch (`Full`, a logical) and that the runner put `toolbox/` and `tools/` on the path
+and left them there.
+
+**D-329 THE SETUP IS `setup_odeSuite.m`, THE TEST ENTRY POINT IS
+`runTest_odeSuite.m` IN THE ROOT, AND ITS TIERS ARE "fast" AND "deep".**
+(a) `gjToolboxSetup.m` is renamed `setup_odeSuite.m` (`git mv`); options, outputs and
+identifiers are unchanged. It gains the release check (`gjToolbox.versionInfo("check")`)
+and the dependency check of the convention, on an empty table: odeSuite needs no other
+toolbox. A failing row is `gjToolbox:setup:missingDependency`, raised before
+`savepath`, build and docs; nothing is fetched. The check runs after the path is set,
+because the release floor lives in `versionInfo` (D-10); the common text lists it first,
+and `DATA_POOL.md` section 6 states the difference. The report has a `Needs` field and
+the printed report a `needs` line and a `try` line. The repository root is put on the
+path too, so both entry points are callable from any folder.
+(b) `tests/run_gjToolbox.m` is renamed `runTest_odeSuite.m` and moved to the root.
+`runTest_odeSuite(tier, Name, Value, ...)`: the tier is positional and optional,
+`"fast"` (default, every deterministic tag of `iKnownTags`) or `"deep"` (adds
+`speed`). `Full` is removed without an alias; an unknown tier is
+`gjToolbox:runTests:badTier`. Pairs come in twos, so an odd argument count means the
+first argument is the tier; `runTest_odeSuite("Suite", "tRat")` keeps working.
+`Exit = true` ends MATLAB with status 0 for a green gate and 1 otherwise. The outer
+call remembers the path, calls `setup_odeSuite(Save = false, RegisterDocs = false,
+Verbose = false)` - so the kernel is built when it is stale - and restores the path it
+found. S1 is unchanged in substance: one runner, one log, the same gate.
+(c) `buildtool testFull` is `buildtool testDeep`; the CI dispatch tier `speed` is
+`deep`, and the command passes the tier (`GJT_TIER`) instead of a logical
+(`GJT_FULL`). The registry column `FullOnly` keeps its name: it is internal, and
+renaming it would touch D-212's and D-328's text for no change in behaviour.
+(d) The old names are retired in `doc_sync.py`'s list, so a source that still names
+one is a red static gate. The scanners' root lists name both entry points.
+(e) `docs/DATA_POOL.md` sections 1 to 5 are the common text of 2026-12-11, byte for
+byte as in gracefoReading 4.0.0 (SHA-256 of the sections by the convention's hash
+rule: `fe35e54b...5482`); section 6 says what of it has no counterpart here, and
+carries the before/after table.
+
+**The dependency check is tested here although the table is empty.** The pilots could
+not exercise its error path (ci-admin `SETUP_TEST_DATA.md` section 5, "still open").
+`setup_odeSuite('testHook', 'checkDependencies', rows)` runs the same function on rows
+a test supplies; `tSetup` covers a toolbox that is missing, one below the minimum, one
+at the minimum, two failing rows in one error, and the version comparison (2.10 above
+2.9).
+
+**Counts, predicted before the run.** Default tier 1205 + 15 = **1220** (tRunner + 7:
+tier parsing 3, exit code 1, unknown tier 1, `Full` refused 1, the two entry points 1;
+tSetup + 8: the six dependency tests, the unknown hook, the root on the path);
+`speed` **11**, unchanged; deep **1231**; **52** classes.
+
+**Verdict.** Static (sandbox, no MATLAB): manifest OK (296 files), TestRepository and
+the whole mirror 173 OK, doc_sync OK and its self-test OK, header sync OK.
+matthiaspc (R2026a Update 4, Windows, a copy of the branch in a scratch folder,
+beside an installed 0.13.0 on the saved path): `runTest_odeSuite()` **1220 / 1220,
+GREEN**, 52 of 52 classes, 127 s, the 11 speed points reported as not in tier;
+`runTest_odeSuite("deep", "Strict", true)` **1231 / 1231, GREEN**, 113 s. Both as
+predicted. After each run the path was the path before it and `pathdef.m` was
+untouched; the log's `root` line names the scratch copy, so the copy under test won
+over the installed one. CI on A8 (run 48802987960 on `17fd101`, R2026a Update 5):
+**1220 / 1220, GREEN**, tier fast, 52 classes, the suite 218 s, the job 6:07 inside the
+8-minute stop; both static passes and the mirror (173) green; 75 reference pages
+regenerated after the gate, by the session's own setup call. The deep tier was not
+dispatched on A8.
+
+**MINOR, 0.13.0 -> 0.14.0.** The convention makes each conversion a major version;
+this toolbox is below 1.0, where a breaking change is a minor step, as in 0.13.0.
+
+---
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a
@@ -14387,6 +14467,7 @@ version stays 0.13.0.
 | **0.8.0** | The interface review: names a user can guess, D-247..D-256 | - | ☑ **GREEN on CI 2026-12-02, run 46776310706 on `3489592` (MATLAB gate 997 / 997 as predicted, 51 classes, gate wall 162.5 s, job 3.6 min on A8; static gates + mirror, theory), merged as `ca59aa9` (PR #105, 2026-12-02)** · local tier green 2026-12-02 · `run_gjToolbox` 997 / 997, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK (283 files), static OK, warnings none, GATE GREEN, as predicted, 84.0 s; `run_gjToolbox("Full", true)` 1024 / 1024, GREEN, as predicted, 74.9 s (R2026a Update 4, Windows); Python mirror 169 OK, doc_sync OK, the MATLAB generator and `make_doc_html.py` agree on 69 pages · the first run read 995 / 997: `tToolboxMetadata` x2, `info.xml` not regenerated after the version step (`gjToolboxBuild.writeInfoXml`), fixed · `Solution` RColumns / VColumns / ColumnMap / ClosedWindows; `Options` case-insensitive names, signature file, `"centered"`, no `Verbose`; `propagateBatch(..., Verbose =)`; `altIrkGauss(..., opts, Stages =)`, `altMcpi(..., opts, Degree =)`; `modelEncke` mu required, `selectStep` Mu warns when omitted; `propagate:tspan`; comments in present tense · D-256 (core kernels to `private/`) OWED · siblings: NonGravForces #167 (test-only) merged as `3b7797f`; orbitintegration #62 (its D-90, 4.0.1) CI quick tier 506 / 506 GREEN against `ca59aa9`, its full tier pending, its PDF job red on a tutorial record owed since its D-89 · `versionInfo` 0.7.2 -> 0.8.0, ReleaseDate 2026-12-02 · predicted 997 default, 51 classes, 1024 Full |
 | **0.9.0** | The kernels are `gjToolbox.internal`; `Plan.preview` and `Plan.context` public, D-257, D-258 | - | ☑ **GREEN on CI 2026-12-02, run 46845606025 on `278133e` (MATLAB gate 1001 / 1001 as predicted, 51 classes, gate wall 162.7 s, job 3.6 min on A8; static gates + mirror, theory), merged as `f866114` (PR #107, 2026-12-02)** · local tier green 2026-12-02 · `run_gjToolbox` 1001 / 1001, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK, static OK, warnings none, GATE GREEN, as predicted, 82.9 s; `Full` 1028 / 1028 GREEN, as predicted, 73.0 s (R2026a Update 4, Windows); mirror 169 OK, doc_sync OK, 70 pages reproduced by `make_doc_html.py` · first run 1000 / 1001, a criterion defect in a new `tPlan` test (a 60 s step on a 1 rad/s mock), fixed · `units_audit.py` and the `doc_sync` self-test follow `+internal` · siblings: orbitintegration #64 (its D-92 `Plan.context`, D-93 `verbose` progress, 4.1.0) merged as `9ad60a5`, its full tier 508 / 508 GREEN against `f866114`; NonGravForces unchanged · discharges D-256 · `versionInfo` 0.8.0 -> 0.9.0 · predicted 1001 default, 51 classes, 1028 Full |
 | **0.9.1** | The numerics review's critical findings: leap-second day, backward side binding, dense output across a restart, the velocity path tested, D-259..D-262 | - | ☑ **GREEN on CI 2026-12-03, run 47133966262 on `38512e3` (MATLAB gate 1006 / 1006 as predicted, 51 of 51 classes, warnings none, gate wall 164.9 s, job 3.7 min on A8; static gates + mirror, theory), merged as `b983630` (PR #109, 2026-12-03), released as `v0.9.1`** · local tier green 2026-12-03 · `run_gjToolbox` 1006 / 1006, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK (285 files), static OK, warnings none, GATE GREEN, as predicted, 91.8 s (R2026a Update 4, Windows); mirror 169 OK, doc_sync OK · `Full` 1033 / 1033 GREEN, as predicted · every new test fault-injected (6 faulty trees) · `versionInfo` 0.9.0 -> 0.9.1 · predicted 1006 default, 51 classes, 1033 Full |
+| **0.14.0** | One setup and one test entry point, named after the repository: `setup_odeSuite`, `runTest_odeSuite(tier)` with tiers fast and deep, D-329 | - | ☑ **GREEN on CI 2026-12-11, run 48802987960 on `17fd101` (MATLAB gate 1220 / 1220 as predicted, 52 of 52 classes, tier fast, gate wall 218.1 s, job 6:07 on A8; static gates + mirror)**; not merged at the time of writing (PR #123) · local tier green 2026-12-11 · `runTest_odeSuite()` 1220 / 1220, 0 failed, 0 incomplete, 52 of 52 classes, manifest OK (296 files), static OK, warnings none, GATE GREEN, 127 s; `runTest_odeSuite("deep")` 1231 / 1231 GREEN, 113 s (R2026a Update 4, Windows); path restored and `pathdef.m` untouched after both; mirror 173 OK, doc_sync OK · both as predicted · `versionInfo` 0.13.0 -> 0.14.0, ReleaseDate 2026-12-11 · predicted 1220 fast, 52 classes, 1231 deep |
 | **0.13.0** | The readability review: help that says what the code does, every EXAMPLE run by a test, names that do not collide, one identifier per condition, the long functions split, D-313..D-325 | - | ☑ **GREEN on CI 2026-12-04, run 47250345127 on `00783d9` - the head that was merged (MATLAB gate 1189 / 1189 as predicted, 52 of 52 classes, warnings none, gate wall 209.7 s on A8; static gates + mirror, theory), merged as `078696b` (PR #117), released as `v0.13.0`; the merge commit was checked to contain that head before this was written** · local tier green 2026-12-04 · `run_gjToolbox` 1189 / 1189, 0 failed, 0 incomplete, 52 of 52 classes, manifest OK (296 files), static OK, warnings none, GATE GREEN, 104.4 s; `Full` 1216 / 1216 GREEN, 90.7 s (R2026a Update 4, Windows); mirror 171 OK, doc_sync OK · both as predicted · `versionInfo` 0.12.0 -> 0.13.0 · predicted 1189 default, 52 classes, 1216 Full |
 | **0.12.0** | The numerics review closed out: eval refuses Picard runs, sided fused gradients, LTE of the trajectory, RKN and MCPI at large offsets, event direction as ode45, Encke's conic in double-double, both siblings verified, D-303..D-310 | - | ☑ **GREEN on CI 2026-12-03, run 47199453064 on the merge of `196c473` - the head that was merged (MATLAB gate 1107 / 1107 as predicted, 51 of 51 classes, warnings none, gate wall 195.9 s, job 4.2 min on A8; static gates + mirror, theory), merged as `001a42f` (PR #114), released as `v0.12.0`; the merge commit was checked to contain that head before this was written** · owner's ruling D-311: the precision stays the default · local tier green 2026-12-03 · `run_gjToolbox` 1107 / 1107, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK (287 files), static OK, warnings none, GATE GREEN, 97.1 s; `Full` 1134 / 1134 GREEN, 102.2 s (R2026a Update 4, Windows); mirror 171 OK, doc_sync OK · both as predicted · Encke 2.5x dearer per evaluation (D-308) · `versionInfo` 0.11.0 -> 0.12.0 · predicted 1107 default, 51 classes, 1134 Full |
 | **0.11.0** | The owner's rulings on 0.10.0 and its loose ends: one J2 constant set, Encke default 0.05, restarts in the startup refused, MCPI dense output, the native restart side, D-296..D-302 | - | ☑ **GREEN on CI 2026-12-03, run 47175598163 on the merge of `484ab38` (MATLAB gate 1094 / 1094 as predicted for that commit, 51 of 51 classes, warnings none, gate wall 180.3 s, job 3.9 min on A8; static gates + mirror, theory), merged as `10121b3` (PR #113), released as `v0.11.0`; two earlier CI runs red, both recorded in 5a.3br** · local tier green 2026-12-03 · `run_gjToolbox` 1094 / 1094, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK (286 files), static OK, warnings none, GATE GREEN, 89.5 s; `Full` 1121 / 1121 GREEN (R2026a Update 4, Windows); mirror 171 OK, doc_sync OK · first run 1092 / 1094, two alternatives' tests met D-299's refusal first, fixed · D-303 (eval on Picard runs) found and left to the owner · `versionInfo` 0.10.0 -> 0.11.0 · predicted 1094 default, 51 classes, 1121 Full |
@@ -14704,12 +14785,14 @@ round is run. Every one of them was learned from a failure that produced a *gree
 
 ### S1 — One runner, one output file
 
-`tests/run_gjToolbox.m` is the only entry point for running tests, and `tests/last_run.txt` is the only
+`runTest_odeSuite.m`, in the repository root, is the only entry point for running tests (it was
+`tests/run_gjToolbox.m` until D-329, 2026-12-11), and `tests/last_run.txt` is the only
 artefact a review reads. A level is judged from that file and nothing else.
 
-* With no arguments it runs everything; `Suite`, `Name`, `Tag` and `Full` narrow **the same run**.
+* `runTest_odeSuite(tier)` runs one of two tiers, `"fast"` (default) or `"deep"`; `Suite`, `Name`
+  and `Tag` narrow **the same run**.
   There is deliberately no second engine that could drift from it. `buildtool test` and
-  `buildtool testFull` call the runner rather than constructing suites of their own.
+  `buildtool testDeep` call the runner rather than constructing suites of their own.
 * It calls `runtests` **once per file**. `runtests` over a folder silently omits a file that fails to
   load: the remaining files still report green while an entire class never ran. A load failure is
   counted as a failure, attributed to one file by name, and listed explicitly.
@@ -14723,13 +14806,13 @@ artefact a review reads. A level is judged from that file and nothing else.
 * **GREEN** means all of: manifest verified; static checks clean; no instrumentation step threw; at least one class discovered; every
   discovered class loaded; zero failed; zero incomplete; no warning identifier outside the baseline.
   The pass count alone is not the gate.
-* **One log file, and the log says who wrote it.** `buildtool test`, `buildtool testFull` and a bare
-  `run_gjToolbox()` all land in `tests/last_run.txt`, on purpose: a reviewer must never have to work out
+* **One log file, and the log says who wrote it.** `buildtool test`, `buildtool testDeep` and a bare
+  `runTest_odeSuite()` all land in `tests/last_run.txt`, on purpose: a reviewer must never have to work out
   which of several files is current. The cost showed itself the moment L0 went green - the header was
   identical whichever invocation produced it, so the file could not answer "is this the build or a hand
   run?". It answers now, on an `invoked` line: the build tasks pass their own name, a direct call is
   derived from the stack. A run worth keeping goes to its own file with `LogFile`.
-* **The default tag set is every deterministic tag** - unit, property, contract, precision, regression - and `Full` adds only `perf` (D-32). The split is determinism, not weight. A category outside the default is a category outside the gate, and that has to be a decision rather than an inheritance.
+* **The fast tier is every deterministic tag** of the registry in `iKnownTags` (D-212) and the deep tier adds only `speed` (D-32, D-242, D-329). The split is determinism, not weight. A category outside the default is a category outside the gate, and that has to be a decision rather than an inheritance.
 * The warning **baseline is empty**, and adding to it is a handover-level decision, not a way to quiet
   a noisy test. A test that raises a warning on purpose turns it off for the duration with an
   `onCleanup` restore.
@@ -14764,12 +14847,12 @@ refuses anywhere else. Verifying a zip in MATLAB needs neither (D-157).
    regenerated manifest.
 2. In a fresh MATLAB, from the repository root:
    ```matlab
-   gjToolboxSetup();          % path + Help-browser index
-   run_gjToolbox();            % writes tests/last_run.txt
+   setup_odeSuite();           % path, saved; kernel; Help-browser index
+   runTest_odeSuite();         % tier "fast"; writes tests/last_run.txt
    ```
 3. Upload **`tests/last_run.txt`**. Nothing else is needed, and no screenshot substitutes for it. A
    second run overwrites it, so give a run you want to keep its own file:
-   `run_gjToolbox("Tag", "perf", "LogFile", "perf_run.txt")`.
+   `runTest_odeSuite("deep", "LogFile", "deep_run.txt")`.
 4. The next round starts from that file: every defect it shows is fixed before any new level begins.
 
 ### S4 — MATLAB availability is stated, never assumed

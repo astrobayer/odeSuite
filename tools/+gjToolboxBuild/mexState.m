@@ -1,6 +1,6 @@
 function s = mexState(root)
 %MEXSTATE Say whether the native kernel is built and newer than its sources.
-%   gjToolboxSetup asks this before it builds, so that Build = "auto" compiles
+%   setup_odeSuite asks this before it builds, so that Build = "auto" compiles
 %   only when the gateway is missing or older than a C source (decision
 %   D-241). A git pull that changes csrc/ leaves the old binary in place; its
 %   modification time is then older than the pulled source, and the kernel is
@@ -44,7 +44,7 @@ function s = mexState(root)
 %     s = gjToolboxBuild.mexState();
 %     if s.Stale, gjToolboxBuild.buildMex(); end
 %
-%   See also GJTOOLBOXBUILD.BUILDMEX, GJTOOLBOXBUILD.COMPILERNAME, GJTOOLBOXSETUP.
+%   See also GJTOOLBOXBUILD.BUILDMEX, GJTOOLBOXBUILD.COMPILERNAME, SETUP_ODESUITE.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build provenance.
 %   Generated 2026-11-28 22:30 UTC by Claude Opus 5.5 (Anthropic).

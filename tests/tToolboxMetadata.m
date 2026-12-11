@@ -206,7 +206,7 @@ classdef tToolboxMetadata < matlab.unittest.TestCase
                     files(k).name)));
                 code = tToolboxMetadata.stripComments(text);
                 if contains(code, "gjToolboxBuild.") || ...
-                        contains(code, "run_gjToolbox")
+                        contains(code, "runTest_odeSuite")
                     offenders(end + 1) = string(files(k).name); %#ok<AGROW>
                 end
             end

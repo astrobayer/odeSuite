@@ -19,7 +19,7 @@ classdef tRat < matlab.unittest.TestCase
 %
 %   SYNTAX
 %     results = runtests('tRat')
-%     results = run_gjToolbox("Suite", "tRat")
+%     results = runTest_odeSuite("Suite", "tRat")
 %
 %   INPUTS
 %     (none) A test class takes no arguments.

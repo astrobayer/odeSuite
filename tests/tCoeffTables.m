@@ -18,7 +18,7 @@ classdef tCoeffTables < matlab.unittest.TestCase
 %
 %   SYNTAX
 %     results = runtests('tCoeffTables')
-%     results = run_gjToolbox("Suite", "tCoeffTables")
+%     results = runTest_odeSuite("Suite", "tCoeffTables")
 %
 %   INPUTS
 %     (none) A test class takes no arguments.

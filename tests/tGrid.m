@@ -18,7 +18,7 @@ classdef tGrid < matlab.unittest.TestCase
 %
 %   SYNTAX
 %     results = runtests('tGrid')
-%     results = run_gjToolbox("Suite", "tGrid")
+%     results = runTest_odeSuite("Suite", "tGrid")
 %
 %   INPUTS
 %     (none) A test class takes no arguments.

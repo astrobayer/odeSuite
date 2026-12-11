@@ -26,7 +26,7 @@ classdef tCoeffVerify < matlab.unittest.TestCase
 %
 %   SYNTAX
 %     results = runtests('tCoeffVerify')
-%     results = run_gjToolbox("Suite", "tCoeffVerify")
+%     results = runTest_odeSuite("Suite", "tCoeffVerify")
 %
 %   INPUTS
 %     (none) A test class takes no arguments.

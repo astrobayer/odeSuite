@@ -1,8 +1,9 @@
 classdef tSetup < matlab.unittest.TestCase
-%TSETUP gjToolboxSetup's Save and Build options, without writing pathdef.m or compiling.
+%TSETUP setup_odeSuite's Save and Build options, without writing pathdef.m or compiling.
 %   Class map (every test declares its class in its own H1 comment):
 %     [CONTRACT]  the documented interface: Save, Build, their defaults,
-%                 their warnings, the report
+%                 their warnings, the report; the dependency check, which
+%                 odeSuite's empty table never reaches, on stub rows
 %
 %   WHY A STUB SAVEPATH. Save = true calls SAVEPATH, which writes the user's
 %   pathdef.m - a machine-global file a test has no business touching
@@ -37,19 +38,21 @@ classdef tSetup < matlab.unittest.TestCase
 %   ALGORITHM
 %     The stubs keep their call counts and their answers in application
 %     data on the root object, cleared by a teardown. Every call to
-%     gjToolboxSetup passes RegisterDocs = false, so the only side effects
+%     setup_odeSuite passes RegisterDocs = false, so the only side effects
 %     left are the stubbed ones; the folders it would add are already on the
 %     path, so the path itself does not change.
 %
 %   EXAMPLE
 %     runtests('tSetup')
 %
-%   See also GJTOOLBOXSETUP, SAVEPATH, GJTOOLBOXBUILD.BUILDMEX,
+%   See also SETUP_ODESUITE, SAVEPATH, GJTOOLBOXBUILD.BUILDMEX,
 %   GJTOOLBOXBUILD.MEXSTATE, TMEXSTATE.
 
 %   Gauss-Jackson Toolbox - see gjToolbox.versionInfo for version and build
 %   provenance.
 %   Generated 2026-11-28 12:00 UTC by Claude Opus 5.5 (Anthropic).
+%   Revised 2026-12-11 14:20 UTC by Claude Fable 5.2 (Anthropic): the
+%   dependency check, the root on the path, the "needs" line (D-329).
 
     properties (Constant)
         CountKey    = 'gjToolboxTestSavepathCalls'
@@ -104,7 +107,7 @@ classdef tSetup < matlab.unittest.TestCase
             for k = 1:numel(stubs)
                 tc.fatalAssertEqual(string(which(stubs(k).name)), ...
                     string(stubs(k).file), sprintf(['%s does not resolve ' ...
-                    'to the stub, so calling gjToolboxSetup could write the ' ...
+                    'to the stub, so calling setup_odeSuite could write the ' ...
                     'real pathdef.m or compile'], stubs(k).name));
             end
         end
@@ -189,14 +192,14 @@ classdef tSetup < matlab.unittest.TestCase
     methods (Test, TestTags = {'contract'})
         function tSaveDefaultsToTrue(tc)
             %TSAVEDEFAULTSTOTRUE [CONTRACT] Omitting Save calls savepath once.
-            tc.verifyWarningFree(@() gjToolboxSetup(RegisterDocs = false, ...
+            tc.verifyWarningFree(@() setup_odeSuite(RegisterDocs = false, ...
                 Verbose = false));
             tc.verifyEqual(tSetup.calls(), 1);
         end
 
         function tSaveFalseDoesNotSave(tc)
             %TSAVEFALSEDOESNOTSAVE [CONTRACT] Save = false never calls savepath.
-            tc.verifyWarningFree(@() gjToolboxSetup(RegisterDocs = false, ...
+            tc.verifyWarningFree(@() setup_odeSuite(RegisterDocs = false, ...
                 Verbose = false, Save = false));
             tc.verifyEqual(tSetup.calls(), 0);
         end
@@ -204,7 +207,7 @@ classdef tSetup < matlab.unittest.TestCase
         function tAFailedSaveWarnsAndDoesNotError(tc)
             %TAFAILEDSAVEWARNSANDDOESNOTERROR [CONTRACT] Nonzero status warns.
             setappdata(0, tSetup.StatusKey, 1);
-            added = tc.verifyWarning(@() gjToolboxSetup(RegisterDocs = false, ...
+            added = tc.verifyWarning(@() setup_odeSuite(RegisterDocs = false, ...
                 Verbose = false, Save = true), 'gjToolbox:setup:savepath');
             tc.verifyClass(added, 'string');
             tc.verifyEqual(tSetup.calls(), 1);
@@ -212,7 +215,7 @@ classdef tSetup < matlab.unittest.TestCase
 
         function tSaveRefusesANonLogical(tc)
             %TSAVEREFUSESANONLOGICAL [CONTRACT] Save is validated, not coerced.
-            tc.verifyError(@() gjToolboxSetup(RegisterDocs = false, ...
+            tc.verifyError(@() setup_odeSuite(RegisterDocs = false, ...
                 Verbose = false, Save = "yes"), ?MException);
             tc.verifyEqual(tSetup.calls(), 0);
         end
@@ -220,7 +223,7 @@ classdef tSetup < matlab.unittest.TestCase
         function tBuildDefaultsToAutoAndBuildsAStaleKernel(tc)
             %TBUILDDEFAULTSTOAUTOANDBUILDSASTALEKERNEL [CONTRACT] Stale -> one build.
             setappdata(0, tSetup.StaleKey, true);
-            [~, report] = tc.verifyWarningFree(@() gjToolboxSetup( ...
+            [~, report] = tc.verifyWarningFree(@() setup_odeSuite( ...
                 RegisterDocs = false, Verbose = false, Save = false));
             tc.verifyEqual(tSetup.builds(), 1);
             tc.verifyEqual(report.Build, "built");
@@ -231,7 +234,7 @@ classdef tSetup < matlab.unittest.TestCase
         function tAutoLeavesACurrentKernelAlone(tc)
             %TAUTOLEAVESACURRENTKERNELALONE [CONTRACT] Current -> no build.
             setappdata(0, tSetup.StaleKey, false);
-            [~, report] = tc.verifyWarningFree(@() gjToolboxSetup( ...
+            [~, report] = tc.verifyWarningFree(@() setup_odeSuite( ...
                 RegisterDocs = false, Verbose = false, Save = false, ...
                 Build = "auto"));
             tc.verifyEqual(tSetup.builds(), 0);
@@ -241,7 +244,7 @@ classdef tSetup < matlab.unittest.TestCase
         function tAlwaysBuildsACurrentKernel(tc)
             %TALWAYSBUILDSACURRENTKERNEL [CONTRACT] "always" ignores staleness.
             setappdata(0, tSetup.StaleKey, false);
-            [~, report] = tc.verifyWarningFree(@() gjToolboxSetup( ...
+            [~, report] = tc.verifyWarningFree(@() setup_odeSuite( ...
                 RegisterDocs = false, Verbose = false, Save = false, ...
                 Build = "always"));
             tc.verifyEqual(tSetup.builds(), 1);
@@ -251,7 +254,7 @@ classdef tSetup < matlab.unittest.TestCase
         function tNeverDoesNotBuild(tc)
             %TNEVERDOESNOTBUILD [CONTRACT] "never" skips a stale kernel too.
             setappdata(0, tSetup.StaleKey, true);
-            [~, report] = tc.verifyWarningFree(@() gjToolboxSetup( ...
+            [~, report] = tc.verifyWarningFree(@() setup_odeSuite( ...
                 RegisterDocs = false, Verbose = false, Save = false, ...
                 Build = "never"));
             tc.verifyEqual(tSetup.builds(), 0);
@@ -262,7 +265,7 @@ classdef tSetup < matlab.unittest.TestCase
             %TNOCOMPILERWARNSANDCONTINUES [CONTRACT] No compiler is a warning.
             setappdata(0, tSetup.StaleKey, true);
             setappdata(0, tSetup.CompilerKey, "");
-            [added, report] = tc.verifyWarning(@() gjToolboxSetup( ...
+            [added, report] = tc.verifyWarning(@() setup_odeSuite( ...
                 RegisterDocs = false, Verbose = false), ...
                 'gjToolbox:setup:noCompiler');
             tc.verifyClass(added, 'string');
@@ -276,7 +279,7 @@ classdef tSetup < matlab.unittest.TestCase
             %TAFAILEDBUILDWARNSANDCONTINUES [CONTRACT] A build error is a warning.
             setappdata(0, tSetup.StaleKey, true);
             setappdata(0, tSetup.FailKey, true);
-            [~, report] = tc.verifyWarning(@() gjToolboxSetup( ...
+            [~, report] = tc.verifyWarning(@() setup_odeSuite( ...
                 RegisterDocs = false, Verbose = false, Save = false), ...
                 'gjToolbox:setup:build');
             tc.verifyEqual(tSetup.builds(), 1);
@@ -288,7 +291,7 @@ classdef tSetup < matlab.unittest.TestCase
 
         function tBuildRefusesAnUnknownMode(tc)
             %TBUILDREFUSESANUNKNOWNMODE [CONTRACT] Build is a closed set.
-            tc.verifyError(@() gjToolboxSetup(RegisterDocs = false, ...
+            tc.verifyError(@() setup_odeSuite(RegisterDocs = false, ...
                 Verbose = false, Save = false, Build = "sometimes"), ...
                 ?MException);
             tc.verifyEqual(tSetup.builds(), 0);
@@ -299,19 +302,152 @@ classdef tSetup < matlab.unittest.TestCase
             %   And with Verbose = false nothing is printed, the build's own
             %   output included: the stub prints a line, which must not leak.
             setappdata(0, tSetup.StaleKey, true);
-            loud = evalc(['gjToolboxSetup(RegisterDocs = false, ' ...
+            loud = evalc(['setup_odeSuite(RegisterDocs = false, ' ...
                 'Verbose = true, Save = false);']);
-            for label = ["path", "saved", "build", "docs", "data"]
+            for label = ["path", "needs", "saved", "build", "docs", "data", ...
+                    "tests", "try"]
                 tc.verifyTrue(~isempty(regexp(loud, "\n  " + label + ...
                     " +: ", 'once')), sprintf('no "%s" line in:\n%s', ...
                     label, loud));
             end
+            tc.verifyTrue(contains(loud, "needs  : no other toolbox"), loud);
             tc.verifyTrue(contains(loud, "build  : built"), loud);
             tc.verifyTrue(contains(loud, "docs   : skipped"), loud);
-            quiet = evalc(['gjToolboxSetup(RegisterDocs = false, ' ...
+            quiet = evalc(['setup_odeSuite(RegisterDocs = false, ' ...
                 'Verbose = false, Save = false);']);
             tc.verifyEqual(quiet, '');
             tc.verifyEqual(tSetup.builds(), 2);
+        end
+        function tOdeSuiteNeedsNoOtherToolbox(tc)
+            %TODESUITENEEDSNOOTHERTOOLBOX [CONTRACT] The table is empty.
+            rows = setup_odeSuite('testHook', 'dependencies');
+            tc.verifyEmpty(rows);
+            tc.verifyEqual(sort(string(fieldnames(rows))).', ...
+                sort(["name", "probe", "minVersion", "repository", "setup"]));
+            [~, report] = tc.verifyWarningFree(@() setup_odeSuite( ...
+                RegisterDocs = false, Verbose = false, Save = false));
+            tc.verifyEqual(report.Needs, "none");
+        end
+
+        function tAMissingToolboxIsOneErrorThatSaysWhatToDo(tc)
+            %TAMISSINGTOOLBOXISONEERRORTHATSAYSWHATTODO [CONTRACT] Not on path.
+            %   The message names the repository to clone and the setup to
+            %   run; nothing is fetched (there is no network call to stub).
+            floor = '1.0.0';                                % version-literal-ok
+            rows = tSetup.dependencyRow('tSetupNoSuchProbe', floor);
+            try
+                setup_odeSuite('testHook', 'checkDependencies', rows);
+                tc.verifyFail('a missing toolbox was accepted');
+            catch err
+                tc.verifyEqual(err.identifier, ...
+                    'gjToolbox:setup:missingDependency');
+                tc.verifyTrue(contains(err.message, ...
+                    "stubToolbox is not on the path"), err.message);
+                tc.verifyTrue(contains(err.message, ...
+                    "clone https://example.invalid/stubToolbox and run " + ...
+                    "setup_stubToolbox there"), err.message);
+            end
+        end
+
+        function tAToolboxBelowTheMinimumIsRefused(tc)
+            %TATOOLBOXBELOWTHEMINIMUMISREFUSED [CONTRACT] Found, but too old.
+            probe = tc.writeProbe('2.3.9');                 % version-literal-ok
+            rows = tSetup.dependencyRow(probe, '2.4.0');    % version-literal-ok
+            try
+                setup_odeSuite('testHook', 'checkDependencies', rows);
+                tc.verifyFail('a toolbox below the minimum was accepted');
+            catch err
+                tc.verifyEqual(err.identifier, ...
+                    'gjToolbox:setup:missingDependency');
+                expected = "stubToolbox is 2.3.9, " + ...   % version-literal-ok
+                    "2.4.0 or later is needed";             % version-literal-ok
+                tc.verifyTrue(contains(err.message, expected), err.message);
+            end
+        end
+
+        function tAToolboxAtTheMinimumIsAcceptedAndNamed(tc)
+            %TATOOLBOXATTHEMINIMUMISACCEPTEDANDNAMED [CONTRACT] Equal passes.
+            probe = tc.writeProbe('2.4.0');                 % version-literal-ok
+            rows = tSetup.dependencyRow(probe, '2.4.0');    % version-literal-ok
+            needs = setup_odeSuite('testHook', 'checkDependencies', rows);
+            tc.verifyEqual(needs, "stubToolbox");
+        end
+
+        function tEveryFailingRowIsInTheOneError(tc)
+            %TEVERYFAILINGROWISINTHEONEERROR [CONTRACT] Two rows, one error.
+            probe = tc.writeProbe('0.9.0');                 % version-literal-ok
+            floor = '1.0.0';                                % version-literal-ok
+            rows = [tSetup.dependencyRow('tSetupNoSuchProbe', floor), ...
+                tSetup.dependencyRow(probe, floor)];
+            rows(2).name = 'otherToolbox';
+            try
+                setup_odeSuite('testHook', 'checkDependencies', rows);
+                tc.verifyFail('two failing rows were accepted');
+            catch err
+                tc.verifyTrue(contains(err.message, ...
+                    "stubToolbox is not on the path"), err.message);
+                tc.verifyTrue(contains(err.message, ...
+                    "otherToolbox is 0.9.0"), err.message); % version-literal-ok
+            end
+        end
+
+        function tVersionsCompareByNumberNotByText(tc)
+            %TVERSIONSCOMPAREBYNUMBERNOTBYTEXT [CONTRACT] 2.10 is above 2.9.
+            less = @(a, b) setup_odeSuite('testHook', 'versionLess', a, b);
+            tc.verifyTrue(less('2.9.0', '2.10.0'));         % version-literal-ok
+            tc.verifyFalse(less('2.10.0', '2.9.0'));        % version-literal-ok
+            tc.verifyFalse(less('2.1', '2.1.0'));           % version-literal-ok
+            tc.verifyTrue(less("1.9.9", "2.0.0"));          % version-literal-ok
+            tc.verifyFalse(less("3.0.0", "3.0.0"));         % version-literal-ok
+        end
+
+        function tAnUnknownHookIsRefused(tc)
+            %TANUNKNOWNHOOKISREFUSED [CONTRACT] The hook is a closed set.
+            tc.verifyError(@() setup_odeSuite('testHook', 'noSuchHelper'), ...
+                'gjToolbox:setup:badHook');
+        end
+
+        function tTheRootIsPutOnThePath(tc)
+            %TTHEROOTISPUTONTHEPATH [CONTRACT] The entry points stay callable.
+            %   With the root taken off the path, the setup adds it back and
+            %   says so. The handle is made first: once the root is off the
+            %   path the name no longer resolves.
+            root = fileparts(fileparts(mfilename('fullpath')));
+            setup = @setup_odeSuite;
+            rmpath(root);
+            tc.addTeardown(@() addpath(root));
+            added = setup(RegisterDocs = false, Verbose = false, Save = false);
+            tc.verifyTrue(any(strcmpi(added, root)), ...
+                'the repository root was not added to the path');
+            tc.verifyTrue(any(strcmpi(strsplit(path, pathsep), root)));
+        end
+    end
+
+    methods
+        function name = writeProbe(tc, versionText)
+            %WRITEPROBE A function on the path that returns VERSIONTEXT.
+            %   Stands for the version function of a toolbox this one needs.
+            import matlab.unittest.fixtures.PathFixture
+            import matlab.unittest.fixtures.TemporaryFolderFixture
+            f = tc.applyFixture(TemporaryFolderFixture);
+            name = 'tSetupStubProbe';
+            fid = fopen(fullfile(f.Folder, [name '.m']), 'w');
+            tc.fatalAssertGreaterThan(fid, 0, 'could not write the probe');
+            fprintf(fid, 'function v = %s()\n%%%s Test stub from tSetup.\n', ...
+                name, upper(name));
+            fprintf(fid, 'v = "%s";\nend\n', versionText);
+            fclose(fid);
+            tc.applyFixture(PathFixture(f.Folder));
+        end
+    end
+
+    methods (Static)
+        function row = dependencyRow(probe, minVersion)
+            %DEPENDENCYROW One row of the setup's dependency table, for a stub.
+            row = struct('name', 'stubToolbox', 'probe', probe, ...
+                'minVersion', minVersion, ...
+                'repository', 'https://example.invalid/stubToolbox', ...
+                'setup', 'setup_stubToolbox');
         end
     end
 end

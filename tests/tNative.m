@@ -207,7 +207,7 @@ classdef tNative < matlab.unittest.TestCase
         end
 
         function tTheBuildIsOneFunctionAnInstallerCanCall(tc)
-            % [UNIT] gjToolboxSetup builds the kernel when it is missing or
+            % [UNIT] setup_odeSuite builds the kernel when it is missing or
             %   stale by calling a function it finds INSIDE the repository
             %   with no arguments (D-236, D-241; toolboxInstaller did until
             %   2026-11-28), and "buildtool mex" must run the same one, or

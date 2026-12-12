@@ -14,7 +14,7 @@ classdef tPerformance < matlab.unittest.TestCase
 %   AND THE COMPONENT'S REMEDY FOR TIMES IS NOT SUFFICIENT HERE. It suggests
 %   gating wall-clock against a stored baseline with a 3x margin "so CI does
 %   not fail on a busy machine". Measured on the machine that recorded
-%   resources/perfBaseline: the interpreter overhead taken seven times in one
+%   tests/data/perfBaseline: the interpreter overhead taken seven times in one
 %   session spread from 12.43 to 192.41 microseconds per step - a factor of
 %   FIFTEEN. No 3x margin survives that, so nothing here gates on a time at
 %   all (decision D-222).
@@ -65,8 +65,7 @@ classdef tPerformance < matlab.unittest.TestCase
             % to add a folder of that name, which is reserved for packaging.
             % That is why the component asked for a DATA file there - a data
             % file is read by path and needs no path entry (decision D-222).
-            tc.applyFixture(PathFixture(fullfile(fileparts(here), ...
-                'toolbox')));
+            tc.applyFixture(PathFixture(fileparts(here)));
             tc.applyFixture(PathFixture(here));
         end
     end
@@ -80,8 +79,8 @@ classdef tPerformance < matlab.unittest.TestCase
             %   silently in a pull request. The file carries its own
             %   explanation of why nothing gates on it.
             here = fileparts(mfilename('fullpath'));
-            file = fullfile(fileparts(here), 'resources', ...
-                'perfBaseline.json');
+            file = fullfile(fileparts(here), 'tests', ...
+                'data', 'perfBaseline.json');
             b = jsondecode(fileread(file));
         end
 

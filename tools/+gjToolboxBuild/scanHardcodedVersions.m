@@ -1,7 +1,7 @@
 function findings = scanHardcodedVersions(roots)
 %SCANHARDCODEDVERSIONS Find semantic-version literals outside gjToolbox.versionInfo.m.
 %   Implements design decision D-10: the version literal exists exactly once
-%   in the repository, in toolbox/+gjToolbox/versionInfo.m. This scanner
+%   in the repository, in +gjToolbox/versionInfo.m. This scanner
 %   that keeps it that way; it is called both by the "check" build task and by
 %   the [CONTRACT] test in tests/tVersionInfo.m, so the rule cannot be enforced
 %   in one place and forgotten in the other. It is the direct answer to the
@@ -18,7 +18,7 @@ function findings = scanHardcodedVersions(roots)
 %   INPUTS
 %     roots  string  [1 x r]  Folders and/or files to scan, absolute or
 %                             relative to the repository root. Optional;
-%                             default ["toolbox" "tests" "tools"
+%                             default ["+gjToolbox" "tests" "tools"
 %                             "buildfile.m" "setup_odeSuite.m"
 %                             "runTest_odeSuite.m"].
 %
@@ -49,7 +49,7 @@ function findings = scanHardcodedVersions(roots)
 %   Generated 2026-07-31 21:05 UTC by Claude Opus 5 (Anthropic).
 
 arguments
-    roots (1, :) string = ["toolbox", "tests", "tools", "buildfile.m", ...
+    roots (1, :) string = ["+gjToolbox", "tests", "tools", "buildfile.m", ...
         "setup_odeSuite.m", "runTest_odeSuite.m"]
 end
 
@@ -62,7 +62,7 @@ marker  = 'version-literal-ok';
 % matches nothing, and the one legitimate version literal in
 % the repository stopped being excluded. tests/tVersionInfo.m now checks
 % that this path resolves to a file that exists.
-allowed = string(fullfile(root, 'toolbox', '+gjToolbox', 'versionInfo.m'));
+allowed = string(fullfile(root, '+gjToolbox', 'versionInfo.m'));
 
 files = gjToolboxBuild.listSourceFiles(roots, root);
 files = files(files ~= allowed);

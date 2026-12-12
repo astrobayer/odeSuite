@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.Options</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.Options</h1>
+<p class="lead">The validated, immutable option set. An odeset analogue, typed.</p>
+<pre>OPTIONS The validated, immutable option set. An odeset analogue, typed.
+  Project decision Q9: a VALUE CLASS, not a struct, and the reasons in
+  order of weight are
+    1 VALIDATION AT THE BOUNDARY. Every option is checked once, when the
+      set is built, by one private method with documented identifiers;
+      a struct would be checked by whoever happened to read it.
+    2 TAB COMPLETION AND doc INTEGRATION. gjToolbox.Options( then Tab
+      lists the options, from resources/functionSignatures.json,
+      whose names tGjOptions compares with defaults() (decision D-247).
+      Option names are matched without regard to case, as name-value
+      arguments are everywhere else in MATLAB.
+    3 ENFORCEABLE IMMUTABILITY. SetAccess = immutable makes "an option set
+      cannot change under a running propagation" a language guarantee
+      rather than a convention, which matters because gjToolbox.Solution
+      stores the options that produced it.
+    4 A REAL disp METHOD showing only non-defaults.
+    5 TYPE DISPATCH: another function can declare opts (1,1)
+      gjToolbox.Options in its own arguments block and get validation for
+      nothing.
+  The cost is a classdef file instead of a struct, paid once per run
+  rather than per step, so it is invisible in the force-evaluation budget.
+  NOT a handle class: options must copy by value, so that
+  opts2 = gjToolbox.Options(opts, Order = 12) cannot mutate opts.
+
+  WHAT IS VALIDATED HERE AND WHAT IS NOT. Only what is SELF-CONTAINED.
+  Whether Variational is compatible with the dynamics depends on the
+  dynamics, so it is checked in gjToolbox.internal.corePlanLayout; whether the
+  output times lie in the span depends on the span, so likewise. Checking
+  them here would need this class to know about objects it must not.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    opt = gjToolbox.Options()
+    opt = gjToolbox.Options(Order = 10, Step = 5)
+    opt = gjToolbox.Options(existingOpt, Order = 12)
+</pre>
+<h2>PROPERTIES</h2>
+<pre>    Order              double  (8)   2..14, even or odd (decision Q6).</pre>
+<h2>THE GLOBAL CONVERGENCE ORDER IS</h2>
+<pre>                                     Order+2: Order is the Gauss-Jackson
+                                     order of the literature ("GJ8"), the
+                                     degree the coefficients are exact
+                                     for (decision D-248). See
+                                     gjToolbox.internal.coreStep.
+    Step               double  (60)  h in seconds, ONE real, finite,
+                                     nonzero number; negative for a
+                                     backward arc. A RUN IS ONE STEP SIZE
+                                     (decision D-175): a row, a column or
+                                     an [h, segmentEndTime] schedule is
+                                     refused. What the step IS depends on
+                                     the integrator that reads it:
+                                       gjToolbox.propagate,
+                                       gjToolbox.altStormerCowell,
+                                       gjToolbox.altIrkGauss
+                                         the integration step;
+                                       gjToolbox.altMcpi
+                                         the SEGMENT length, one
+                                         Chebyshev-Picard segment per
+                                         grid step;
+                                       gjToolbox.altRkn1210
+                                         the REPORTING step: the
+                                         integration step is adaptive.
+    Epoch              datetime or double [1x1] or [1x2]  (NaT)
+                                     datetime (unzoned TAI), a scalar or
+                                     two-part TAI MJD, or NaT for an arc
+                                     with no absolute epoch.
+    Startup            string  ("centred")  "centred" | "onesided" |
+                                     "seeded". "centered" is accepted and
+                                     stored as "centred". Onesided is the
+                                     normal case in real processing and
+                                     costs about one digit. "seeded" is
+                                     set by gjToolbox.Solution.restart
+                                     together with the stored sums it
+                                     resumes from; it is not for direct
+                                     use, and set by hand it is refused
+                                     at the startup
+                                     (gjToolbox:startup:seed).
+    CorrectorIters     double or string  (1)  1 = PECE, 2 = PECEC, or
+                                     "auto"; a real, finite double
+                                     (decision D-291).</pre>
+<h2>WITH ANALYTIC GRADIENTS THE</h2>
+<pre>                                     CONTRACTION CAN BE PREDICTED rather
+                                     than measured: theta ~ h^2 |gamma*|
+                                     rho(Gr), and for LEO rho(Gr) =
+                                     2 mu/r^3 = 2.45e-6 s^-2 at r = 6878
+                                     km, so theta is about 6e-6 at h = 5 s
+                                     and 1e-3 at h = 60 s - three orders
+                                     inside the contraction bound. PECE is
+                                     safe with enormous margin for LEO,
+                                     which is why 1 and not 3 is the
+                                     default.
+    MaxCorrectorIters  double  (4)   The cap on corrector passes under
+                                     CorrectorIters = "auto"; a numeric
+                                     CorrectorIters is the exact count and
+                                     this cap is not read. A finite
+                                     integer &gt;= 1 (decision D-286).
+    CorrectorTol       double  (8*eps)  Relative; one positive, finite
+                                     number (decision D-286).
+    RelTol             double  (1e-10)  ADAPTIVE INTEGRATORS ONLY.
+    AbsTol             double  (1e-9)   Per-step error tolerance, relative
+                                     and absolute, for a method that
+                                     chooses its own step from an embedded
+                                     estimate - today gjToolbox.altRkn1210
+                                     alone. THE FIXED-STEP KERNEL DOES NOT
+                                     READ THEM and does not pretend to: it
+                                     steps opts.Step and reports its error
+                                     through the Milne device. Setting
+                                     them on a fixed-step run changes
+                                     nothing, which is why they are
+                                     documented here as belonging to the
+                                     integrator that reads them
+                                     (decision D-199).
+    Variational        string  ("none")  "none" | "stm" | "params" |
+                                     "stm+params".
+    EstimateError      logical (true)  Run the Milne device.
+    SmoothnessMonitor  logical (true)
+    Events             function_handle  ([])
+                                     [value, isterminal, direction] =
+                                     f(t, r, v), the outputs as in
+                                     MATLAB's ODE event functions but the
+                                     INPUTS are three: t double [1x1], s
+                                     on the tspan axis; r, v double
+                                     [n x 1], m and m/s, the trajectory
+                                     (column 1) as a total. A two-input
+                                     @(t, y) is refused. Called once at
+                                     every node of the arc; a terminal
+                                     event ends the run at the node
+                                     closing its step. See
+                                     gjToolbox.propagate. A crossing is
+                                     found by a SIGN CHANGE between two
+                                     nodes, so two crossings inside one
+                                     step are missed without a word, and
+                                     three are reported as one (decision
+                                     D-294, gjToolbox.internal.coreEvents).
+                                     DIRECTION is read in integration
+                                     order, as ode45 reads it: on a
+                                     BACKWARD arc +1 fires where the
+                                     value decreases in time and -1
+                                     where it increases, and events are
+                                     listed latest first (decision
+                                     D-307).
+    OutputTimes        double  ([])   Evaluate the solution at these
+                                     offsets, s, as the run passes them;
+                                     the answers are kept in sol.Output
+                                     whatever OutputSelection keeps, and
+                                     equal eval at those times (decision
+                                     D-190). Finite and real (decision
+                                     D-291).
+    OutputSelection    string or double [1xK]  ("all")
+                                     "all" | "final" | "nodes" | an index
+                                     vector. THE MEMORY POLICY: a 30-day
+                                     5 s arc with m = 13 is 174 MB if you
+                                     keep everything. "all" keeps every
+                                     node with its column history; "nodes"
+                                     every node without it; "final" the
+                                     last node; an index vector the grid
+                                     nodes it lists - non-negative
+                                     integers, strictly increasing - with
+                                     the column history (decision D-178).
+    OutputFcn          function_handle  ([])
+                                     stop = f(t, R, V, A), called once
+                                     per step with the node it closed:
+                                     t double [1x1], s on the tspan axis;
+                                     R, V, A double [n x m], m, m/s,
+                                     m/s^2, every state column (the
+                                     trajectory first), as totals;
+                                     stop logical [1x1], true ends the
+                                     run. Lets a precise-orbit-
+                                     determination run accumulate normal
+                                     equations without materialising the
+                                     trajectory.
+    MaxForceEvals      double  (Inf)  The ceiling on the PREDICTED force
+                                     evaluations: an integer &gt;= 0, or Inf
+                                     for none. NaN is refused (decision
+                                     D-286). It is compared with the
+                                     plan's BudgetEstimate.Total before
+                                     any evaluation
+                                     (gjToolbox:plan:budget). The
+                                     evaluations actually SPENT are held
+                                     to the dynamics' own counter,
+                                     gjToolbox.Budget.MaxEvals
+                                     (gjToolbox:budget:exceeded).
+    Parallel           string  ("off")  "off" | "batch" | "nodes".
+                                     "batch" parallelises over ARCS, in
+                                     gjToolbox.propagateBatch. NEVER over
+                                     the steps of a summed arc: the
+                                     running sums are sequential by
+                                     construction. "nodes" is
+                                     gjToolbox.altMcpi's alone - Picard
+                                     iteration is the one formulation
+                                     here whose force evaluations within
+                                     an iteration are independent, which
+                                     is the whole reason that component
+                                     exists (decision D-204).
+                                     gjToolbox.propagate warns that it
+                                     cannot honour it on one arc
+                                     (gjToolbox:propagate:
+                                     parallelIgnored); the remaining
+                                     integrators do not read it.
+
+  An option set does not carry Verbose. Nothing that integrates one arc
+  prints, so the switch belongs to gjToolbox.propagateBatch, which takes
+  it as its own name-value argument (decision D-251).
+</pre>
+<h2>METHODS</h2>
+<pre>    Options           Constructor. INPUTS an optional gjToolbox.Options to
+                      copy from, then name-value pairs. OUTPUT opt.
+    epochDatetime     The epoch as an unzoned TAI datetime. INPUTS none.
+                      OUTPUT dt datetime [1x1], NaT when there is none.
+    correctorEstimate The expected corrector evaluations per step, for the
+                      budget. INPUTS none. OUTPUT k double [1x1].
+    disp              Print only the non-defaults. INPUTS none.
+    defaults          (Static) Every option's default, in one place.
+                      INPUTS none. OUTPUT d struct [1x1], one field per
+                      property above.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:options:order      Order is not a real double integer in
+                                 2..14.
+    gjToolbox:options:step       Step is not one real, finite, nonzero
+                                 number: zero, NaN, Inf, empty, complex,
+                                 or more than one element.
+    gjToolbox:options:value      An option name is unknown (Verbose
+                                 included, which the message redirects);
+                                 a string-valued option is not one of its
+                                 documented values; or OutputSelection is
+                                 neither one of its names nor a vector of
+                                 strictly increasing non-negative integers;
+                                 MaxCorrectorIters is not a finite integer
+                                 &gt;= 1; MaxForceEvals is not an integer
+                                 &gt;= 0 or Inf; CorrectorIters is neither
+                                 "auto" nor a real, finite integer &gt;= 1;
+                                 or OutputTimes holds a NaN, an Inf or a
+                                 complex time.
+    gjToolbox:options:tolerance  RelTol, AbsTol or CorrectorTol is not one
+                                 positive, finite real number.
+    gjToolbox:options:epoch      Epoch is neither a datetime, a TAI MJD,
+                                 nor NaT.
+    gjToolbox:options:handle     Events or OutputFcn is not a function
+                                 handle of the documented arity.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    None. This class validates and stores.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    opt = gjToolbox.Options(Order = 10, Step = 5, Variational = "stm");
+    tighter = gjToolbox.Options(opt, Step = 1);
+    disp(tighter)
+</pre>
+<h2>REFERENCES</h2>
+<pre>    (none) This class implements no published algorithm.
+
+  See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.INTERNAL.COREPLAN, GJTOOLBOX.SOLUTION.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
+</div>
+</body>
+</html>

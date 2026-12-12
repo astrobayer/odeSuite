@@ -67,5 +67,5 @@ jobs:
       - uses: astrobayer/ci-actions/matlab-release@v1.6.0
         with:
           mode: file
-          version-file: toolbox/+gjToolbox/versionInfo.m
+          version-file: +gjToolbox/versionInfo.m
           version-pattern: '^v\.Version\s*=\s*"(\d+\.\d+\.\d+)"'

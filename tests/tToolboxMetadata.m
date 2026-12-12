@@ -21,7 +21,7 @@ classdef tToolboxMetadata < matlab.unittest.TestCase
 %   IT ALSO GUARDS THE PACKAGING RULING. D-182 removed the .mltbx: no
 %   buildtool package task, no ToolboxOptions, no install smoke test. What
 %   replaced it is a property, and a property can be asserted - nothing a
-%   USER needs lives outside toolbox/.
+%   USER needs lives outside +gjToolbox/.
 %
 %   SYNTAX
 %     results = runtests('tToolboxMetadata')
@@ -54,7 +54,7 @@ classdef tToolboxMetadata < matlab.unittest.TestCase
             import matlab.unittest.fixtures.PathFixture
             here = fileparts(mfilename('fullpath'));
             root = fileparts(here);
-            tc.applyFixture(PathFixture({fullfile(root, 'toolbox'), ...
+            tc.applyFixture(PathFixture({root, ...
                 fullfile(root, 'tools')}));
             tc.applyFixture(PathFixture(here));
         end
@@ -119,8 +119,8 @@ classdef tToolboxMetadata < matlab.unittest.TestCase
             %   A version bump that misses this file leaves the
             %   documentation browser announcing the old release, and
             %   nothing else in the suite reads both.
-            file = fullfile(tToolboxMetadata.root(), 'toolbox', 'info.xml');
-            tc.assertTrue(isfile(file), 'toolbox/info.xml must exist');
+            file = fullfile(tToolboxMetadata.root(), 'info.xml');
+            tc.assertTrue(isfile(file), 'info.xml must exist');
             text = string(fileread(file));
             v = gjToolbox.versionInfo();
             tc.verifyEqual(tToolboxMetadata.tag(text, "version"), ...
@@ -139,27 +139,27 @@ classdef tToolboxMetadata < matlab.unittest.TestCase
             %   makes "generated" a property rather than a comment - the
             %   same reasoning as the coefficient tables' byte-for-byte
             %   check.
-            file = fullfile(tToolboxMetadata.root(), 'toolbox', 'info.xml');
+            file = fullfile(tToolboxMetadata.root(), 'info.xml');
             committed = fileread(file);
             tmp = [tempname '.xml'];
             closer = onCleanup(@() tc.deleteIfPresent(tmp));
             gjToolboxBuild.writeInfoXml(tmp);
             produced = fileread(tmp);
             tc.verifyEqual(produced, committed, sprintf( ...
-                ['toolbox/info.xml differs from what writeInfoXml ' ...
+                ['info.xml differs from what writeInfoXml ' ...
                 'produces (%d vs %d characters); run buildtool doc'], ...
                 strlength(produced), strlength(committed)));
         end
 
         function tTheHelpTocIsWhereInfoXmlSaysToLook(tc)
             % [CONTRACT] helptoc.xml sits inside the declared help_location.
-            %   L10.1 names toolbox/doc/helptoc.xml; the file is generated
-            %   into toolbox/doc/html/ instead, because that is the folder
+            %   L10.1 names html/helptoc.xml; the file is generated
+            %   into html/ instead, because that is the folder
             %   info.xml declares and the one MATLAB searches. Asserting
             %   the RELATIONSHIP rather than either path means the two
             %   cannot drift apart (decision D-231).
             root = tToolboxMetadata.root();
-            text = string(fileread(fullfile(root, 'toolbox', 'info.xml')));
+            text = string(fileread(fullfile(root, 'info.xml')));
             loc = tToolboxMetadata.tag(text, "help_location");
             tc.verifyNotEqual(loc, "", 'info.xml must declare a location');
             % THE NAME IS A VARIABLE ON PURPOSE. Spelled as a literal, the
@@ -168,7 +168,7 @@ classdef tToolboxMetadata < matlab.unittest.TestCase
             % The whole point of this test is that the folder comes from
             % info.xml rather than from a literal.
             tocName = "helptoc.xml";
-            tocFile = fullfile(root, 'toolbox', loc, tocName);
+            tocFile = fullfile(root, loc, tocName);
             tc.verifyTrue(isfile(tocFile), sprintf( ...
                 'helptoc.xml must live in the declared help_location (%s)', ...
                 loc));
@@ -180,7 +180,7 @@ classdef tToolboxMetadata < matlab.unittest.TestCase
             %   browser shows a blank panel rather than an error - silent
             %   without this.
             root = tToolboxMetadata.root();
-            htmlDir = fullfile(root, 'toolbox', 'doc', 'html');
+            htmlDir = fullfile(root, 'html');
             toc = string(fileread(fullfile(htmlDir, 'helptoc.xml')));
             targets = string(regexp(toc, 'target="([^"]+)"', 'tokens'));
             tc.assertNotEmpty(targets, 'helptoc.xml lists no targets');
@@ -197,9 +197,8 @@ classdef tToolboxMetadata < matlab.unittest.TestCase
             %   installed path is toolbox/ only" cannot be checked by
             %   installing. The PROPERTY behind that requirement can be:
             %   no shipped file may reach into tests/, tools/ or examples/,
-            %   because a user has only toolbox/ on the path.
-            files = dir(fullfile(tToolboxMetadata.root(), 'toolbox', ...
-                '**', '*.m'));
+            %   because a user needs only the root and +gjToolbox/.
+            files = dir(fullfile(tToolboxMetadata.root(), '+gjToolbox', '**', '*.m'));
             offenders = strings(0, 1);
             for k = 1:numel(files)
                 text = string(fileread(fullfile(files(k).folder, ...

@@ -22,7 +22,7 @@ function p = repoRoot()
 %     levels below the root.
 %
 %   EXAMPLE
-%     src = fullfile(gjToolboxBuild.repoRoot(), 'toolbox');
+%     src = fullfile(gjToolboxBuild.repoRoot());
 %
 %   See also GJTOOLBOXBUILD.SCANHARDCODEDVERSIONS, GJTOOLBOXBUILD.SCANHELPCONFORMANCE.
 

@@ -70,7 +70,7 @@ classdef tCoeffVerify < matlab.unittest.TestCase
             import matlab.unittest.fixtures.PathFixture
             here = fileparts(mfilename('fullpath'));
             root = fileparts(here);
-            tc.applyFixture(PathFixture(fullfile(root, 'toolbox')));
+            tc.applyFixture(PathFixture(root));
         end
     end
 

@@ -82,8 +82,7 @@ classdef tExternal < matlab.unittest.TestCase
         function addPaths(tc)
             import matlab.unittest.fixtures.PathFixture
             here = fileparts(mfilename('fullpath'));
-            tc.applyFixture(PathFixture(fullfile(fileparts(here), ...
-                'toolbox')));
+            tc.applyFixture(PathFixture(fileparts(here)));
             tc.applyFixture(PathFixture(here));
         end
     end
@@ -98,7 +97,7 @@ classdef tExternal < matlab.unittest.TestCase
             %   gone then the claim this class makes on a machine without the
             %   archive has nothing behind it.
             here = fileparts(mfilename('fullpath'));
-            file = fullfile(fileparts(here), 'GJT_Integrator_Handover.md');
+            file = fullfile(fileparts(here), 'HANDOVER.md');
             if ~isfile(file)
                 tf = false;
                 return

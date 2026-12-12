@@ -1,5 +1,5 @@
 function file = writeInfoXml(outFile)
-%WRITEINFOXML Generate toolbox/info.xml with the version read at build time.
+%WRITEINFOXML Generate info.xml with the version read at build time.
 %   L10.1 asks for an info.xml carrying "version read from
 %   gjToolbox.versionInfo AT BUILD TIME". That phrase is doing real work:
 %   the version must reach the documentation browser without a second
@@ -21,7 +21,7 @@ function file = writeInfoXml(outFile)
 %
 %   INPUTS
 %     outFile  string [1 x 1]  Destination. Optional; the default is
-%                              toolbox/info.xml under the repository root.
+%                              info.xml under the repository root.
 %
 %   OUTPUTS
 %     file     string [1 x 1]  The absolute path written.
@@ -47,8 +47,7 @@ arguments
 end
 
 if outFile == ""
-    outFile = string(fullfile(gjToolboxBuild.repoRoot(), 'toolbox', ...
-        'info.xml'));
+    outFile = string(fullfile(gjToolboxBuild.repoRoot(), 'info.xml'));
 end
 
 v = gjToolbox.versionInfo();
@@ -75,7 +74,7 @@ fprintf(fid, '%s', join([
     "    <type>toolbox</type>"
     "    <icon></icon>"
     "    <version>" + v.Version + "</version>"
-    "    <help_location>doc/html</help_location>"
+    "    <help_location>html</help_location>"
     "    <help_contents_icon>$toolbox/matlab/icons/bookicon.gif" + ...
     "</help_contents_icon>"
     "</productinfo>"

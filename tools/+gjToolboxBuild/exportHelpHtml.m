@@ -14,8 +14,8 @@ function pages = exportHelpHtml(outDir, roots)
 %
 %   INPUTS
 %     outDir  string  [1 x 1]  Destination folder. Optional; default
-%                              <repoRoot>/toolbox/doc/html.
-%     roots   string  [1 x r]  Source folders. Optional; default "toolbox".
+%                              <repoRoot>/html.
+%     roots   string  [1 x r]  Source folders. Optional; default "+gjToolbox".
 %
 %   OUTPUTS
 %     pages   string  [p x 1]  Absolute paths of every file written, including
@@ -40,13 +40,12 @@ function pages = exportHelpHtml(outDir, roots)
 %   Generated 2026-07-31 21:05 UTC by Claude Opus 5 (Anthropic).
 
 arguments
-    outDir (1, 1) string = string(fullfile(gjToolboxBuild.repoRoot(), 'toolbox', ...
-                                           'doc', 'html'))
-    roots  (1, :) string = "toolbox"
+    outDir (1, 1) string = string(fullfile(gjToolboxBuild.repoRoot(), 'html'))
+    roots  (1, :) string = "+gjToolbox"
 end
 
 root       = gjToolboxBuild.repoRoot();
-toolboxDir = string(fullfile(root, 'toolbox'));
+toolboxDir = string(root);
 files      = gjToolboxBuild.listSourceFiles(roots, root);
 files      = files(~contains(files, string(filesep) + "doc" + string(filesep)));
 

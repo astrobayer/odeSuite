@@ -1,6 +1,6 @@
 function mexFile = buildMex()
 %BUILDMEX Build the native stepping kernel and prove it loads and evaluates.
-%   Compiles csrc/ into toolbox/+gjToolbox/private/gj_stepper.<mexext>, then
+%   Compiles mex/ into +gjToolbox/private/gj_stepper.<mexext>, then
 %   asks the built gateway for its test model, checks the entry with the rule
 %   a force model is held to, and evaluates it once. This is the ONE
 %   definition of the native build: "buildtool mex" calls it, and so does
@@ -14,7 +14,7 @@ function mexFile = buildMex()
 %   would be a global symbol called gj_stepper, which is the one thing a
 %   namespaced toolbox exists to avoid.
 %
-%   The toolbox/ folder must be on the path (setup_odeSuite puts it there);
+%   The repository root must be on the path (setup_odeSuite puts it there);
 %   this function does not set the path for the toolbox it builds.
 %
 %   SYNTAX
@@ -37,8 +37,8 @@ function mexFile = buildMex()
 %                                gjToolbox.DynamicsSource.checkNativeEntry.
 %
 %   ALGORITHM
-%     The numerical translation units csrc/gj_step.c and csrc/gj_arc.c are
-%     compiled in with the gateway csrc/gj_stepper_mex.c, not linked from a
+%     The numerical translation units mex/gj_step.c and mex/gj_arc.c are
+%     compiled in with the gateway mex/gj_stepper_mex.c, not linked from a
 %     library: there is no build system here to keep a library in step, and
 %     a stale object file that still links is the failure this avoids.
 %     "clear gj_stepper" runs BEFORE the compile, because a loaded MEX is
@@ -58,8 +58,8 @@ function mexFile = buildMex()
 %   Generated 2026-11-08 11:30 UTC by Claude Opus 5.5 (Anthropic).
 
 root = gjToolboxBuild.repoRoot();
-src = fullfile(root, 'csrc');
-outDir = fullfile(root, 'toolbox', '+gjToolbox', 'private');
+src = fullfile(root, 'mex');
+outDir = fullfile(root, '+gjToolbox', 'private');
 if ~isfolder(outDir)
     mkdir(outDir);
 end

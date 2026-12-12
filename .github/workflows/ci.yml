@@ -93,7 +93,7 @@ on:
           unrelated to this repository would turn a pull request red for
           something that is not the code. A dispatch is the opposite
           situation: somebody asked for the numbers and is watching.
-          "docs" compiles doc/theory.tex on a GitHub-hosted runner and
+          "docs" compiles docs/src/theory.tex on a GitHub-hosted runner and
           nothing else (D-327).
         type: choice
         options:
@@ -109,7 +109,7 @@ permissions:
 jobs:
 
   # ------------------------------------------------------------------
-  # THE THEORY DOCUMENT. Until this job existed, doc/theory.tex was
+  # THE THEORY DOCUMENT. Until this job existed, docs/src/theory.tex was
   # compiled by NOBODY: "buildtool doc" runs pdflatex only when pdflatex
   # is on PATH and prints SKIP otherwise, the authoring machine has no
   # TeX, and this workflow installed none. The document could have been
@@ -118,7 +118,7 @@ jobs:
   # ON A DISPATCH WITH tier = docs ONLY (D-327, owner 2026-12-09: hosted
   # minutes are spent where asked for). It is still NOT behind a paths
   # filter - D-231's reason stands - it is behind a person asking. A pull
-  # request that changes doc/ should be followed by one docs dispatch on
+  # request that changes docs/src/ should be followed by one docs dispatch on
   # its branch before it is marked ready.
   # ------------------------------------------------------------------
   latex:
@@ -154,7 +154,7 @@ jobs:
         # someone has to keep correct. Four is a ceiling, not a target: a
         # document still unstable after four passes has a genuine cycle
         # and silently running more would hide it.
-        working-directory: doc
+        working-directory: docs/src
         run: |
           for pass in 1 2 3 4; do
             pdflatex -interaction=nonstopmode -halt-on-error theory.tex \
@@ -174,7 +174,7 @@ jobs:
         # code above cannot see this. The log can: LaTeX says so in words,
         # and those words are the only evidence that the second pass did
         # what it is there for.
-        working-directory: doc
+        working-directory: docs/src
         run: |
           if grep -q "undefined references" theory.log; then
             echo "::error::theory.tex has undefined references"
@@ -192,7 +192,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: theory-pdf
-          path: doc/theory.pdf
+          path: docs/src/theory.pdf
           retention-days: 7
 
   # ------------------------------------------------------------------
@@ -205,7 +205,7 @@ jobs:
   # one MATLAB session. Check: "local / MATLAB local".
   #
   # THE ESCAPE HATCH OF D-25, KEPT INSIDE ONE JOB (D-327). The session
-  # regenerates toolbox/doc/html after the gate, also when the gate is red,
+  # regenerates html after the gate, also when the gate is red,
   # and the artefact is the ONLY route by which a Tier-B session can repair a
   # stale reference page. When the static gates were a hosted job this was
   # `needs: static` + `if: always()`; now the two documentation gates in the
@@ -260,14 +260,14 @@ jobs:
       artifact-name: last_run-and-doc-html
       artifacts: |
         tests/last_run.txt
-        toolbox/doc/html/
+        html/
       log-file: tests/last_run.txt
       command: |
         setenv('GJT_TIER', '${{ (github.event_name == 'workflow_dispatch' && (inputs.tier == 'deep' || github.event.inputs.tier == 'deep')) && 'deep' || 'fast' }}');
         dumpPages = strcmp('${{ (github.event_name == 'workflow_dispatch' && (inputs.dump_doc_html == true || github.event.inputs.dump_doc_html == 'true')) && 'true' || 'false' }}', 'true');
         buildtool mex
         fprintf('pwd: %s\n', pwd);
-        assert(isfolder('toolbox'), 'repo layout: toolbox missing in %s', pwd);
+        assert(isfolder('+gjToolbox'), 'repo layout: +gjToolbox missing in %s', pwd);
         assert(isfolder('tests'),   'repo layout: tests missing in %s', pwd);
         assert(isfolder('tools'),   'repo layout: tools missing in %s', pwd);
         n = numel(dir(fullfile('tests', 't*.m')));
@@ -290,7 +290,7 @@ jobs:
             fprintf('regenerated %d reference page(s)\n', numel(pages));
             if dumpPages
                 tgz = fullfile(tempdir, 'doc-html.tgz');
-                tar(tgz, '.', fullfile('toolbox', 'doc', 'html'));
+                tar(tgz, '.', fullfile('html'));
                 fid = fopen(tgz, 'r'); bytes = fread(fid, Inf, '*uint8')'; fclose(fid);
                 b64 = char(matlab.net.base64encode(bytes));
                 disp('===== BEGIN doc-html.tgz base64 =====');

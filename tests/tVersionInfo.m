@@ -20,7 +20,7 @@ classdef tVersionInfo < matlab.unittest.TestCase
             % Put toolbox/ and tools/ on the path for this class only.
             root = fileparts(fileparts(mfilename('fullpath')));
             tc.applyFixture(matlab.unittest.fixtures.PathFixture( ...
-                {fullfile(root, 'toolbox'), fullfile(root, 'tools')}));
+                {root, fullfile(root, 'tools')}));
         end
     end
 
@@ -73,7 +73,7 @@ classdef tVersionInfo < matlab.unittest.TestCase
         function tBuildDateIsNaTInDevTree(tc)
             % [UNIT] Without a build stamp the build date is NaT, not a guess.
             root  = fileparts(fileparts(mfilename('fullpath')));
-            stamp = fullfile(root, 'toolbox', '+gjToolbox', 'buildstamp.txt');
+            stamp = fullfile(root, '+gjToolbox', 'buildstamp.txt');
             v = gjToolbox.versionInfo();
             if isfile(stamp)
                 tc.verifyFalse(isnat(v.BuildDate));

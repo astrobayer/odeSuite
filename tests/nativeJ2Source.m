@@ -3,7 +3,7 @@ classdef nativeJ2Source < gjToolbox.DynamicsSource
 %   The MATLAB face of a compiled force model, written the way the frozen
 %   interface says one must be: the entry is built inside prepare() and never
 %   in the constructor, and release() lets go of it. The model behind the
-%   entry is the gateway's own J2 fixture, csrc/gj_model.h, so this needs no
+%   entry is the gateway's own J2 fixture, mex/gj_model.h, so this needs no
 %   force-model toolbox and no second compiled file.
 %
 %   ONE MODEL FROM EVERY CALL PATH, which is what makes it an instrument.
@@ -84,7 +84,7 @@ classdef nativeJ2Source < gjToolbox.DynamicsSource
         Vectorized = true
         ServedUntil = Inf
         % Publish the fixture's NativeGradient too (D-238): its analytic
-        % partials, csrc/gj_model.h's gj_model_j2_gradient.
+        % partials, mex/gj_model.h's gj_model_j2_gradient.
         WithGradient (1, 1) logical = false
     end
 

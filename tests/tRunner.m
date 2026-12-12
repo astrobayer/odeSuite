@@ -56,7 +56,7 @@ classdef tRunner < matlab.unittest.TestCase
             root = fileparts(here);
             tc.applyFixture(PathFixture(root));
             tc.applyFixture(PathFixture(here));
-            tc.applyFixture(PathFixture(fullfile(root, 'toolbox')));
+            tc.applyFixture(PathFixture(root));
             tc.applyFixture(PathFixture(fullfile(root, 'tools')));
         end
     end
@@ -651,8 +651,8 @@ classdef tRunner < matlab.unittest.TestCase
             % [CONTRACT] A manifest that lists nothing is an empty check
             % reporting success, so it is refused on the structural reason.
             folder = tc.tempFolder();
-            mkdir(fullfile(folder, 'docs_src'));
-            tc.writeBytes(fullfile(folder, 'docs_src', 'MANIFEST.txt'), ...
+            mkdir(fullfile(folder, 'tools'));
+            tc.writeBytes(fullfile(folder, 'tools', 'MANIFEST.txt'), ...
                 sprintf('# only a comment\n'));
             report = runTest_odeSuite('testHook', 'verifyManifest', folder);
             tc.verifyFalse(report.ok);
@@ -682,7 +682,7 @@ classdef tRunner < matlab.unittest.TestCase
             % A miniature repository with a matching manifest: two files
             % whose digests are computed the same way the verifier will.
             folder = tc.tempFolder();
-            mkdir(fullfile(folder, 'docs_src'));
+            mkdir(fullfile(folder, 'tools'));
             mkdir(fullfile(folder, 'toolbox'));
             files = {'toolbox/alpha.m', 'toolbox/beta.m'};
             bodies = {sprintf('one\ntwo\nthree\n'), sprintf('only one line\n')};
@@ -695,7 +695,7 @@ classdef tRunner < matlab.unittest.TestCase
                     repmat('0', 1, 12), d.s1, d.s2, d.lines, files{k});
             end
             body = char(strjoin(["# fixture manifest", lines], newline));
-            tc.writeBytes(fullfile(folder, 'docs_src', 'MANIFEST.txt'), ...
+            tc.writeBytes(fullfile(folder, 'tools', 'MANIFEST.txt'), ...
                 [body newline]);
         end
     end

@@ -26,7 +26,7 @@ function files = listSourceFiles(roots, root)
 %     cell array and are concatenated once, so nothing grows in a loop.
 %
 %   EXAMPLE
-%     f = gjToolboxBuild.listSourceFiles("toolbox");
+%     f = gjToolboxBuild.listSourceFiles("+gjToolbox");
 %
 %   See also GJTOOLBOXBUILD.SCANHARDCODEDVERSIONS, GJTOOLBOXBUILD.REPOROOT.
 

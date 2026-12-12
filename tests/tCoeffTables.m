@@ -58,7 +58,7 @@ classdef tCoeffTables < matlab.unittest.TestCase
             import matlab.unittest.fixtures.PathFixture
             here = fileparts(mfilename('fullpath'));
             root = fileparts(here);
-            tc.applyFixture(PathFixture(fullfile(root, 'toolbox')));
+            tc.applyFixture(PathFixture(root));
         end
     end
 
@@ -260,7 +260,7 @@ classdef tCoeffTables < matlab.unittest.TestCase
             % edit that "just computes it here" is the exact regression v1.8
             % was, and it would pass every numerical test in this class.
             root = fileparts(fileparts(mfilename('fullpath')));
-            src = string(fileread(fullfile(root, 'toolbox', '+gjToolbox', ...
+            src = string(fileread(fullfile(root, '+gjToolbox', ...
                 'coeffTables.m')));
             code = splitlines(src);
             code = code(~startsWith(strtrim(code), "%"));

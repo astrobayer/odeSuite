@@ -33,7 +33,7 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-SRC = ROOT / "toolbox" / "+gjToolbox"
+SRC = ROOT / "+gjToolbox"
 
 UNIT_WORDS = [
     r"\bm\b", r"\bm/s\b", r"\bm/s\^?2\b", r"\bs\b", r"seconds", r"metres",

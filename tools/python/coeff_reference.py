@@ -79,7 +79,7 @@ end
 end"""
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-TARGET = REPO_ROOT / "toolbox" / "+gjToolbox" / "coeffData.m"
+TARGET = REPO_ROOT / "+gjToolbox" / "coeffData.m"
 
 # Classical Adams-Moulton coefficients, newest node first. Textbook values,
 # written here as the external oracle they are. Only the low orders are needed:

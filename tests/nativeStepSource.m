@@ -4,7 +4,7 @@ classdef nativeStepSource < gjToolbox.DynamicsSource
 %   x'' = -w^2 x + F H(t - TStep), y'' = -w^2 y, z'' = -w^2 z, with w = 2 pi
 %   / 5400 s, F = 1e-3 m/s^2 and H(0) = 1, the step DECLARED as a restart.
 %   The model is the gateway's step fixture, gj_model_step in
-%   csrc/gj_model.h, the one fixture there that reads t, and it reads it in
+%   mex/gj_model.h, the one fixture there that reads t, and it reads it in
 %   a comparison: a sample asked exactly at TStep answers one branch only,
 %   which is what makes the side a native arc asks on measurable.
 %

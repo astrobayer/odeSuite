@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.versionInfo</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.versionInfo</h1>
+<p class="lead">Return version and provenance metadata for this toolbox.</p>
+<pre>VERSIONINFO Return version and provenance metadata for this toolbox.
+  GJTOOLBOX.VERSIONINFO is the SOLE source of version information in this
+  repository. Nothing else - no help text, no buildfile task, no test - may
+  hard-code a version string; the build task "check" greps the tree for
+  semantic-version literals and fails if it finds one outside this file
+  (design decision D-10). The returned struct is cached in a
+  persistent variable because the licence and product queries behind the
+  .Dependencies field are slow (order 10 ms) relative to everything else in
+  the toolbox. Call CLEAR GJTOOLBOX.VERSIONINFO to force a re-query.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    v  = gjToolbox.versionInfo()
+    v  = gjToolbox.versionInfo("struct")
+    s  = gjToolbox.versionInfo("string")
+    ok = gjToolbox.versionInfo("check")
+</pre>
+<h2>INPUTS</h2>
+<pre>    mode  string  [1 x 1]  What to return. One of:
+                             "struct" - the metadata struct (default)
+                             "string" - a one-line human-readable banner
+                             "check"  - validate the running MATLAB release
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    out   struct  [1 x 1]  For mode "struct". Fields:
+                             .Name          string   [1x1] toolbox name
+                             .Version       string   [1x1] semantic version
+                             .ReleaseDate   datetime [1x1] release day, TZ UTC
+                             .BuildDate     datetime [1x1] the instant in
+                                                   buildstamp.txt, TZ UTC;
+                                                   NaT when there is none,
+                                                   which is every clone
+                             .GeneratedBy   string   [1x1] provenance line
+                             .MatlabMin     string   [1x1] minimum release,
+                                                   e.g. "R2024b"
+                             .Uuid          string   [1x1] stable toolbox
+                                                   identifier, a UUID
+                             .Dependencies  struct   [1x1] optional products:
+                               .ParallelToolbox logical [1x1] installed and
+                                                   licensed (the ONLY
+                                                   optional dependency)
+          string  [1 x 1]  For mode "string", of the form
+                           "Gauss-Jackson Toolbox &lt;Version&gt; (&lt;ReleaseDate&gt;)",
+                           the date as yyyy-MM-dd.
+          logical [1 x 1]  For mode "check", always true; the failure mode
+                           is an error, not a false return.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:version:matlabTooOld   The running MATLAB release is older than
+                             .MatlabMin (mode "check" only).
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    Metadata is a literal table built once and cached. .BuildDate is read
+    from +gjToolbox/buildstamp.txt ("uuuu-MM-dd HH:mm:ss", UTC) if
+    that file exists. The file is git-ignored and no build task writes it
+    (distribution is the GitHub repository only, decision D-323), so in a
+    clone .BuildDate is NaT; a corrupt stamp also yields NaT.
+    Release comparison maps "R2024b" to a sortable integer key, so "a" and
+    "b" releases order correctly without string comparison.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    v = gjToolbox.versionInfo();
+    fprintf("%s, Parallel Computing Toolbox: %d\n", ...
+            gjToolbox.versionInfo("string"), v.Dependencies.ParallelToolbox);
+    gjToolbox.versionInfo("check");   % errors on an unsupported MATLAB release
+</pre>
+<h2>NOTE ON TIME</h2>
+<pre>    .ReleaseDate and .BuildDate are UTC, not TAI. They are provenance
+    metadata only. Every time quantity that enters the INTEGRATOR is TAI
+    (project decision Q5); no conversion happens here or anywhere else in
+    this toolbox.
+</pre>
+<h2>REFERENCES</h2>
+<pre>    (none)
+
+  See also VER, LICENSE, VERSION.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
+</div>
+</body>
+</html>

@@ -135,7 +135,7 @@ function summary = runTest_odeSuite(varargin)
 %                                     summary is not a result
 %
 %   ERRORS
-%     gjToolbox:runTests:noToolbox      The folder of this file has no toolbox/
+%     gjToolbox:runTests:noToolbox      The folder of this file has no +gjToolbox/
 %                               folder, so it is not the repository root.
 %     gjToolbox:runTests:badTier        The tier is neither "fast" nor "deep".
 %     gjToolbox:runTests:noSuchSuite    The Suite value matches no file in tests/.
@@ -158,7 +158,7 @@ function summary = runTest_odeSuite(varargin)
 %        the path for this session, builds the native kernel when it is
 %        stale and writes nothing else - and restore the path found when
 %        the run ends, however it ends.
-%     1. Verify docs_src/MANIFEST.txt against the tree BEFORE discovering a
+%     1. Verify tools/MANIFEST.txt against the tree BEFORE discovering a
 %        single suite. The zip is the only channel between the authoring
 %        sandbox and this machine and transfers lose files; a lost class drops
 %        silently out of a discovery-based runner and the totals still read
@@ -233,11 +233,11 @@ if nargin >= 1 && (ischar(varargin{1}) || isstring(varargin{1})) && ...
     return
 end
 
-if exist(fullfile(root, 'toolbox'), 'dir') ~= 7
+if exist(fullfile(root, '+gjToolbox'), 'dir') ~= 7
     error('gjToolbox:runTests:noToolbox', ...
-        ['%s contains no toolbox/ folder, so this is not a Gauss-Jackson ' ...
+        ['%s contains no +gjToolbox/ folder, so this is not a Gauss-Jackson ' ...
          'repository root. Run the runTest_odeSuite that sits beside the ' ...
-         'toolbox/ folder of the tree you mean to test.'], root);
+         '+gjToolbox/ folder of the tree you mean to test.'], root);
 end
 
 opt = iParseOptions(varargin{:});
@@ -249,7 +249,7 @@ if iRunDepth('get') == 0
     restorePath = onCleanup(@() path(pathBefore));              %#ok<NASGU>
     setup_odeSuite('Save', false, 'RegisterDocs', false, 'Verbose', false);
 else
-    addpath(fullfile(root, 'toolbox'));
+    addpath(root);
     addpath(fullfile(root, 'tools'));
 end
 logFile = iResolveLogFile(opt.LogFile, here);
@@ -1042,7 +1042,7 @@ try
     % same help template applies to them. Test CLASSES are excluded on
     % purpose: they follow the class map of section 4.1, not the function
     % help template.
-    static.help = gjToolboxBuild.scanHelpConformance(["toolbox", "tools", ...
+    static.help = gjToolboxBuild.scanHelpConformance(["+gjToolbox", "tools", ...
         "setup_odeSuite.m", "runTest_odeSuite.m"]);
 catch err
     static.errors{end + 1} = sprintf('help scan failed: %s', err.message);
@@ -1380,7 +1380,7 @@ end
 
 % =========================================================================
 function report = iVerifyManifest(root)
-%IVERIFYMANIFEST Check the shipped tree against docs_src/MANIFEST.txt.
+%IVERIFYMANIFEST Check the shipped tree against tools/MANIFEST.txt.
 %   THE FAILURE MODE THIS EXISTS FOR. The zip is the only channel from the
 %   authoring sandbox to this machine and transfers lose files. Nothing else
 %   notices: the runner DISCOVERS its classes, so a class that did not arrive
@@ -1405,12 +1405,12 @@ if ~(ischar(root) || isstring(root)) || exist(char(root), 'dir') ~= 7
 end
 root = char(root);
 report = iBlankManifest();
-report.path = fullfile(root, 'docs_src', 'MANIFEST.txt');
+report.path = fullfile(root, 'tools', 'MANIFEST.txt');
 
 if exist(report.path, 'file') ~= 2
     report.path = '';
     report.ok = false;
-    report.findings = {['MANIFEST: docs_src/MANIFEST.txt is missing. Every ' ...
+    report.findings = {['MANIFEST: tools/MANIFEST.txt is missing. Every ' ...
         'zip carries one, so the transfer did not arrive complete and no ' ...
         'result below can be trusted.']};
     return
@@ -1447,7 +1447,7 @@ report.findings = findings(1:nFind);
 % verified tree, it is an empty check reporting success.
 report.ok = ~isempty(entries) && nFind == 0;
 if isempty(entries)
-    report.findings = {['MANIFEST: docs_src/MANIFEST.txt lists no files, ' ...
+    report.findings = {['MANIFEST: tools/MANIFEST.txt lists no files, ' ...
         'so nothing was verified.']};
 end
 end
@@ -1711,10 +1711,10 @@ fprintf(fid, 'gate     : %s\n', iTernary(summary.green, 'GREEN', 'NOT GREEN'));
 % invalidates every number below it.
 fprintf(fid, '\n--- MANIFEST (transfer check) ---\n');
 if isempty(summary.manifest.path)
-    fprintf(fid, ['  MANIFEST: docs_src/MANIFEST.txt is MISSING. The zip ' ...
+    fprintf(fid, ['  MANIFEST: tools/MANIFEST.txt is MISSING. The zip ' ...
         'did not arrive complete.\n']);
 elseif summary.manifest.ok
-    fprintf(fid, '  %d file(s) verified against docs_src/MANIFEST.txt\n', ...
+    fprintf(fid, '  %d file(s) verified against tools/MANIFEST.txt\n', ...
         summary.manifest.checked);
 else
     fprintf(fid, ['  %d PROBLEM(S) - THE TREE IS NOT THE ONE THAT WAS ' ...

@@ -75,7 +75,7 @@ classdef tCoeffGenerate < matlab.unittest.TestCase
             import matlab.unittest.fixtures.PathFixture
             here = fileparts(mfilename('fullpath'));
             root = fileparts(here);
-            tc.applyFixture(PathFixture(fullfile(root, 'toolbox')));
+            tc.applyFixture(PathFixture(root));
             tc.applyFixture(PathFixture(fullfile(root, 'tools')));
         end
     end
@@ -159,7 +159,7 @@ classdef tCoeffGenerate < matlab.unittest.TestCase
             % A disagreement anywhere - a number, a shape, a line break -
             % becomes a diff instead of a wrong value nobody notices.
             root = fileparts(fileparts(mfilename('fullpath')));
-            committed = fileread(fullfile(root, 'toolbox', '+gjToolbox', ...
+            committed = fileread(fullfile(root, '+gjToolbox', ...
                 'coeffData.m'));
             produced = char(gjToolbox.coeffGenerate("emit"));
             % REPORT WHERE, NOT THAT. The first version of this test handed

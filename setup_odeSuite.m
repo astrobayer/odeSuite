@@ -12,8 +12,8 @@ function [added, report] = setup_odeSuite(varargin)
 %
 %   WHAT IT DOES, IN ORDER
 %   1. PATH. It adds the repository root (so that SETUP_ODESUITE and
-%      RUNTEST_ODESUITE are callable from any folder) and toolbox/ (which
-%      makes the gjToolbox namespace visible), plus tests/, tools/ and
+%      RUNTEST_ODESUITE are callable from any folder and the gjToolbox
+%      namespace +gjToolbox/ is visible), plus tests/, tools/ and
 %      examples/ when they exist. Only folders that EXIST are added: ADDPATH
 %      warns on a missing target, and a warning raised by the setup would
 %      land in the very warning inventory RUNTEST_ODESUITE uses to judge a
@@ -33,7 +33,7 @@ function [added, report] = setup_odeSuite(varargin)
 %      a CI job or a test passes Save = false. A SAVEPATH that fails - a
 %      shared or read-only installation, typically - is the WARNING
 %      gjToolbox:setup:savepath, never an error.
-%   4. BUILD. A git pull brings the C sources in csrc/ but not the binary,
+%   4. BUILD. A git pull brings the C sources in mex/ but not the binary,
 %      and without it the native binding refuses with
 %      gjToolbox:native:notBuilt. With Build = "auto" (the default) the
 %      setup asks gjToolboxBuild.mexState whether the gateway is missing or
@@ -77,7 +77,7 @@ function [added, report] = setup_odeSuite(varargin)
 %                                    and wherever pathdef.m must not change.
 %     Build         string  [1 x 1]  When to build the native kernel:
 %                                    "auto"   - only when it is missing or
-%                                               older than a csrc/ source
+%                                               older than a mex/ source
 %                                               (default);
 %                                    "always" - on every call;
 %                                    "never"  - not at all.
@@ -99,7 +99,7 @@ function [added, report] = setup_odeSuite(varargin)
 %                                              "failed"
 %
 %   ERRORS
-%     gjToolbox:setup:noToolbox  The folder holding this file has no toolbox/
+%     gjToolbox:setup:noToolbox  The folder holding this file has no +gjToolbox/
 %                          subfolder, so it is not a Gauss-Jackson
 %                          repository root.
 %     gjToolbox:setup:missingDependency  A toolbox this one needs is not on
@@ -136,7 +136,7 @@ function [added, report] = setup_odeSuite(varargin)
 %     the built gateway through gjToolbox.nativeStepper to prove it loads.
 %     With Verbose = false the build's own output is captured by EVALC and
 %     dropped; its warnings are not. Doc registration is BUILDDOCSEARCHDB
-%     over toolbox/doc/html, which is where info.xml points.
+%     over html, which is where info.xml points.
 %
 %   EXAMPLE
 %     setup_odeSuite();
@@ -164,16 +164,16 @@ end
 opt = iParseOptions(varargin{:});
 
 root = fileparts(mfilename('fullpath'));
-if exist(fullfile(root, 'toolbox'), 'dir') ~= 7
+if exist(fullfile(root, '+gjToolbox'), 'dir') ~= 7
     error('gjToolbox:setup:noToolbox', ...
-        ['%s has no toolbox/ subfolder, so it is not a Gauss-Jackson ' ...
+        ['%s has no +gjToolbox/ subfolder, so it is not a Gauss-Jackson ' ...
          'repository root. Run the setup_odeSuite that sits beside the ' ...
-         'toolbox/ folder you mean to use.'], root);
+         '+gjToolbox/ folder you mean to use.'], root);
 end
 
 % The root itself first: the two entry points live there, and nothing else
 % that is a function does.
-candidates = ["", "toolbox", "tests", "tools", "examples"];
+candidates = ["", "tests", "tools", "examples"];
 added = strings(1, 0);
 for k = 1:numel(candidates)
     folder = fullfile(root, char(candidates(k)));
@@ -409,9 +409,9 @@ detail = "RegisterDocs = false";
 if ~register
     return
 end
-htmlDir = fullfile(root, 'toolbox', 'doc', 'html');
+htmlDir = fullfile(root, 'html');
 if exist(htmlDir, 'dir') ~= 7
-    detail = "no toolbox/doc/html, run ""buildtool doc""";
+    detail = "no html, run ""buildtool doc""";
     return
 end
 try

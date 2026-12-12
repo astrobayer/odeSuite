@@ -55,7 +55,7 @@ classdef tNative < matlab.unittest.TestCase
 %   ALGORITHM
 %     One arc of 200 steps at order 8 and h = 60 s from a common
 %     gjToolbox.internal.coreStartup state, taken twice: once by
-%     gjToolbox.internal.coreStep and once by csrc/gj_arc.c through the
+%     gjToolbox.internal.coreStep and once by mex/gj_arc.c through the
 %     gateway. The force-evaluation count is compared as an integer and the
 %     trajectory in ulp (decision D-127). The
 %     propagate-level tests run the same initial state over the same 200
@@ -88,7 +88,7 @@ classdef tNative < matlab.unittest.TestCase
         V0 = 7613 * [0; cos(0.9); sin(0.9)]
 
         % THE BAND, AND WHAT IT BOUNDS. gjToolbox.internal.coreStep contracts the
-        % stencil with a matrix product; csrc/gj_step.c contracts it with a
+        % stencil with a matrix product; mex/gj_step.c contracts it with a
         % Neumaier-compensated loop. With the force model identical bitwise,
         % THE SUMMATION ORDER IS THE ONLY DIFFERENCE LEFT, and that is what
         % this number bounds.
@@ -122,7 +122,7 @@ classdef tNative < matlab.unittest.TestCase
             import matlab.unittest.fixtures.PathFixture
             here = fileparts(mfilename('fullpath'));
             root = fileparts(here);
-            tc.applyFixture(PathFixture(fullfile(root, 'toolbox')));
+            tc.applyFixture(PathFixture(root));
             tc.applyFixture(PathFixture(here));
         end
     end
@@ -176,7 +176,7 @@ classdef tNative < matlab.unittest.TestCase
                 flat = gjToolbox.nativeState("pack", state);
                 tc.verifyGreaterThanOrEqual(flat.slot, 0);
                 tc.verifyLessThan(flat.slot, M);
-                % csrc/gj_step.c's own expression for "the newest node",
+                % mex/gj_step.c's own expression for "the newest node",
                 % written out here rather than imported, and turned back
                 % into a 1-based column. It has to land on Slot.
                 newest = mod(flat.slot + M - 1, M) + 1;
@@ -386,7 +386,7 @@ classdef tNative < matlab.unittest.TestCase
             %   would pass every agreement test in this class, because the
             %   MATLAB kernel agrees with itself. What cannot be faked is
             %   identity: from the same startup state, propagate's native
-            %   history must be csrc/gj_arc.c's own output to the last bit,
+            %   history must be mex/gj_arc.c's own output to the last bit,
             %   and its MATLAB history gjToolbox.internal.coreStep's. The two kernels
             %   themselves differ on this arc - the velocity by one ulp, as
             %   the precision tests report - which is what gives this test
@@ -534,7 +534,7 @@ classdef tNative < matlab.unittest.TestCase
 
         function tNativeVariationalEqualsTheMatlabColumns(tc)
             % [PRECISION] D-238: with a NativeGradient the transition matrix
-            %   is advanced in C (csrc/gj_variational.h) and equals the
+            %   is advanced in C (mex/gj_variational.h) and equals the
             %   MATLAB variational run of the SAME C model and gradient to a
             %   stated band: the two differ only in the kernels' summation
             %   order and the Gr * R products' association.
@@ -1073,7 +1073,7 @@ classdef tNative < matlab.unittest.TestCase
             grid = gjToolbox.Grid.fromSeconds(tNative.StepSeconds, ...
                 tNative.Steps + 4 * tNative.Order + 8);
             % THE FALLBACK IS DECLINED, NOT MUTED. A native entry publishes
-            % no gradient - csrc/gj_native.h has no place for one - so a
+            % no gradient - mex/gj_native.h has no place for one - so a
             % Dynamics wrapped round it would take the finite-difference
             % path and warn about it, once per construction, which the gate
             % counts as an unexpected identifier and NOT GREEN. The honest

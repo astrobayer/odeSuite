@@ -22,7 +22,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 VERSION_PATTERN = re.compile(r"\d+\.\d+\.\d+")
 OPT_OUT_MARKER = "version-literal-ok"
-ALLOWED_VERSION_FILE = REPO_ROOT / "toolbox" / "+gjToolbox" / "versionInfo.m"
+ALLOWED_VERSION_FILE = REPO_ROOT / "+gjToolbox" / "versionInfo.m"
 
 REQUIRED_FUNCTION_SECTIONS = ("SYNTAX", "INPUTS", "OUTPUTS", "ERRORS")
 REQUIRED_CLASS_SECTIONS = ("SYNTAX", "PROPERTIES", "METHODS", "ERRORS")
@@ -56,7 +56,7 @@ def list_source_files(roots) -> list[Path]:
 
 def qualified_name(path: Path) -> str:
     """Mirror of gjToolboxBuild.qualifiedName."""
-    rel = path.relative_to(REPO_ROOT / "toolbox").with_suffix("")
+    rel = path.relative_to(REPO_ROOT).with_suffix("")
     parts = [p[1:] if p.startswith("+") else p for p in rel.parts]
     return ".".join(parts)
 
@@ -109,7 +109,7 @@ def _has_section(block: list[str], name: str) -> bool:
 
 
 def scan_hardcoded_versions(
-        roots=("toolbox", "tests", "tools", "buildfile.m", "setup_odeSuite.m",
+        roots=("+gjToolbox", "tests", "tools", "buildfile.m", "setup_odeSuite.m",
                "runTest_odeSuite.m")):
     """Mirror of gjToolboxBuild.scanHardcodedVersions."""
     findings = []
@@ -126,7 +126,7 @@ def scan_hardcoded_versions(
     return findings
 
 
-def scan_help_conformance(roots=("toolbox",)):
+def scan_help_conformance(roots=("+gjToolbox",)):
     """Mirror of gjToolboxBuild.scanHelpConformance."""
     findings = []
     for f in list_source_files(roots):
@@ -219,7 +219,7 @@ def strip_code(line: str, in_block_comment: bool) -> tuple[str, bool]:
 
 
 def structural_lint(
-        roots=("toolbox", "tests", "tools", "buildfile.m", "setup_odeSuite.m",
+        roots=("+gjToolbox", "tests", "tools", "buildfile.m", "setup_odeSuite.m",
                "runTest_odeSuite.m")):
     """Bracket balance, block/END balance, encoding and provenance footer."""
     problems = []
@@ -280,7 +280,7 @@ def structural_lint(
 # ---------------------------------------------------------------------------
 # THE DOCUMENTATION GENERATOR USED TO LIVE HERE, AND IT WAS DELETED.
 #
-# toolbox/doc/html had TWO generators: gjToolboxBuild.exportHelpHtml, which is
+# html had TWO generators: gjToolboxBuild.exportHelpHtml, which is
 # what "buildtool doc" runs and what ships, and a Python re-implementation
 # here, which is what actually produced the committed pages every round
 # because the authoring sandbox has no MATLAB. Nothing compared them.
@@ -307,7 +307,7 @@ def structural_lint(
 #
 # TWO BUGS OF THE SAME SHAPE GOT THROUGH BEFORE THIS EXISTED, and both were
 # invisible to every other check. A MATLAB source builds a path from SEPARATE
-# quoted arguments -- fullfile(root, 'toolbox', 'gjVersion.m') -- so a bulk
+# quoted arguments -- fullfile(root, 'gjVersion.m') -- so a bulk
 # rename that rewrites dotted NAMES rewrites those arguments too, and produces
 # a path that is syntactically fine and points at nothing. The version scanner
 # then stopped excluding the one file that is allowed to carry a version
@@ -324,7 +324,7 @@ _FULLFILE = re.compile(r"fullfile\s*\(([^;]*?)\)\s*[;,)]", re.S)
 _LITERAL = re.compile(r"""['"]([^'"]+)['"]""")
 
 
-def path_literal_lint(roots=("toolbox", "tests", "tools", "buildfile.m",
+def path_literal_lint(roots=("+gjToolbox", "tests", "tools", "buildfile.m",
                              "setup_odeSuite.m", "runTest_odeSuite.m")):
     """Report fullfile() literal chains that misspell an existing file.
 

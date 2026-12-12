@@ -27,7 +27,7 @@ function [kind, h1, block] = helpBlock(file)
 %     collects the contiguous comment run that follows it.
 %
 %   EXAMPLE
-%     [kind, h1] = gjToolboxBuild.helpBlock("toolbox/+gjToolbox/versionInfo.m");
+%     [kind, h1] = gjToolboxBuild.helpBlock("+gjToolbox/versionInfo.m");
 %
 %   See also GJTOOLBOXBUILD.SCANHELPCONFORMANCE, GJTOOLBOXBUILD.EXPORTHELPHTML.
 

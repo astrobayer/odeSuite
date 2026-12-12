@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.internal.coreStepNative</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.internal.coreStepNative</h1>
+<p class="lead">The summed Gauss-Jackson stepping loop, taken in C.</p>
+<pre>CORESTEPNATIVE The summed Gauss-Jackson stepping loop, taken in C.
+  gjToolbox.internal.coreStep's twin for a dynamics built with Binding =
+  "native": the same inputs except the options Collect and Compensated,
+  the same state in and out, the same output struct field for field
+  (built by the one gjToolbox.internal.stepReport), and the steps
+  themselves taken by mex/gj_arc.c around mex/gj_step.c through the
+  native gateway. gjToolbox.propagate chooses
+  between the two ONCE, from Plan.Engine, so the stepping loop never
+  branches on a mode (decisions D-134, D-137).
+
+  IT MARSHALS, CHARGES AND REPORTS, AND IT DOES NO ARITHMETIC ON THE ARC.
+  gjToolbox.nativeState converts the state both ways; the kernel returns
+  the history, the committed state, the count it charged and the two
+  numbers only a step can see. What is left here is putting those in
+  coreStep's layout, charging the Budget, and applying the Milne constant
+  through its one authority.
+
+  WHAT THE TWO ENGINES AGREE TO, AND WHY NOT BITWISE. coreStep contracts
+  the difference window with a matrix product and gj_step with a
+  Neumaier-compensated loop: two summation orders, measured at one ulp
+  over 200 steps at order 8 on two machines and under five deliberately
+  different associations (decisions D-130, D-141). The force-evaluation
+  count is identical as an integer, phase by phase. The local error
+  estimate is the identical function of the identical predictor-corrector
+  gap, so the two engines' estimates differ only by their trajectories.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    [state, out] = gjToolbox.internal.coreStepNative(dyn, grid, state, C)
+    [state, out] = gjToolbox.internal.coreStepNative(..., LastNode = k, ...
+        CorrectorIters = 2)
+</pre>
+<h2>INPUTS</h2>
+<pre>    dyn    gjToolbox.Dynamics [1 x 1]  Prepared, with Binding "native".
+    grid   gjToolbox.Grid     [1 x 1]  The time base.
+    state  struct [1 x 1]  From gjToolbox.internal.coreStartup,
+                           gjToolbox.internal.coreStep,
+                           gjToolbox.internal.coreReseed or a previous call.
+    C      struct [1 x 1]  Coefficient tables from gjToolbox.coeffTables.
+    Name-value options, all optional. coreStep's names, so one call site
+    serves both, except Collect and Compensated, which are not accepted
+    (the history is always collected, the sums always compensated):
+    LastNode          double [1 x 1]  The node to stop at, a whole node
+                                      of the grid. Default grid.N.
+    CorrectorIters    double [1 x 1]  A positive integer: 1 is PECE, 2
+                                      PECEC. Default 1. "auto" is refused.
+    MaxCorrectorIters double [1 x 1]  Accepted and unused: it bounds
+                                      "auto" only, exactly as in coreStep.
+    CorrectorTol      double [1 x 1]  Accepted and unused, likewise.
+    EstimateError     logical [1 x 1] Default true.
+    OutputFcn         function_handle Must be empty (the default);
+                                      refused otherwise.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    state  struct [1 x 1]  Advanced to LastNode, in coreStep's layout.
+    out    struct [1 x 1]  Exactly coreStep's fields:
+      .Nodes        double [1 x K]    node indices reached
+      .T            double [1 x K]    their offsets, s
+      .R .V .A      double [n x m x K] history
+      .ForceEvals   double [1 x 1]    evaluations charged by this call, in
+                                      the Budget's units
+      .Steps        double [1 x 1]    steps taken
+      .Theta        double [1 x 1]    worst corrector contraction
+                                      measured; NaN when none was
+                                      measured, which is always so at
+                                      CorrectorIters = 1 (D-233)
+      .LteMax       double [1 x 1]    largest position error estimate, m,
+                                      of the trajectory column (D-305)
+      .LteMean      double [1 x 1]    mean of the same
+      .Stopped      logical [1 x 1]   always false: there is no OutputFcn
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:step:native      DYN is not bound natively; an OutputFcn was
+                               given; or CorrectorIters is "auto". The C
+                               arc cannot honour any of the three and says
+                               so rather than stepping in MATLAB.
+    gjToolbox:step:corrector   CorrectorIters is not a positive integer
+                               (and not "auto", which is step:native).
+    gjToolbox:step:node        LastNode is behind the current node,
+                               beyond grid.N, or not a whole node.
+    gjToolbox:native:accel     The native model refused an evaluation, or
+                               wrote a non-finite acceleration, inside the
+                               span. The message names the node and the
+                               time; the evaluations the span spent,
+                               refusal included, are ALREADY CHARGED to
+                               dyn.Budget when this is raised.
+    gjToolbox:native:notBuilt  The kernel has gone since the dynamics was
+                               built. Raised through gjToolbox.nativeStepper,
+                               with the gateway's own gjToolbox:native:entry,
+                               :field and :shape, which are documented
+                               there.
+</pre>
+<h2>WARNINGS</h2>
+<pre>    gjToolbox:step:weakContraction  The measured corrector contraction
+                                    factor exceeded 0.5. The same
+                                    identifier and the same sentence as
+                                    gjToolbox.internal.coreStep: both
+                                    come from gjToolbox.internal.stepReport.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    1 Pack the state (gjToolbox.nativeState), run the arc
+      (gjToolbox.nativeStepper "run", handed dyn.breakpointSides() so
+      the C arc asks the model on the segment's own side of a declared
+      restart, as accel() does: decision D-302), unpack the committed
+      state.
+    2 Charge the Budget with the kernel's own count, through
+      gjToolbox.Dynamics.charge: one predictor evaluation per step
+      attempted, the remainder to the corrector. BEFORE any refusal is
+      raised, so a span that died at its seventh evaluation reads
+      predictor 4 and corrector 3, not zero (decision D-136).
+    3 The local error. The kernel reports, per step, the GAP max|r_corr -
+      r_pred| over the block and never applies the Milne constant, whose
+      one authority is gjToolbox.internal.coreLte. Applying coreLte to the gap
+      gives coreStep's own number from the same iterates, not a close one:
+      subtraction, abs and max are exact, rounding a product is symmetric
+      about zero so |fl(c*d)| = fl(|c|*|d|), and it is monotone so the
+      maximum of the rounded products is the rounded product of the
+      maximum (decision D-135).
+    4 Theta is the kernel's, computed under decision D-58's rule in C,
+      with the kernel's 0 for "no sample" read as NaN (D-233).
+    5 The warning and the output struct: gjToolbox.internal.stepReport,
+      the copy coreStep uses.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    % Needs the built native kernel (gjToolbox.nativeStepper("available"))
+    % and tests/nativeJ2Source.m, a source that publishes a NativeEntry.
+    C = gjToolbox.coeffTables(8);
+    g = gjToolbox.Grid.fromSeconds(60, 1440);
+    dyn = gjToolbox.Dynamics(nativeJ2Source(), Binding = "native", ...
+        FiniteDifferenceFallback = false);
+    dyn = dyn.prepare(struct());
+    s0 = gjToolbox.internal.coreStartup(dyn, g, [6878e3; 0; 0], ...
+        [0; 7613; 0], C);
+    [s1, out] = gjToolbox.internal.coreStepNative(dyn, g, s0, C);
+    out.ForceEvals / out.Steps        % exactly 2 under PECE, as in MATLAB
+</pre>
+<h2>LIMITATIONS</h2>
+<pre>    No OutputFcn and no "auto" corrector: each is refused by name, by
+    gjToolbox.internal.corePlanLayout for a run and here for a direct
+    caller. Variational columns are stepped only for a source that
+    declares a NativeGradient (D-238); the planner refuses the others. A
+    Budget with a finite MaxEvals is charged when a span returns and so is
+    checked only after the span was spent: gjToolbox.propagate refuses
+    that combination at planning, and a DIRECT caller is not warned. The
+    capacity is the kernel's: n*m at most 48 and M at most 16.
+</pre>
+<h2>REFERENCES</h2>
+<pre>    Berry, M. M. and Healy, L. M. (2004). Implementation of Gauss-Jackson
+    integration for orbit propagation. J. Astronaut. Sci. 52(3), 331-357.
+
+  See also GJTOOLBOX.INTERNAL.CORESTEP, GJTOOLBOX.NATIVESTEPPER,
+  GJTOOLBOX.NATIVESTATE, GJTOOLBOX.INTERNAL.CORELTE, GJTOOLBOX.PLAN,
+  GJTOOLBOX.INTERNAL.STEPREPORT.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
+</div>
+</body>
+</html>

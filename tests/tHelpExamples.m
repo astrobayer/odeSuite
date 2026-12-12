@@ -58,7 +58,7 @@ classdef tHelpExamples < matlab.unittest.TestCase
             import matlab.unittest.fixtures.PathFixture
             here = fileparts(mfilename('fullpath'));
             root = fileparts(here);
-            tc.applyFixture(PathFixture({fullfile(root, 'toolbox'), ...
+            tc.applyFixture(PathFixture({root, ...
                 fullfile(root, 'tools'), fullfile(root, 'examples')}));
             tc.applyFixture(PathFixture(here));
         end
@@ -112,7 +112,7 @@ classdef tHelpExamples < matlab.unittest.TestCase
             %DISCOVER Every file of the namespace, as a qualified name.
             %   A struct, so that each parameter is named after its file.
             here = fileparts(mfilename('fullpath'));
-            ns = fullfile(fileparts(here), 'toolbox', '+gjToolbox');
+            ns = fullfile(fileparts(here), '+gjToolbox');
             names = struct();
             sets = {ns, 'gjToolbox.', ''; ...
                 fullfile(ns, '+internal'), 'gjToolbox.internal.', 'internal_'};
@@ -142,7 +142,7 @@ classdef tHelpExamples < matlab.unittest.TestCase
             %   Empty when the help block has no EXAMPLE section.
             parts = split(string(name), ".");
             here = fileparts(mfilename('fullpath'));
-            file = fullfile(fileparts(here), 'toolbox', ...
+            file = fullfile(fileparts(here), ...
                 join("+" + parts(1:end - 1), filesep), parts(end) + ".m");
             lines = splitlines(string(fileread(file)));
             stop = find(~startsWith(strtrim(lines(2:end)), "%"), 1) + 1;

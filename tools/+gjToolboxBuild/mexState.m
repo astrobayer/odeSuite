@@ -2,7 +2,7 @@ function s = mexState(root)
 %MEXSTATE Say whether the native kernel is built and newer than its sources.
 %   setup_odeSuite asks this before it builds, so that Build = "auto" compiles
 %   only when the gateway is missing or older than a C source (decision
-%   D-241). A git pull that changes csrc/ leaves the old binary in place; its
+%   D-241). A git pull that changes mex/ leaves the old binary in place; its
 %   modification time is then older than the pulled source, and the kernel is
 %   rebuilt on the next setup.
 %
@@ -11,15 +11,15 @@ function s = mexState(root)
 %     s = gjToolboxBuild.mexState(root)
 %
 %   INPUTS
-%     root  char  [1 x c]  Repository root, the folder holding csrc/ and
-%                          toolbox/. Optional; default gjToolboxBuild.repoRoot().
+%     root  char  [1 x c]  Repository root, the folder holding mex/ and
+%                          +gjToolbox/. Optional; default gjToolboxBuild.repoRoot().
 %
 %   OUTPUTS
 %     s  struct  [1 x 1]  Fields:
 %          .Gateway  string  [1 x 1]  Absolute path the gateway is built to,
-%                                     toolbox/+gjToolbox/private/gj_stepper.<mexext>.
+%                                     +gjToolbox/private/gj_stepper.<mexext>.
 %          .Exists   logical [1 x 1]  The gateway file is there.
-%          .Sources  double  [1 x 1]  Number of csrc/*.c and csrc/*.h files.
+%          .Sources  double  [1 x 1]  Number of mex/*.c and mex/*.h files.
 %          .Newest   string  [1 x 1]  Name of the newest source, "" when
 %                                     there are none.
 %          .Stale    logical [1 x 1]  A build is owed: sources exist and the
@@ -29,11 +29,11 @@ function s = mexState(root)
 %                                     report.
 %
 %   ERRORS
-%     (none) A missing csrc/ folder is not an error: there is then nothing to
+%     (none) A missing mex/ folder is not an error: there is then nothing to
 %     build, .Sources is 0 and .Stale is false.
 %
 %   ALGORITHM
-%     Compares DIR modification times. Every .c and .h file in csrc/ counts,
+%     Compares DIR modification times. Every .c and .h file in mex/ counts,
 %     not only the four translation units gjToolboxBuild.buildMex compiles:
 %     the headers are compiled in through #include, and keeping a second
 %     copy of buildMex's source list here would let the two drift (one
@@ -53,14 +53,14 @@ arguments
     root (1, :) char = gjToolboxBuild.repoRoot()
 end
 
-gateway = fullfile(root, 'toolbox', '+gjToolbox', 'private', ['gj_stepper.' mexext]);
-src = [dir(fullfile(root, 'csrc', '*.c')); dir(fullfile(root, 'csrc', '*.h'))];
+gateway = fullfile(root, '+gjToolbox', 'private', ['gj_stepper.' mexext]);
+src = [dir(fullfile(root, 'mex', '*.c')); dir(fullfile(root, 'mex', '*.h'))];
 
 s = struct('Gateway', string(gateway), 'Exists', isfile(gateway), ...
     'Sources', numel(src), 'Newest', "", 'Stale', false, 'Reason', "");
 
 if isempty(src)
-    s.Reason = "no C sources in csrc/, nothing to build";
+    s.Reason = "no C sources in mex/, nothing to build";
     return
 end
 [newest, k] = max([src.datenum]);
@@ -74,7 +74,7 @@ end
 g = dir(gateway);
 if newest > g.datenum
     s.Stale = true;
-    s.Reason = "csrc/" + s.Newest + " is newer than gj_stepper." + mexext;
+    s.Reason = "mex/" + s.Newest + " is newer than gj_stepper." + mexext;
 else
     s.Reason = "gj_stepper." + mexext + " is newer than every source";
 end

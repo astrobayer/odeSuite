@@ -52,8 +52,7 @@ classdef tStartup < matlab.unittest.TestCase
         function addPaths(tc)
             import matlab.unittest.fixtures.PathFixture
             here = fileparts(mfilename('fullpath'));
-            tc.applyFixture(PathFixture(fullfile(fileparts(here), ...
-                'toolbox')));
+            tc.applyFixture(PathFixture(fileparts(here)));
             tc.applyFixture(PathFixture(here));
         end
     end

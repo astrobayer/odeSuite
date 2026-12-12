@@ -46,7 +46,7 @@ classdef tContents < matlab.unittest.TestCase
             import matlab.unittest.fixtures.PathFixture
             here = fileparts(mfilename('fullpath'));
             root = fileparts(here);
-            tc.applyFixture(PathFixture({fullfile(root, 'toolbox'), ...
+            tc.applyFixture(PathFixture({root, ...
                 fullfile(root, 'tools')}));
             tc.applyFixture(PathFixture(here));
         end
@@ -61,7 +61,7 @@ classdef tContents < matlab.unittest.TestCase
                 folder (1, 1) string = fullfile("+gjToolbox")
             end
             here = fileparts(mfilename('fullpath'));
-            file = fullfile(fileparts(here), 'toolbox', folder, 'Contents.m');
+            file = fullfile(fileparts(here), folder, 'Contents.m');
             lines = string(splitlines(fileread(file)));
             tok = regexp(lines, '^%   (\w+)\s\s+(\S.*)$', 'tokens', 'once');
             keep = ~cellfun(@isempty, tok);
@@ -83,7 +83,7 @@ classdef tContents < matlab.unittest.TestCase
             [names, ~, file] = tContents.indexOf();
             tc.verifyTrue(isfile(file), 'Contents.m must exist');
             here = fileparts(mfilename('fullpath'));
-            d = dir(fullfile(fileparts(here), 'toolbox', '+gjToolbox', '*.m'));
+            d = dir(fullfile(fileparts(here), '+gjToolbox', '*.m'));
             shipped = setdiff(string(erase({d.name}, '.m')), "Contents");
             tc.verifyEqual(sort(names(:)), sort(shipped(:)), sprintf( ...
                 ['listed but not shipped: %s\nshipped but not listed: %s'], ...
@@ -101,7 +101,7 @@ classdef tContents < matlab.unittest.TestCase
             [names, summaries] = tContents.indexOf();
             here = fileparts(mfilename('fullpath'));
             for k = 1:numel(names)
-                file = fullfile(fileparts(here), 'toolbox', '+gjToolbox', ...
+                file = fullfile(fileparts(here), '+gjToolbox', ...
                     names(k) + ".m");
                 [~, h1] = gjToolboxBuild.helpBlock(file);
                 body = strtrim(erase(string(h1), "%"));
@@ -118,8 +118,8 @@ classdef tContents < matlab.unittest.TestCase
             % not find it at all, which is the failure this location exists
             % to avoid - so the location is asserted rather than assumed.
             here = fileparts(mfilename('fullpath'));
-            tc.verifyTrue(isfile(fullfile(fileparts(here), 'toolbox', ...
-                '+gjToolbox', 'Contents.m')), ...
+            tc.verifyTrue(isfile(fullfile(fileparts(here), '+gjToolbox', ...
+                'Contents.m')), ...
                 'Contents.m belongs in the namespace folder');
             text = help('gjToolbox');
             tc.verifyNotEmpty(strtrim(text), ...

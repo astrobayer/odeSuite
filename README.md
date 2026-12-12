@@ -3,7 +3,7 @@
 Precise orbit propagation for GRACE-class precise orbit determination, by the
 **doubly summed** Gauss-Jackson method.
 
-> **Status:** see `GJT_Integrator_Handover.md` section 6. The handover is the
+> **Status:** see `HANDOVER.md` section 6. The handover is the
 > single point of truth for what is done and what is owed; this README does not
 > restate it.
 
@@ -15,8 +15,8 @@ setup_odeSuite();                % path, saved; release check; kernel; help inde
 gjToolbox.versionInfo("string")
 ```
 
-`setup_odeSuite` is the only setup. It adds the repository root, `toolbox/`,
-`tests/`, `tools/` and `examples/` to the path, checks the MATLAB release and the
+`setup_odeSuite` is the only setup. It adds the repository root (which holds the namespace
+`+gjToolbox/`), `tests/`, `tools/` and `examples/` to the path, checks the MATLAB release and the
 toolboxes it needs (none), saves the path with `savepath` so it is there in
 every later session, builds the native stepping kernel when it is missing or
 stale, and indexes the help pages. `Save = false` leaves `pathdef.m` alone and
@@ -27,67 +27,7 @@ warns and continues, and every MATLAB binding still works. Pass
 `Build = "never"` to skip the kernel altogether. Distribution is this repository
 only; there is no `.mltbx`.
 
-## What it does
-
-One entry point:
-
-```matlab
-mu  = 3.986004418e14;
-r0  = [6878e3; 0; 0];
-v0  = [0; sqrt(mu / 6878e3); 0];
-sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(mu), [0 5520], ...
-    r0, v0, gjToolbox.Options(Order = 8, Step = 60));
-sol.report();                 % does this run deserve to be trusted?
-[r, v] = sol.eval(0:10:5520); % dense output; v is exactly dr/dt
-```
-
-The output always carries the integrated quantity **and its first and second
-derivatives**, at the nodes and anywhere in between.
-
-| You want | Call |
-|---|---|
-| an orbit | `gjToolbox.propagate` |
-| to choose the step first | `gjToolbox.selectStep` |
-| to see the cost before paying it | `gjToolbox.Plan.preview(...).summary()` |
-| the state transition matrix | `Options(Variational = "stm")`, then `sol.stm(t1, t2)` |
-| to continue an arc exactly | `sol.restart(dyn, tspan)` |
-| to plug in your own forces | subclass `gjToolbox.DynamicsSource` |
-
-**`Order` names the degree the coefficients are exact for, not the
-convergence exponent.** The global position error falls as `h^(order+2)`;
-measured slopes are 6.04, 7.90, 10.16, 12.12 and 14.05 at orders 4, 6, 8, 10
-and 12. See `doc/theory.tex`.
-
-## Examples
-
-The scripts in `examples/` (on the path after the Install step), every one of
-them executed on every gate run - an example that no longer runs is worse than
-no example.
-
-```matlab
-gjExample01QuickStart        % the smallest complete call
-gjExample04StateTransition   % Phi, composition, symplecticity
-gjExample09CustomForceModel  % writing your own source
-```
-
-## Documentation
-
-| Layer | Where |
-|---|---|
-| Per-function help, with units and error identifiers | `help gjToolbox.propagate` |
-| Generated reference pages | `doc gjToolbox.propagate` |
-| Theory, practice, and the measured numbers | `doc/theory.tex`, built by `buildtool doc` |
-| What is done and what is owed | `GJT_Integrator_Handover.md` |
-
-## Scope
-
-This toolbox is the **integrator**. It contains no force modelling at all - no
-gravity field, no drag, no solar radiation pressure, no ephemerides, no data
-files (design rule R9). Real force models live in a separate toolbox that
-implements the `gjToolbox.DynamicsSource` interface. The only dynamics here are three
-analytic reference problems used as test fixtures.
-
-## Run the tests - this is what the round asks of you
+## Tests
 
 ```matlab
 cd <the folder holding this README>
@@ -96,7 +36,7 @@ runTest_odeSuite();              % the fast tier -> tests/last_run.txt
 
 `runTest_odeSuite` is the only test entry point. It calls
 `setup_odeSuite(Save = false)` itself, so the path is set for the run, the native
-kernel is compiled when it is missing or older than `csrc/` (which needs a C
+kernel is compiled when it is missing or older than `mex/` (which needs a C
 compiler), `pathdef.m` is not touched, and the path it found is restored when
 the run ends. It runs one of two tiers:
 
@@ -131,13 +71,110 @@ class loaded, nothing failed, nothing was incomplete, and no warning
 identifier appeared outside the (currently empty) baseline. **The pass count
 alone is not the gate.**
 
+## Data
+
+None: odeSuite reads and writes no data files (`docs/DATA_POOL.md` section 6).
+
+## Layout
+
+The common layout of every astrobayer toolbox (ci-admin `docs/REPO_LAYOUT.md`):
+
+```
++gjToolbox/          THE namespace - flat, plus one sub-namespace for the kernels
+  versionInfo.m      the one place a version number exists
+  Budget.m Phase.m   validators, force-evaluation budget
+  +internal/         the core* kernels: callable, tested, no compatibility promise
+  private/           file-private helpers (the native MEX, built by the setup)
+setup_odeSuite.m     THE setup: path, savepath, release check, native kernel, Help index
+runTest_odeSuite.m   THE test entry point: runTest_odeSuite(tier); writes tests/last_run.txt
+buildfile.m          build tasks
+README.md  CHANGELOG.md  HANDOVER.md  CLAUDE.md  LICENSE  info.xml
+resources/           functionSignatures.json (tab completion; MATLAB reads it here)
+html/                reference pages that "doc" opens, generated from the help
+docs/                DATA_POOL.md; src/theory.tex (the theory document)
+tests/               one test class per source file; data/ (perfBaseline.json), +fixtures/
+examples/            the worked examples
+tools/+gjToolboxBuild/  build helpers and repository scanners (not shipped)
+tools/python/        Python mirror, the ship-manifest generator
+tools/MANIFEST.txt   the ship manifest: what this tree contains
+mex/                 the C sources of the native kernel and its standalone checks
+```
+
+What a user needs on the path is the root and `+gjToolbox/`; the tests, the build
+scripts and the handover sit beside it and are never called by shipped code
+(`tToolboxMetadata` checks that no file below `+gjToolbox/` calls into them).
+
+## Documentation
+
+| Layer | Where |
+|---|---|
+| Per-function help, with units and error identifiers | `help gjToolbox.propagate` |
+| Generated reference pages | `doc gjToolbox.propagate` |
+| Theory, practice, and the measured numbers | `docs/src/theory.tex`, built by `buildtool doc` |
+| What is done and what is owed | `HANDOVER.md` |
+
+## Licence
+
+MIT - see `LICENSE`.
+
+## What it does
+
+One entry point:
+
+```matlab
+mu  = 3.986004418e14;
+r0  = [6878e3; 0; 0];
+v0  = [0; sqrt(mu / 6878e3); 0];
+sol = gjToolbox.propagate(gjToolbox.referenceTwoBody(mu), [0 5520], ...
+    r0, v0, gjToolbox.Options(Order = 8, Step = 60));
+sol.report();                 % does this run deserve to be trusted?
+[r, v] = sol.eval(0:10:5520); % dense output; v is exactly dr/dt
+```
+
+The output always carries the integrated quantity **and its first and second
+derivatives**, at the nodes and anywhere in between.
+
+| You want | Call |
+|---|---|
+| an orbit | `gjToolbox.propagate` |
+| to choose the step first | `gjToolbox.selectStep` |
+| to see the cost before paying it | `gjToolbox.Plan.preview(...).summary()` |
+| the state transition matrix | `Options(Variational = "stm")`, then `sol.stm(t1, t2)` |
+| to continue an arc exactly | `sol.restart(dyn, tspan)` |
+| to plug in your own forces | subclass `gjToolbox.DynamicsSource` |
+
+**`Order` names the degree the coefficients are exact for, not the
+convergence exponent.** The global position error falls as `h^(order+2)`;
+measured slopes are 6.04, 7.90, 10.16, 12.12 and 14.05 at orders 4, 6, 8, 10
+and 12. See `docs/src/theory.tex`.
+
+## Examples
+
+The scripts in `examples/` (on the path after the Install step), every one of
+them executed on every gate run - an example that no longer runs is worse than
+no example.
+
+```matlab
+gjExample01QuickStart        % the smallest complete call
+gjExample04StateTransition   % Phi, composition, symplecticity
+gjExample09CustomForceModel  % writing your own source
+```
+
+## Scope
+
+This toolbox is the **integrator**. It contains no force modelling at all - no
+gravity field, no drag, no solar radiation pressure, no ephemerides, no data
+files (design rule R9). Real force models live in a separate toolbox that
+implements the `gjToolbox.DynamicsSource` interface. The only dynamics here are three
+analytic reference problems used as test fixtures.
+
 ## Build
 
 ```matlab
 buildtool            % check + test
 buildtool check      % code analyzer, version-literal scan, help conformance
 buildtool testDeep   % the deep tier: adds the speed tests (timings)
-buildtool doc        % regenerate toolbox/doc/html from the help blocks
+buildtool doc        % regenerate html from the help blocks
 buildtool coeff      % regenerate the coefficient tables and diff them
 buildtool mex        % build the native stepping kernel
 ```
@@ -177,35 +214,6 @@ a single class. After any edit, regenerate it:
 python3 tools/python/make_manifest.py
 ```
 
-## Layout
-
-```
-buildfile.m          build tasks
-setup_odeSuite.m     THE setup: path, savepath, release check, native kernel, Help index
-runTest_odeSuite.m   THE test entry point: runTest_odeSuite(tier); writes tests/last_run.txt
-GJT_Integrator_Handover.md   the contract this toolbox is built from
-toolbox/             everything that ships (all a user strictly needs on the path)
-  +gjToolbox/        THE namespace - flat, plus one sub-namespace for the kernels
-    versionInfo.m    the one place a version number exists
-    Budget.m Phase.m validators, force-evaluation budget
-    +internal/       the core* kernels: callable, tested, no compatibility promise
-    private/         file-private helpers (the native MEX)
-  doc/html/          reference pages that "doc" opens, generated from the help
-  info.xml           declares doc/html to the Help browser
-tests/               one test class per source file
-tools/+gjToolboxBuild/  build helpers and repository scanners (not shipped)
-tools/python/        Python mirror, and the ship-manifest generator
-docs_src/            MANIFEST.txt - what this zip contains
-examples/            Live Script topic pages              (L10)
-doc/                 theory document, coverage, benchmarks
-resources/           frozen regression fixtures
-```
-
-`toolbox/` is not a namespace, it is the **shipping root**: everything beneath it
-is what a user needs on the path, and nothing else is. That is what keeps the
-test suite, the build scripts and the handover out of a user's path.
-
-
 ## The Python mirror
 
 `tools/python/test_l0_mirror.py` checks, without MATLAB, the decision logic of
@@ -216,7 +224,3 @@ bracket and block balance, ASCII encoding, provenance footers and the manifest.
 ```bash
 cd tools/python && python3 -m unittest test_l0_mirror -v
 ```
-
-## Licence
-
-MIT - see `LICENSE`.

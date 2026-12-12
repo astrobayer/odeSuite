@@ -59,7 +59,7 @@ import coeff_reference as CR
 from coeff_reference import _dbl, _mat, _vec
 
 REPO_ROOT = CR.REPO_ROOT
-TARGET = REPO_ROOT / "toolbox" / "+gjToolbox" / "irkData.m"
+TARGET = REPO_ROOT / "+gjToolbox" / "irkData.m"
 
 MIN_STAGES = 2
 MAX_STAGES = 8

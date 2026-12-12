@@ -15,7 +15,7 @@ function findings = scanHelpConformance(roots)
 %   INPUTS
 %     roots  string  [1 x r]  Folders and/or .m files to scan, absolute or
 %                             relative to the repository root. Optional;
-%                             default "toolbox".
+%                             default "+gjToolbox".
 %
 %   OUTPUTS
 %     findings  table  [f x 4]  One row per non-conforming file, empty when
@@ -36,7 +36,7 @@ function findings = scanHelpConformance(roots)
 %     plus an H1 line of the form "%FUNCTIONNAME One-line summary."
 %
 %   EXAMPLE
-%     f = gjToolboxBuild.scanHelpConformance("toolbox");
+%     f = gjToolboxBuild.scanHelpConformance("+gjToolbox");
 %     assert(isempty(f), "help text does not conform");
 %
 %   See also GJTOOLBOXBUILD.SCANHARDCODEDVERSIONS, GJTOOLBOXBUILD.EXPORTHELPHTML.
@@ -45,7 +45,7 @@ function findings = scanHelpConformance(roots)
 %   Generated 2026-07-31 21:05 UTC by Claude Opus 5 (Anthropic).
 
 arguments
-    roots (1, :) string = "toolbox"
+    roots (1, :) string = "+gjToolbox"
 end
 
 root  = gjToolboxBuild.repoRoot();

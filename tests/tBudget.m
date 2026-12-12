@@ -20,7 +20,7 @@ classdef tBudget < matlab.unittest.TestCase
         function addRepoToPath(tc)
             root = fileparts(fileparts(mfilename('fullpath')));
             tc.applyFixture(matlab.unittest.fixtures.PathFixture( ...
-                {fullfile(root, 'toolbox'), fullfile(root, 'tools')}));
+                {root, fullfile(root, 'tools')}));
         end
     end
 
@@ -222,7 +222,7 @@ classdef tBudget < matlab.unittest.TestCase
         function tEveryDocumentedErrorIdentifierExists(tc)
             % [CONTRACT] Documented identifiers and thrown identifiers agree.
             root = fileparts(fileparts(mfilename('fullpath')));
-            file = string(fullfile(root, 'toolbox', '+gjToolbox', 'Budget.m'));
+            file = string(fullfile(root, '+gjToolbox', 'Budget.m'));
             lines = readlines(file);
             [~, ~, block] = gjToolboxBuild.helpBlock(file);
             pat = 'gjToolbox:budget:[a-zA-Z]\w*';

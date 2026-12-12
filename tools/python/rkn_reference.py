@@ -40,7 +40,7 @@ WHAT IS PROVEN HERE, AND WHY IT IS ENOUGH
     full condition set, not from that shortcut.
 
 HOW IT IS BOUND TO WHAT SHIPS
-    ``emit`` writes ``toolbox/+gjToolbox/rknData.m`` from these digits, so no
+    ``emit`` writes ``+gjToolbox/rknData.m`` from these digits, so no
     number is transcribed by hand, and ``main(["--check"])`` regenerates and
     compares byte for byte. ``test_l0_mirror.py`` runs both, exactly as it does
     for ``coeff_reference.py``. There is no MATLAB-side generator to diff
@@ -64,7 +64,7 @@ from pathlib import Path
 getcontext().prec = 60
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-TARGET = REPO_ROOT / "toolbox" / "+gjToolbox" / "rknData.m"
+TARGET = REPO_ROOT / "+gjToolbox" / "rknData.m"
 
 STAGES = 17
 ORDER = 12

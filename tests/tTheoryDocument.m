@@ -3,7 +3,7 @@ classdef tTheoryDocument < matlab.unittest.TestCase
 %   Class map (every test declares its class in its own H1 comment):
 %     [CONTRACT]  the documented interface: what L10.4 requires to be there
 %
-%   WHY THIS EXISTS, AND IT IS NOT A STYLE CHECK. doc/theory.tex is
+%   WHY THIS EXISTS, AND IT IS NOT A STYLE CHECK. docs/src/theory.tex is
 %   compiled by NOBODY. buildtool doc runs pdflatex only when pdflatex is
 %   on PATH and prints SKIP otherwise, the authoring machine does not have
 %   it, and the CI workflow installs no TeX. So the document can be broken
@@ -45,8 +45,8 @@ classdef tTheoryDocument < matlab.unittest.TestCase
     methods (Static)
         function text = source()
             here = fileparts(mfilename('fullpath'));
-            text = string(fileread(fullfile(fileparts(here), 'doc', ...
-                'theory.tex')));
+            text = string(fileread(fullfile(fileparts(here), 'docs', ...
+                'src', 'theory.tex')));
         end
 
         function body = stripComments(text)
@@ -97,13 +97,13 @@ classdef tTheoryDocument < matlab.unittest.TestCase
             %   v1.8 mixed a derivation, a 130-line changelog and a
             %   performance essay into one 45 kB file. The split put the
             %   changelog in CHANGELOG.md and the benchmarks in a
-            %   GENERATED doc/benchmarks.md; this keeps them out.
+            %   GENERATED docs/benchmarks.md; this keeps them out.
             body = lower(tTheoryDocument.stripComments( ...
                 tTheoryDocument.source()));
             tc.verifyFalse(contains(body, "\section{changelog"), ...
                 'the changelog belongs in CHANGELOG.md');
             tc.verifyFalse(contains(body, "\section{benchmark"), ...
-                'benchmarks belong in the generated doc/benchmarks.md');
+                'benchmarks belong in the generated docs/benchmarks.md');
             tc.verifyFalse(contains(body, "keep a changelog"), ...
                 'no changelog content in the theory document');
         end
@@ -144,7 +144,7 @@ classdef tTheoryDocument < matlab.unittest.TestCase
                 "references",               "Berry"];
             for k = 1:size(topics, 1)
                 tc.verifyTrue(contains(body, topics(k, 2)), sprintf( ...
-                    ['L10.4 topic "%s" is not in doc/theory.tex ' ...
+                    ['L10.4 topic "%s" is not in docs/src/theory.tex ' ...
                     '(looked for "%s")'], topics(k, 1), topics(k, 2)));
             end
         end

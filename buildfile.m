@@ -56,7 +56,7 @@ root = gjToolboxBuild.repoRoot();
 nFail = 0;
 
 % --- 1. Code Analyzer -----------------------------------------------------
-srcRoots = string(fullfile(root, {'toolbox', 'tests'}));
+srcRoots = string(fullfile(root, {'+gjToolbox', 'tests'}));
 srcRoots = srcRoots(arrayfun(@isfolder, srcRoots));
 if isempty(which('codeIssues'))
     fprintf('  SKIP  codeIssues is unavailable in this release.\n');
@@ -84,11 +84,11 @@ if height(vf) > 0
         '(design decision D-10).\n'], height(vf));
 else
     fprintf(['  ok    version literal appears only in ' ...
-        'toolbox/+gjToolbox/versionInfo.m.\n']);
+        '+gjToolbox/versionInfo.m.\n']);
 end
 
 % --- 3. Help-text conformance --------------------------------------------
-hf = gjToolboxBuild.scanHelpConformance(["toolbox", "tools", ...
+hf = gjToolboxBuild.scanHelpConformance(["+gjToolbox", "tools", ...
     "setup_odeSuite.m", "runTest_odeSuite.m"]);
 hard = hf(strlength(hf.Missing) > 0, :);
 soft = hf(strlength(hf.Missing) == 0 & strlength(hf.Warnings) > 0, :);
@@ -135,7 +135,7 @@ end
 
 % =========================================================================
 function coverageTask(~)
-%Measure statement coverage of toolbox/ and write doc/coverage/.
+%Measure statement coverage of +gjToolbox/ and write docs/coverage/.
 %   Coverage is a MEASUREMENT, not the gate, and it is separated from the
 %   gate on purpose. The plugin needs one runner across the whole suite,
 %   which is incompatible with the per-file invocation that makes a load
@@ -156,7 +156,7 @@ if isempty(which('gjToolbox.coeffGenerate'))
     return
 end
 root = gjToolboxBuild.repoRoot();
-committed = fullfile(root, 'toolbox', '+gjToolbox', 'coeffData.m');
+committed = fullfile(root, '+gjToolbox', 'coeffData.m');
 tmp = [tempname '.m'];
 closer = onCleanup(@() iDelete(tmp));
 gjToolbox.coeffGenerate("write", Target = tmp);   % D-323
@@ -179,7 +179,7 @@ function docTask(~)
 %Write the toolbox metadata and generate reference HTML from the help text.
 iAddPaths();
 root   = gjToolboxBuild.repoRoot();
-outDir = fullfile(root, 'toolbox', 'doc', 'html');
+outDir = fullfile(root, 'html');
 
 % THE .mlx EXPORT LOOP WAS REMOVED, AND IT NEVER DID ANYTHING. It globbed
 % examples/*.mlx, found none, and printed "ok exported 0 Live Script topic
@@ -194,12 +194,12 @@ fprintf('  ok    wrote %s with the version read from versionInfo.\n', ...
     erase(infoFile, string(root) + filesep));
 
 pages = gjToolboxBuild.exportHelpHtml(outDir);
-fprintf('  ok    generated %d reference page(s) into toolbox/doc/html.\n', ...
+fprintf('  ok    generated %d reference page(s) into html.\n', ...
     numel(pages));
 
-texFile = fullfile(root, 'doc', 'theory.tex');
+texFile = fullfile(root, 'docs', 'src', 'theory.tex');
 if isfile(texFile) && iHasPdflatex()
-    old = cd(fullfile(root, 'doc'));
+    old = cd(fullfile(root, 'docs', 'src'));
     closer = onCleanup(@() cd(old));
     % UNTIL LaTeX STOPS ASKING, NOT A FIXED COUNT. It resolves the
     % contents and every \ref against the .aux the PREVIOUS pass wrote, so
@@ -220,7 +220,7 @@ if isfile(texFile) && iHasPdflatex()
         if st ~= 0
             disp(out);
             error('gjToolboxBuild:doc:latex', ...
-                'pdflatex failed on doc/theory.tex (pass %d).', pass);
+                'pdflatex failed on docs/src/theory.tex (pass %d).', pass);
         end
         if ~contains(fileread('theory.log'), 'Rerun to get')
             stable = true;
@@ -230,11 +230,11 @@ if isfile(texFile) && iHasPdflatex()
     end
     if ~stable
         error('gjToolboxBuild:doc:latex', ...
-            'doc/theory.tex still asks to be rerun after 4 passes.');
+            'docs/src/theory.tex still asks to be rerun after 4 passes.');
     end
-    fprintf('  ok    built doc/theory.pdf.\n');
+    fprintf('  ok    built docs/src/theory.pdf.\n');
 else
-    fprintf('  SKIP  doc/theory.tex or pdflatex is unavailable.\n');
+    fprintf('  SKIP  docs/src/theory.tex or pdflatex is unavailable.\n');
 end
 
 fprintf('PASS  doc: documentation regenerated.\n');
@@ -242,7 +242,7 @@ end
 
 % =========================================================================
 function mexTask(~)
-%Build the native stepping kernel into toolbox/+gjToolbox/private.
+%Build the native stepping kernel into +gjToolbox/private.
 %   THE BUILD LIVES IN gjToolboxBuild.buildMex, not here (D-236).
 %   setup_odeSuite builds the kernel when it is missing or stale (D-241) and
 %   can only call a function on the path, which a buildfile local function
@@ -254,7 +254,7 @@ end
 
 % =========================================================================
 function benchTask(~)
-%Run the work-precision benchmark and write doc/benchmarks.md.
+%Run the work-precision benchmark and write docs/benchmarks.md.
 %   THE SKIP IS GONE. This task stood down for four levels with the words
 %   "does not exist yet (level L9)", which was true and is not any more. A
 %   guard that outlives its reason is the same failure as a stale comment,
@@ -268,7 +268,7 @@ if isempty(which('gjToolbox.workPrecision'))
          'the toolbox it measures.']);
 end
 root = gjToolboxBuild.repoRoot();
-out = fullfile(root, 'doc', 'benchmarks.md');
+out = fullfile(root, 'docs', 'benchmarks.md');
 study = gjToolbox.workPrecision("OutputFile", out);
 % THE COUNT IS READ FROM THE STUDY, not declared here. A task that printed
 % "regenerated" without looking would say so over an empty table.
@@ -280,13 +280,13 @@ end
 % Local helpers - not tasks.
 % =========================================================================
 function iAddPaths()
-%IADDPATHS Put the root, toolbox/, tools/ and tests/ on the path for the build.
+%IADDPATHS Put the root, tools/ and tests/ on the path for the build.
 %   The root is included because the test tasks delegate to
 %   runTest_odeSuite.m, which lives there, rather than constructing a suite
 %   of their own.
 root = fileparts(mfilename('fullpath'));
 addpath(root);
-addpath(fullfile(root, 'toolbox'));
+addpath(root);
 addpath(fullfile(root, 'tools'));
 addpath(fullfile(root, 'tests'));
 end
@@ -320,12 +320,12 @@ if isempty(suite)
 end
 
 runner = testrunner("textoutput");
-covDir = fullfile(root, 'doc', 'coverage');
+covDir = fullfile(root, 'docs', 'coverage');
 if ~isfolder(covDir)
     mkdir(covDir);
 end
 runner.addPlugin(CodeCoveragePlugin.forFolder( ...
-    fullfile(root, 'toolbox'), 'IncludingSubfolders', true, ...
+    fullfile(root, '+gjToolbox'), 'IncludingSubfolders', true, ...
     'Producing', CoverageReport(covDir, 'MainFile', 'index.html')));
 
 results = runner.run(suite);

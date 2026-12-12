@@ -82,8 +82,7 @@ classdef tIrkTables < matlab.unittest.TestCase
         function addPaths(tc)
             import matlab.unittest.fixtures.PathFixture
             here = fileparts(mfilename('fullpath'));
-            tc.applyFixture(PathFixture(fullfile(fileparts(here), ...
-                'toolbox')));
+            tc.applyFixture(PathFixture(fileparts(here)));
         end
     end
 
@@ -342,8 +341,7 @@ classdef tIrkTables < matlab.unittest.TestCase
             % has to say so - and a header is only a claim until something
             % reads it.
             here = fileparts(mfilename('fullpath'));
-            txt = fileread(fullfile(fileparts(here), 'toolbox', ...
-                '+gjToolbox', 'irkData.m'));
+            txt = fileread(fullfile(fileparts(here), '+gjToolbox', 'irkData.m'));
             tc.verifySubstring(txt, 'GENERATED - DO NOT EDIT');
             tc.verifySubstring(txt, 'irk_reference.py');
         end

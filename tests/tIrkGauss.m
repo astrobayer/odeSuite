@@ -95,8 +95,7 @@ classdef tIrkGauss < matlab.unittest.TestCase
         function addPaths(tc)
             import matlab.unittest.fixtures.PathFixture
             here = fileparts(mfilename('fullpath'));
-            tc.applyFixture(PathFixture(fullfile(fileparts(here), ...
-                'toolbox')));
+            tc.applyFixture(PathFixture(fileparts(here)));
             % AND THE TEST FOLDER, for mockDynamicsSource: the breakpoint
             % refusal needs a source that DECLARES one, and the shipped
             % reference models deliberately declare none.

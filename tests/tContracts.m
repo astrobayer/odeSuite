@@ -81,7 +81,7 @@ classdef tContracts < matlab.unittest.TestCase
             % tools/ TOO: the interface contracts read the repository with
             % the same scanners the gate's static checks use, rather than
             % growing a second opinion about what a help block is.
-            tc.applyFixture(PathFixture({fullfile(root, 'toolbox'), ...
+            tc.applyFixture(PathFixture({root, ...
                 fullfile(root, 'tools')}));
             tc.applyFixture(PathFixture(here));
         end
@@ -370,7 +370,7 @@ classdef tContracts < matlab.unittest.TestCase
             % three, so this costs nothing today and stops the next file
             % shipping without them. That is the whole value - it locks in a
             % state that was reached but never defended.
-            findings = gjToolboxBuild.scanHelpConformance(["toolbox", ...
+            findings = gjToolboxBuild.scanHelpConformance(["+gjToolbox", ...
                 "tools"]);
             bad = findings(strlength(findings.Warnings) > 0, :);
             tc.verifyEmpty(bad, sprintf( ...
@@ -395,7 +395,7 @@ classdef tContracts < matlab.unittest.TestCase
             % [n x m], varargin is not one argument, and a name-value group
             % is a set rather than an array. Measured over the shipped tree:
             % 239 entries, and exactly two hit those exemptions.
-            files = gjToolboxBuild.listSourceFiles("toolbox", ...
+            files = gjToolboxBuild.listSourceFiles("+gjToolbox", ...
                 gjToolboxBuild.repoRoot());
             % MATCHED AGAINST THE TYPE, WHICH IS THE FIRST TOKEN, not against
             % the whole line: a description that happens to mention
@@ -445,7 +445,7 @@ classdef tContracts < matlab.unittest.TestCase
             % documenting it. Those are identifiers a user can hit with no
             % entry in the help to explain them, which is what this direction
             % exists to find.
-            files = gjToolboxBuild.listSourceFiles("toolbox", ...
+            files = gjToolboxBuild.listSourceFiles("+gjToolbox", ...
                 gjToolboxBuild.repoRoot());
             bad = strings(0, 1);
             for i = 1:numel(files)
@@ -474,7 +474,7 @@ classdef tContracts < matlab.unittest.TestCase
             % DynamicsSource as part of the contract a SUBCLASS must honour,
             % and no shipped subclass needs it; the base class documents it
             % so that a user writing one knows the identifier to use.
-            files = gjToolboxBuild.listSourceFiles("toolbox", ...
+            files = gjToolboxBuild.listSourceFiles("+gjToolbox", ...
                 gjToolboxBuild.repoRoot());
             doc = strings(0, 1);
             raised = strings(0, 1);

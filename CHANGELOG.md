@@ -5,8 +5,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
 This file is the *only* narrative record of version history; the version
-number itself lives exclusively in `toolbox/+gjToolbox/versionInfo.m` (design decision
+number itself lives exclusively in `+gjToolbox/versionInfo.m` (design decision
 D-10), and `buildtool check` fails if any source file hard-codes one.
+
+## [0.14.2] - 2026-12-12
+
+The file layout every astrobayer toolbox shares (ci-admin `docs/REPO_LAYOUT.md`,
+decision D-331). No function, option or error identifier changes; one error message
+names `+gjToolbox/` instead of `toolbox/`.
+
+### Changed
+
+- The namespace is at the root: `toolbox/+gjToolbox/` -> `+gjToolbox/`. The setup
+  and the runner put the root on the path; there is no `toolbox/` folder any more.
+- `toolbox/doc/html/` -> `html/`, `toolbox/info.xml` -> `info.xml` (help location
+  `html`), `toolbox/resources/functionSignatures.json` -> `resources/`.
+- `GJT_Integrator_Handover.md` -> `HANDOVER.md`.
+- `csrc/` -> `mex/`; `doc/theory.tex` -> `docs/src/theory.tex`;
+  `docs_src/MANIFEST.txt` -> `tools/MANIFEST.txt`;
+  `resources/perfBaseline.json` -> `tests/data/perfBaseline.json`.
+- The README follows the common skeleton (Install, Tests, Data, Layout,
+  Documentation, Licence first).
 
 ## [0.14.1] - 2026-12-11
 

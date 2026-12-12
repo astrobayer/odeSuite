@@ -24,7 +24,7 @@ classdef tValidators < matlab.unittest.TestCase
         function addRepoToPath(tc)
             root = fileparts(fileparts(mfilename('fullpath')));
             tc.applyFixture(matlab.unittest.fixtures.PathFixture( ...
-                {fullfile(root, 'toolbox'), fullfile(root, 'tools')}));
+                {root, fullfile(root, 'tools')}));
         end
     end
 
@@ -232,7 +232,7 @@ classdef tValidators < matlab.unittest.TestCase
             % identifier thrown in the file appears in its ERRORS section.
             root = fileparts(fileparts(mfilename('fullpath')));
             files = gjToolboxBuild.listSourceFiles( ...
-                string(fullfile(root, 'toolbox', '+gjToolbox')), root);
+                string(fullfile(root, '+gjToolbox')), root);
             files = files(contains(files, "mustBe"));
             tc.assertNotEmpty(files);
 
@@ -287,7 +287,7 @@ classdef tValidators < matlab.unittest.TestCase
             % per construction, never per step. gjToolbox.Budget - the object
             % that IS on the per-step path - must not call any of them.
             root = fileparts(fileparts(mfilename('fullpath')));
-            src = string(fileread(fullfile(root, 'toolbox', '+gjToolbox', ...
+            src = string(fileread(fullfile(root, '+gjToolbox', ...
                 'Budget.m')));
             lines = splitlines(src);
             code = lines(~startsWith(strtrim(lines), "%"));

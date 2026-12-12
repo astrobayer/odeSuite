@@ -2,7 +2,7 @@
 """A byte-exact Python mirror of gjToolboxBuild.exportHelpHtml.
 
 WHY THIS EXISTS
-    ``toolbox/doc/html`` is GENERATED from the help blocks, and the authoring
+    ``html`` is GENERATED from the help blocks, and the authoring
     sessions are Tier B: no MATLAB, so they cannot run ``buildtool doc``.  Until
     now every new public function meant a round trip - push, let CI regenerate
     the pages, recover them from the job log, commit them - and the
@@ -33,8 +33,8 @@ from pathlib import Path
 from make_manifest import ignored_by_git
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-TOOLBOX = REPO_ROOT / "toolbox"
-OUT = TOOLBOX / "doc" / "html"
+TOOLBOX = REPO_ROOT
+OUT = REPO_ROOT / "html"
 
 LEAD = ("Precise orbit propagation by the doubly summed Gauss-Jackson "
         "method. Reference pages are generated from the in-code help, so they "
@@ -48,7 +48,7 @@ LEAD = ("Precise orbit propagation by the doubly summed Gauss-Jackson "
 
 def list_sources() -> list[Path]:
     """Every shipped .m file except the generated doc folder itself."""
-    return [f for f in sorted(TOOLBOX.rglob("*.m")) if "/doc/" not in str(f)]
+    return sorted((TOOLBOX / "+gjToolbox").rglob("*.m"))
 
 
 def qualified(path: Path) -> str:
@@ -167,7 +167,7 @@ def banner() -> str:
     text = (OUT / "index.html").read_text(encoding="utf-8")
     found = re.search(r'<p class="footer">([^<]*)</p>', text)
     if found is None:
-        raise SystemExit("toolbox/doc/html/index.html carries no version "
+        raise SystemExit("html/index.html carries no version "
                          "banner; regenerate it with buildtool doc")
     return found.group(1)
 
@@ -197,7 +197,7 @@ def check() -> list[str]:
     for name, text in sorted(pages.items()):
         target = OUT / name
         if not target.exists():
-            findings.append(f"{name} is missing from toolbox/doc/html")
+            findings.append(f"{name} is missing from html")
         elif target.read_text(encoding="utf-8") != text:
             findings.append(f"{name} differs from its source help block")
     # WHAT GIT IGNORES IS NOT AN ORPHAN (D-157). setup_odeSuite() writes its

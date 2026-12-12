@@ -47,8 +47,7 @@ classdef tSolution < matlab.unittest.TestCase
         function addPaths(tc)
             import matlab.unittest.fixtures.PathFixture
             here = fileparts(mfilename('fullpath'));
-            tc.applyFixture(PathFixture(fullfile(fileparts(here), ...
-                'toolbox')));
+            tc.applyFixture(PathFixture(fileparts(here)));
         end
     end
 
@@ -297,7 +296,7 @@ classdef tSolution < matlab.unittest.TestCase
             %   is deliberately not counted - it drives arcs through an
             %   integrator rather than being one.
             here = fileparts(mfilename('fullpath'));
-            folder = fullfile(fileparts(here), 'toolbox', '+gjToolbox');
+            folder = fullfile(fileparts(here), '+gjToolbox');
             alts = dir(fullfile(folder, 'alt*.m'));
             expected = numel(alts) + 1;
             tc.verifyEqual(numel(tSolution.integrators()), expected, ...

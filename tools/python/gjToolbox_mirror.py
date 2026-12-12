@@ -106,7 +106,7 @@ def _matlab_release() -> tuple[str, str]:
     literal D-10 allows is the defect; reading it is the fix.
     """
     from pathlib import Path
-    src = (Path(__file__).resolve().parents[2] / "toolbox" / "+gjToolbox"
+    src = (Path(__file__).resolve().parents[2] / "+gjToolbox"
            / "versionInfo.m").read_text(encoding="utf-8")
     ver = re.search(r'^v\.Version\s*=\s*"([^"]+)"', src, re.M)
     day = re.search(r"^v\.ReleaseDate\s*=\s*datetime\((\d+),\s*(\d+),\s*(\d+)",

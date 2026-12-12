@@ -68,7 +68,7 @@ classdef tSetup < matlab.unittest.TestCase
             import matlab.unittest.fixtures.PathFixture
             here = fileparts(mfilename('fullpath'));
             root = fileparts(here);
-            tc.applyFixture(PathFixture({root, fullfile(root, 'toolbox'), ...
+            tc.applyFixture(PathFixture({root, root, ...
                 fullfile(root, 'tools'), here}));
         end
     end

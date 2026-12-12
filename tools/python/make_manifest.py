@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate and verify ``docs_src/MANIFEST.txt`` -- the ship manifest.
+"""Generate and verify ``tools/MANIFEST.txt`` -- the ship manifest.
 
 WHY THIS EXISTS
     The zip is the only channel between the authoring sandbox and the MATLAB
@@ -51,7 +51,7 @@ WHAT IS OUT OF SCOPE, STATED RATHER THAN HIDDEN
     * BINARY files are not listed.  A line count over PNG bytes would be
       meaningless and reading them as text in MATLAB is encoding dependent, so
       the extension allow-list below is the scope.
-    * ``docs_src/MANIFEST.txt`` is excluded because it cannot contain its own
+    * ``tools/MANIFEST.txt`` is excluded because it cannot contain its own
       hash.
     * NOTHING GIT IGNORES IS LISTED, and ``.gitignore`` is the only place that
       says what that is (D-157).  The manifest describes what ships, and a
@@ -87,11 +87,11 @@ import tempfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-MANIFEST = REPO_ROOT / "docs_src" / "MANIFEST.txt"
+MANIFEST = REPO_ROOT / "tools" / "MANIFEST.txt"
 
 # Text extensions the manifest covers.  See "WHAT IS OUT OF SCOPE" above.
 # .c and .h JOINED THE LIST WITH gj_native.h (issue #31 round 1), and the
-# reason they were missing is worth keeping: csrc/ landed as a PROTOTYPE that
+# reason they were missing is worth keeping: mex/ landed as a PROTOTYPE that
 # nothing shipped and nothing but a compiler read, so the suffix list was
 # never taught about it. A normative CONTRACT now lives there, and a contract
 # that arrived truncated would still parse - the version regex would find a
@@ -225,7 +225,7 @@ def render(root: Path) -> str:
 def write(root: Path = REPO_ROOT) -> int:
     """Write the manifest.  Returns the number of files listed."""
     text = render(root)
-    target = root / "docs_src" / "MANIFEST.txt"
+    target = root / "tools" / "MANIFEST.txt"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
     return len(listed_files(root))
@@ -233,11 +233,11 @@ def write(root: Path = REPO_ROOT) -> int:
 
 def check(root: Path = REPO_ROOT) -> list[str]:
     """Compare the committed manifest against the tree.  Returns findings."""
-    target = root / "docs_src" / "MANIFEST.txt"
+    target = root / "tools" / "MANIFEST.txt"
     if not target.exists():
-        return ["docs_src/MANIFEST.txt is missing"]
+        return ["tools/MANIFEST.txt is missing"]
     if target.read_text(encoding="utf-8") != render(root):
-        return ["docs_src/MANIFEST.txt does not match the tree; regenerate it"]
+        return ["tools/MANIFEST.txt does not match the tree; regenerate it"]
     return []
 
 

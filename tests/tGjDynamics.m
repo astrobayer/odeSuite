@@ -54,7 +54,7 @@ classdef tGjDynamics < matlab.unittest.TestCase
             import matlab.unittest.fixtures.PathFixture
             here = fileparts(mfilename('fullpath'));
             root = fileparts(here);
-            tc.applyFixture(PathFixture(fullfile(root, 'toolbox')));
+            tc.applyFixture(PathFixture(root));
             tc.applyFixture(PathFixture(here));
         end
     end
@@ -501,7 +501,7 @@ classdef tGjDynamics < matlab.unittest.TestCase
 
         function tEveryMalformedNativeEntryIsRefused(tc)
             % [CONTRACT] One defect per row, the C twin of
-            %   gj_native_check() in csrc/gj_native.h. Fault injection in
+            %   gj_native_check() in mex/gj_native.h. Fault injection in
             %   both directions: the row above proves silence on a healthy
             %   entry, these prove firing on each way of being wrong.
             id = 'gjToolbox:dynamics:nativeEntry';

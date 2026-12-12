@@ -1,6 +1,6 @@
 function q = qualifiedName(file, toolboxDir)
 %QUALIFIEDNAME Map a source path to the name a user types at the prompt.
-%   toolbox/+gjToolbox/Budget.m becomes "gjToolbox.Budget", and
+%   +gjToolbox/Budget.m becomes "gjToolbox.Budget", and
 %   becomes "gjToolbox.versionInfo". Single point of access, so that the documentation
 %   generator, the help checker and any future contract test all name a file
 %   the same way.
@@ -25,7 +25,7 @@ function q = qualifiedName(file, toolboxDir)
 %     path component into a dotted package qualifier.
 %
 %   EXAMPLE
-%     gjToolboxBuild.qualifiedName("toolbox/+gjToolbox/Budget.m")   % "gjToolbox.Budget"
+%     gjToolboxBuild.qualifiedName("+gjToolbox/Budget.m")   % "gjToolbox.Budget"
 %
 %   See also GJTOOLBOXBUILD.EXPORTHELPHTML.
 
@@ -34,7 +34,7 @@ function q = qualifiedName(file, toolboxDir)
 
 arguments
     file       (1, 1) string
-    toolboxDir (1, 1) string = string(fullfile(gjToolboxBuild.repoRoot(), 'toolbox'))
+    toolboxDir (1, 1) string = string(fullfile(gjToolboxBuild.repoRoot()))
 end
 
 rel = erase(file, toolboxDir + string(filesep));

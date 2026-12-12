@@ -39,7 +39,7 @@ from pathlib import Path
 
 import coeff_reference as cr
 
-TARGET = cr.REPO_ROOT / "toolbox" / "+gjToolbox" / "coeffGenerate.m"
+TARGET = cr.REPO_ROOT / "+gjToolbox" / "coeffGenerate.m"
 
 OTHERWISE = """    otherwise
         error('gjToolbox:coeff:order', ...

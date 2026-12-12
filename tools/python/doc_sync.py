@@ -2,7 +2,7 @@
 """The documentation gates: page-versus-source sync, and retired names.
 
 WHY THIS EXISTS
-    ``toolbox/doc/html`` is GENERATED from the help blocks, and until now
+    ``html`` is GENERATED from the help blocks, and until now
     nothing checked that the shipped pages still matched the blocks they came
     from.  DOCUMENTATION_GUIDE Part 3 names the expensive case precisely: a
     stamp gate is not a content gate, and the failure that costs is content rot
@@ -60,7 +60,7 @@ from pathlib import Path
 
 import repo_checks as rc
 
-HTML_DIR = rc.REPO_ROOT / "toolbox" / "doc" / "html"
+HTML_DIR = rc.REPO_ROOT / "html"
 NON_PAGE = {"index.html"}
 
 # Names the 2026-08-01 namespace migration retired (handover section 10), and
@@ -84,7 +84,7 @@ _RETIRED_RE = re.compile("|".join(RETIRED), re.IGNORECASE)
 
 def public_sources() -> list[Path]:
     """Every shipped source that gets a reference page."""
-    return [f for f in rc.list_source_files(["toolbox"])
+    return [f for f in rc.list_source_files(["+gjToolbox"])
             if "/doc/" not in f.as_posix()]
 
 
@@ -119,7 +119,7 @@ def check_sync() -> list[str]:
     for name in sorted(set(expected) - set(on_disk)):
         findings.append(
             f"{name}: no reference page. A Tier-B session cannot generate "
-            f"one; take toolbox/doc/html from the CI doc-html artefact.")
+            f"one; take html from the CI doc-html artefact.")
     for name in sorted(set(on_disk) - set(expected)):
         findings.append(
             f"{name}.html: a page with no source. Left behind by a rename?")
@@ -161,7 +161,7 @@ def check_sync() -> list[str]:
     return findings
 
 
-def check_retired(roots=("toolbox", "tests", "tools", "buildfile.m",
+def check_retired(roots=("+gjToolbox", "tests", "tools", "buildfile.m",
                          "setup_odeSuite.m", "runTest_odeSuite.m")) -> list[str]:
     """No source mentions a name the namespace migration retired.
 

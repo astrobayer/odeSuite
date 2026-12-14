@@ -343,8 +343,9 @@ jobs:
   # the owner takes the commits onto a branch, before the merge.
   #
   # NO TIMING IS ASSERTED HERE: the fast tier holds no "speed" tag (see
-  # WHY speed IS NOT GATED HERE above). 15 minutes is a bound not yet
-  # measured on a hosted machine; the first run replaces it.
+  # WHY speed IS NOT GATED HERE above). 15 minutes: MEASURED on the first
+  # hosted run (49244863730, 2026-12-14), ubuntu-latest took 4:42 and
+  # windows-latest 8:15 in all, the MEX build and 1220 tests included.
   # ------------------------------------------------------------------
   hosted:
     if: ${{ github.event_name == 'pull_request' || inputs.hosted }}

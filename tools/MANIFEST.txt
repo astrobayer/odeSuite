@@ -87,7 +87,7 @@ e1b6cd6a293d  06293-0281925491      77  +gjToolbox/referenceTruthOscillator.m
 2313085a6009  11415-0300406829      76  +gjToolbox/valueSummary.m
 972cdf49828a  64220-0154666867     180  +gjToolbox/versionInfo.m
 2a6c6df3b761  61115-1249710246     868  +gjToolbox/workPrecision.m
-891a8f1a9a2f  56155-0135565512     308  .github/workflows/ci.yml
+c9b7bb48837a  08531-1800730781     357  .github/workflows/ci.yml
 42076c6db5c6  23766-0298114246      71  .github/workflows/release.yml
 eb9d44eaed51  06435-0244122308     655  CHANGELOG.md
 7fe1866d935d  20035-1007766738      99  CLAUDE.md

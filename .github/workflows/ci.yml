@@ -57,7 +57,21 @@
 # are the tiers of runTest_odeSuite, the same in every astrobayer toolbox
 # (D-329). odeSuite reads no data, so its deep tier has no "realdata" tag.
 #
+# WHO RUNS WHERE (CI_GUIDE D-26, D-29; 2026-12-14). The admission is in the
+# shared workflows of astrobayer/ci-actions, not in this file, and a caller
+# cannot widen it:
+#   - the owner's pull request (a branch of this repository): `local` on the
+#     organisation's machine; `hosted` is skipped, no hosted minute;
+#   - a pull request from the fork of a member of the organisation: `hosted`
+#     on GitHub's machines (Ubuntu and Windows); `local` is skipped;
+#   - a fork pull request of anybody else: both skipped, also after an
+#     approval.
+# The required check stays "local / MATLAB local". The owner reads the
+# hosted result of a developer's pull request before merging it.
+#
 # gjToolbox | 2026-08-23 | Claude Opus 5 (Anthropic)
+# hosted job | 2026-12-14 | Developed by Matthias Weigelt with the help of
+#   Anthropic Claude Fable 5.2
 
 name: gates
 
@@ -101,6 +115,14 @@ on:
           - deep
           - docs
         default: fast
+      hosted:
+        description: >-
+          Also run the fast tier on GitHub's machines (Ubuntu and Windows).
+          Off by default: the owner's runs are on the local machine, and
+          hosted minutes are spent where asked for (D-327). Tick it for a
+          Linux or a second-compiler verdict on a branch.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -306,3 +328,30 @@ jobs:
         if isfile(marker)
             error('ci:docGate', 'documentation gate red: %s', strjoin(strtrim(readlines(marker)), ' '));
         end
+
+  # ------------------------------------------------------------------
+  # THE FAST TIER ON GITHUB'S MACHINES, for the organisation's developers
+  # (CI_GUIDE D-29). Their pull requests come from forks and never reach the
+  # local machine; this job is their verdict. The shared workflow admits a
+  # fork pull request of a MEMBER and a manual run by the owner, and skips
+  # everything else before a runner is assigned.
+  #
+  # WHAT IT RUNS: the MEX build and runTest_odeSuite("fast") under "Strict",
+  # the same gate as `local`. WHAT IT DOES NOT RUN: the Python mirror and the
+  # documentation gates of `local`'s script (the shared hosted workflow has
+  # no script step) and the page export. Those run on the local machine when
+  # the owner takes the commits onto a branch, before the merge.
+  #
+  # NO TIMING IS ASSERTED HERE: the fast tier holds no "speed" tag (see
+  # WHY speed IS NOT GATED HERE above). 15 minutes is a bound not yet
+  # measured on a hosted machine; the first run replaces it.
+  # ------------------------------------------------------------------
+  hosted:
+    if: ${{ github.event_name == 'pull_request' || inputs.hosted }}
+    uses: astrobayer/ci-actions/.github/workflows/matlab-hosted.yml@v3.0.1
+    with:
+      timeout-minutes: 15
+      log-file: tests/last_run.txt
+      artifacts: tests/last_run.txt
+      shards: |
+        [{"name": "fast", "command": "setenv('GJT_TIER', 'fast'); buildtool mex; runTest_odeSuite('fast', 'Strict', true, 'Label', 'CI hosted');"}]

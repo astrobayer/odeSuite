@@ -87,7 +87,7 @@ e1b6cd6a293d  06293-0281925491      77  +gjToolbox/referenceTruthOscillator.m
 2313085a6009  11415-0300406829      76  +gjToolbox/valueSummary.m
 972cdf49828a  64220-0154666867     180  +gjToolbox/versionInfo.m
 2a6c6df3b761  61115-1249710246     868  +gjToolbox/workPrecision.m
-c9b7bb48837a  08531-1800730781     357  .github/workflows/ci.yml
+da761ec84d52  14052-1927702281     358  .github/workflows/ci.yml
 42076c6db5c6  23766-0298114246      71  .github/workflows/release.yml
 eb9d44eaed51  06435-0244122308     655  CHANGELOG.md
 7fe1866d935d  20035-1007766738      99  CLAUDE.md
@@ -270,7 +270,7 @@ e6a4e9d82390  48354-1682806177     679  tests/tStormerCowell.m
 8ba192114065  24718-2067118609     152  tests/tTheoryDocument.m
 74a2c6360e1e  39828-0345618030     239  tests/tToolboxMetadata.m
 fef61c70d656  56393-1759022679     300  tests/tValidators.m
-5185d184a717  54310-1157188425     539  tests/tVariational.m
+bfa45e5b1f54  40788-0191890138     565  tests/tVariational.m
 216f6bc7865a  15091-0843031779     195  tests/tVersionInfo.m
 933cae0ff8a0  46070-1121293988     589  tests/tWorkPrecision.m
 fce0288f59e9  54667-0620430408      90  tools/+gjToolboxBuild/buildMex.m

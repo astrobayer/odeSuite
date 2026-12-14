@@ -135,9 +135,35 @@ classdef tVariational < matlab.unittest.TestCase
             [a1, Gr, Gv] = base.accelAndGradient(0, R(:, 1), V(:, 1));
 
             tc.verifyEqual(A(:, 1), a1, 'AbsTol', 0);
+            % NOT BIT FOR BIT, AND THE FIRST HOSTED RUN IS WHY (2026-12-14,
+            % run 49244863730). The source forms all columns in ONE
+            % matrix-matrix product, this test one matrix-vector product
+            % per column. The BLAS may sum the six products of an element
+            % in a different order, or fused, in the two calls: on A8 the
+            % two agree to the bit, on GitHub's machines (Ubuntu and
+            % Windows alike) three elements differ by one unit in the last
+            % place. The bound is the forward error of a six-term dot
+            % product, taken twice: each computed value is within
+            % gamma_6 * S of the exact one, S = |Gr||r| + |Gv||v| and
+            % gamma_6 <= 6 * eps / 2, so two of them differ by at most
+            % 6 * eps * S. A wrong wiring - the product of another column -
+            % is wrong by the size of the value itself and still fails.
             for j = [map.PhiR, map.PhiV]
-                tc.verifyEqual(A(:, j), Gr * R(:, j) + Gv * V(:, j), ...
-                    'AbsTol', 0, sprintf('column %d', j));
+                expected = Gr * R(:, j) + Gv * V(:, j);
+                bound = 6 * eps * (abs(Gr) * abs(R(:, j)) + abs(Gv) * abs(V(:, j)));
+                tc.verifyLessThanOrEqual(abs(A(:, j) - expected), bound, ...
+                    sprintf('column %d', j));
+            end
+            % THE BOUND IS NOT A LOOPHOLE: the product of the NEXT column
+            % is outside it for every column.
+            cols = [map.PhiR, map.PhiV];
+            for k = 1:numel(cols)
+                j = cols(k);
+                other = cols(mod(k, numel(cols)) + 1);
+                wrong = Gr * R(:, other) + Gv * V(:, other);
+                bound = 6 * eps * (abs(Gr) * abs(R(:, j)) + abs(Gv) * abs(V(:, j)));
+                tc.verifyTrue(any(abs(A(:, j) - wrong) > bound), ...
+                    sprintf('column %d is within the bound of column %d', j, other));
             end
         end
 

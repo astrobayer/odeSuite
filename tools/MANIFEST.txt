@@ -270,7 +270,7 @@ e6a4e9d82390  48354-1682806177     679  tests/tStormerCowell.m
 8ba192114065  24718-2067118609     152  tests/tTheoryDocument.m
 74a2c6360e1e  39828-0345618030     239  tests/tToolboxMetadata.m
 fef61c70d656  56393-1759022679     300  tests/tValidators.m
-5185d184a717  54310-1157188425     539  tests/tVariational.m
+bfa45e5b1f54  40788-0191890138     565  tests/tVariational.m
 216f6bc7865a  15091-0843031779     195  tests/tVersionInfo.m
 933cae0ff8a0  46070-1121293988     589  tests/tWorkPrecision.m
 fce0288f59e9  54667-0620430408      90  tools/+gjToolboxBuild/buildMex.m

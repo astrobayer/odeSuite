@@ -14446,11 +14446,17 @@ A value of another class is `gjToolbox:options:badType`. Every other identifier 
 0.14.2 is unchanged.
 (e) Positional arguments keep their arguments blocks; the six tests that expect
 MATLAB's validator identifiers check positional arguments and are unchanged.
+(f) The carried files follow the organisation's text, not this toolbox's rules: the
+scanners (`gjToolboxBuild.listSourceFiles` and its mirror `repo_checks.list_source_files`)
+leave them out, the reference pages leave out `private/` (as they always meant to: there
+was no private .m file before), and the runner runs the two carried test classes whole in
+every tier, because they carry no tag (the same file in every toolbox).
 
-**Counts, predicted before the run.** Fast tier = the fast tier of main `d898500`
-(measured first, in the same session) + 43 (`tOptionsEngine` 37, `tOptionsConformance` 6);
-two renamed tests in `tGjOptions` (`tNamesAreExact`, `tVerboseIsRefused`) keep the count;
-classes + 2; `speed` unchanged.
+**Counts, predicted before the run.** Main `d898500` measured first on matthiaspc
+(2026-12-18, R2026a Update 4): fast **1220 / 1220**, GREEN, 52 classes, 131 s. Branch:
+fast **1263** = 1220 + 43 (`tOptionsEngine` 37, `tOptionsConformance` 6); the two renamed
+tests in `tGjOptions` (`tNamesAreExact`, `tVerboseIsRefused`) keep the count; **54**
+classes; `speed` 11, unchanged.
 
 **MINOR, 0.14.2 -> 0.15.0.** Below 1.0 a breaking change is a minor step (as 0.14.0).
 

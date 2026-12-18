@@ -237,8 +237,11 @@
     gjToolbox:options:unknownName  An option name is unknown or misspelt
                                  (names are exact since D-332; the message
                                  names the nearest option).
-    gjToolbox:options:badType    A value of another class than its option's
-                                 (the common options engine).
+    gjToolbox:options:badType    A value of another class than its option's:
+                                 complex, text for a number, a number for
+                                 text (the common options engine). A
+                                 number of another class that converts
+                                 exactly is taken as the double.
     gjToolbox:options:badCall    Pairs that are no pairs.
     gjToolbox:options:value      A string-valued option is not one of its
                                  documented values; or OutputSelection is

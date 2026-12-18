@@ -15,14 +15,13 @@ function registry = optionsSchemas()
 %     registry = optionsSchemas()
 %
 %   INPUTS
-%     none
+%     (none)
 %
 %   OUTPUTS
-%     registry  (1,1) struct   one field per target, each a (1,1)
-%                              function_handle returning the target's
-%                              schema: .name, .version, .fields (n,6) cell
-%                              {Name, Default, Class, Size, Description,
-%                              Extras}, .rules (m,3) cell
+%     registry  struct  [1 x 1]  One field per target, each a function_handle
+%                                returning the target's schema: .name, .version,
+%                                .fields [n x 6] cell {Name, Default, Class,
+%                                Size, Description, Extras}, .rules [m x 3] cell.
 %
 %   ERRORS
 %     none; the engine checks a schema when it reads it
@@ -272,8 +271,7 @@ function S = iTarget_coeffVerify()
 % generated from its arguments block by convertToEngine.py.
 S.name = "coeffVerify";
 S.version = 1;
-S.fields = {
-    };
+S.fields = cell(0, 6);
 S.rules = cell(0, 3);
 end
 

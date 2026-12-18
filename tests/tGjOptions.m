@@ -244,19 +244,27 @@ classdef tGjOptions < matlab.unittest.TestCase
             %   off after an hour; MaxCorrectorIters = 0.5 under "auto" ran
             %   no corrector and reported LteMax = 0; MaxForceEvals = NaN
             %   switched the ceiling off. No tolerance: a refusal is exact.
-            for tol = {Inf, 0, -1, NaN, 1e-9i, [1e-15 1e-15], "x"}
+            for tol = {Inf, 0, -1, NaN, [1e-15 1e-15]}
                 tc.verifyError(@() gjToolbox.Options(CorrectorTol = tol{1}), ...
                     'gjToolbox:options:tolerance', ...
                     gjToolbox.valueSummary(tol{1}));
             end
-            for m = {0, -1, 0.5, 1.5, NaN, Inf, 2i, [2 3]}
+            for m = {0, -1, 0.5, 1.5, NaN, Inf, [2 3]}
                 tc.verifyError(@() gjToolbox.Options( ...
                     CorrectorIters = "auto", MaxCorrectorIters = m{1}), ...
                     'gjToolbox:options:value', gjToolbox.valueSummary(m{1}));
             end
-            for m = {NaN, -1, 1.5, -Inf, "x", [1 2], 5i}
+            for m = {NaN, -1, 1.5, -Inf, [1 2]}
                 tc.verifyError(@() gjToolbox.Options(MaxForceEvals = m{1}), ...
                     'gjToolbox:options:value', gjToolbox.valueSummary(m{1}));
+            end
+            % A complex or text value is of another class: the engine refuses it
+            % before the class's own check (D-332).
+            for bad = {{"CorrectorTol", 1e-9i}, {"CorrectorTol", "x"}, ...
+                    {"MaxCorrectorIters", 2i}, {"MaxForceEvals", "x"}, ...
+                    {"MaxForceEvals", 5i}}
+                tc.verifyError(@() gjToolbox.Options(bad{1}{:}), ...
+                    'gjToolbox:options:badType', bad{1}{1});
             end
             % The documented good values, the defaults among them.
             tc.verifyEqual(gjToolbox.Options(CorrectorTol = 1e-12) ...
@@ -278,18 +286,29 @@ classdef tGjOptions < matlab.unittest.TestCase
             %   under foreign identifiers; OutputTimes = NaN or Inf came back
             %   from gjToolbox.propagate as an all-NaN output row. No
             %   tolerance: a refusal is exact.
-            for k = {8 + 1i, int8(8), single(8)}
-                tc.verifyError(@() gjToolbox.Options(Order = k{1}), ...
-                    'gjToolbox:options:order', gjToolbox.valueSummary(k{1}));
-            end
-            for k = {Inf, 2 + 1i, int8(2), NaN}
+            for k = {Inf, NaN}
                 tc.verifyError(@() gjToolbox.Options(CorrectorIters = k{1}), ...
                     'gjToolbox:options:value', gjToolbox.valueSummary(k{1}));
             end
-            for t = {NaN, Inf, -Inf, [0 NaN 60], [10 20i], [10 20; 30 40], "x"}
+            for t = {NaN, Inf, -Inf, [0 NaN 60], [10 20; 30 40]}
                 tc.verifyError(@() gjToolbox.Options(OutputTimes = t{1}), ...
                     'gjToolbox:options:value', gjToolbox.valueSummary(t{1}));
             end
+            % Since D-332 the engine does the class: a complex number or text is
+            % gjToolbox:options:badType, and an integer of another numeric class
+            % that converts EXACTLY becomes the double (D-291's int8(8) and
+            % single(8) no longer reach the run under another class).
+            for bad = {{"Order", 8 + 1i}, {"CorrectorIters", 2 + 1i}, ...
+                    {"OutputTimes", [10 20i]}, {"OutputTimes", "x"}}
+                tc.verifyError(@() gjToolbox.Options(bad{1}{:}), ...
+                    'gjToolbox:options:badType', bad{1}{1});
+            end
+            for k = {int8(8), single(8)}
+                o = gjToolbox.Options(Order = k{1});
+                tc.verifyClass(o.Order, 'double');
+                tc.verifyEqual(o.Order, 8);
+            end
+            tc.verifyEqual(gjToolbox.Options(CorrectorIters = int8(2)).CorrectorIters, 2);
             % The documented good values.
             tc.verifyEqual(gjToolbox.Options(Order = 12).Order, 12);
             tc.verifyEqual(gjToolbox.Options(CorrectorIters = 2) ...

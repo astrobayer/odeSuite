@@ -36,20 +36,20 @@
     option and is not in opts; it is passed as before.
 </pre>
 <h2>INPUTS</h2>
-<pre>    target   (1,1) string   a target; omitted: the list of targets
-    partial  (1,1) struct   options given so far (may be a stamped result)
-    Name     (1,1) string   an option of the target (exact, case-sensitive), or
-                            a flag: "-doc", "-save" file, "-load" file,
-                            "-preset" name, "-check" "static"|"resources"
-    Value                   its value
+<pre>    target   string  [1 x 1]  A target; omitted: the list of targets.
+    partial  struct  [1 x 1]  Options given so far (may be a stamped result).
+    Name     string  [1 x 1]  An option of the target (exact, case-sensitive),
+                              or a flag: "-doc", "-save" file, "-load" file,
+                              "-preset" name, "-check" "static"|"resources".
+    Value    any     [n x m]  Its value.
 </pre>
 <h2>OUTPUTS</h2>
-<pre>    opts     (1,1) struct   every option in the schema's order, and .meta:
-                            .target, .schemaVersion, .engine, .level,
-                            .assumed (1,k) string, .hash (1,1) string
-    targets  (1,n) string   the targets
-    T        (n,6) table    Name, Class, Size, Default, Kind, Description;
-                            printed when no output is asked for
+<pre>    opts     struct  [1 x 1]  Every option in the schema's order, and .meta:
+                              .target, .schemaVersion, .engine, .level,
+                              .assumed [1 x k] string, .hash [1 x 1] string.
+    targets  string  [1 x n]  The targets.
+    T        table   [n x 6]  Name, Class, Size, Default, Kind, Description;
+                              printed when no output is asked for.
 </pre>
 <h2>ERRORS</h2>
 <pre>    gjToolbox:options:unknownTarget, unknownName (with the nearest name),

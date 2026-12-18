@@ -493,7 +493,7 @@ classdef tRkn < matlab.unittest.TestCase
             % possible": a controller dividing by it would meet the step
             % floor and report a refusal naming the arc when the fault is in
             % the option set.
-            for bad = {0, -1, Inf, NaN, [1e-9 1e-9], "tight"}
+            for bad = {0, -1, Inf, NaN, [1e-9 1e-9]}
                 tc.verifyError(@() gjToolbox.Options(RelTol = bad{1}), ...
                     'gjToolbox:options:tolerance', ...
                     sprintf('RelTol %s', gjToolbox.valueSummary(bad{1})));
@@ -501,6 +501,11 @@ classdef tRkn < matlab.unittest.TestCase
                     'gjToolbox:options:tolerance', ...
                     sprintf('AbsTol %s', gjToolbox.valueSummary(bad{1})));
             end
+            % Text is of another class: the engine refuses it (D-332).
+            tc.verifyError(@() gjToolbox.Options(RelTol = "tight"), ...
+                'gjToolbox:options:badType');
+            tc.verifyError(@() gjToolbox.Options(AbsTol = "tight"), ...
+                'gjToolbox:options:badType');
             d = gjToolbox.Options.defaults();
             tc.verifyEqual(d.RelTol, 1e-10, 'the documented default');
             tc.verifyEqual(d.AbsTol, 1e-9, 'the documented default');

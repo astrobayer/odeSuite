@@ -1,5 +1,5 @@
 function varargout = optionSet(target, varargin)
-%OPTIONSET  The options of a function of the toolbox: complete, checked and stamped.
+%OPTIONSET  Complete, check and stamp the options of a function.
 %
 %   SYNTAX
 %     targets = gjToolbox.optionSet()

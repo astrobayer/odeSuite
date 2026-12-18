@@ -15,7 +15,7 @@
 # anything is counted, so a zip round trip through a Windows tool does not
 # report the whole tree as altered.
 
-379224949b4b  03405-0236111732      41  +gjToolbox/+internal/Contents.m
+7bcbdede0143  10336-0252207919      42  +gjToolbox/+internal/Contents.m
 34d9747d0285  26422-1766065083     593  +gjToolbox/+internal/coreEvents.m
 d7c6f0b77eef  32859-1900399034     327  +gjToolbox/+internal/coreInterpolant.m
 c33d8d9a0de9  45590-1221604152     121  +gjToolbox/+internal/coreLte.m
@@ -34,7 +34,7 @@ f29adc6d3a91  29769-1971169890     156  +gjToolbox/+internal/optionsEntry.m
 9adddc91f51d  29873-0061138979      40  +gjToolbox/+internal/ternary.m
 7c2c9d130e69  63638-1764482807     295  +gjToolbox/Budget.m
 591cde444600  44472-0766699682     195  +gjToolbox/Comparison.m
-1bfa648b0ce9  32119-1449350285      88  +gjToolbox/Contents.m
+8f5b4d23cd87  31428-1445432991      88  +gjToolbox/Contents.m
 c21d727218b1  42933-0001912142    1162  +gjToolbox/Dynamics.m
 80ed3c0b2d86  57173-1852368215     683  +gjToolbox/DynamicsSource.m
 d16e27290efe  31144-0010231306     770  +gjToolbox/EnckeSource.m
@@ -73,7 +73,7 @@ d8eb3f282115  21850-0148322470      45  +gjToolbox/mustBeStateMatrix.m
 6732c5bc875c  16090-0135319908      45  +gjToolbox/mustBeStepSize.m
 ec5bff63fe2b  59001-1832208416     219  +gjToolbox/nativeState.m
 a9643d6cd172  35669-0963258652     213  +gjToolbox/nativeStepper.m
-9722b49a29b5  21826-0506616652      74  +gjToolbox/optionSet.m
+5f6cbe1da888  19961-0499985986      74  +gjToolbox/optionSet.m
 a4efe4671c6c  40215-0191687615      59  +gjToolbox/orderRange.m
 318af615ecc8  61622-0272861319    1035  +gjToolbox/private/optionsEngine.m
 79ef88ba71d3  39453-1490643757     439  +gjToolbox/private/optionsSchemas.m
@@ -174,7 +174,7 @@ e9b3845b0243  25595-0150948212      49  html/gjToolbox.mustBeStateVector.html
 fde805ac9f06  22419-0142620876      49  html/gjToolbox.mustBeStepSize.html
 00af7b7aa3a2  25276-1516502013     119  html/gjToolbox.nativeState.html
 37e0125e71c4  62281-0488195849     197  html/gjToolbox.nativeStepper.html
-fadd42952235  49076-0599103669      79  html/gjToolbox.optionSet.html
+e65ae963bde4  45346-0585018712      79  html/gjToolbox.optionSet.html
 e36534ec1e17  63041-0236909747      61  html/gjToolbox.orderRange.html
 c1e797566520  22479-0072526941     191  html/gjToolbox.propagate.html
 3630de79d3bd  43624-1699448391     182  html/gjToolbox.propagateBatch.html
@@ -190,8 +190,8 @@ fea539bfc5ac  49136-0214640964      58  html/gjToolbox.referenceTruthOscillator.
 7e66a36eb447  31365-0168925511      51  html/gjToolbox.valueSummary.html
 1937b26e4af3  06876-0761665393      91  html/gjToolbox.versionInfo.html
 052fbc68fa15  29227-0239987341     288  html/gjToolbox.workPrecision.html
-a3d7b458f18a  04040-1099827255      79  html/helptoc.xml
-56303435090d  55323-1644737073      91  html/index.html
+1af9a1b9edb6  02175-1079966119      79  html/helptoc.xml
+0cf6fa399525  53458-1623853357      91  html/index.html
 392248338bcf  50453-0014584451      14  info.xml
 6768d73f2c40  23257-1195030948     153  mex/gj_arc.c
 2efd96615d18  45893-0851183985      89  mex/gj_arc.h
@@ -237,7 +237,7 @@ e2b5a4ebfc60  47358-0906427268     294  tests/tCoeffVerify.m
 67b464850a4a  52469-0726306904     289  tests/tCoefficientProperties.m
 ba953935ce5f  08832-2020849038     170  tests/tCompensated.m
 caf8431aa463  50542-0648310984     178  tests/tContents.m
-d551298b87e4  45499-0327755725     672  tests/tContracts.m
+3f522d6042c4  30767-2114002274     681  tests/tContracts.m
 5d427267c3c4  30685-1969717589     592  tests/tEncke.m
 4369bdbf829d  31591-1684153623     557  tests/tEvents.m
 97ce03195a8b  57138-1395616554     138  tests/tExamples.m

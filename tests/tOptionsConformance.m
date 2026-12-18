@@ -40,7 +40,7 @@ classdef tOptionsConformance < matlab.unittest.TestCase
         % blank lines dropped (ci-admin options/PINS.txt). Change ONLY with
         % the originals, in every toolbox at once.
         EngineSha256 = "318af615ecc85f8d225d4dd790c1c3016fd1e1d27f217126580d7a26ecbbfec9"
-        EntrySha256 = "f29adc6d3a9179fad143269c2a80bce2ef223708d0c1cf4b70273916e56a9c00"
+        EntrySha256 = "c5465cba90fc5f4165b8b340259e8c90cc8628bd5aaa8ecabd643bf52f17c094"
         EngineTestSha256 = "f36b9bba0c0c85fc4c0e064d1a39be57d223074672f77d59b898eb4488492ff9"
     end
 

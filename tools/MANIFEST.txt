@@ -28,7 +28,7 @@ ab3523c60389  33077-1786942382     603  +gjToolbox/+internal/coreStartup.m
 0e09a807a862  08337-2078042228     448  +gjToolbox/+internal/coreStep.m
 52e3b721a241  33319-1890062979     285  +gjToolbox/+internal/coreStepNative.m
 bc06a798bc16  55501-0100796347      43  +gjToolbox/+internal/earthConstants.m
-f29adc6d3a91  29769-1971169890     156  +gjToolbox/+internal/optionsEntry.m
+c5465cba90fc  17396-0789497031     196  +gjToolbox/+internal/optionsEntry.m
 176103ca6d13  22440-0311454634      65  +gjToolbox/+internal/stepLastNode.m
 5afb5dad9012  09731-0500289212      89  +gjToolbox/+internal/stepReport.m
 9adddc91f51d  29873-0061138979      40  +gjToolbox/+internal/ternary.m
@@ -260,7 +260,7 @@ c4ae8ee3468a  19413-1646930059     318  tests/tLte.m
 74b84abdddd5  64673-0385153859     731  tests/tMcpi.m
 ef8281dca663  35813-1252117856     142  tests/tMexState.m
 126b73ca1e1f  05288-1039001423    1217  tests/tNative.m
-2266c67026a7  48813-1982298072     298  tests/tOptionsConformance.m
+5e3677bdab49  48969-1983939197     298  tests/tOptionsConformance.m
 f36b9bba0c0c  63309-1061293416     577  tests/tOptionsEngine.m
 ef8a2abe70ed  33773-1716529075     320  tests/tPerformance.m
 6070718447ad  26632-0478511369     617  tests/tPlan.m

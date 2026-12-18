@@ -34,6 +34,9 @@ function [options, dataPairs, leading] = optionsEntry(target, dataNames, args, n
 %     so does a scalar struct that is stamped or holds only such names (the
 %     options struct).
 %     A stamped struct from <toolbox>.optionSet passes the front's fast path.
+%     A call that gives no option at all gets the target's completed defaults
+%     from a cache filled on the first such call (not for a target with a
+%     derived default); "clear functions" empties it.
 %     The toolbox is the package two folders above this file, so the copy is
 %     the same in every toolbox.
 %
@@ -72,17 +75,30 @@ function [options, dataPairs, leading] = optionsEntry(target, dataNames, args, n
 %   Generated 2026-12-18 19:35 UTC by Claude Opus 5.5 (Anthropic) for the options
 %   standard; it replaces callArguments (NonGravForces, orbitintegration),
 %   entryOptions (lgdToolbox), leadingArguments (lgdToolbox) and
-%   stageArguments (routeB). Version 1.0.0.
+%   stageArguments (routeB). Version 1.0.0; 1.1.0, 2026-12-18 21:40 UTC
+%   (Claude Opus 5.5): the defaults of a call without options are cached.
 
+persistent cache toolbox                  % toolbox.target -> defaults, or false
+if isempty(toolbox)
+    here = fileparts(fileparts(mfilename('fullpath')));  % .../+<toolbox>
+    [~, folder] = fileparts(here);
+    toolbox = extractAfter(string(folder), 1);
+    cache = containers.Map('KeyType', 'char', 'ValueType', 'any');
+end
+leading = cell(1, 0);
+dataPairs = cell(1, 0);
+if isempty(args)                                      % the common case, cheaply
+    key = char(toolbox + "." + target);
+    if isKey(cache, key) && isstruct(cache(key))
+        options = cache(key);
+        return
+    end
+end
 target = string(target);
 dataNames = string(dataNames);
-here = fileparts(fileparts(mfilename('fullpath')));      % .../+<toolbox>
-[~, folder] = fileparts(here);
-toolbox = extractAfter(string(folder), 1);
 if nargin < 4
     nLeading = 0;
 end
-leading = cell(1, 0);
 names = strings(1, 0);
 while numel(leading) < nLeading && ~isempty(args)
     a = args{1};
@@ -119,7 +135,6 @@ if mod(numel(pairs), 2) ~= 0
         "%s.%s: options are name-value pairs after one optional struct; %d arguments " + ...
         "are no pairs.", toolbox, target, numel(pairs)));
 end
-dataPairs = cell(1, 0);
 for name = reshape(intersect(string(fieldnames(given)), dataNames, "stable"), 1, [])
     dataPairs = [dataPairs, {name, given.(name)}]; %#ok<AGROW>
     given = rmfield(given, name);
@@ -139,6 +154,31 @@ for k = 1:2:numel(pairs)
     end
 end
 dataPairs = iLastWins(dataPairs);
+if isempty(choicePairs) && isempty(fieldnames(given))
+    % NO OPTION GIVEN: the completed defaults, computed once per target. A
+    % per-epoch caller pays a lookup instead of the engine (0.7 ms a call,
+    % measured 2026-12-18). A target with a derived default is never cached:
+    % a derivation may read the clock or the disk.
+    key = char(toolbox + "." + target);
+    if isKey(cache, key) && isstruct(cache(key))
+        options = cache(key);
+        return
+    end
+    if ~isKey(cache, key)
+        try
+            options = feval(toolbox + ".optionSet", target);
+        catch err
+            throwAsCaller(err);
+        end
+        T = feval(toolbox + ".optionSet", target, "-doc");
+        if any(T.Default == "(derived)")
+            cache(key) = false;
+        else
+            cache(key) = options;
+        end
+        return
+    end
+end
 try
     options = feval(toolbox + ".optionSet", target, given, choicePairs{:});
 catch err

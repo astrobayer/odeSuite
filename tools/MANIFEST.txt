@@ -246,7 +246,7 @@ d5742f66ae09  15376-1595719949     241  tests/tFixtures.m
 4c1469169326  50182-0278883027     190  tests/tFrames.m
 db70fce7d59b  44410-0779322467     284  tests/tGjCompare.m
 f69a5addcc14  05509-1151695460     996  tests/tGjDynamics.m
-3eb5286587c9  50054-1980974523     353  tests/tGjOptions.m
+b959ba05f1ff  50746-2005652832     354  tests/tGjOptions.m
 6964f97aff3b  56727-1052104273     721  tests/tGjPropagate.m
 f4ac27448a76  53313-1991460649     295  tests/tGjSelectStep.m
 5b8f76e33135  42293-1037139316     610  tests/tGrid.m

@@ -308,7 +308,8 @@ classdef tGjOptions < matlab.unittest.TestCase
                 tc.verifyClass(o.Order, 'double');
                 tc.verifyEqual(o.Order, 8);
             end
-            tc.verifyEqual(gjToolbox.Options(CorrectorIters = int8(2)).CorrectorIters, 2);
+            tc.verifyEqual(gjToolbox.Options(CorrectorIters = int8(2)) ...
+                .CorrectorIters, 2);
             % The documented good values.
             tc.verifyEqual(gjToolbox.Options(Order = 12).Order, 12);
             tc.verifyEqual(gjToolbox.Options(CorrectorIters = 2) ...

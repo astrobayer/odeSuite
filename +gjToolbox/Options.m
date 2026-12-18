@@ -8,8 +8,10 @@ classdef Options
 %     2 TAB COMPLETION AND doc INTEGRATION. gjToolbox.Options( then Tab
 %       lists the options, from resources/functionSignatures.json,
 %       whose names tGjOptions compares with defaults() (decision D-247).
-%       Option names are matched without regard to case, as name-value
-%       arguments are everywhere else in MATLAB.
+%       Since D-332 the options come through the common options engine of
+%       the astrobayer toolboxes: names are EXACT (an unknown or misspelt
+%       name is refused with the nearest name), and a struct from
+%       gjToolbox.options("Options") may be passed instead of pairs.
 %     3 ENFORCEABLE IMMUTABILITY. SetAccess = immutable makes "an option set
 %       cannot change under a running propagation" a language guarantee
 %       rather than a convention, which matters because gjToolbox.Solution
@@ -33,6 +35,7 @@ classdef Options
 %     opt = gjToolbox.Options()
 %     opt = gjToolbox.Options(Order = 10, Step = 5)
 %     opt = gjToolbox.Options(existingOpt, Order = 12)
+%     opt = gjToolbox.Options(gjToolbox.options("Options", "Order", 10))
 %
 %   PROPERTIES
 %     Order              double  (8)   2..14, even or odd (decision Q6).
@@ -220,9 +223,13 @@ classdef Options
 %     gjToolbox:options:step       Step is not one real, finite, nonzero
 %                                  number: zero, NaN, Inf, empty, complex,
 %                                  or more than one element.
-%     gjToolbox:options:value      An option name is unknown (Verbose
-%                                  included, which the message redirects);
-%                                  a string-valued option is not one of its
+%     gjToolbox:options:unknownName  An option name is unknown or misspelt
+%                                  (names are exact since D-332; the message
+%                                  names the nearest option).
+%     gjToolbox:options:badType    A value of another class than its option's
+%                                  (the common options engine).
+%     gjToolbox:options:badCall    Pairs that are no pairs.
+%     gjToolbox:options:value      A string-valued option is not one of its
 %                                  documented values; or OutputSelection is
 %                                  neither one of its names nor a vector of
 %                                  strictly increasing non-negative integers;
@@ -280,22 +287,35 @@ classdef Options
     methods
         function obj = Options(varargin)
             %OPTIONS Build an option set, optionally copying an existing one.
+            %   The options come through the common options engine (the
+            %   options standard, D-332): pairs, a struct, or both, checked
+            %   against the target "Options" of gjToolbox.options; Events and
+            %   OutputFcn are data (function handles). A template object's
+            %   values fill what the call does not give.
             base = [];
             args = varargin;
             if ~isempty(args) && isa(args{1}, 'gjToolbox.Options')
                 base = args{1};
                 args = args(2:end);
             end
-            given = iParse(args);
-            defaults = gjToolbox.Options.defaults();
-            names = string(fieldnames(defaults)).';
-            for f = names
-                if isfield(given, f)
-                    obj.(f) = given.(f);
+            [o, dataPairs] = gjToolbox.internal.optionsEntry("Options", ...
+                ["Events" "OutputFcn"], args);
+            data = dataArguments(dataPairs{:});
+            chosen = string(fieldnames(rmfield(o, "meta")))';
+            given = [setdiff(chosen, o.meta.assumed), string(dataPairs(1:2:end))];
+            for f = string(fieldnames(gjToolbox.Options.defaults()))'
+                if any(f == given)
+                    if isfield(data, f)
+                        obj.(f) = data.(f);
+                    else
+                        obj.(f) = o.(f);
+                    end
                 elseif ~isempty(base)
                     obj.(f) = base.(f);
+                elseif isfield(data, f)
+                    obj.(f) = data.(f);
                 else
-                    obj.(f) = defaults.(f);
+                    obj.(f) = o.(f);
                 end
             end
             % ONE SPELLING IS STORED, so that every reader compares against
@@ -371,27 +391,24 @@ classdef Options
     methods (Static)
         function d = defaults()
             %DEFAULTS Every option's default, in ONE place.
-            %   One authority: the constructor, the display method and the
-            %   tests all read this, so "the default" cannot be two things.
-            d = struct( ...
-                'Order', 8, ...
-                'Step', 60, ...
-                'Epoch', NaT, ...
-                'Startup', "centred", ...
-                'CorrectorIters', 1, ...
-                'MaxCorrectorIters', 4, ...
-                'CorrectorTol', 8 * eps, ...
-                'RelTol', 1e-10, ...
-                'AbsTol', 1e-9, ...
-                'Variational', "none", ...
-                'EstimateError', true, ...
-                'SmoothnessMonitor', true, ...
-                'Events', [], ...
-                'OutputTimes', [], ...
-                'OutputSelection', "all", ...
-                'OutputFcn', [], ...
-                'MaxForceEvals', Inf, ...
-                'Parallel', "off");
+            %   The one authority is the schema of the target "Options"
+            %   (gjToolbox.options, D-332); this reads it, and adds the data
+            %   Events and OutputFcn (empty), so that the constructor, the
+            %   display method and the tests agree with the engine.
+            o = gjToolbox.options("Options");
+            o = rmfield(o, "meta");
+            d = struct();
+            for f = ["Order" "Step" "Epoch" "Startup" "CorrectorIters" ...
+                    "MaxCorrectorIters" "CorrectorTol" "RelTol" "AbsTol" ...
+                    "Variational" "EstimateError" "SmoothnessMonitor"]
+                d.(f) = o.(f);
+            end
+            d.Events = [];
+            d.OutputTimes = o.OutputTimes;
+            d.OutputSelection = o.OutputSelection;
+            d.OutputFcn = [];
+            d.MaxForceEvals = o.MaxForceEvals;
+            d.Parallel = o.Parallel;
         end
     end
 
@@ -443,35 +460,6 @@ classdef Options
 end
 
 % =========================================================================
-function s = iParse(args)
-%IPARSE Name-value pairs into a struct, with a readable refusal.
-%   NAMES ARE MATCHED WITHOUT REGARD TO CASE and stored under their
-%   canonical spelling, as an arguments block would match them (D-247).
-s = struct();
-if mod(numel(args), 2) ~= 0
-    error('gjToolbox:options:value', ...
-        ['Options take name-value pairs; got %d arguments after the ' ...
-         'optional template.'], numel(args));
-end
-known = string(fieldnames(gjToolbox.Options.defaults())).';
-for k = 1:2:numel(args)
-    name = string(args{k});
-    hit = strcmpi(name, known);
-    if ~any(hit) && strcmpi(name, "Verbose")
-        error('gjToolbox:options:value', ...
-            ['Verbose is not an option of a single arc: nothing that ' ...
-             'integrates one arc prints. It is a name-value argument of ' ...
-             'gjToolbox.propagateBatch (decision D-251).']);
-    end
-    if ~any(hit)
-        error('gjToolbox:options:value', ...
-            'Unknown option "%s". Known options: %s.', name, ...
-            strjoin(known, ", "));
-    end
-    s.(known(hit)) = args{k + 1};
-end
-end
-
 % =========================================================================
 function iMember(value, allowed, name)
 %IMEMBER A string option must be one of its documented values.
@@ -650,5 +638,13 @@ if ~(named || indices)
          'vector of grid node indices - non-negative integers, ' ...
          'strictly increasing; got %s.'], ...
         gjToolbox.valueSummary(sel));
+end
+end
+
+function data = dataArguments(data)
+% The data of an option set: the two function handles (options standard, section 2).
+arguments
+    data.Events = []
+    data.OutputFcn = []
 end
 end

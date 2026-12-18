@@ -1,4 +1,4 @@
-function [sols, summary] = propagateBatch(dyn, tspan, R0, V0, opts, nv)
+function [sols, summary] = propagateBatch(dyn, tspan, R0, V0, varargin)
 %PROPAGATEBATCH K independent arcs from one model, in parallel where a pool exists.
 %   THE ONE PLACE IN THIS TOOLBOX WHERE PARALLELISM PAYS. A Gauss-Jackson
 %   arc is sequential by construction - every step needs the sums the
@@ -175,10 +175,13 @@ arguments
     tspan (1, 2) double {mustBeFinite}
     R0 double
     V0 double
-    opts = gjToolbox.Options()
-    nv.Verbose (1, 1) logical = false
 end
-
+arguments (Repeating)
+    varargin
+end
+[nv, ~, leading] = gjToolbox.internal.optionsEntry("propagateBatch", ...
+    string.empty, varargin, 1);
+opts = leadingArguments(leading{:});
 wall = tic;
 if isa(dyn, 'gjToolbox.Dynamics')
     model = dyn;
@@ -403,4 +406,11 @@ summary = struct( ...
     'Parallel', useParallel, ...
     'Workers', workers, ...
     'WallTime', wallTime);
+end
+
+function opts = leadingArguments(opts)
+% The optional positional arguments, as the arguments block declared them.
+arguments
+    opts = gjToolbox.Options()
+end
 end

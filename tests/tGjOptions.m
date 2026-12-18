@@ -101,16 +101,15 @@ classdef tGjOptions < matlab.unittest.TestCase
                 'a default value was printed');
         end
 
-        function tNamesMatchWithoutRegardToCase(tc)
-            % [UNIT] Name-value names are case-insensitive everywhere else
-            %   in MATLAB, so they are here too, and the canonical spelling
-            %   is what is stored (decision D-247).
-            typed = gjToolbox.Options(order = 10, step = 5, STARTUP = "onesided");
-            canonical = gjToolbox.Options(Order = 10, Step = 5, ...
-                Startup = "onesided");
-            tc.verifyEqual(typed, canonical);
-            tc.verifyEqual(gjToolbox.Options(typed, outputselection = "final"), ...
-                gjToolbox.Options(canonical, OutputSelection = "final"));
+        function tNamesAreExact(tc)
+            % [UNIT] Since D-332 the options come through the common options
+            %   engine: a name is matched exactly, and a misspelt one is
+            %   refused with the nearest option named (supersedes D-247's
+            %   case-insensitive matching). Oracle: the engine's contract.
+            ME = tc.caught(@() gjToolbox.Options(order = 10));
+            tc.verifyEqual(string(ME.identifier), "gjToolbox:options:unknownName");
+            tc.verifySubstring(ME.message, 'Order');
+            tc.verifyEqual(gjToolbox.Options(Order = 10, Step = 5).Order, 10);
         end
 
         function tCenteredIsStoredAsCentred(tc)
@@ -151,25 +150,19 @@ classdef tGjOptions < matlab.unittest.TestCase
             tc.verifyError(@() gjToolbox.Options(OutputSelection = "some"), ...
                 'gjToolbox:options:value');
             tc.verifyError(@() gjToolbox.Options(Nonexistent = 1), ...
-                'gjToolbox:options:value');
+                'gjToolbox:options:unknownName');
             tc.verifyError(@() gjToolbox.Options(Events = @(t) t), ...
                 'gjToolbox:options:handle');
         end
 
-        function tVerboseIsRefusedAndRedirected(tc)
+        function tVerboseIsRefused(tc)
             % [CONTRACT] Verbose belongs to gjToolbox.propagateBatch, and an
             %   option set that accepted it would promise output that a
-            %   single arc never prints (decision D-251). The message says
-            %   where it went.
+            %   single arc never prints (decision D-251). Since D-332 it is
+            %   refused as any unknown name is (the redirecting message of
+            %   D-251 went with the case-insensitive parser).
             tc.verifyError(@() gjToolbox.Options(Verbose = true), ...
-                'gjToolbox:options:value');
-            try
-                gjToolbox.Options(verbose = false);
-                tc.verifyFail('Verbose was accepted');
-            catch ME
-                tc.verifyTrue(contains(ME.message, ...
-                    'gjToolbox.propagateBatch'), ME.message);
-            end
+                'gjToolbox:options:unknownName');
         end
 
         function tTheSignatureFileNamesEveryOption(tc)
@@ -323,6 +316,19 @@ classdef tGjOptions < matlab.unittest.TestCase
             function setOrder(o)
                 o.Order = 12;
             end
+        end
+    end
+
+    methods (Access = private)
+        function ME = caught(tc, f)
+            % The exception F throws; the test fails when it throws none.
+            ME = MException('tGjOptions:none', 'nothing was thrown');
+            try
+                f();
+            catch ME
+            end
+            tc.verifyNotEqual(string(ME.identifier), "tGjOptions:none", ...
+                "nothing was thrown");
         end
     end
 end

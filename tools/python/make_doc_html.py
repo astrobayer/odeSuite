@@ -48,7 +48,10 @@ LEAD = ("Precise orbit propagation by the doubly summed Gauss-Jackson "
 
 def list_sources() -> list[Path]:
     """Every shipped .m file except the generated doc folder itself."""
-    return sorted((TOOLBOX / "+gjToolbox").rglob("*.m"))
+    # As gjToolboxBuild.exportHelpHtml: no private files, no carried files (D-332).
+    carried = {"optionsEngine.m", "optionsEntry.m"}
+    return sorted(p for p in (TOOLBOX / "+gjToolbox").rglob("*.m")
+                  if "private" not in p.parts and p.name not in carried)
 
 
 def qualified(path: Path) -> str:

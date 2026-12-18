@@ -1,4 +1,4 @@
-function report = coeffVerify(order, opt)
+function report = coeffVerify(varargin)
 %COEFFVERIFY Check the SHIPPED coefficient tables against their defining laws.
 %   A self-check on the constants in gjToolbox.coeffData, run in the build's
 %   check task and available to a user who has to certify the toolbox for a
@@ -198,30 +198,29 @@ function report = coeffVerify(order, opt)
 %   provenance.
 %   Generated 2026-09-10 10:20 UTC by Claude Opus 5 (Anthropic).
 
-arguments
-    order (1, 1) = "all"
-    opt.Tables struct = struct.empty(1, 0)
-end
-
+[opt, dataPairs, leading] = gjToolbox.internal.optionsEntry("coeffVerify", ...
+    ["Tables"], varargin, 1);
+order = leadingArguments(leading{:});
+data = dataArguments(dataPairs{:});
 orders = iResolveOrders(order);
 
-if ~isempty(opt.Tables)
+if ~isempty(data.Tables)
     if numel(orders) ~= 1
         error('gjToolbox:coeff:order', ...
             ['Tables can only be supplied for a single order; got %s. ' ...
              'Call once per order.'], gjToolbox.valueSummary(order));
     end
-    if opt.Tables.order ~= orders
+    if data.Tables.order ~= orders
         error('gjToolbox:coeff:order', ...
             ['Tables carries order %g but %g was requested. The mismatch ' ...
              'would grade one order against another order''s ' ...
-             'identities.'], opt.Tables.order, orders);
+             'identities.'], data.Tables.order, orders);
     end
 end
 
 rows = cell(1, numel(orders));
 for k = 1:numel(orders)
-    rows{k} = iVerifyOne(orders(k), opt.Tables);
+    rows{k} = iVerifyOne(orders(k), data.Tables);
 end
 report = vertcat(rows{:});
 
@@ -688,5 +687,19 @@ function f = iFactorial(n)
 f = 1;
 for k = 2:n
     f = f * k;
+end
+end
+
+function order = leadingArguments(order)
+% The optional positional arguments, as the arguments block declared them.
+arguments
+    order (1, 1) = "all"
+end
+end
+
+function data = dataArguments(data)
+% The data this function takes by name: what is no option (options standard, section 2).
+arguments
+    data.Tables struct = struct.empty(1, 0)
 end
 end

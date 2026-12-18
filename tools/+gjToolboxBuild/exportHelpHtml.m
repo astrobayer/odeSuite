@@ -48,6 +48,7 @@ root       = gjToolboxBuild.repoRoot();
 toolboxDir = string(root);
 files      = gjToolboxBuild.listSourceFiles(roots, root);
 files      = files(~contains(files, string(filesep) + "doc" + string(filesep)));
+files      = files(~contains(files, string(filesep) + "private" + string(filesep)));
 
 if isempty(files)
     error('gjToolboxBuild:doc:noSource', ...

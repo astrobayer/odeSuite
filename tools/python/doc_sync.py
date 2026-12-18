@@ -85,7 +85,7 @@ _RETIRED_RE = re.compile("|".join(RETIRED), re.IGNORECASE)
 def public_sources() -> list[Path]:
     """Every shipped source that gets a reference page."""
     return [f for f in rc.list_source_files(["+gjToolbox"])
-            if "/doc/" not in f.as_posix()]
+            if "/doc/" not in f.as_posix() and "/private/" not in f.as_posix()]
 
 
 def page_text(path: Path) -> str:

@@ -341,23 +341,17 @@ classdef Dynamics
     end
 
     methods
-        function obj = Dynamics(src, opt)
+        function obj = Dynamics(src, varargin)
             %DYNAMICS Wrap a source or a handle, and resolve the binding.
             arguments
                 src
-                opt.Binding (1, 1) string {mustBeMember(opt.Binding, ...
-                    ["auto", "scalar", "vectorized", "mex", ...
-                     "native"])} = "auto"
-                opt.Budget {iMustBeBudgetOrEmpty} = []
-                opt.ValidateGradient (1, 1) logical = true
-                opt.GradientTolerance (1, 1) double ...
-                    {mustBePositive, mustBeFinite} = 1e-6
-                opt.FiniteDifferenceFallback (1, 1) logical = true
-                opt.ProbeState double {mustBeFinite} = []
-                opt.CountMode (1, 1) string {mustBeMember(opt.CountMode, ...
-                    ["columns", "single", "none"])} = "columns"
-                opt.Phase = gjToolbox.Phase.Predictor
             end
+            arguments (Repeating)
+                varargin
+            end
+            [opt, dataPairs] = gjToolbox.internal.optionsEntry("Dynamics", ...
+                ["Budget" "Phase"], varargin);
+            data = dataArguments_Dynamics(dataPairs{:});
             if isa(src, 'function_handle')
                 src = gjToolbox.FunctionHandleSource(src);
             elseif ~isa(src, 'gjToolbox.DynamicsSource')
@@ -369,9 +363,9 @@ classdef Dynamics
             obj.Source = src;
             obj.StateSize = src.StateSize;
             obj.Fused = src.isFused();
-            obj.Phase = gjToolbox.Budget.indexOf(opt.Phase);
+            obj.Phase = gjToolbox.Budget.indexOf(data.Phase);
             obj.CountMode = opt.CountMode;
-            obj.Budget = opt.Budget;
+            obj.Budget = data.Budget;
             if isempty(obj.Budget)
                 obj.Budget = gjToolbox.Budget();
             end
@@ -1157,4 +1151,12 @@ error('gjToolbox:dynamics:snapshot', ...
      'carries no live budget or bound caller. Build a fresh ' ...
      'gjToolbox.Dynamics from the same source to evaluate anything.']);
 varargout = {};                                                   %#ok<UNRCH>
+end
+
+function data = dataArguments_Dynamics(data)
+% The data this function takes by name: what is no option (options standard, section 2).
+arguments
+    data.Budget {iMustBeBudgetOrEmpty} = []
+    data.Phase = gjToolbox.Phase.Predictor
+end
 end

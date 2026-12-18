@@ -1,4 +1,4 @@
-function study = workPrecision(opt)
+function study = workPrecision(varargin)
 %WORKPRECISION Accuracy against cost, for this integrator and its competitors.
 %   THE QUESTION A WORK-PRECISION STUDY ANSWERS is not "how accurate is the
 %   method" and not "how fast is it". Either one alone can be bought from the
@@ -276,18 +276,10 @@ function study = workPrecision(opt)
 %   provenance.
 %   Generated 2026-09-11 20:05 UTC by Claude (Anthropic).
 
-arguments
-    opt.Problem struct = struct([])
-    opt.Methods (1, :) string = ["gauss-jackson", "ode113"]
-    opt.Orders (1, :) double = [8 10 12]
-    opt.Steps (1, :) double = [240 120 60 30]
-    opt.Tolerances (1, :) double = [1e-6 1e-9 1e-12]
-    opt.Targets (1, :) double = [1e-3 1e-6 1e-9]
-    opt.Custom struct = struct([])
-    opt.OutputFile (1, 1) string = ""
-end
-
-problem = iProblem(opt.Problem);
+[opt, dataPairs] = gjToolbox.internal.optionsEntry("workPrecision", ...
+    ["Problem" "Custom"], varargin);
+data = dataArguments(dataPairs{:});
+problem = iProblem(data.Problem);
 iSweepValues("Targets", opt.Targets);
 iSweepValues("Steps", opt.Steps);
 iSweepValues("Tolerances", opt.Tolerances);
@@ -297,7 +289,7 @@ for k = opt.Orders
     % output whatever UniformOutput says.
     gjToolbox.mustBeOrder(k);
 end
-custom = iCustom(opt.Custom);
+custom = iCustom(data.Custom);
 plan = iPlan(opt.Methods, opt.Orders, opt.Steps, opt.Tolerances, custom);
 
 if isempty(plan)
@@ -864,5 +856,13 @@ if isnan(x)
     s = "n/a";
 else
     s = string(sprintf(fmt, x));
+end
+end
+
+function data = dataArguments(data)
+% The data this function takes by name: what is no option (options standard, section 2).
+arguments
+    data.Problem struct = struct([])
+    data.Custom struct = struct([])
 end
 end

@@ -1,4 +1,4 @@
-function rec = selectStep(dyn, tspan, r0, v0, targetAccuracy, opt)
+function rec = selectStep(dyn, tspan, r0, v0, targetAccuracy, varargin)
 %SELECTSTEP Pre-flight step-size and order selection, from a short probe.
 %   The tool that replaces "pick h so that the drift looks acceptable". It
 %   integrates a small fraction of the arc at a few (order, step) pairs,
@@ -151,12 +151,11 @@ arguments
     r0 (:, 1) double
     v0 (:, 1) double
     targetAccuracy (1, 1) double
-    opt.Orders (1, :) double = 6:2:12
-    opt.Steps (1, :) double = []
-    opt.Probe (1, 1) double = 0.02
-    opt.Mu double {mustBeScalarOrEmpty} = []
 end
-
+arguments (Repeating)
+    varargin
+end
+opt = gjToolbox.internal.optionsEntry("selectStep", string.empty, varargin);
 mu = iValidate(targetAccuracy, opt);
 arcLength = abs(tspan(2) - tspan(1));
 period = iPeriod(r0, v0, mu);

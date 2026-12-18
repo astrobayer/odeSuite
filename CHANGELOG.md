@@ -8,6 +8,35 @@ This file is the *only* narrative record of version history; the version
 number itself lives exclusively in `+gjToolbox/versionInfo.m` (design decision
 D-10), and `buildtool check` fails if any source file hard-codes one.
 
+## [0.15.0] - 2026-12-19
+
+Every name-value option goes through the common options engine of the astrobayer
+toolboxes (ci-admin `docs/OPTIONS_STANDARD.md`, decision D-332). Breaking: option names
+are exact, and a wrong option raises the engine's identifier.
+
+### Added
+
+- `gjToolbox.options(target, ...)`: the options of any function as one complete,
+  checked, stamped struct; `"-doc"` prints them. Every converted function takes
+  name-value pairs, that struct, or both (pairs win).
+- The carried files `+gjToolbox/private/optionsEngine.m`,
+  `+gjToolbox/+internal/optionsEntry.m`, `tests/tOptionsEngine.m`,
+  `tests/tOptionsConformance.m`.
+
+### Changed
+
+- 18 functions and public methods take their options through the engine (list in
+  HANDOVER D-332 (b)); `gjToolbox.Options` builds its option set through it and reads
+  its defaults from the schema.
+- Option names are matched exactly; an unknown name is
+  `gjToolbox:options:unknownName` (was `gjToolbox:options:value`), naming the nearest
+  option; a value of another class is `gjToolbox:options:badType`.
+
+### Removed
+
+- Case-insensitive option names (D-247) and the redirecting message for `Verbose`
+  (D-251); `Verbose` is refused as an unknown name.
+
 ## [0.14.2] - 2026-12-12
 
 The file layout every astrobayer toolbox shares (ci-admin `docs/REPO_LAYOUT.md`,

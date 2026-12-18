@@ -14400,6 +14400,58 @@ here: nothing executable changed beyond the version literal; CI on A8 judges it.
 
 ---
 
+---
+
+## 5a.3bz EVERY OPTION THROUGH THE COMMON OPTIONS ENGINE, D-332
+## *(2026-12-19)*
+
+**The ask (owner, 2026-12-18).** Across the organisation: *"I wanted one single scheme for
+all. It starts to become a confusing mix"*, then *"I want it applied to all repos"* and
+*"Let's go for the three waves. It is worth the effort"*. The scheme is ci-admin
+`docs/OPTIONS_STANDARD.md` (draft PR ci-admin #67): every public function with
+name-value options takes them through the common options engine; odeSuite is in wave 1
+(it depends on no other astrobayer toolbox).
+
+**D-332 EVERY NAME-VALUE OPTION OF gjToolbox GOES THROUGH THE ENGINE - 0.15.0.**
+(a) The common files are carried word for word from ci-admin `options/` (`PINS.txt`):
+`+gjToolbox/private/optionsEngine.m` (engine 1.2.0), `+gjToolbox/+internal/optionsEntry.m`,
+`tests/tOptionsEngine.m`, `tests/tOptionsConformance.m`. odeSuite's own files:
+`+gjToolbox/options.m` (the front, `gjToolbox.options(target, ...)`),
+`+gjToolbox/private/optionsSchemas.m` (one schema per target), `tests/optionsFront.m`,
+`tests/optionsExempt.txt` (empty: the kernels are in `+internal`, D-257, which the
+standard leaves out).
+(b) Eighteen functions and public methods are converted by ci-admin's
+`convertToEngine.py` from their arguments blocks, so names, defaults, classes, sizes and
+validators are those of 0.14.2: `Dynamics`, `FunctionHandleSource`, `Grid` and its four
+static constructors, `altIrkGauss`, `altMcpi`, `coeffGenerate`, `coeffVerify`, `compare`,
+`modelEncke`, `modelVariational`, `propagateBatch`, `referenceKepler`, `selectStep`,
+`workPrecision`. Each takes pairs, a struct from `gjToolbox.options(target)`, or both;
+data given by name (handles, objects: `Dynamics`' `Budget` and `Phase`, ...) stay in a
+local arguments block `dataArguments`; optional positional arguments before the options
+(`modelEncke`'s `mu`, `altIrkGauss`' and `altMcpi`'s `opts`) are taken as the arguments
+block took them (`leadingArguments`).
+(c) `gjToolbox.Options` stays a class (it does work: the template copy, `epochDatetime`,
+`correctorEstimate`, `disp`, and it is the carrier `Solution` stores), so the standard's
+section 4 makes its CONSTRUCTOR follow the scheme: its options come through the engine
+(target `Options`, written by hand), `Events` and `OutputFcn` are data, and the template's
+values fill what a call does not give. `defaults()` reads the schema, which is the one
+authority now. Its own checks (`validate`) stay, with their documented identifiers
+`gjToolbox:options:order`, `:step`, `:tolerance`, `:epoch`, `:value`, `:handle`.
+(d) **Names are exact (supersedes D-247's case-insensitive matching).** An unknown or
+misspelt name is `gjToolbox:options:unknownName` with the nearest option named; the
+case-insensitive `iParse` and the redirecting message for `Verbose` (D-251) are removed.
+A value of another class is `gjToolbox:options:badType`. Every other identifier of
+0.14.2 is unchanged.
+(e) Positional arguments keep their arguments blocks; the six tests that expect
+MATLAB's validator identifiers check positional arguments and are unchanged.
+
+**Counts, predicted before the run.** Fast tier = the fast tier of main `d898500`
+(measured first, in the same session) + 43 (`tOptionsEngine` 37, `tOptionsConformance` 6);
+two renamed tests in `tGjOptions` (`tNamesAreExact`, `tVerboseIsRefused`) keep the count;
+classes + 2; `speed` unchanged.
+
+**MINOR, 0.14.2 -> 0.15.0.** Below 1.0 a breaking change is a minor step (as 0.14.0).
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a
@@ -14510,6 +14562,7 @@ here: nothing executable changed beyond the version literal; CI on A8 judges it.
 | **0.8.0** | The interface review: names a user can guess, D-247..D-256 | - | ☑ **GREEN on CI 2026-12-02, run 46776310706 on `3489592` (MATLAB gate 997 / 997 as predicted, 51 classes, gate wall 162.5 s, job 3.6 min on A8; static gates + mirror, theory), merged as `ca59aa9` (PR #105, 2026-12-02)** · local tier green 2026-12-02 · `run_gjToolbox` 997 / 997, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK (283 files), static OK, warnings none, GATE GREEN, as predicted, 84.0 s; `run_gjToolbox("Full", true)` 1024 / 1024, GREEN, as predicted, 74.9 s (R2026a Update 4, Windows); Python mirror 169 OK, doc_sync OK, the MATLAB generator and `make_doc_html.py` agree on 69 pages · the first run read 995 / 997: `tToolboxMetadata` x2, `info.xml` not regenerated after the version step (`gjToolboxBuild.writeInfoXml`), fixed · `Solution` RColumns / VColumns / ColumnMap / ClosedWindows; `Options` case-insensitive names, signature file, `"centered"`, no `Verbose`; `propagateBatch(..., Verbose =)`; `altIrkGauss(..., opts, Stages =)`, `altMcpi(..., opts, Degree =)`; `modelEncke` mu required, `selectStep` Mu warns when omitted; `propagate:tspan`; comments in present tense · D-256 (core kernels to `private/`) OWED · siblings: NonGravForces #167 (test-only) merged as `3b7797f`; orbitintegration #62 (its D-90, 4.0.1) CI quick tier 506 / 506 GREEN against `ca59aa9`, its full tier pending, its PDF job red on a tutorial record owed since its D-89 · `versionInfo` 0.7.2 -> 0.8.0, ReleaseDate 2026-12-02 · predicted 997 default, 51 classes, 1024 Full |
 | **0.9.0** | The kernels are `gjToolbox.internal`; `Plan.preview` and `Plan.context` public, D-257, D-258 | - | ☑ **GREEN on CI 2026-12-02, run 46845606025 on `278133e` (MATLAB gate 1001 / 1001 as predicted, 51 classes, gate wall 162.7 s, job 3.6 min on A8; static gates + mirror, theory), merged as `f866114` (PR #107, 2026-12-02)** · local tier green 2026-12-02 · `run_gjToolbox` 1001 / 1001, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK, static OK, warnings none, GATE GREEN, as predicted, 82.9 s; `Full` 1028 / 1028 GREEN, as predicted, 73.0 s (R2026a Update 4, Windows); mirror 169 OK, doc_sync OK, 70 pages reproduced by `make_doc_html.py` · first run 1000 / 1001, a criterion defect in a new `tPlan` test (a 60 s step on a 1 rad/s mock), fixed · `units_audit.py` and the `doc_sync` self-test follow `+internal` · siblings: orbitintegration #64 (its D-92 `Plan.context`, D-93 `verbose` progress, 4.1.0) merged as `9ad60a5`, its full tier 508 / 508 GREEN against `f866114`; NonGravForces unchanged · discharges D-256 · `versionInfo` 0.8.0 -> 0.9.0 · predicted 1001 default, 51 classes, 1028 Full |
 | **0.9.1** | The numerics review's critical findings: leap-second day, backward side binding, dense output across a restart, the velocity path tested, D-259..D-262 | - | ☑ **GREEN on CI 2026-12-03, run 47133966262 on `38512e3` (MATLAB gate 1006 / 1006 as predicted, 51 of 51 classes, warnings none, gate wall 164.9 s, job 3.7 min on A8; static gates + mirror, theory), merged as `b983630` (PR #109, 2026-12-03), released as `v0.9.1`** · local tier green 2026-12-03 · `run_gjToolbox` 1006 / 1006, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK (285 files), static OK, warnings none, GATE GREEN, as predicted, 91.8 s (R2026a Update 4, Windows); mirror 169 OK, doc_sync OK · `Full` 1033 / 1033 GREEN, as predicted · every new test fault-injected (6 faulty trees) · `versionInfo` 0.9.0 -> 0.9.1 · predicted 1006 default, 51 classes, 1033 Full |
+| **0.15.0** | Every name-value option through the common options engine (ci-admin options standard): the front `gjToolbox.options`, 18 functions and methods converted, `Options` on the engine, exact names, D-332 | - | ☐ predicted: fast of main + 43, classes + 2; CI on A8: the pull request's run |
 | **0.14.2** | The common repository layout: `+gjToolbox/` at the root, `html/`, `mex/`, `HANDOVER.md`, D-331 | - | ☐ CI on A8: the pull request's run |
 | **0.14.1** | `docs/DATA_POOL.md` sections 1 to 5: a bare file name on the MATLAB path, D-330 | - | ☐ CI on A8: the pull request's run |
 | **0.14.0** | One setup and one test entry point, named after the repository: `setup_odeSuite`, `runTest_odeSuite(tier)` with tiers fast and deep, D-329 | - | ☑ **GREEN on CI 2026-12-11, run 48802987960 on `17fd101` (MATLAB gate 1220 / 1220 as predicted, 52 of 52 classes, tier fast, gate wall 218.1 s, job 6:07 on A8; static gates + mirror)**; not merged at the time of writing (PR #123) · local tier green 2026-12-11 · `runTest_odeSuite()` 1220 / 1220, 0 failed, 0 incomplete, 52 of 52 classes, manifest OK (296 files), static OK, warnings none, GATE GREEN, 127 s; `runTest_odeSuite("deep")` 1231 / 1231 GREEN, 113 s (R2026a Update 4, Windows); path restored and `pathdef.m` untouched after both; mirror 173 OK, doc_sync OK · both as predicted · `versionInfo` 0.13.0 -> 0.14.0, ReleaseDate 2026-12-11 · predicted 1220 fast, 52 classes, 1231 deep |

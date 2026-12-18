@@ -1,4 +1,4 @@
-function out = coeffGenerate(order, opt)
+function out = coeffGenerate(order, varargin)
 %COEFFGENERATE Derive the Gauss-Jackson coefficients in EXACT arithmetic.
 %   The offline generator behind gjToolbox.coeffData. It runs in int64
 %   rational arithmetic (gjToolbox.Rat) and never in floating point, which is
@@ -147,10 +147,11 @@ function out = coeffGenerate(order, opt)
 
 arguments
     order (1, 1)
-    opt.Instrument (1, 1) logical = false
-    opt.Target (1, 1) string = ""
 end
-
+arguments (Repeating)
+    varargin
+end
+opt = gjToolbox.internal.optionsEntry("coeffGenerate", string.empty, varargin);
 if isstring(order) || ischar(order)
     mode = string(order);
     if mode == "emit"

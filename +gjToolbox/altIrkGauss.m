@@ -1,4 +1,4 @@
-function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, opt, nv)
+function [sol, dense] = altIrkGauss(dyn, tspan, r0, v0, varargin)
 %ALTIRKGAUSS s-stage Gauss-Legendre collocation. THE SYMPLECTIC CROSS-CHECK.
 %   The implicit Runge-Kutta collocation method on the s Gauss-Legendre
 %   nodes, order 2s, s = 2 to 8. It is here because it is SYMPLECTIC and
@@ -356,10 +356,13 @@ arguments
     tspan (1, 2) double {mustBeFinite}
     r0 double
     v0 double
-    opt = gjToolbox.Options()
-    nv.Stages (1, 1) double = 6
 end
-
+arguments (Repeating)
+    varargin
+end
+[nv, ~, leading] = gjToolbox.internal.optionsEntry("altIrkGauss", ...
+    string.empty, varargin, 1);
+opt = leadingArguments(leading{:});
 wall = tic;
 stages = nv.Stages;
 opts = iOptions(opt);
@@ -1004,4 +1007,11 @@ sol = gjToolbox.Solution(struct( ...
     'Output', output, ...
     'Events', struct('T', zeros(1, 0), 'R', [], 'V', [], ...
         'Index', zeros(1, 0))));
+end
+
+function opt = leadingArguments(opt)
+% The optional positional arguments, as the arguments block declared them.
+arguments
+    opt = gjToolbox.Options()
+end
 end

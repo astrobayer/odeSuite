@@ -113,17 +113,18 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
     end
 
     methods
-        function obj = FunctionHandleSource(fcn, opt)
+        function obj = FunctionHandleSource(fcn, varargin)
             %FUNCTIONHANDLESOURCE Wrap an acceleration handle.
             arguments
                 fcn
-                opt.StateSize double = []
-                opt.Gradient = []
-                opt.Vectorized (1, 1) string {mustBeMember( ...
-                    opt.Vectorized, ["auto", "on", "off"])} = "auto"
-                opt.Breakpoints (1, :) double = []
-                opt.BreakpointKinds (1, :) string = strings(1, 0)
             end
+            arguments (Repeating)
+                varargin
+            end
+            [opt, dataPairs] = gjToolbox.internal.optionsEntry( ...
+                "FunctionHandleSource", ...
+                ["Gradient"], varargin);
+            data = dataArguments_FunctionHandleSource(dataPairs{:});
             if ~isa(fcn, 'function_handle') || nargin(fcn) ~= 3
                 error('gjToolbox:dynamics:handle', ...
                     ['The acceleration must be a function handle of ' ...
@@ -133,7 +134,7 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
                     gjToolbox.valueSummary(fcn));
             end
             obj.AccelFcn = fcn;
-            obj.Gradient = opt.Gradient;
+            obj.Gradient = data.Gradient;
             obj.StateSize = opt.StateSize;
             obj.Breakpoints = opt.Breakpoints;
             obj.BreakpointKinds = opt.BreakpointKinds;
@@ -267,4 +268,11 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
             tf = isequal(size(A), [n 2]) && isequal(A(:, 1), A(:, 2));
         end
     end
+end
+
+function data = dataArguments_FunctionHandleSource(data)
+% The data this function takes by name: what is no option (options standard, section 2).
+arguments
+    data.Gradient = []
+end
 end

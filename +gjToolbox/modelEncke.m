@@ -1,4 +1,4 @@
-function edyn = modelEncke(dyn, mu, opt)
+function edyn = modelEncke(dyn, varargin)
 %MODELENCKE Integrate the deviation from an osculating conic.
 %   The best accuracy-per-line item in the toolbox when the arc is
 %   near-Keplerian AND the integrator's own error is the thing that limits
@@ -193,17 +193,13 @@ function edyn = modelEncke(dyn, mu, opt)
 
 arguments
     dyn
-    mu double {mustBeScalarOrEmpty, mustBePositive, mustBeFinite} = []
-    opt.R0 (:, 1) double = []
-    opt.V0 (:, 1) double = []
-    opt.ConicTime (1, 1) double {mustBeFinite} = 0
-    opt.Epoch double {mustBeScalarOrEmpty, mustBeFinite} = []
-    opt.Tolerance (1, 1) double {mustBePositive, mustBeFinite} = ...
-        gjToolbox.EnckeSource.DefaultTolerance
-    opt.Perturbation (1, 1) string {mustBeMember(opt.Perturbation, ...
-        ["derived", "direct"])} = "derived"
 end
-
+arguments (Repeating)
+    varargin
+end
+[opt, ~, leading] = gjToolbox.internal.optionsEntry("modelEncke", ...
+    string.empty, varargin, 1);
+mu = leadingArguments(leading{:});
 if isempty(mu)
     error('gjToolbox:encke:osculating', ...
         ['MU, the gravitational parameter of the reference conic, is ' ...
@@ -247,4 +243,11 @@ src = gjToolbox.EnckeSource(dyn, mu, conicTime, opt.R0, opt.V0, ...
 edyn = gjToolbox.Dynamics(src, Binding = "vectorized", ...
     Budget = dyn.Budget, CountMode = "none", ...
     FiniteDifferenceFallback = true, Phase = dyn.Phase);
+end
+
+function mu = leadingArguments(mu)
+% The optional positional arguments, as the arguments block declared them.
+arguments
+    mu double {mustBeScalarOrEmpty, mustBePositive, mustBeFinite} = []
+end
 end

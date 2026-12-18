@@ -14414,7 +14414,7 @@ name-value options takes them through the common options engine; odeSuite is in 
 
 **D-332 EVERY NAME-VALUE OPTION OF gjToolbox GOES THROUGH THE ENGINE - 0.15.0.**
 (a) The common files are carried word for word from ci-admin `options/` (`PINS.txt`):
-`+gjToolbox/private/optionsEngine.m` (engine 1.2.0), `+gjToolbox/+internal/optionsEntry.m`,
+`+gjToolbox/private/optionsEngine.m` (engine 1.3.0 since the fifth run), `+gjToolbox/+internal/optionsEntry.m`,
 `tests/tOptionsEngine.m`, `tests/tOptionsConformance.m`. odeSuite's own files:
 `+gjToolbox/optionSet.m` (the front, `gjToolbox.optionSet(target, ...)`; not `options`,
 which Windows cannot hold beside the class `Options`, owner's decision 18-Dec-2026
@@ -14495,7 +14495,10 @@ in loops), and engine 1.2.0 admits an N-D array where a row's size is any and tu
 empty to its row's orientation, as arguments blocks do (`tOptionsEngine` + 1, 38). **Fourth
 run, predicted:** fast **1265** (1264 + 1), 54 classes. **Fourth run (`cd3178e`,
 matthiaspc, R2026a Update 4, a scratch clone): `runTest_odeSuite()` 1265 / 1265, GREEN**,
-54 of 54 classes, warnings none, 209 s, as predicted; `pathdef.m` untouched.
+54 of 54 classes, warnings none, 209 s, as predicted; `pathdef.m` untouched. **Fifth run, predicted:** fast **1266** (1265 + 1: engine 1.3.0 and its carried test
+`tAnEmptyDoubleIsTheEmptyOfTheClass`, ci-admin's standard as amended 2026-12-18; the retyping
+of names declared without a class changes nothing here, every one of odeSuite's eight data
+names is a handle, an object or a data struct).
 
 **MINOR, 0.14.2 -> 0.15.0.** Below 1.0 a breaking change is a minor step (as 0.14.0).
 

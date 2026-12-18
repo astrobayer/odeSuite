@@ -30,7 +30,7 @@ classdef tOptionsEngine < matlab.unittest.TestCase
         % SHA-256 of optionsEngine.m, line ends normalised to LF, trailing
         % blank lines dropped. Changes ONLY together with the engine, in
         % every toolbox at once.
-        EngineSha256 = "3d25320cdd759cde216385313a49f956ec56abd8ae5396d6c78dbf287a812ed3"
+        EngineSha256 = "cd5b2ed30938badfb714ed67667c4909e89276e29bb6ccb48856544eba90d10b"
     end
 
     properties
@@ -216,6 +216,24 @@ classdef tOptionsEngine < matlab.unittest.TestCase
             S.fields(end + 1, :) = {"Stack", [], "double", [NaN NaN], "Pages", {"AllowEmpty", true}};
             o = tc.Fn(S, "WorkDir", tc.Dir, "Stack", zeros(3, 3, 5));
             tc.verifyEqual(size(o.Stack), [3 3 5]);
+        end
+
+        function tAnEmptyDoubleIsTheEmptyOfTheClass(tc)
+            % 1.3.0: [] for a non-numeric row is that class's empty, as an arguments
+            % block converts it (string [] is a 0x0 string). Oracle: the arguments
+            % block's conversion; a non-empty double stays refused (badType).
+            S = iStage();
+            S.fields(end + 1, :) = {"Window", datetime.empty, ["datetime" "string"], ...
+                [NaN NaN], "Days", {"AllowEmpty", true}};
+            S.fields(end + 1, :) = {"Label", string.empty, "string", [NaN NaN], "Label", ...
+                {"AllowEmpty", true}};
+            o = tc.Fn(S, "WorkDir", tc.Dir, "Window", [], "Label", []);
+            tc.verifyClass(o.Window, "datetime");
+            tc.verifyEmpty(o.Window);
+            tc.verifyClass(o.Label, "string");
+            tc.verifyEmpty(o.Label);
+            ME = tc.caught(@() tc.Fn(S, "WorkDir", tc.Dir, "Label", 5));
+            tc.verifyEqual(string(ME.identifier), tc.Prefix + ":options:badType");
         end
 
         function tEmptyIsAllowedOnlyWhereTheSchemaSaysSo(tc)

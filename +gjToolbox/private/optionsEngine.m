@@ -109,8 +109,9 @@ function out = optionsEngine(registry, prefix, target, varargin)
 %     - "meta" is a reserved field name at every level; it is not hashed.
 %     - A vector, or an empty, is turned to the orientation its row asks for
 %       (1.2.0); a row of size [NaN NaN] admits any size, an N-D array
-%       included; any other size mismatch is refused (badSize). These are
-%       the rules of MATLAB's arguments blocks.
+%       included; any other size mismatch is refused (badSize). An empty
+%       double [] given for a row of a non-numeric class is the empty of
+%       that class (1.3.0). These are the rules of MATLAB's arguments blocks.
 %     - The fast path does not look at the disk again: a file deleted after a
 %       "resources" check is not noticed.
 %     - A "struct" row without "Sub" is free-form: only its class is checked,
@@ -133,6 +134,10 @@ function out = optionsEngine(registry, prefix, target, varargin)
 %   MATLAB's arguments blocks do; the options standard
 %   (ci-admin docs/OPTIONS_STANDARD.md) converts every arguments block to a
 %   schema, and this keeps the calls that passed before passing.
+%   1.3.0, 2026-12-18 23:30 UTC (Claude Opus 5.5): [] given for a row whose
+%   classes are not numeric (string, datetime, logical, struct) is the empty
+%   of its first class, as an arguments block converts it; "[] = not given"
+%   keeps working where a schema typed a name its block left untyped.
 
 prefix = string(prefix);
 if nargin < 3 || (~isstruct(target) && all(strlength(string(target)) == 0))
@@ -533,6 +538,10 @@ if loading
     v = iLoadCoerce(f.class(1), v);
 end
 ok = false;
+if isa(v, 'double') && isempty(v) && ~any(ismember(f.class, ["double" "single" "int8" ...
+        "int16" "int32" "int64" "uint8" "uint16" "uint32" "uint64"]))
+    v = iEmptyOf(f.class(1), size(v));   % [] as the empty of the class (1.3.0)
+end
 for cls = f.class
     [w, ok] = iAsClass(cls, v);
     if ok
@@ -605,6 +614,18 @@ if f.kind ~= "value"
         p(1) = iProblem("path:notAbsolute", full, full + " must be an absolute path, got """ + ...
             strjoin(t(~isAbs)', """, """) + """");
     end
+end
+end
+
+function v = iEmptyOf(cls, sz)
+% The empty value of a class, of the size of the [] it replaces, as an arguments block
+% converts [] to its declared class.
+switch cls
+    case "string",   v = strings(sz);
+    case "logical",  v = false(sz);
+    case "struct",   v = repmat(struct(), sz);
+    case "datetime", v = NaT(sz);
+    otherwise,       v = zeros(sz);
 end
 end
 
@@ -704,7 +725,7 @@ end
 
 function v = iEngineVersion()
 % This file's version; part of every stamp.
-v = "1.2.0";
+v = "1.3.0";
 end
 
 function r = iRank(level)

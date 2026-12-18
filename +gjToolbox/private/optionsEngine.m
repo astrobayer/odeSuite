@@ -134,7 +134,7 @@ function out = optionsEngine(registry, prefix, target, varargin)
 %   MATLAB's arguments blocks do; the options standard
 %   (ci-admin docs/OPTIONS_STANDARD.md) converts every arguments block to a
 %   schema, and this keeps the calls that passed before passing.
-%   1.3.0, 2026-12-18 23:30 UTC (Claude Opus 5.5): [] given for a row whose
+%   1.3.0, 2026-12-18 22:30 UTC (Claude Opus 5.5): [] given for a row whose
 %   classes are not numeric (string, datetime, logical, struct) is the empty
 %   of its first class, as an arguments block converts it; "[] = not given"
 %   keeps working where a schema typed a name its block left untyped.

@@ -30,7 +30,7 @@ classdef tOptionsEngine < matlab.unittest.TestCase
         % SHA-256 of optionsEngine.m, line ends normalised to LF, trailing
         % blank lines dropped. Changes ONLY together with the engine, in
         % every toolbox at once.
-        EngineSha256 = "cd5b2ed30938badfb714ed67667c4909e89276e29bb6ccb48856544eba90d10b"
+        EngineSha256 = "1800f76427ff9aa0f5ebf73f17597629a5142e9c71ab9471061f891b9095d25c"
     end
 
     properties

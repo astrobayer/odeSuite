@@ -14458,6 +14458,26 @@ fast **1263** = 1220 + 43 (`tOptionsEngine` 37, `tOptionsConformance` 6); the tw
 tests in `tGjOptions` (`tNamesAreExact`, `tVerboseIsRefused`) keep the count; **54**
 classes; `speed` 11, unchanged.
 
+**First run (`78b4795`, matthiaspc): 1206 / 1265, NOT GREEN.** The count missed by two,
+reconciled per class against main: `tHelpExamples` runs the EXAMPLE of every file of the
+namespace and its `+internal`, so it gained `optionSet` and the carried `optionsEntry` (71
+-> 73). The prediction overlooked that parametrisation. The failures: `coeffVerify`'s
+target, whose name-value arguments are all data, was written as an empty `{}` instead of
+`cell(0, 6)` (45 of 59; fixed in the generator too); `Contents.m` did not list
+`optionSet`; the generated help entries lacked odeSuite's `[dims]`; `info.xml` kept
+0.14.2; three tests expected the class's identifier for a complex or text value, which the
+engine refuses first as `gjToolbox:options:badType`, and D-291's `int8(8)` for `Order` is
+now taken exactly as 8 (tests updated to say so, (g) below); `tHelpExamples` ran the
+carried `optionsEntry`'s template example (it now leaves the carried file out).
+(g) **The engine does the class.** A complex or text value for a number is
+`gjToolbox:options:badType` (was `:tolerance`, `:value`, `:order` or
+`gjToolbox:selectStep:mu` for those inputs); a number of another class that converts
+exactly is taken as the double, so `Order = int8(8)` is 8 (D-291 refused it because it
+failed later under a foreign identifier, which it no longer can).
+
+**Second run, predicted:** fast **1264** = 1220 + 43 + 1 (`tHelpExamples`: `optionSet`;
+the carried file left out); **54** classes.
+
 **MINOR, 0.14.2 -> 0.15.0.** Below 1.0 a breaking change is a minor step (as 0.14.0).
 
 ## 5a.4 Errata found while building L0

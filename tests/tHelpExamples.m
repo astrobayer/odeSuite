@@ -120,7 +120,9 @@ classdef tHelpExamples < matlab.unittest.TestCase
                 listing = dir(fullfile(sets{s, 1}, '*.m'));
                 for k = 1:numel(listing)
                     [~, base] = fileparts(listing(k).name);
-                    if strcmp(base, 'Contents')
+                    % Contents is no function; optionsEntry is a carried file of
+                    % the options standard (D-332), whose example is a template.
+                    if strcmp(base, 'Contents') || strcmp(base, 'optionsEntry')
                         continue
                     end
                     names.([sets{s, 3} base]) = [sets{s, 2} base];

@@ -111,7 +111,8 @@ function out = optionsEngine(registry, prefix, target, varargin)
 %       (1.2.0); a row of size [NaN NaN] admits any size, an N-D array
 %       included; any other size mismatch is refused (badSize). An empty
 %       double [] given for a row of a non-numeric class is the empty of
-%       that class (1.3.0). These are the rules of MATLAB's arguments blocks.
+%       that class (1.3.0); a scalar for a fixed size is expanded to it (1.3.2).
+%       These are the rules of MATLAB's arguments blocks.
 %     - The fast path does not look at the disk again: a file deleted after a
 %       "resources" check is not noticed.
 %     - A "struct" row without "Sub" is free-form: only its class is checked,
@@ -142,6 +143,8 @@ function out = optionsEngine(registry, prefix, target, varargin)
 %   option given as a pair under its name and under a former name; it fired
 %   only inside a struct, and such pairs passed silently. One name twice
 %   stays allowed: the last wins, as in MATLAB.
+%   1.3.2, 2026-12-18 23:55 UTC (Claude Opus 5.5): a scalar given for a row of
+%   a fixed size (such as [1 2]) is expanded to it, as an arguments block does.
 
 prefix = string(prefix);
 if nargin < 3 || (~isstruct(target) && all(strlength(string(target)) == 0))
@@ -571,6 +574,10 @@ end
 if f.allowEmpty && (isempty(v) || (isstring(v) && isscalar(v) && strlength(v) == 0))
     return
 end
+if isscalar(v) && ~any(isnan(f.size)) && ~isequal(f.size, [1 1]) && ~isstruct(v)
+    v = repmat(v, f.size);           % a scalar for a fixed size: expanded, as an arguments
+                                     % block expands it (1.3.2)
+end
 if all(isnan(f.size))
     % any size, an N-D array included, as an arguments block without a size
 elseif (isvector(v) || isempty(v)) && numel(f.size) == 2 && f.size(1) == 1 && ~isrow(v)
@@ -739,7 +746,7 @@ end
 
 function v = iEngineVersion()
 % This file's version; part of every stamp.
-v = "1.3.1";
+v = "1.3.2";
 end
 
 function r = iRank(level)

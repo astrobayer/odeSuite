@@ -30,7 +30,7 @@ classdef tOptionsEngine < matlab.unittest.TestCase
         % SHA-256 of optionsEngine.m, line ends normalised to LF, trailing
         % blank lines dropped. Changes ONLY together with the engine, in
         % every toolbox at once.
-        EngineSha256 = "62af8cc067bfcdd876ac0be4a249228eb444b352830e75b27b650c6abb168a59"
+        EngineSha256 = "a801652dfc5ca0cc0e22fbed64a0bb88714efe0a0f478af55b4b458a4964acba"
     end
 
     properties
@@ -207,6 +207,15 @@ classdef tOptionsEngine < matlab.unittest.TestCase
             S.fields(end + 1, :) = {"Tags", string.empty, "string", [1 NaN], "Tags", {}};
             o3 = tc.Fn(S, "WorkDir", tc.Dir);
             tc.verifyEqual(size(o3.Tags), [1 0], "an empty default is turned too");
+        end
+
+        function tAScalarIsExpandedToAFixedSize(tc)
+            % 1.3.2: as an arguments block declared (1,2) expands a scalar, the engine
+            % expands a scalar to a row's fixed size. Oracle: the arguments block's rule.
+            S = iStage();
+            S.fields(end + 1, :) = {"Stride", [1 1], "double", [1 2], "Stride", {}};
+            o = tc.Fn(S, "WorkDir", tc.Dir, "Stride", 3);
+            tc.verifyEqual(o.Stride, [3 3]);
         end
 
         function tAnyShapeAdmitsAnNDArray(tc)

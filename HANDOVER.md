@@ -14498,7 +14498,7 @@ matthiaspc, R2026a Update 4, a scratch clone): `runTest_odeSuite()` 1265 / 1265,
 54 of 54 classes, warnings none, 209 s, as predicted; `pathdef.m` untouched. **Fifth run, predicted:** fast **1266** (1265 + 1: engine 1.3.0 and its carried test
 `tAnEmptyDoubleIsTheEmptyOfTheClass`, ci-admin's standard as amended 2026-12-18; the retyping
 of names declared without a class changes nothing here, every one of odeSuite's eight data
-names is a handle, an object or a data struct). **Fifth run (`965d97a`, matthiaspc, scratch clone): 1266 / 1266, GREEN**, as predicted, 167 s. **Sixth run predicted:** **1267** (engine 1.3.1 and its carried test `tANameAndItsFormerNameAsPairsAreRefused`). **Sixth run (`8af455c`, matthiaspc, scratch clone): 1267 / 1267, GREEN**, as predicted, 166 s; `pathdef.m` untouched.
+names is a handle, an object or a data struct). **Fifth run (`965d97a`, matthiaspc, scratch clone): 1266 / 1266, GREEN**, as predicted, 167 s. **Sixth run predicted:** **1267** (engine 1.3.1 and its carried test `tANameAndItsFormerNameAsPairsAreRefused`). **Sixth run (`8af455c`, matthiaspc, scratch clone): 1267 / 1267, GREEN**, as predicted, 166 s; `pathdef.m` untouched. **Seventh run predicted:** **1268** (engine 1.3.2: a scalar is expanded to a fixed size; one more carried test).
 
 **MINOR, 0.14.2 -> 0.15.0.** Below 1.0 a breaking change is a minor step (as 0.14.0).
 

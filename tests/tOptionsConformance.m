@@ -39,9 +39,9 @@ classdef tOptionsConformance < matlab.unittest.TestCase
         % SHA-256 of the common files, line ends normalised to LF, trailing
         % blank lines dropped (ci-admin options/PINS.txt). Change ONLY with
         % the originals, in every toolbox at once.
-        EngineSha256 = "62af8cc067bfcdd876ac0be4a249228eb444b352830e75b27b650c6abb168a59"
+        EngineSha256 = "a801652dfc5ca0cc0e22fbed64a0bb88714efe0a0f478af55b4b458a4964acba"
         EntrySha256 = "c5465cba90fc5f4165b8b340259e8c90cc8628bd5aaa8ecabd643bf52f17c094"
-        EngineTestSha256 = "88294072a16bbe0064da91541637d54307bf1484e10079b8bf635b8b6ac75d49"
+        EngineTestSha256 = "dd04f06f3ad86e553efd2b7efae780ce97182284e5aad2bb5255247b5f6dd7e8"
     end
 
     properties

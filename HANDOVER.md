@@ -14489,6 +14489,12 @@ predicted; `pathdef.m` untouched. Static (sandbox): manifest OK (305 files), mir
 OK, doc_sync OK, ci-admin `pinOptions.py --check`: the four common files equal the
 originals. The deep tier was not run.
 
+**The carried files moved on during wave 1** (ci-admin #67): `optionsEntry` 1.1.0 caches
+the defaults of a call that gives no option (12 us instead of 0.7 ms, for small functions
+in loops), and engine 1.2.0 admits an N-D array where a row's size is any and turns an
+empty to its row's orientation, as arguments blocks do (`tOptionsEngine` + 1, 38). **Fourth
+run, predicted:** fast **1265** (1264 + 1), 54 classes.
+
 **MINOR, 0.14.2 -> 0.15.0.** Below 1.0 a breaking change is a minor step (as 0.14.0).
 
 ## 5a.4 Errata found while building L0

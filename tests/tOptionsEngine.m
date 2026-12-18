@@ -30,7 +30,7 @@ classdef tOptionsEngine < matlab.unittest.TestCase
         % SHA-256 of optionsEngine.m, line ends normalised to LF, trailing
         % blank lines dropped. Changes ONLY together with the engine, in
         % every toolbox at once.
-        EngineSha256 = "318af615ecc85f8d225d4dd790c1c3016fd1e1d27f217126580d7a26ecbbfec9"
+        EngineSha256 = "3d25320cdd759cde216385313a49f956ec56abd8ae5396d6c78dbf287a812ed3"
     end
 
     properties
@@ -197,11 +197,25 @@ classdef tOptionsEngine < matlab.unittest.TestCase
 
         function tAVectorTakesTheOrientationOfItsRow(tc)
             % 1.2.0: as MATLAB's arguments block does for (1,:), a column is turned into a
-            % row; a matrix stays refused (tValueChecks). Oracle: the arguments block's rule.
+            % row, and so is an empty; a matrix stays refused (tValueChecks). Oracle: the
+            % arguments block's rule.
             o = tc.Fn(iStage(), "WorkDir", tc.Dir, "Weights", [1; 2; 3]);
             tc.verifyEqual(o.Weights, [1 2 3]);
             o2 = tc.Fn(iStage(), "WorkDir", tc.Dir, "Weights", [1 2 3]);
             tc.verifyEqual(o2.meta.hash, o.meta.hash, "the turned value hashes as the row");
+            S = iStage();
+            S.fields(end + 1, :) = {"Tags", string.empty, "string", [1 NaN], "Tags", {}};
+            o3 = tc.Fn(S, "WorkDir", tc.Dir);
+            tc.verifyEqual(size(o3.Tags), [1 0], "an empty default is turned too");
+        end
+
+        function tAnyShapeAdmitsAnNDArray(tc)
+            % 1.2.0: a row of size [NaN NaN] admits any size, an N-D array included, as an
+            % arguments block without a size does. Oracle: the arguments block's rule.
+            S = iStage();
+            S.fields(end + 1, :) = {"Stack", [], "double", [NaN NaN], "Pages", {"AllowEmpty", true}};
+            o = tc.Fn(S, "WorkDir", tc.Dir, "Stack", zeros(3, 3, 5));
+            tc.verifyEqual(size(o.Stack), [3 3 5]);
         end
 
         function tEmptyIsAllowedOnlyWhereTheSchemaSaysSo(tc)

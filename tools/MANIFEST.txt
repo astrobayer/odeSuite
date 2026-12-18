@@ -28,7 +28,7 @@ ab3523c60389  33077-1786942382     603  +gjToolbox/+internal/coreStartup.m
 0e09a807a862  08337-2078042228     448  +gjToolbox/+internal/coreStep.m
 52e3b721a241  33319-1890062979     285  +gjToolbox/+internal/coreStepNative.m
 bc06a798bc16  55501-0100796347      43  +gjToolbox/+internal/earthConstants.m
-e0640b8292cf  29029-1966344166     156  +gjToolbox/+internal/optionsEntry.m
+f29adc6d3a91  29769-1971169890     156  +gjToolbox/+internal/optionsEntry.m
 176103ca6d13  22440-0311454634      65  +gjToolbox/+internal/stepLastNode.m
 5afb5dad9012  09731-0500289212      89  +gjToolbox/+internal/stepReport.m
 9adddc91f51d  29873-0061138979      40  +gjToolbox/+internal/ternary.m
@@ -40,7 +40,7 @@ c21d727218b1  42933-0001912142    1162  +gjToolbox/Dynamics.m
 d16e27290efe  31144-0010231306     770  +gjToolbox/EnckeSource.m
 1b10e33d5731  50165-1536873722     278  +gjToolbox/FunctionHandleSource.m
 05b38249e332  55831-0093729566     776  +gjToolbox/Grid.m
-8ac2c85cf1ac  01690-0087106293     650  +gjToolbox/Options.m
+702a2b9f840e  02615-0114401159     650  +gjToolbox/Options.m
 b454403c25b2  23759-0326848141      77  +gjToolbox/Phase.m
 66ac8bf60ee9  07651-0422665191     361  +gjToolbox/Plan.m
 7cf413c5ddf3  09364-0074917910     477  +gjToolbox/Rat.m
@@ -73,10 +73,10 @@ d8eb3f282115  21850-0148322470      45  +gjToolbox/mustBeStateMatrix.m
 6732c5bc875c  16090-0135319908      45  +gjToolbox/mustBeStepSize.m
 ec5bff63fe2b  59001-1832208416     219  +gjToolbox/nativeState.m
 a9643d6cd172  35669-0963258652     213  +gjToolbox/nativeStepper.m
-1d38297b5092  16400-0488217177      74  +gjToolbox/options.m
+6b166e1229d3  18773-0496258146      74  +gjToolbox/optionSet.m
 a4efe4671c6c  40215-0191687615      59  +gjToolbox/orderRange.m
 318af615ecc8  61622-0272861319    1035  +gjToolbox/private/optionsEngine.m
-058535ed4432  38823-1482566293     441  +gjToolbox/private/optionsSchemas.m
+cce0bc53c702  39378-1491495327     441  +gjToolbox/private/optionsSchemas.m
 1e56b9586bed  31935-2095430046    1084  +gjToolbox/propagate.m
 cc397067fef8  02562-0552865863     416  +gjToolbox/propagateBatch.m
 d4979e2cf8fd  56991-0687938336     102  +gjToolbox/referenceInvariants.m
@@ -93,9 +93,9 @@ e1b6cd6a293d  06293-0281925491      77  +gjToolbox/referenceTruthOscillator.m
 2f3b1623b13c  00690-1324868856     868  +gjToolbox/workPrecision.m
 da761ec84d52  14052-1927702281     358  .github/workflows/ci.yml
 42076c6db5c6  23766-0298114246      71  .github/workflows/release.yml
-93b4632102fb  47832-1778943524     684  CHANGELOG.md
+ceebebe965a0  48017-1785419912     684  CHANGELOG.md
 7fe1866d935d  20035-1007766738      99  CLAUDE.md
-6f54601e185f  04048-1684672415   15316  HANDOVER.md
+b7189d2d505a  15786-1240947628   15318  HANDOVER.md
 d2a299728393  07836-2048874597     226  README.md
 2a3f50045765  31383-1614466108     355  buildfile.m
 184473664b7a  09390-1580567851     194  docs/DATA_POOL.md
@@ -124,7 +124,7 @@ ed179c6b82ff  28377-0523694278     380  html/gjToolbox.DynamicsSource.html
 da169faf62c9  00149-2131408520     222  html/gjToolbox.EnckeSource.html
 f42ce90e34fc  00313-1413868099     116  html/gjToolbox.FunctionHandleSource.html
 063da70c0dad  40015-0552619730     239  html/gjToolbox.Grid.html
-39003554da84  63126-0932332170     275  html/gjToolbox.Options.html
+320e6a553fdc  63496-0938515160     275  html/gjToolbox.Options.html
 398fb0f32c97  17294-0285197770      66  html/gjToolbox.Phase.html
 479b84493213  61766-0711708086     156  html/gjToolbox.Plan.html
 9502740365be  51635-1241296376     111  html/gjToolbox.Rat.html
@@ -174,7 +174,7 @@ e9b3845b0243  25595-0150948212      49  html/gjToolbox.mustBeStateVector.html
 fde805ac9f06  22419-0142620876      49  html/gjToolbox.mustBeStepSize.html
 00af7b7aa3a2  25276-1516502013     119  html/gjToolbox.nativeState.html
 37e0125e71c4  62281-0488195849     197  html/gjToolbox.nativeStepper.html
-063a5d6fed5d  43465-0578544567      79  html/gjToolbox.options.html
+26a5e87d084c  46023-0587876455      79  html/gjToolbox.optionSet.html
 e36534ec1e17  63041-0236909747      61  html/gjToolbox.orderRange.html
 c1e797566520  22479-0072526941     191  html/gjToolbox.propagate.html
 3630de79d3bd  43624-1699448391     182  html/gjToolbox.propagateBatch.html
@@ -190,8 +190,8 @@ fea539bfc5ac  49136-0214640964      58  html/gjToolbox.referenceTruthOscillator.
 7e66a36eb447  31365-0168925511      51  html/gjToolbox.valueSummary.html
 1937b26e4af3  06876-0761665393      91  html/gjToolbox.versionInfo.html
 052fbc68fa15  29227-0239987341     288  html/gjToolbox.workPrecision.html
-e88710ee35a5  03670-1095858769      79  html/helptoc.xml
-abb316ccefe7  54953-1640564203      91  html/index.html
+a3d7b458f18a  04040-1099827255      79  html/helptoc.xml
+56303435090d  55323-1644737073      91  html/index.html
 7ad62e09f52f  50454-0014584596      14  info.xml
 6768d73f2c40  23257-1195030948     153  mex/gj_arc.c
 2efd96615d18  45893-0851183985      89  mex/gj_arc.h
@@ -227,7 +227,7 @@ bd2a871afb83  21404-1149716850     222  tests/mockDynamicsSource.m
 c9877164a98f  36136-1686600270     153  tests/nativeJ2Source.m
 051bb45da869  29152-0594795019     107  tests/nativeStepSource.m
 34da55c77a46  12291-0000878013       2  tests/optionsExempt.txt
-2e200a37ba6e  42842-0010789386       9  tests/optionsFront.m
+18af330ae411  43027-0010879356       9  tests/optionsFront.m
 7a09fde3a15d  55368-1181969473     314  tests/tAlternatives.m
 eb1810714bbe  36186-0163745200     466  tests/tBatch.m
 c4895b1b3e8e  60233-1052832810     322  tests/tBudget.m
@@ -260,7 +260,7 @@ c4ae8ee3468a  19413-1646930059     318  tests/tLte.m
 74b84abdddd5  64673-0385153859     731  tests/tMcpi.m
 ef8281dca663  35813-1252117856     142  tests/tMexState.m
 126b73ca1e1f  05288-1039001423    1217  tests/tNative.m
-d5e4545de2f4  48833-1982507153     298  tests/tOptionsConformance.m
+2266c67026a7  48813-1982298072     298  tests/tOptionsConformance.m
 f36b9bba0c0c  63309-1061293416     577  tests/tOptionsEngine.m
 ef8a2abe70ed  33773-1716529075     320  tests/tPerformance.m
 6070718447ad  26632-0478511369     617  tests/tPlan.m

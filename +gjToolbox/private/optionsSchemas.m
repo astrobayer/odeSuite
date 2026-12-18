@@ -5,7 +5,7 @@ function registry = optionsSchemas()
 %
 %   The ONE authority for the options of the functions of gjToolbox: name,
 %   default, class, size, range and admitted values (options standard R3). Read
-%   by gjToolbox.options through the common options engine. A target has the
+%   by gjToolbox.optionSet through the common options engine. A target has the
 %   name of its function (a class method: Class_method). The rows were
 %   generated from the arguments blocks of main by convertToEngine.py, so they
 %   state what the blocks stated; a validator the engine does not state itself
@@ -33,9 +33,9 @@ function registry = optionsSchemas()
 %     which the engine evaluates.
 %
 %   EXAMPLE
-%     r = optionsSchemas(); S = r.("Options")();   % from gjToolbox.options
+%     r = optionsSchemas(); S = r.("Options")();   % from gjToolbox.optionSet
 %
-%   See also gjToolbox.options.
+%   See also gjToolbox.optionSet.
 %
 %   Generated 2026-12-18 20:43 UTC by Claude Opus 5.5 (Anthropic); convertToEngine.py.
 registry = struct();

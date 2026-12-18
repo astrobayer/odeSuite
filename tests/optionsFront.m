@@ -2,7 +2,7 @@ function front = optionsFront()
 %OPTIONSFRONT  The toolbox's options front, for the carried tests tOptionsEngine and
 %   tOptionsConformance: front.fn, front.engine (the copy of the engine), front.prefix.
 root = fileparts(fileparts(mfilename('fullpath')));
-front.fn = @gjToolbox.options;
+front.fn = @gjToolbox.optionSet;
 front.engine = string(fullfile(root, '+gjToolbox', 'private', 'optionsEngine.m'));
 front.prefix = "gjToolbox";
 end

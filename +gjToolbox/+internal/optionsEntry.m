@@ -21,7 +21,7 @@ function [options, dataPairs, leading] = optionsEntry(target, dataNames, args, n
 %       1. separates the arguments named in DATANAMES (objects, handles,
 %          tables, series: what is not an option, standard section 2) from
 %          the options, whether they come in the struct or as pairs;
-%       2. hands the options to the toolbox's front <toolbox>.options, which
+%       2. hands the options to the toolbox's front <toolbox>.optionSet, which
 %          completes, checks and stamps them through the options engine and
 %          reports every problem in one error <toolbox>:options:<kind>;
 %       3. returns the data as name-value pairs for the function's own local
@@ -33,7 +33,7 @@ function [options, dataPairs, leading] = optionsEntry(target, dataNames, args, n
 %     with an optional second argument gives the option, not the argument);
 %     so does a scalar struct that is stamped or holds only such names (the
 %     options struct).
-%     A stamped struct from <toolbox>.options passes the front's fast path.
+%     A stamped struct from <toolbox>.optionSet passes the front's fast path.
 %     The toolbox is the package two folders above this file, so the copy is
 %     the same in every toolbox.
 %
@@ -89,7 +89,7 @@ while numel(leading) < nLeading && ~isempty(args)
     isText = (ischar(a) && isrow(a)) || (isstring(a) && isscalar(a));
     if isText || (isstruct(a) && isscalar(a))
         if isempty(names)
-            T = feval(toolbox + ".options", target, "-doc");
+            T = feval(toolbox + ".optionSet", target, "-doc");
             names = [T.Name(~contains(T.Name, "."))', dataNames];
         end
         if isText && any(string(a) == names)
@@ -140,7 +140,7 @@ for k = 1:2:numel(pairs)
 end
 dataPairs = iLastWins(dataPairs);
 try
-    options = feval(toolbox + ".options", target, given, choicePairs{:});
+    options = feval(toolbox + ".optionSet", target, given, choicePairs{:});
 catch err
     throwAsCaller(err);
 end

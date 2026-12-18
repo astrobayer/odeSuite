@@ -1,14 +1,14 @@
-function varargout = options(target, varargin)
-%OPTIONS  The options of a function of the toolbox: complete, checked and stamped.
+function varargout = optionSet(target, varargin)
+%OPTIONSET  The options of a function of the toolbox: complete, checked and stamped.
 %
 %   SYNTAX
-%     targets = gjToolbox.options()
-%     opts    = gjToolbox.options(target)
-%     opts    = gjToolbox.options(target, Name, Value, ...)
-%     opts    = gjToolbox.options(target, partial, Name, Value, ...)
-%     T       = gjToolbox.options(target, "-doc")
-%     opts    = gjToolbox.options(target, ..., "-save", file)
-%     opts    = gjToolbox.options(target, "-load", file)
+%     targets = gjToolbox.optionSet()
+%     opts    = gjToolbox.optionSet(target)
+%     opts    = gjToolbox.optionSet(target, Name, Value, ...)
+%     opts    = gjToolbox.optionSet(target, partial, Name, Value, ...)
+%     T       = gjToolbox.optionSet(target, "-doc")
+%     opts    = gjToolbox.optionSet(target, ..., "-save", file)
+%     opts    = gjToolbox.optionSet(target, "-load", file)
 %
 %   DESCRIPTION
 %     The single point of access to the options of every function of the
@@ -19,7 +19,7 @@ function varargout = options(target, varargin)
 %     with a SHA-256 of the content for a run record. Every function completes
 %     and checks its options in the same way on entry, so this function is needed
 %     only to prepare, inspect, save or reuse them:
-%         o = gjToolbox.options("Dynamics", ...);
+%         o = gjToolbox.optionSet("Dynamics", ...);
 %         y = gjToolbox.Dynamics(data, o, Name, Value);   % pairs win over the struct
 %     What a function takes as DATA (objects, handles, tables, series) is no
 %     option and is not in opts; it is passed as before.
@@ -53,9 +53,9 @@ function varargout = options(target, varargin)
 %     a SHA-256 of its canonical text. A stamped struct passes unchecked.
 %
 %   EXAMPLE
-%     targets = gjToolbox.options();
-%     gjToolbox.options(targets(1), "-doc")
-%     o = gjToolbox.options(targets(1));
+%     targets = gjToolbox.optionSet();
+%     gjToolbox.optionSet(targets(1), "-doc")
+%     o = gjToolbox.optionSet(targets(1));
 %
 %   See also gjToolbox.internal.optionsEntry.
 %

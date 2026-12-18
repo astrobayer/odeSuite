@@ -16,7 +16,7 @@ are exact, and a wrong option raises the engine's identifier.
 
 ### Added
 
-- `gjToolbox.options(target, ...)`: the options of any function as one complete,
+- `gjToolbox.optionSet(target, ...)`: the options of any function as one complete,
   checked, stamped struct; `"-doc"` prints them. Every converted function takes
   name-value pairs, that struct, or both (pairs win).
 - The carried files `+gjToolbox/private/optionsEngine.m`,

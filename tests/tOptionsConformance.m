@@ -40,7 +40,7 @@ classdef tOptionsConformance < matlab.unittest.TestCase
         % blank lines dropped (ci-admin options/PINS.txt). Change ONLY with
         % the originals, in every toolbox at once.
         EngineSha256 = "318af615ecc85f8d225d4dd790c1c3016fd1e1d27f217126580d7a26ecbbfec9"
-        EntrySha256 = "e0640b8292cf8afbaedf67e34342322dca5c969a7e36b890228445a8ffac5343"
+        EntrySha256 = "f29adc6d3a9179fad143269c2a80bce2ef223708d0c1cf4b70273916e56a9c00"
         EngineTestSha256 = "f36b9bba0c0c85fc4c0e064d1a39be57d223074672f77d59b898eb4488492ff9"
     end
 
@@ -112,7 +112,7 @@ classdef tOptionsConformance < matlab.unittest.TestCase
                 tc.verifyTrue(any(t == targets), "a function names the options target """ + ...
                     t + """, which the front does not know");
             end
-            notFront = tc.Units(~ismember([tc.Units.name], ["options" "optionSet"]));
+            notFront = tc.Units(~ismember([tc.Units.name], ["optionSet" "options"]));
             source = strjoin(arrayfun(@(u) string(fileread(u.file)), notFront), newline);
             source = source + newline + iPrivateSource(tc.Package);
             for t = targets

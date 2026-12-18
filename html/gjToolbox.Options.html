@@ -22,7 +22,7 @@
       Since D-332 the options come through the common options engine of
       the astrobayer toolboxes: names are EXACT (an unknown or misspelt
       name is refused with the nearest name), and a struct from
-      gjToolbox.options("Options") may be passed instead of pairs.
+      gjToolbox.optionSet("Options") may be passed instead of pairs.
     3 ENFORCEABLE IMMUTABILITY. SetAccess = immutable makes "an option set
       cannot change under a running propagation" a language guarantee
       rather than a convention, which matters because gjToolbox.Solution
@@ -46,7 +46,7 @@
 <pre>    opt = gjToolbox.Options()
     opt = gjToolbox.Options(Order = 10, Step = 5)
     opt = gjToolbox.Options(existingOpt, Order = 12)
-    opt = gjToolbox.Options(gjToolbox.options("Options", "Order", 10))
+    opt = gjToolbox.Options(gjToolbox.optionSet("Options", "Order", 10))
 </pre>
 <h2>PROPERTIES</h2>
 <pre>    Order              double  (8)   2..14, even or odd (decision Q6).</pre>

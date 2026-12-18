@@ -138,6 +138,10 @@ function out = optionsEngine(registry, prefix, target, varargin)
 %   classes are not numeric (string, datetime, logical, struct) is the empty
 %   of its first class, as an arguments block converts it; "[] = not given"
 %   keeps working where a schema typed a name its block left untyped.
+%   1.3.1, 2026-12-18 22:55 UTC (Claude Opus 5.5): duplicateName also for an
+%   option given as a pair under its name and under a former name; it fired
+%   only inside a struct, and such pairs passed silently. One name twice
+%   stays allowed: the last wins, as in MATLAB.
 
 prefix = string(prefix);
 if nargin < 3 || (~isstruct(target) && all(strlength(string(target)) == 0))
@@ -385,13 +389,23 @@ for name = string(fieldnames(base))'
     end
     given.(canon) = base.(name);
 end
+seenCanon = strings(1, 0);
+seenAs = strings(1, 0);
 for k = 1:size(nv, 1)
     parts = split(nv{k, 1}, ".")';
     [canon, problems] = iResolveName(parts(1), S, where, problems);
     if strlength(canon) == 0
         continue
     end
+    if isscalar(parts) && any(seenCanon == canon & seenAs ~= parts(1))
+        % one name twice: the last wins, as in MATLAB; the name and a former name for
+        % one option: refused, as inside a struct (1.3.1)
+        problems(end + 1) = iProblem("duplicateName", where + canon, where + canon + ...
+            " is given twice, under its name and under a former name"); %#ok<AGROW>
+    end
     if isscalar(parts)
+        seenCanon(end + 1) = canon; %#ok<AGROW>
+        seenAs(end + 1) = parts(1); %#ok<AGROW>
         given.(canon) = nv{k, 2};
     elseif isempty(F(names == canon).sub)
         problems(end + 1) = iProblem("unknownName", where + nv{k, 1}, where + nv{k, 1} + ...
@@ -725,7 +739,7 @@ end
 
 function v = iEngineVersion()
 % This file's version; part of every stamp.
-v = "1.3.0";
+v = "1.3.1";
 end
 
 function r = iRank(level)

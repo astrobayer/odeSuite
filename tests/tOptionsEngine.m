@@ -30,7 +30,7 @@ classdef tOptionsEngine < matlab.unittest.TestCase
         % SHA-256 of optionsEngine.m, line ends normalised to LF, trailing
         % blank lines dropped. Changes ONLY together with the engine, in
         % every toolbox at once.
-        EngineSha256 = "1800f76427ff9aa0f5ebf73f17597629a5142e9c71ab9471061f891b9095d25c"
+        EngineSha256 = "62af8cc067bfcdd876ac0be4a249228eb444b352830e75b27b650c6abb168a59"
     end
 
     properties
@@ -216,6 +216,19 @@ classdef tOptionsEngine < matlab.unittest.TestCase
             S.fields(end + 1, :) = {"Stack", [], "double", [NaN NaN], "Pages", {"AllowEmpty", true}};
             o = tc.Fn(S, "WorkDir", tc.Dir, "Stack", zeros(3, 3, 5));
             tc.verifyEqual(size(o.Stack), [3 3 5]);
+        end
+
+        function tANameAndItsFormerNameAsPairsAreRefused(tc)
+            % 1.3.1: an option given as a pair under its name and under a former name
+            % is refused, as inside a struct; one name twice stays allowed, the last
+            % wins (MATLAB's rule for repeated name-value arguments).
+            warning("off", tc.Prefix + ":options:deprecatedName");
+            tc.addTeardown(@() warning("on", tc.Prefix + ":options:deprecatedName"));
+            ME = tc.caught(@() tc.Fn(iStage(), "WorkDir", tc.Dir, "ArcLength_h", 10, ...
+                "ArcLength", 10));
+            tc.verifyEqual(string(ME.identifier), tc.Prefix + ":options:duplicateName");
+            o = tc.Fn(iStage(), "WorkDir", tc.Dir, "ArcLength_h", 10, "ArcLength_h", 12);
+            tc.verifyEqual(o.ArcLength_h, 12);
         end
 
         function tAnEmptyDoubleIsTheEmptyOfTheClass(tc)

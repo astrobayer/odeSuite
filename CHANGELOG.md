@@ -8,6 +8,13 @@ This file is the *only* narrative record of version history; the version
 number itself lives exclusively in `+gjToolbox/versionInfo.m` (design decision
 D-10), and `buildtool check` fails if any source file hard-codes one.
 
+## [0.15.1] - 2026-12-19
+
+### Changed
+- The common entry helper `optionsEntry` 1.3.0 (ci-admin #69): a call that gives only small
+  name-value pairs, or only a stamped options struct, is answered from a memo of what the
+  engine returned for the same input. No result changes.
+
 ## [0.15.0] - 2026-12-19
 
 Every name-value option goes through the common options engine of the astrobayer

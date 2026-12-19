@@ -28,7 +28,7 @@ ab3523c60389  33077-1786942382     603  +gjToolbox/+internal/coreStartup.m
 0e09a807a862  08337-2078042228     448  +gjToolbox/+internal/coreStep.m
 52e3b721a241  33319-1890062979     285  +gjToolbox/+internal/coreStepNative.m
 bc06a798bc16  55501-0100796347      43  +gjToolbox/+internal/earthConstants.m
-a4a403f609c5  02631-1264897798     209  +gjToolbox/+internal/optionsEntry.m
+f0a4c1e30a9c  45040-0500144065     311  +gjToolbox/+internal/optionsEntry.m
 176103ca6d13  22440-0311454634      65  +gjToolbox/+internal/stepLastNode.m
 5afb5dad9012  09731-0500289212      89  +gjToolbox/+internal/stepReport.m
 9adddc91f51d  29873-0061138979      40  +gjToolbox/+internal/ternary.m
@@ -89,13 +89,13 @@ e1b6cd6a293d  06293-0281925491      77  +gjToolbox/referenceTruthOscillator.m
 56e7cbda3e86  34789-0385829796     350  +gjToolbox/rknData.m
 296aae271f78  38715-1966458265     376  +gjToolbox/selectStep.m
 2313085a6009  11415-0300406829      76  +gjToolbox/valueSummary.m
-9b50bb470bea  64226-0154679841     180  +gjToolbox/versionInfo.m
+08783d5a5b75  64227-0154682108     180  +gjToolbox/versionInfo.m
 2f3b1623b13c  00690-1324868856     868  +gjToolbox/workPrecision.m
 da761ec84d52  14052-1927702281     358  .github/workflows/ci.yml
 42076c6db5c6  23766-0298114246      71  .github/workflows/release.yml
-ceebebe965a0  48017-1785419912     684  CHANGELOG.md
+43a15c8585f5  05770-0457385512     691  CHANGELOG.md
 7fe1866d935d  20035-1007766738      99  CLAUDE.md
-858d124f15e3  27049-1337317370   15366  HANDOVER.md
+084944664652  12816-1215826681   15367  HANDOVER.md
 d2a299728393  07836-2048874597     226  README.md
 2a3f50045765  31383-1614466108     355  buildfile.m
 184473664b7a  09390-1580567851     194  docs/DATA_POOL.md
@@ -192,7 +192,7 @@ fea539bfc5ac  49136-0214640964      58  html/gjToolbox.referenceTruthOscillator.
 052fbc68fa15  29227-0239987341     288  html/gjToolbox.workPrecision.html
 1af9a1b9edb6  02175-1079966119      79  html/helptoc.xml
 0cf6fa399525  53458-1623853357      91  html/index.html
-392248338bcf  50453-0014584451      14  info.xml
+634d2c387cdb  50454-0014584598      14  info.xml
 6768d73f2c40  23257-1195030948     153  mex/gj_arc.c
 2efd96615d18  45893-0851183985      89  mex/gj_arc.h
 19dfd53d4f8b  11975-1571373513     184  mex/gj_bench.c
@@ -260,7 +260,7 @@ c4ae8ee3468a  19413-1646930059     318  tests/tLte.m
 74b84abdddd5  64673-0385153859     731  tests/tMcpi.m
 ef8281dca663  35813-1252117856     142  tests/tMexState.m
 126b73ca1e1f  05288-1039001423    1217  tests/tNative.m
-a0faa6075658  57048-1750577020     328  tests/tOptionsConformance.m
+67eec00de35e  57111-1751305554     328  tests/tOptionsConformance.m
 3786b2525bfb  20837-0788567290     646  tests/tOptionsEngine.m
 ef8a2abe70ed  33773-1716529075     320  tests/tPerformance.m
 6070718447ad  26632-0478511369     617  tests/tPlan.m

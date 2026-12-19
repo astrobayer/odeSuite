@@ -39,6 +39,18 @@ function [options, dataPairs, leading] = optionsEntry(target, dataNames, args, n
 %     A call that gives no option at all gets the target's completed defaults
 %     from a cache filled on the first such call (not for a target with a
 %     derived default); "clear functions" empties it.
+%     A call that gives only name-value pairs of SMALL values (numbers and
+%     logicals of at most 16 elements, text of at most 256 characters, each
+%     under an option's current name) is answered from a memo of the
+%     completed options the same pairs gave before; a stamped struct given
+%     alone is answered at once when it equals the struct the engine stamped
+%     (ISEQUALN). Neither applies to a target with a derived default, a former
+%     name (its warning must be raised every time) or a failed call. The memo
+%     holds at most 1024 entries and is emptied when full. The engine's result
+%     for the same input is the same struct, so a memo hit cannot differ from
+%     a call; what it saves is the engine's schema build, completion and hash
+%     (measured on matthiaspc, demoKernel with two pairs: 84 us a memoised call,
+%     130 us a stamped struct; through the engine 1.28 ms for lsqvce's adjustBlock).
 %     The toolbox is the package two folders above this file, so the copy is
 %     the same in every toolbox.
 %
@@ -82,13 +94,18 @@ function [options, dataPairs, leading] = optionsEntry(target, dataNames, args, n
 %   1.2.0, 2026-12-19 03:50 UTC (Claude Opus 5.5): a leading struct stamped for
 %   another target stays positional (the three-day Route B run: Model's
 %   "model" options were read as the options of the target Model).
+%   1.3.0, 2026-12-19 11:00 UTC (Claude Opus 5.5): the memo of small pairs and
+%   of stamped structs (the fast tier of lsqvce ran in 7 min 59 s of A8's 8;
+%   about 9600 internal calls in three suites went through the engine).
 
-persistent cache toolbox                  % toolbox.target -> defaults, or false
+persistent cache toolbox memo info       % defaults; pair memo; per-target names
 if isempty(toolbox)
     here = fileparts(fileparts(mfilename('fullpath')));  % .../+<toolbox>
     [~, folder] = fileparts(here);
     toolbox = extractAfter(string(folder), 1);
     cache = containers.Map('KeyType', 'char', 'ValueType', 'any');
+    memo = containers.Map('KeyType', 'char', 'ValueType', 'any');
+    info = containers.Map('KeyType', 'char', 'ValueType', 'any');
 end
 leading = cell(1, 0);
 dataPairs = cell(1, 0);
@@ -148,9 +165,11 @@ if mod(numel(pairs), 2) ~= 0
         "%s.%s: options are name-value pairs after one optional struct; %d arguments " + ...
         "are no pairs.", toolbox, target, numel(pairs)));
 end
-for name = reshape(intersect(string(fieldnames(given)), dataNames, "stable"), 1, [])
-    dataPairs = [dataPairs, {name, given.(name)}]; %#ok<AGROW>
-    given = rmfield(given, name);
+if ~isempty(fieldnames(given))
+    for name = reshape(intersect(string(fieldnames(given)), dataNames, "stable"), 1, [])
+        dataPairs = [dataPairs, {name, given.(name)}]; %#ok<AGROW>
+        given = rmfield(given, name);
+    end
 end
 choicePairs = cell(1, 0);
 for k = 1:2:numel(pairs)
@@ -192,16 +211,95 @@ if isempty(choicePairs) && isempty(fieldnames(given))
         return
     end
 end
+% THE MEMO (1.3.0): small pairs alone, or a stamped struct alone.
+tkey = char(toolbox + "." + target);
+if ~isKey(info, tkey)
+    T = feval(toolbox + ".optionSet", target, "-doc");
+    info(tkey) = struct("names", string(T.Name)', "derived", any(T.Default == "(derived)"));
+end
+I = info(tkey);
+mkey = '';
+stamped = false;
+if ~I.derived
+    if isempty(fieldnames(given))
+        mkey = iPairKey(choicePairs, I.names);
+        if strlength(mkey) > 0
+            mkey = [tkey char(29) mkey];
+        end
+    elseif isempty(choicePairs) && isfield(given, "meta") && isstruct(given.meta) && ...
+            isscalar(given.meta) && isfield(given.meta, "hash") && isfield(given.meta, "target")
+        stamped = true;
+        mkey = [tkey char(28) char(string(given.meta.hash))];
+    end
+end
+if ~isempty(mkey) && isKey(memo, mkey)
+    hit = memo(mkey);
+    if ~stamped
+        options = hit;
+        return
+    end
+    if isequaln(given, hit)
+        options = given;
+        return
+    end
+end
 try
     options = feval(toolbox + ".optionSet", target, given, choicePairs{:});
 catch err
     throwAsCaller(err);
 end
+if ~isempty(mkey) && (~stamped || isequal(string(options.meta.hash), string(given.meta.hash)))
+    if memo.Count >= 1024
+        remove(memo, keys(memo));
+    end
+    memo(mkey) = options;
+end
+end
+
+function key = iPairKey(pairs, names)
+% An exact text for small values under current names; '' when a pair is not memoised.
+key = '';
+parts = cell(1, numel(pairs));
+for k = 1:2:numel(pairs)
+    name = string(pairs{k});
+    v = pairs{k + 1};
+    if ~any(name == names)
+        return                                   % a former name warns every time
+    end
+    if ~ismatrix(v)
+        return
+    end
+    shape = sprintf('%dx%d:', size(v, 1), size(v, 2));
+    if (isnumeric(v) || islogical(v)) && isreal(v) && ~issparse(v) && numel(v) <= 16
+        if islogical(v), bytes = uint8(v(:)'); else, bytes = typecast(v(:)', 'uint8'); end
+        t = [class(v) shape sprintf('%02x', bytes)];
+    elseif ischar(v) && numel(v) <= 256
+        t = ['c' shape v(:)'];
+    elseif isstring(v) && numel(v) <= 16 && ~any(ismissing(v), 'all') && ...
+            all(strlength(v) <= 256, 'all')
+        t = ['s' shape char(join(v(:)', char(30)))];
+    else
+        return
+    end
+    parts{k} = char(name);
+    parts{k + 1} = [char(31) t char(29)];
+end
+key = [parts{:}];
 end
 
 function pairs = iLastWins(pairs)
 % A name given twice keeps its last value, as in an arguments block.
 names = string(pairs(1:2:end));
+twice = false;                                   % unique() only when a name repeats
+for k = 2:numel(names)
+    if any(names(k) == names(1:k - 1))
+        twice = true;
+        break
+    end
+end
+if ~twice
+    return
+end
 [~, last] = unique(names, "last");
 keep = sort(last);
 idx = reshape([2 * keep' - 1; 2 * keep'], 1, []);

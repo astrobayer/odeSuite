@@ -48,7 +48,7 @@ classdef tOptionsConformance < matlab.unittest.TestCase
         % the originals, in every toolbox at once.
         EngineSha256 = "d1a719507f316fb7e72ab71c72758031e8e77e4285ffbce334910b93f9f6cced"
         EntrySha256 = "c5465cba90fc5f4165b8b340259e8c90cc8628bd5aaa8ecabd643bf52f17c094"
-        EngineTestSha256 = "8c0034349f141a55db856bac1635a1dfb600a5f1b3a2a93d03bb64972cf393a6"
+        EngineTestSha256 = "6ce799038edf4a0f34959f4bd590d5d26f7aa084d1c2ebb7c71943975b70a3f0"
     end
 
     properties

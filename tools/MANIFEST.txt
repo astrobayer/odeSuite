@@ -260,8 +260,8 @@ c4ae8ee3468a  19413-1646930059     318  tests/tLte.m
 74b84abdddd5  64673-0385153859     731  tests/tMcpi.m
 ef8281dca663  35813-1252117856     142  tests/tMexState.m
 126b73ca1e1f  05288-1039001423    1217  tests/tNative.m
-57d17b79877a  59967-0879779066     314  tests/tOptionsConformance.m
-8c0034349f14  62846-0061977052     641  tests/tOptionsEngine.m
+67ac7b1b15b1  60065-0880862633     314  tests/tOptionsConformance.m
+6ce799038edf  61761-0028449765     641  tests/tOptionsEngine.m
 ef8a2abe70ed  33773-1716529075     320  tests/tPerformance.m
 6070718447ad  26632-0478511369     617  tests/tPlan.m
 1a9e1c8e2582  20755-0806745629     484  tests/tPrecision.m

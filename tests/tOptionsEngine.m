@@ -225,7 +225,7 @@ classdef tOptionsEngine < matlab.unittest.TestCase
             S.fields = cell(0, 6);
             tc.verifyError(@() tc.Fn(S, "Nope", 1), tc.Prefix + ":options:unknownName");
             o = tc.Fn(S);
-            tc.verifyEqual(setdiff(string(fieldnames(o)), "meta"), strings(0, 1));
+            tc.verifyEmpty(setdiff(string(fieldnames(o)), "meta"));
         end
 
         function tAnyShapeAdmitsAnNDArray(tc)

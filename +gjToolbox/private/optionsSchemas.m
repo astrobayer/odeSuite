@@ -422,18 +422,4 @@ S.fields = {
 S.rules = cell(0, 3);
 end
 
-% ------------------------------------------------------------------------------------
-function why = iRunValidators(v, checks)
-% The MATLAB validators the engine does not state itself, run in order: "" or the first
-% message (the engine raises it as <toolbox>:options:badValue).
-why = "";
-for k = 1:numel(checks)
-    try
-        checks{k}(v);
-    catch err
-        why = string(err.message);
-        return
-    end
 end
-end
-

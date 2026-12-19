@@ -41,6 +41,11 @@ classdef tOptionsConformance < matlab.unittest.TestCase
 %             Results.
 %   1.1.1 (2026-12-19 02:30 UTC, Claude Opus 5.5): the exemption reader no longer
 %             assigns its loop variable (Code Analyzer FXSETA, referenceSystem CI).
+%   1.2.0 (2026-12-19 02:50 UTC, Claude Opus 5.5): a classdef file at the
+%             repository root beside the package (shAnalysis's shCoefficients,
+%             shSeries, shClimatology) is a public unit like a file below the
+%             package; its targets were reported as named by no function (R3).
+%             Function files at the root (setup_, runTest_) stay outside.
 
     properties (Constant)
         % SHA-256 of the common files, line ends normalised to LF, trailing
@@ -184,8 +189,17 @@ end
 % ------------------------------------------------------------------ reading the source
 
 function units = iUnits(package)
-% One entry per public .m file below the package: not in private/ or +internal/.
+% One entry per public .m file below the package (not in private/ or +internal/),
+% and one per classdef file at the repository root beside the package.
 files = dir(fullfile(package, "**", "*.m"));
+rootFiles = dir(fullfile(fileparts(package), "*.m"));
+for k = 1:numel(rootFiles)
+    code = string(fileread(fullfile(rootFiles(k).folder, rootFiles(k).name)));
+    if any(~cellfun(@isempty, regexp(cellstr(splitlines(code)), "^\s*classdef\>", ...
+            "once")))
+        files(end + 1) = rootFiles(k); %#ok<AGROW>
+    end
+end
 units = struct("file", {}, "name", {}, "qualified", {}, "nameValue", {}, "parser", {}, ...
     "targets", {});
 top = string(fileparts(package));

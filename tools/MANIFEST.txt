@@ -53,7 +53,7 @@ da18a9cef602  37000-0979696276     556  +gjToolbox/altStormerCowell.m
 35645c451af1  41800-0231330166    5020  +gjToolbox/coeffData.m
 a233fe447fbb  59131-0226075160    1198  +gjToolbox/coeffGenerate.m
 781a0400c05d  22532-1922446446     155  +gjToolbox/coeffTables.m
-cb09a4b37f93  17849-1118428056     705  +gjToolbox/coeffVerify.m
+195fc8a37d57  17636-1112100133     705  +gjToolbox/coeffVerify.m
 a9a403d81ec6  14848-0632103185     275  +gjToolbox/compare.m
 f1fb5fd63e68  12661-1095647197     120  +gjToolbox/compensated.m
 ed2da45c08bd  50291-0783313895     188  +gjToolbox/frames.m
@@ -260,7 +260,7 @@ c4ae8ee3468a  19413-1646930059     318  tests/tLte.m
 74b84abdddd5  64673-0385153859     731  tests/tMcpi.m
 ef8281dca663  35813-1252117856     142  tests/tMexState.m
 126b73ca1e1f  05288-1039001423    1217  tests/tNative.m
-2ccc8fe1539d  49371-1988176549     298  tests/tOptionsConformance.m
+0faa00d0a725  60498-0885682796     314  tests/tOptionsConformance.m
 dd04f06f3ad8  23899-1031367900     631  tests/tOptionsEngine.m
 ef8a2abe70ed  33773-1716529075     320  tests/tPerformance.m
 6070718447ad  26632-0478511369     617  tests/tPlan.m

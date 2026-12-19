@@ -198,7 +198,7 @@ function report = coeffVerify(varargin)
 %   provenance.
 %   Generated 2026-09-10 10:20 UTC by Claude Opus 5 (Anthropic).
 
-[opt, dataPairs, leading] = gjToolbox.internal.optionsEntry("coeffVerify", ...
+[~, dataPairs, leading] = gjToolbox.internal.optionsEntry("coeffVerify", ...
     ["Tables"], varargin, 1);
 order = leadingArguments(leading{:});
 data = dataArguments(dataPairs{:});

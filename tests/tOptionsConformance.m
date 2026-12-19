@@ -39,6 +39,8 @@ classdef tOptionsConformance < matlab.unittest.TestCase
 %             method (R1), and a method's options are looked for in the help
 %             of that method as well as the class's (R7) - lsqvce verdict,
 %             Results.
+%   1.1.1 (2026-12-19 02:30 UTC, Claude Opus 5.5): the exemption reader no longer
+%             assigns its loop variable (Code Analyzer FXSETA, referenceSystem CI).
 
     properties (Constant)
         % SHA-256 of the common files, line ends normalised to LF, trailing
@@ -282,8 +284,8 @@ E.targets = strings(1, 0);
 if ~isfile(file)
     return
 end
-for line = string(splitlines(fileread(file)))'
-    line = strtrim(regexprep(line, "#.*$", ""));
+for raw = string(splitlines(fileread(file)))'
+    line = strtrim(regexprep(raw, "#.*$", ""));
     if strlength(line) == 0
         continue
     end

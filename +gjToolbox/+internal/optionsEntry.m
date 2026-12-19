@@ -31,8 +31,10 @@ function [options, dataPairs, leading] = optionsEntry(target, dataNames, args, n
 %     positional, but a text scalar that is the name of an option or of a data
 %     argument ends them, as MATLAB's arguments block does it (f(x, "Name", v)
 %     with an optional second argument gives the option, not the argument);
-%     so does a scalar struct that is stamped or holds only such names (the
-%     options struct).
+%     so does a scalar struct that is stamped FOR THIS TARGET or, unstamped,
+%     holds only such names (the options struct). A struct stamped for another
+%     target is a positional argument (NonGravForces.Model(macro, o, ...) takes
+%     the "model" options o as its second argument).
 %     A stamped struct from <toolbox>.optionSet passes the front's fast path.
 %     A call that gives no option at all gets the target's completed defaults
 %     from a cache filled on the first such call (not for a target with a
@@ -76,7 +78,10 @@ function [options, dataPairs, leading] = optionsEntry(target, dataNames, args, n
 %   standard; it replaces callArguments (NonGravForces, orbitintegration),
 %   entryOptions (lgdToolbox), leadingArguments (lgdToolbox) and
 %   stageArguments (routeB). Version 1.0.0; 1.1.0, 2026-12-18 21:40 UTC
-%   (Claude Opus 5.5): the defaults of a call without options are cached.
+%   (Claude Opus 5.5): the defaults of a call without options are cached;
+%   1.2.0, 2026-12-19 03:50 UTC (Claude Opus 5.5): a leading struct stamped for
+%   another target stays positional (the three-day Route B run: Model's
+%   "model" options were read as the options of the target Model).
 
 persistent cache toolbox                  % toolbox.target -> defaults, or false
 if isempty(toolbox)
@@ -111,8 +116,16 @@ while numel(leading) < nLeading && ~isempty(args)
         if isText && any(string(a) == names)
             break                                % a name: the options begin
         end
-        if ~isText && (isfield(a, "meta") || all(ismember(string(fieldnames(a)), names)))
-            break                                % the options struct
+        if ~isText
+            if isfield(a, "meta")
+                stampedHere = isstruct(a.meta) && isfield(a.meta, "target") && ...
+                    isequal(string(a.meta.target), string(target));
+            else
+                stampedHere = all(ismember(string(fieldnames(a)), names));
+            end
+            if stampedHere
+                break                            % the options struct
+            end
         end
     end
     leading{end + 1} = a; %#ok<AGROW>

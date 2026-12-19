@@ -30,7 +30,7 @@ classdef tOptionsEngine < matlab.unittest.TestCase
         % SHA-256 of optionsEngine.m, line ends normalised to LF, trailing
         % blank lines dropped. Changes ONLY together with the engine, in
         % every toolbox at once.
-        EngineSha256 = "d1a719507f316fb7e72ab71c72758031e8e77e4285ffbce334910b93f9f6cced"
+        EngineSha256 = "71336f3b5f64bc43a999b90fa797d942fa77f11beefbb964a7043f18a5f84492"
     end
 
     properties
@@ -193,6 +193,10 @@ classdef tOptionsEngine < matlab.unittest.TestCase
                 tc.verifyEqual(string(ME.identifier), expected, cases{k, 1} + " case " + k);
                 tc.verifySubstring(ME.message, char(cases{k, 1}));
             end
+            % 1.3.4: a complex value is refused as badType and named complex
+            ME = tc.caught(@() tc.Fn(iStage(), "WorkDir", tc.Dir, "ArcLength_h", 1i));
+            tc.verifyEqual(string(ME.identifier), tc.Prefix + ":options:badType");
+            tc.verifySubstring(ME.message, 'got complex double');
         end
 
         function tAVectorTakesTheOrientationOfItsRow(tc)
@@ -232,7 +236,8 @@ classdef tOptionsEngine < matlab.unittest.TestCase
             % 1.2.0: a row of size [NaN NaN] admits any size, an N-D array included, as an
             % arguments block without a size does. Oracle: the arguments block's rule.
             S = iStage();
-            S.fields(end + 1, :) = {"Stack", [], "double", [NaN NaN], "Pages", {"AllowEmpty", true}};
+            S.fields(end + 1, :) = {"Stack", [], "double", [NaN NaN], "Pages", ...
+                {"AllowEmpty", true}};
             o = tc.Fn(S, "WorkDir", tc.Dir, "Stack", zeros(3, 3, 5));
             tc.verifyEqual(size(o.Stack), [3 3 5]);
         end

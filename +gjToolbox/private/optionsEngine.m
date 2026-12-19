@@ -148,6 +148,8 @@ function out = optionsEngine(registry, prefix, target, varargin)
 %   1.3.3, 2026-12-19 02:50 UTC (Claude Opus 5.5): an unknown name for a target
 %   without options is refused as unknownName (it compared the name with an empty
 %   double: shAnalysis's forwarding methods, whose names are all data).
+%   1.3.4, 2026-12-19 04:10 UTC (Claude Opus 5.5): a complex value for a numeric
+%   option says so ("got complex double"; it read "must be double, got double").
 
 prefix = string(prefix);
 if nargin < 3 || (~isstruct(target) && all(strlength(string(target)) == 0))
@@ -570,8 +572,12 @@ for cls = f.class
     end
 end
 if ~ok
+    got = string(class(v));
+    if isnumeric(v) && ~isreal(v)
+        got = "complex " + got;                  % "double" is real (1.3.4)
+    end
     p(1) = iProblem("badType", full, full + " must be " + strjoin(f.class, " or ") + ...
-        ", got " + class(v));
+        ", got " + got);
     return
 end
 if f.allowEmpty && (isempty(v) || (isstring(v) && isscalar(v) && strlength(v) == 0))
@@ -749,7 +755,7 @@ end
 
 function v = iEngineVersion()
 % This file's version; part of every stamp.
-v = "1.3.3";
+v = "1.3.4";
 end
 
 function r = iRank(level)

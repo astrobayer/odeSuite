@@ -19,8 +19,10 @@
     2 TAB COMPLETION AND doc INTEGRATION. gjToolbox.Options( then Tab
       lists the options, from resources/functionSignatures.json,
       whose names tGjOptions compares with defaults() (decision D-247).
-      Option names are matched without regard to case, as name-value
-      arguments are everywhere else in MATLAB.
+      Since D-332 the options come through the common options engine of
+      the astrobayer toolboxes: names are EXACT (an unknown or misspelt
+      name is refused with the nearest name), and a struct from
+      gjToolbox.optionSet("Options") may be passed instead of pairs.
     3 ENFORCEABLE IMMUTABILITY. SetAccess = immutable makes "an option set
       cannot change under a running propagation" a language guarantee
       rather than a convention, which matters because gjToolbox.Solution
@@ -44,6 +46,7 @@
 <pre>    opt = gjToolbox.Options()
     opt = gjToolbox.Options(Order = 10, Step = 5)
     opt = gjToolbox.Options(existingOpt, Order = 12)
+    opt = gjToolbox.Options(gjToolbox.optionSet("Options", "Order", 10))
 </pre>
 <h2>PROPERTIES</h2>
 <pre>    Order              double  (8)   2..14, even or odd (decision Q6).</pre>
@@ -231,9 +234,16 @@
     gjToolbox:options:step       Step is not one real, finite, nonzero
                                  number: zero, NaN, Inf, empty, complex,
                                  or more than one element.
-    gjToolbox:options:value      An option name is unknown (Verbose
-                                 included, which the message redirects);
-                                 a string-valued option is not one of its
+    gjToolbox:options:unknownName  An option name is unknown or misspelt
+                                 (names are exact since D-332; the message
+                                 names the nearest option).
+    gjToolbox:options:badType    A value of another class than its option's:
+                                 complex, text for a number, a number for
+                                 text (the common options engine). A
+                                 number of another class that converts
+                                 exactly is taken as the double.
+    gjToolbox:options:badCall    Pairs that are no pairs.
+    gjToolbox:options:value      A string-valued option is not one of its
                                  documented values; or OutputSelection is
                                  neither one of its names nor a vector of
                                  strictly increasing non-negative integers;

@@ -59,6 +59,7 @@
         <tocitem target="gjToolbox.mustBeStepSize.html">gjToolbox.mustBeStepSize - Validate a Gauss-Jackson step size.</tocitem>
         <tocitem target="gjToolbox.nativeState.html">gjToolbox.nativeState - Convert a kernel state between the MATLAB and native layouts.</tocitem>
         <tocitem target="gjToolbox.nativeStepper.html">gjToolbox.nativeStepper - Call the native stepping kernel, or say why it is not there.</tocitem>
+        <tocitem target="gjToolbox.optionSet.html">gjToolbox.optionSet - Complete, check and stamp the options of a function.</tocitem>
         <tocitem target="gjToolbox.orderRange.html">gjToolbox.orderRange - Return the supported Gauss-Jackson order range.</tocitem>
         <tocitem target="gjToolbox.propagate.html">gjToolbox.propagate - Propagate an orbit with the doubly summed Gauss-Jackson method.</tocitem>
         <tocitem target="gjToolbox.propagateBatch.html">gjToolbox.propagateBatch - K independent arcs from one model, in parallel where a pool exists.</tocitem>

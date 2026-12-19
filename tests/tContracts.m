@@ -466,7 +466,7 @@ classdef tContracts < matlab.unittest.TestCase
             % user will never see, and it usually means the code moved and
             % the text did not.
             %
-            % TWO EXEMPTIONS, BOTH WITH A REASON THAT IS NOT "IT FAILED".
+            % THREE EXEMPTIONS, EACH WITH A REASON THAT IS NOT "IT FAILED".
             % gjToolbox:native:* is raised by the compiled kernel, which is a
             % .mexw64 and not a source file this sweep can read - the
             % identifiers are real and the sweep simply cannot see them.
@@ -487,6 +487,15 @@ classdef tContracts < matlab.unittest.TestCase
             orphan = setdiff(unique(doc), unique(raised));
             orphan = orphan(~startsWith(orphan, "gjToolbox:native:"));
             orphan = setdiff(orphan, exempt);
+            % A THIRD: the kinds of the common options engine (D-332). The engine
+            % is a carried file the sweep leaves out, and it builds each
+            % identifier from the prefix, gjToolbox:options:<kind>; the kinds are
+            % the ones its help lists.
+            kinds = ["unknownTarget" "badCall" "badSchema" "unknownName" ...
+                "duplicateName" "missing" "badType" "badSize" "badRange" ...
+                "notAllowed" "badValue" "rule" "deriveFailed" "unknownPreset" ...
+                "wrongTarget" "missingResource" "cannotRead" "cannotWrite" "noJvm"];
+            orphan = setdiff(orphan, "gjToolbox:options:" + kinds);
             tc.verifyEmpty(orphan, sprintf( ...
                 'documented but raised nowhere:\n%s', ...
                 strjoin(orphan, newline)));

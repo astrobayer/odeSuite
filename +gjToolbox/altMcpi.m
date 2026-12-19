@@ -1,4 +1,4 @@
-function [sol, dense] = altMcpi(dyn, tspan, r0, v0, opt, nv)
+function [sol, dense] = altMcpi(dyn, tspan, r0, v0, varargin)
 %ALTMCPI Modified Chebyshev-Picard iteration. THE PARALLELISABLE ONE.
 %   IT COSTS SEVERAL TIMES WHAT GAUSS-JACKSON COSTS, IN SERIAL, AND THAT IS
 %   SAID FIRST. Use gjToolbox.propagate unless you have many workers and an
@@ -270,10 +270,13 @@ arguments
     tspan (1, 2) double {mustBeFinite}
     r0 double
     v0 double
-    opt = gjToolbox.Options()
-    nv.Degree (1, 1) double = 32
 end
-
+arguments (Repeating)
+    varargin
+end
+[nv, ~, leading] = gjToolbox.internal.optionsEntry("altMcpi", ...
+    string.empty, varargin, 1);
+opt = leadingArguments(leading{:});
 wall = tic;
 N = nv.Degree;
 opts = iOptions(opt);
@@ -806,4 +809,11 @@ sol = gjToolbox.Solution(struct( ...
     'Output', output, ...
     'Events', struct('T', zeros(1, 0), 'R', [], 'V', [], ...
         'Index', zeros(1, 0))));
+end
+
+function opt = leadingArguments(opt)
+% The optional positional arguments, as the arguments block declared them.
+arguments
+    opt = gjToolbox.Options()
+end
 end

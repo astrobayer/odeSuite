@@ -244,15 +244,17 @@ classdef Grid
     end
 
     methods
-        function obj = Grid(epoch, h, N, opt)
+        function obj = Grid(epoch, h, N, varargin)
             %GRID Construct a grid from a TAI epoch, a step and a node count.
             arguments
                 epoch (1, 1) datetime
                 h (1, 1) double
                 N (1, 1) double
-                opt.Breakpoints (1, :) double = []
-                opt.Origin (1, 1) double = 0
             end
+            arguments (Repeating)
+                varargin
+            end
+            opt = gjToolbox.internal.optionsEntry("Grid", string.empty, varargin);
             gjToolbox.Grid.checkEpoch(epoch);
             gjToolbox.Grid.checkStep(h);
             gjToolbox.Grid.checkNodeCount(N);
@@ -374,14 +376,18 @@ classdef Grid
     % =====================================================================
     methods (Static)
 
-        function g = fromMjd(mjd, h, N, opt)
+        function g = fromMjd(mjd, h, N, varargin)
             %FROMMJD Build from a TAI Modified Julian Date.
             arguments
                 mjd (1, :) double
                 h (1, 1) double
                 N (1, 1) double
-                opt.Breakpoints (1, :) double = []
             end
+            arguments (Repeating)
+                varargin
+            end
+            opt = gjToolbox.internal.optionsEntry("Grid_fromMjd", ...
+                string.empty, varargin);
             if ~ismember(numel(mjd), [1 2])
                 error('gjToolbox:grid:timeScale', ...
                     ['MJD must be a scalar or the two-part pair ' ...
@@ -407,7 +413,7 @@ classdef Grid
             g = gjToolbox.Grid(epoch, h, N, Breakpoints = opt.Breakpoints);
         end
 
-        function g = fromUTC(utc, h, N, opt)
+        function g = fromUTC(utc, h, N, varargin)
             %FROMUTC Build from UTC. THE ONLY LEAP SECOND IN THIS TOOLBOX.
             %   Every other entry point is pure TAI (decision Q5). This one
             %   exists so the conversion appears in the caller's code, where
@@ -424,8 +430,12 @@ classdef Grid
                 utc (1, 1) datetime
                 h (1, 1) double
                 N (1, 1) double
-                opt.Breakpoints (1, :) double = []
             end
+            arguments (Repeating)
+                varargin
+            end
+            opt = gjToolbox.internal.optionsEntry("Grid_fromUTC", ...
+                string.empty, varargin);
             if isnat(utc)
                 error('gjToolbox:grid:epoch', ...
                     ['The UTC epoch is NaT. A grid with no absolute epoch ' ...
@@ -435,7 +445,7 @@ classdef Grid
             g = gjToolbox.Grid(epoch, h, N, Breakpoints = opt.Breakpoints);
         end
 
-        function g = fromSeconds(h, N, opt)
+        function g = fromSeconds(h, N, varargin)
             %FROMSECONDS Build with NO absolute epoch: offsets only.
             %   Epoch is NaT and EpochMjd is NaN, and datetime() REFUSES
             %   rather than inventing an instant. A grid that reported a
@@ -446,14 +456,17 @@ classdef Grid
             arguments
                 h (1, 1) double
                 N (1, 1) double
-                opt.Breakpoints (1, :) double = []
-                opt.Origin (1, 1) double = 0
             end
+            arguments (Repeating)
+                varargin
+            end
+            opt = gjToolbox.internal.optionsEntry("Grid_fromSeconds", ...
+                string.empty, varargin);
             g = gjToolbox.Grid(NaT, h, N, Breakpoints = opt.Breakpoints, ...
                 Origin = opt.Origin);
         end
 
-        function g = fromSpan(epoch, h, tspan, opt)
+        function g = fromSpan(epoch, h, tspan, varargin)
             %FROMSPAN Derive N from a requested interval, or REFUSE.
             %   A span that is not a whole number of steps is refused before
             %   anything is paid for, and the message names two step sizes
@@ -467,8 +480,12 @@ classdef Grid
                 epoch (1, 1) datetime
                 h (1, 1) double
                 tspan (1, 2) double
-                opt.Breakpoints (1, :) double = []
             end
+            arguments (Repeating)
+                varargin
+            end
+            opt = gjToolbox.internal.optionsEntry("Grid_fromSpan", ...
+                string.empty, varargin);
             gjToolbox.Grid.checkStep(h);
             N = gjToolbox.Grid.stepsInSpan(h, tspan);
             g = gjToolbox.Grid(epoch, h, N, Origin = tspan(1), ...

@@ -22,6 +22,7 @@
 %   nativeState      Convert a kernel state between the MATLAB and native layouts.
 %   nativeStepper    Call the native stepping kernel, or say why it is not there.
 %   Options          The validated, immutable option set. An odeset analogue, typed.
+%   optionSet        Complete, check and stamp the options of a function.
 %   Phase            Enumerate the force-evaluation phases counted by gjToolbox.Budget.
 %   Plan             Everything decided before the first force evaluation.
 %   propagate        Propagate an orbit with the doubly summed Gauss-Jackson method.

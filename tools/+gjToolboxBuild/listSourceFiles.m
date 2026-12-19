@@ -16,7 +16,9 @@ function files = listSourceFiles(roots, root)
 %                             entries. Optional; default gjToolboxBuild.repoRoot().
 %
 %   OUTPUTS
-%     files  string  [f x 1]  Absolute paths, sorted, duplicates removed.
+%     files  string  [f x 1]  Absolute paths, sorted, duplicates removed; the
+%                             carried files of the options standard (D-332)
+%                             are left out.
 %
 %   ERRORS
 %     gjToolboxBuild:scan:noSuchRoot   An entry of ROOTS is neither file nor folder.
@@ -60,6 +62,12 @@ for j = 1:numel(roots)
 end
 
 files = unique(vertcat(chunks{:}));
+% THE CARRIED FILES OF THE OPTIONS STANDARD (D-332): copied word for word from
+% ci-admin options/, so they follow the organisation's text, not this toolbox's
+% help, lint and version rules; tOptionsConformance checks they are the pinned ones.
+[~, names, ext] = fileparts(files);
+carried = ["optionsEngine" "optionsEntry" "tOptionsEngine" "tOptionsConformance"];
+files = files(~(ismember(names, carried) & ext == ".m"));
 if isempty(files)
     files = strings(0, 1);
 end

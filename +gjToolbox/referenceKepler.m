@@ -1,4 +1,4 @@
-function [r, v, info] = referenceKepler(r0, v0, dt, mu, opt)
+function [r, v, info] = referenceKepler(r0, v0, dt, varargin)
 %REFERENCEKEPLER Exact two-body motion by universal variables. THE ORACLE.
 %   The truth function every long-arc accuracy claim in this toolbox is
 %   measured against. An oracle wrong at 1e-10 silently caps every
@@ -164,11 +164,13 @@ arguments
     r0 (:, 1) double
     v0 (:, 1) double
     dt (1, :) double
-    mu (1, 1) double = gjToolbox.internal.earthConstants().Mu
-    opt.Tol (1, 1) double {mustBePositive} = 1e-14
-    opt.MaxIter (1, 1) double {mustBePositive} = 60
 end
-
+arguments (Repeating)
+    varargin
+end
+[opt, ~, leading] = gjToolbox.internal.optionsEntry("referenceKepler", ...
+    string.empty, varargin, 1);
+mu = leadingArguments(leading{:});
 if numel(r0) ~= 3 || numel(v0) ~= 3
     error('gjToolbox:reference:size', ...
         ['Kepler motion is three-dimensional: R0 and V0 must be 3-by-1; ' ...
@@ -746,4 +748,11 @@ for k = 1:numel(a)
     lo = lo + (e + pe);
 end
 [hi, lo] = iFastTwoSum(hi, lo);
+end
+
+function mu = leadingArguments(mu)
+% The optional positional arguments, as the arguments block declared them.
+arguments
+    mu (1, 1) double = gjToolbox.internal.earthConstants().Mu
+end
 end

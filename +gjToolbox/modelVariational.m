@@ -1,4 +1,4 @@
-function vdyn = modelVariational(dyn, mode, opt)
+function vdyn = modelVariational(dyn, varargin)
 %MODELVARIATIONAL Extend a dynamics with its state transition matrix.
 %   Turns a dynamics that has a gradient into the extended second-order
 %   system whose extra columns are the state transition matrix and the
@@ -117,11 +117,13 @@ function vdyn = modelVariational(dyn, mode, opt)
 
 arguments
     dyn (1, 1) gjToolbox.Dynamics
-    mode (1, 1) string = "stm"
-    opt.ActiveParameters (1, :) double = []
-    opt.Windows double = zeros(0, 2)
 end
-
+arguments (Repeating)
+    varargin
+end
+[opt, ~, leading] = gjToolbox.internal.optionsEntry("modelVariational", ...
+    string.empty, varargin, 1);
+mode = leadingArguments(leading{:});
 valid = ["none", "stm", "params", "stm+params"];
 if ~ismember(mode, valid)
     error('gjToolbox:variational:mode', ...
@@ -242,5 +244,12 @@ if size(windows, 1) ~= numel(active) || size(windows, 2) ~= 2
     error('gjToolbox:variational:parameters', ...
         ['Windows must be %d-by-2, one [ActiveFrom ActiveTo] per carried ' ...
          'column; got %s.'], numel(active), mat2str(size(windows)));
+end
+end
+
+function mode = leadingArguments(mode)
+% The optional positional arguments, as the arguments block declared them.
+arguments
+    mode (1, 1) string = "stm"
 end
 end

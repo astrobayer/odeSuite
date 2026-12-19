@@ -1,4 +1,4 @@
-function cmp = compare(solA, solB, opt)
+function cmp = compare(solA, solB, varargin)
 %COMPARE Two arcs on a common grid, differenced in a frame people read.
 %   EACH SOLUTION IS RESAMPLED WITH ITS OWN NATIVE INTERPOLANT (P-15), and
 %   that is the whole reason this function exists rather than a subtraction
@@ -99,10 +99,11 @@ function cmp = compare(solA, solB, opt)
 arguments
     solA (1, 1) gjToolbox.Solution
     solB
-    opt.Times (1, :) double = []
-    opt.Frame (1, 1) string {mustBeMember(opt.Frame, ["rtn", "xyz"])} = "rtn"
 end
-
+arguments (Repeating)
+    varargin
+end
+opt = gjToolbox.internal.optionsEntry("compare", string.empty, varargin);
 iCheckEpoch(solA, solB);
 tq = iTimes(solA, solB, opt.Times);
 % EVAL RETURNS K-BY-N, which is what a caller reads, and everything below

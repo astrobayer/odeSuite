@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.optionSet</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.optionSet</h1>
+<p class="lead">Complete, check and stamp the options of a function.</p>
+<pre>OPTIONSET  Complete, check and stamp the options of a function.
+</pre>
+<h2>SYNTAX</h2>
+<pre>    targets = gjToolbox.optionSet()
+    opts    = gjToolbox.optionSet(target)
+    opts    = gjToolbox.optionSet(target, Name, Value, ...)
+    opts    = gjToolbox.optionSet(target, partial, Name, Value, ...)
+    T       = gjToolbox.optionSet(target, "-doc")
+    opts    = gjToolbox.optionSet(target, ..., "-save", file)
+    opts    = gjToolbox.optionSet(target, "-load", file)
+</pre>
+<h2>DESCRIPTION</h2>
+<pre>    The single point of access to the options of every function of the
+    toolbox (the options standard, ci-admin docs/OPTIONS_STANDARD.md). A target
+    has the name of its function (a class method: Class_method). The result
+    holds every option of the target as a field, with its default where none
+    was given, checked against the target's schema, and a stamp (opts.meta)
+    with a SHA-256 of the content for a run record. Every function completes
+    and checks its options in the same way on entry, so this function is needed
+    only to prepare, inspect, save or reuse them:
+        o = gjToolbox.optionSet("Dynamics", ...);
+        y = gjToolbox.Dynamics(data, o, Name, Value);   % pairs win over the struct
+    What a function takes as DATA (objects, handles, tables, series) is no
+    option and is not in opts; it is passed as before.
+</pre>
+<h2>INPUTS</h2>
+<pre>    target   string  [1 x 1]  A target; omitted: the list of targets.
+    partial  struct  [1 x 1]  Options given so far (may be a stamped result).
+    Name     string  [1 x 1]  An option of the target (exact, case-sensitive),
+                              or a flag: "-doc", "-save" file, "-load" file,
+                              "-preset" name, "-check" "static"|"resources".
+    Value    any     [n x m]  Its value.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    opts     struct  [1 x 1]  Every option in the schema's order, and .meta:
+                              .target, .schemaVersion, .engine, .level,
+                              .assumed [1 x k] string, .hash [1 x 1] string.
+    targets  string  [1 x n]  The targets.
+    T        table   [n x 6]  Name, Class, Size, Default, Kind, Description;
+                              printed when no output is asked for.
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:options:unknownTarget, unknownName (with the nearest name),
+    badType, badSize, badRange, notAllowed, badValue, rule, missing, badCall,
+    cannotRead, cannotWrite, wrongTarget, noJvm. Several problems of one call
+    are ONE error; each is a cause (ME.cause{k}).
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    The engine resolves, highest first: name-value pairs, the struct, a preset,
+    a derived default, the static default; checks class, size, range, admitted
+    values, rules and (with "-check" "resources") files; stamps the result with
+    a SHA-256 of its canonical text. A stamped struct passes unchecked.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    targets = gjToolbox.optionSet();
+    gjToolbox.optionSet(targets(1), "-doc")
+    o = gjToolbox.optionSet(targets(1));
+
+  See also gjToolbox.internal.optionsEntry.
+
+  The engine is the common one of the astrobayer toolboxes
+  (private/optionsEngine.m, carried word for word; version in opts.meta.engine).
+  Generated 2026-12-18 20:43 UTC by Claude Opus 5.5 (Anthropic); convertToEngine.py.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
+</div>
+</body>
+</html>

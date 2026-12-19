@@ -38,6 +38,14 @@ BLOCK_OPENERS = {"function", "classdef", "if", "for", "parfor", "while",
 # ---------------------------------------------------------------------------
 
 
+# THE CARRIED FILES OF THE OPTIONS STANDARD (D-332): copied word for word from ci-admin
+# options/ and pinned there, so they follow the organisation's text and not this
+# toolbox's help, lint and version rules. Every scanner skips them; tOptionsConformance
+# checks that they are the pinned ones.
+CARRIED = {"optionsEngine.m", "optionsEntry.m", "tOptionsEngine.m",
+           "tOptionsConformance.m"}
+
+
 def list_source_files(roots) -> list[Path]:
     """Mirror of gjToolboxBuild.listSourceFiles."""
     out: list[Path] = []
@@ -51,7 +59,7 @@ def list_source_files(roots) -> list[Path]:
             out.extend(sorted(p.rglob("*.m")))
         else:
             raise FileNotFoundError(f"Scan root is neither file nor folder: {r}")
-    return sorted(set(out))
+    return sorted(p for p in set(out) if p.name not in CARRIED)
 
 
 def qualified_name(path: Path) -> str:

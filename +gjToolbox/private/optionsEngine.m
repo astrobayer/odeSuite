@@ -145,6 +145,9 @@ function out = optionsEngine(registry, prefix, target, varargin)
 %   stays allowed: the last wins, as in MATLAB.
 %   1.3.2, 2026-12-18 23:55 UTC (Claude Opus 5.5): a scalar given for a row of
 %   a fixed size (such as [1 2]) is expanded to it, as an arguments block does.
+%   1.3.3, 2026-12-19 02:50 UTC (Claude Opus 5.5): an unknown name for a target
+%   without options is refused as unknownName (it compared the name with an empty
+%   double: shAnalysis's forwarding methods, whose names are all data).
 
 prefix = string(prefix);
 if nargin < 3 || (~isstruct(target) && all(strlength(string(target)) == 0))
@@ -350,7 +353,7 @@ problems = struct('kind', {}, 'name', {}, 'message', {});
 assumed = strings(1, 0);
 o = struct();
 F = S.fields;
-names = [F.name];
+names = string([F.name]);   % strings(1, 0) for a target without options (1.3.3)
 if ~isstruct(base) || ~isscalar(base)
     problems(end + 1) = iProblem("badType", where, iLabel(where, S.name) + ...
         " must be a scalar struct, got a " + iSizeText(size(base)) + " " + class(base));
@@ -525,7 +528,7 @@ end
 function [canon, problems] = iResolveName(name, S, where, problems)
 % A given name as the schema's name: itself, through an alias (warned), or "".
 F = S.fields;
-names = [F.name];
+names = string([F.name]);   % strings(1, 0) for a target without options (1.3.3)
 canon = "";
 if any(name == names)
     canon = name;
@@ -746,7 +749,7 @@ end
 
 function v = iEngineVersion()
 % This file's version; part of every stamp.
-v = "1.3.2";
+v = "1.3.3";
 end
 
 function r = iRank(level)

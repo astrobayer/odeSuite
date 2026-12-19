@@ -34,6 +34,11 @@ classdef tOptionsConformance < matlab.unittest.TestCase
 %   Created:  2026-12-18
 %   Author:   Matthias Weigelt with support of Anthropic Claude
 %             (Claude Opus 5.5, 2026-12-18 19:40 UTC). Version 1.0.0.
+%   1.1.0 (2026-12-19 01:55 UTC, Claude Opus 5.5): in a classdef file the local
+%             data functions past the class (dataArguments...) are no public
+%             method (R1), and a method's options are looked for in the help
+%             of that method as well as the class's (R7) - lsqvce verdict,
+%             Results.
 
     properties (Constant)
         % SHA-256 of the common files, line ends normalised to LF, trailing
@@ -150,8 +155,13 @@ classdef tOptionsConformance < matlab.unittest.TestCase
             bad = strings(0, 1);
             targets = tc.Front.fn();
             for u = tc.Units(~arrayfun(@(u) isempty(u.targets), tc.Units))
-                text = string(help(u.qualified));
+                classText = string(help(u.qualified));
                 for t = u.targets(ismember(u.targets, targets))   % unknown ones: R3
+                    text = classText;
+                    if contains(t, "_")                % Class_method: the method's own help
+                        text = text + newline + string(help(u.qualified + "." + ...
+                            extractAfter(t, "_")));
+                    end
                     T = tc.Front.fn(t, "-doc");
                     top = T.Name(~contains(T.Name, "."));
                     missing = top(~arrayfun(@(n) ~isempty(regexp(text, "\<" + n + "\>", ...
@@ -219,6 +229,7 @@ names = strings(1, 0);
 isClass = any(~cellfun(@isempty, regexp(cellstr(code), "^\s*classdef\>", "once")));
 publicMethods = true;
 functions = 0;
+dataFunction = false;
 inArgs = false;
 for k = 1:numel(code)
     c = strtrim(code(k));
@@ -229,6 +240,9 @@ for k = 1:numel(code)
     end
     if startsWith(c, "function ") || c == "function"
         functions = functions + 1;
+        % the local data functions (options standard, section 2) are no public part, also
+        % when they stand past the classdef's end
+        dataFunction = ~isempty(regexp(c, "=\s*dataArguments\w*\s*\(", "once"));
     end
     if ~inArgs && ~isempty(regexp(c, "^arguments(\s*\(\s*(Input|Repeating)\s*\))?$", "once"))
         inArgs = true;
@@ -239,7 +253,7 @@ for k = 1:numel(code)
         continue
     end
     if inArgs
-        public = (~isClass && functions == 1) || (isClass && publicMethods);
+        public = ((~isClass && functions == 1) || (isClass && publicMethods)) && ~dataFunction;
         hit = regexp(c, "^[A-Za-z]\w*\.([A-Za-z]\w*)", "tokens", "once");
         if public && ~isempty(hit)
             names(end + 1) = string(hit{1}); %#ok<AGROW>

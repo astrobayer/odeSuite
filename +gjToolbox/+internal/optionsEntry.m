@@ -277,7 +277,11 @@ for k = 1:2:numel(pairs)
         t = ['c' shape v(:)'];
     elseif isstring(v) && numel(v) <= 16 && ~any(ismissing(v), 'all') && ...
             all(strlength(v) <= 256, 'all')
-        t = ['s' shape char(join(v(:)', char(30)))];
+        if isempty(v)
+            t = ['s' shape];                     % join of no strings is <missing>
+        else
+            t = ['s' shape char(join(v(:)', char(30)))];
+        end
     else
         return
     end

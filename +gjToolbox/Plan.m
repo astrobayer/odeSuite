@@ -182,8 +182,14 @@ classdef Plan
             end
         end
 
-        function out = summary(obj)
+        function out = summary(obj, varargin)
             %SUMMARY The whole plan, as the report a user reads before a run.
+            %   obj.summary(FileID = fid, ShowOnScreen = false) prints through
+            %   gjToolbox.internal.logbook (ci-admin R8) when called without an
+            %   output: FileID, a file identifier from fopen the text also goes to
+            %   (-1, default: none); ShowOnScreen, print it on screen (default true).
+            options = gjToolbox.internal.optionsEntry("Plan_summary", ...
+                string.empty, varargin);
             lines = strings(0, 1);
             lines(end + 1) = "Gauss-Jackson plan";
             lines(end + 1) = sprintf("  order            %d", obj.Order);
@@ -244,7 +250,8 @@ classdef Plan
 
             text = strjoin(lines, newline);
             if nargout == 0
-                fprintf("%s\n", text);
+                gjToolbox.internal.logbook(sprintf("%s\n", text), options.FileID, ...
+                    options.ShowOnScreen);                              % R8
             else
                 out = text;
             end

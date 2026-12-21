@@ -8,6 +8,30 @@ This file is the *only* narrative record of version history; the version
 number itself lives exclusively in `+gjToolbox/versionInfo.m` (design decision
 D-10), and `buildtool check` fails if any source file hard-codes one.
 
+## [0.16.0] - 2026-12-21
+
+Messaging (ci-admin `docs/OPTIONS_STANDARD.md` R8; the owner, 2026-12-21: "Adopt for all
+messaging in all repos the attached function for messaging. fileID and showOnScreen become
+Options in every function that prints messages on the screen").
+
+### Added
+- `+gjToolbox/+internal/logbook.m` and `tests/tLogbook.m`, carried word for word from ci-admin
+  `options/`; `tests/tOptionsConformance.m` 1.3.0 (R8). Every message goes through logbook.
+- The options `FileID` (default -1, none) and `ShowOnScreen` (default true) of every function
+  that prints: `coeffVerify` and `propagateBatch` (their schemas), the methods
+  `Budget.summary`, `Plan.summary`, `Solution.report` and `Comparison.report` (new targets
+  `Budget_summary`, `Plan_summary`, `Solution_report`, `Comparison_report`), and
+  `setup_odeSuite`, `runTest_odeSuite` (their arguments blocks). `optionSet(target, "-doc")`
+  prints its table through logbook.
+
+### Changed
+- Under `parfor`, `propagateBatch`'s member lines go to the screen only: the client's file
+  identifier is not open on a worker.
+- The `disp` methods of `gjToolbox.Options` and `gjToolbox.Rat` print themselves, exempt in
+  `tests/optionsExempt.txt` (MATLAB calls them with the object alone).
+
+Nothing changes for a caller who gives neither option.
+
 ## [0.15.1] - 2026-12-19
 
 ### Changed

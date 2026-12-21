@@ -43,7 +43,7 @@ BLOCK_OPENERS = {"function", "classdef", "if", "for", "parfor", "while",
 # toolbox's help, lint and version rules. Every scanner skips them; tOptionsConformance
 # checks that they are the pinned ones.
 CARRIED = {"optionsEngine.m", "optionsEntry.m", "tOptionsEngine.m",
-           "tOptionsConformance.m"}
+           "tOptionsConformance.m", "logbook.m", "tLogbook.m"}
 
 
 def list_source_files(roots) -> list[Path]:

@@ -64,6 +64,11 @@ function summary = runTest_odeSuite(varargin)
 %                                       exists because one runner writing one
 %                                       file means the file must say who
 %                                       asked for it.
+%     FileID           double  [1 x 1]  File identifier from fopen the
+%                                       console lines also go to; -1
+%                                       (default) none (ci-admin R8).
+%     ShowOnScreen     logical [1 x 1]  Print the console lines on screen.
+%                                       Default true.
 %     Exit             logical [1 x 1]  End MATLAB when the run is over, with
 %                                       status 0 for a green gate and 1
 %                                       otherwise. For batch runs
@@ -241,6 +246,8 @@ if exist(fullfile(root, '+gjToolbox'), 'dir') ~= 7
 end
 
 opt = iParseOptions(varargin{:});
+say = @(varargin) gjToolbox.internal.logbook(sprintf(varargin{:}), opt.FileID, ...
+    opt.ShowOnScreen);                                         % R8
 
 % THE PATH THIS CALL FOUND IS THE PATH IT LEAVES (D-329). A nested call
 % returns below before it touches anything, so only the outer run sets up.
@@ -258,7 +265,7 @@ logFile = iResolveLogFile(opt.LogFile, here);
 % class list is already wrong and every number below describes a tree that is
 % not the one that was shipped.
 manifest = iVerifyManifest(root);
-iPrintManifest(manifest);
+iPrintManifest(manifest, opt);
 
 [files, skipped] = iDiscoverSuites(here, opt.Suite);
 
@@ -266,7 +273,7 @@ iPrintManifest(manifest);
 if iRunDepth('get') > 0
     summary = iNestedCallSummary(files);
     if nargout == 0
-        fprintf(['runTest_odeSuite: nested call ignored (already running). The ' ...
+        say(['runTest_odeSuite: nested call ignored (already running). The ' ...
                  'outer run reports the result.\n']);
         clear summary
     end
@@ -302,13 +309,13 @@ setupErrors = [armErr, envErr, staErr];
 if isempty(fieldnames(env))
     env = iBlankEnvironment(root);      % keep the log format unconditional
 end
-iPrintStatic(static);
+iPrintStatic(static, opt);
 
 tags = iResolveTags(opt);
 label = iResolveLabel(opt.Label);
 tagAudit = iScanTags(files, tags);
-iPrintTagAudit(tagAudit);
-[summary, capture] = iRunSuites(files, opt.Name, tags);
+iPrintTagAudit(tagAudit, opt);
+[summary, capture] = iRunSuites(files, opt.Name, tags, opt);
 
 summary.skipped    = skipped;
 summary.armed      = armed;
@@ -335,7 +342,7 @@ if ~isempty(summary.logFile)
 end
 
 try
-    iPrintSummary(summary);
+    iPrintSummary(summary, opt);
 catch err
     warning('gjToolbox:runTests:summaryFailed', ...
         ['The console summary could not be printed (%s: %s). The RUN ' ...
@@ -506,6 +513,8 @@ arguments
     opt.Exit            (1, 1) logical = false
     opt.AllowIncomplete (1, 1) logical = false
     opt.Label           (1, 1) string  = ""
+    opt.FileID          (1, 1) double {mustBeInteger} = -1
+    opt.ShowOnScreen    (1, 1) logical = true
 end
 end
 
@@ -750,7 +759,7 @@ end
 end
 
 % =========================================================================
-function iPrintTagAudit(audit)
+function iPrintTagAudit(audit, opt)
 %IPRINTTAGAUDIT Say what this tier leaves out, every run, before it runs.
 %   PRINTED WHETHER OR NOT ANYTHING IS WRONG. The point is not the error
 %   case - it is that "879 of 899, the 20 speed points are not in this tier"
@@ -758,28 +767,30 @@ function iPrintTagAudit(audit)
 %   reconciled without re-deriving where the difference came from.
 %   INPUTS   audit  struct [1x1]  from ISCANTAGS
 %   OUTPUTS  (none) Prints to the command window.
+say = @(varargin) gjToolbox.internal.logbook(sprintf(varargin{:}), ...
+    opt.FileID, opt.ShowOnScreen);                 % R8
 if isempty(audit.counts)
     return
 end
 if audit.excluded > 0
     left = audit.counts.Tag(~audit.counts.Selected);
-    fprintf(['runTest_odeSuite -- tag audit: %d point(s) not in this tier ' ...
+    say(['runTest_odeSuite -- tag audit: %d point(s) not in this tier ' ...
         '(%s)\n'], audit.excluded, strjoin(left(:).', ', '));
 else
-    fprintf('runTest_odeSuite -- tag audit: every discovered point is in tier\n');
+    say('runTest_odeSuite -- tag audit: every discovered point is in tier\n');
 end
 for k = 1:numel(audit.failed)
-    fprintf('runTest_odeSuite -- tag audit could not read %s\n', audit.failed{k});
+    say('runTest_odeSuite -- tag audit could not read %s\n', audit.failed{k});
 end
 if ~audit.ok
-    fprintf(['runTest_odeSuite -- TAG AUDIT FAILED: a tag no tier names, so ' ...
+    say(['runTest_odeSuite -- TAG AUDIT FAILED: a tag no tier names, so ' ...
         'these points CANNOT RUN\n']);
     for k = 1:height(audit.unknown)
-        fprintf('    %s: tag "%s", %d point(s) never selected\n', ...
+        say('    %s: tag "%s", %d point(s) never selected\n', ...
             audit.unknown.Class(k), audit.unknown.Tag(k), ...
             audit.unknown.Points(k));
     end
-    fprintf('    add it to iKnownTags, or retag the tests.\n');
+    say('    add it to iKnownTags, or retag the tests.\n');
 end
 end
 
@@ -1161,7 +1172,7 @@ fprintf(fid, ['  native kernel      : NOT BUILT. tNative asserted the ' ...
 end
 
 % =========================================================================
-function [summary, capture] = iRunSuites(files, nameFilter, tags)
+function [summary, capture] = iRunSuites(files, nameFilter, tags, opt)
 %IRUNSUITES Run each class in its own RUNTESTS call and tally the outcome.
 %   Per-file invocation is what makes a load failure attributable and keeps a
 %   single hang traceable to one file instead of to "the suite".
@@ -1170,6 +1181,8 @@ function [summary, capture] = iRunSuites(files, nameFilter, tags)
 %            tags        string  [1xt]  tag selection
 %   OUTPUTS  summary     struct  [1x1]  see RUNTEST_ODESUITE
 %            capture     cell    [1xF]  console text of each file
+say = @(varargin) gjToolbox.internal.logbook(sprintf(varargin{:}), ...
+    opt.FileID, opt.ShowOnScreen);                 % R8
 summary = iBlankSummary();
 blank = struct('name', '', 'loaded', false, 'passed', 0, 'failed', 0, ...
     'incomplete', 0, 'total', 0, 'secs', NaN, 'message', '');
@@ -1178,9 +1191,9 @@ capture    = cell(1, numel(files));
 loadErrors = cell(1, numel(files));
 nLoadErr   = 0;
 
-fprintf('\nrunTest_odeSuite -- %d test class(es) discovered, tags: %s\n', ...
+say('\nrunTest_odeSuite -- %d test class(es) discovered, tags: %s\n', ...
     numel(files), strjoin(tags, ' '));
-fprintf('%s\n', repmat('-', 1, 72));
+say('%s\n', repmat('-', 1, 72));
 
 for k = 1:numel(files)
     f = files{k};
@@ -1217,8 +1230,8 @@ for k = 1:numel(files)
         capture{k} = sprintf(['\n===== %s =====\nLOAD ERROR: %s\n' ...
             'NOTHING IN THIS FILE RAN. The totals EXCLUDE it, so a green ' ...
             'total does not mean the class is green.\n'], nm, suite(k).message);
-        fprintf('  %-26s : LOAD ERROR  <-- NOTHING IN THIS FILE RAN\n', nm);
-        fprintf('  %-26s   %s\n', '', ME.message);
+        say('  %-26s : LOAD ERROR  <-- NOTHING IN THIS FILE RAN\n', nm);
+        say('  %-26s   %s\n', '', ME.message);
         continue
     end
 
@@ -1226,7 +1239,7 @@ for k = 1:numel(files)
     if suite(k).failed > 0 || suite(k).incomplete > 0
         flag = '   <-- CHECK';
     end
-    fprintf('  %-26s : %3d/%-3d pass, %d fail, %d incomplete %7.2fs%s\n', ...
+    say('  %-26s : %3d/%-3d pass, %d fail, %d incomplete %7.2fs%s\n', ...
         nm, suite(k).passed, suite(k).total, suite(k).failed, ...
         suite(k).incomplete, suite(k).secs, flag);
 end
@@ -1551,124 +1564,133 @@ d.s2 = mod(sum(v .* (n:-1:1).'), 2147483647);
 end
 
 % =========================================================================
-function iPrintManifest(report)
+function iPrintManifest(report, opt)
 %IPRINTMANIFEST The manifest verdict, on the console, before anything else.
+say = @(varargin) gjToolbox.internal.logbook(sprintf(varargin{:}), ...
+    opt.FileID, opt.ShowOnScreen);                 % R8
 if report.ok
-    fprintf('\nrunTest_odeSuite -- manifest OK, %d file(s) verified\n', report.checked);
+    say('\nrunTest_odeSuite -- manifest OK, %d file(s) verified\n', report.checked);
     return
 end
-fprintf('\n%s\n', repmat('!', 1, 72));
-fprintf('  MANIFEST CHECK FAILED - THE TREE IS NOT THE ONE THAT WAS SHIPPED\n');
-fprintf('  Nothing below can be trusted until this is fixed.\n');
+say('\n%s\n', repmat('!', 1, 72));
+say('  MANIFEST CHECK FAILED - THE TREE IS NOT THE ONE THAT WAS SHIPPED\n');
+say('  Nothing below can be trusted until this is fixed.\n');
 for k = 1:numel(report.findings)
-    fprintf('  %s\n', report.findings{k});
+    say('  %s\n', report.findings{k});
 end
-fprintf('%s\n', repmat('!', 1, 72));
+say('%s\n', repmat('!', 1, 72));
 end
 
 % =========================================================================
-function iPrintStatic(static)
+function iPrintStatic(static, opt)
 %IPRINTSTATIC The static half of the gate, on the console.
+say = @(varargin) gjToolbox.internal.logbook(sprintf(varargin{:}), ...
+    opt.FileID, opt.ShowOnScreen);                 % R8
 if static.ok
     if static.ranAnalyzer
-        fprintf(['runTest_odeSuite -- static checks OK (version scan, help ' ...
+        say(['runTest_odeSuite -- static checks OK (version scan, help ' ...
             'conformance, code analyzer)\n']);
     else
-        fprintf(['runTest_odeSuite -- static checks OK (version scan, help ' ...
+        say(['runTest_odeSuite -- static checks OK (version scan, help ' ...
             'conformance; code analyzer NOT AVAILABLE)\n']);
     end
     return
 end
-fprintf('\n  STATIC CHECKS: NOT CLEAN\n');
+say('\n  STATIC CHECKS: NOT CLEAN\n');
 if ~isempty(static.version)
-    fprintf(['    %d hard-coded version literal(s) outside ' ...
+    say(['    %d hard-coded version literal(s) outside ' ...
         'gjToolbox.versionInfo.m\n'], ...
         height(static.version));
 end
 if ~isempty(static.help)
     missing = strlength(string(static.help.Missing)) > 0;
     if any(missing)
-        fprintf('    %d file(s) with a missing required help section\n', ...
+        say('    %d file(s) with a missing required help section\n', ...
             sum(missing));
     end
 end
 for k = 1:numel(static.analyzer)
-    fprintf('    analyzer: %s\n', static.analyzer{k});
+    say('    analyzer: %s\n', static.analyzer{k});
 end
 for k = 1:numel(static.errors)
-    fprintf('    %s\n', static.errors{k});
+    say('    %s\n', static.errors{k});
 end
 end
 
 % =========================================================================
-function iPrintSummary(summary)
+function iPrintSummary(summary, opt)
 %IPRINTSUMMARY The console headline: totals, load errors, warning inventory.
-fprintf('%s\n', repmat('-', 1, 72));
-fprintf('  GRAND TOTAL : %d / %d passed, %d failed, %d incomplete (%.2fs)\n', ...
+if nargin < 2                                  % the test hook prints a summary alone
+    opt = struct('FileID', -1, 'ShowOnScreen', true);
+end
+say = @(varargin) gjToolbox.internal.logbook(sprintf(varargin{:}), ...
+    opt.FileID, opt.ShowOnScreen);                 % R8
+say('%s\n', repmat('-', 1, 72));
+say('  GRAND TOTAL : %d / %d passed, %d failed, %d incomplete (%.2fs)\n', ...
     summary.passed, summary.total, summary.failed, summary.incomplete, ...
     summary.secs);
 
 if ~isempty(summary.unexpected)
-    fprintf('\n  --- UNEXPECTED WARNING IDENTIFIER(S) - NOT GREEN ---\n');
+    say('\n  --- UNEXPECTED WARNING IDENTIFIER(S) - NOT GREEN ---\n');
     for k = 1:numel(summary.unexpected)
-        fprintf(['    %s was raised and is not in the baseline. A test ' ...
+        say(['    %s was raised and is not in the baseline. A test ' ...
             'that raises a warning on purpose must turn it off with an ' ...
             'onCleanup restore.\n'], summary.unexpected{k});
     end
 end
 
 loaded = {summary.suite([summary.suite.loaded]).name};
-fprintf('  LOADED (%d of %d) : %s\n', numel(loaded), numel(summary.suite), ...
+say('  LOADED (%d of %d) : %s\n', numel(loaded), numel(summary.suite), ...
     strjoin(loaded, ', '));
 
 if ~isempty(summary.skipped)
-    fprintf('  SKIPPED (%d) :\n', numel(summary.skipped));
+    say('  SKIPPED (%d) :\n', numel(summary.skipped));
     for k = 1:numel(summary.skipped)
-        fprintf('       %s\n', summary.skipped{k});
+        say('       %s\n', summary.skipped{k});
     end
 end
 
 if ~isempty(summary.loadErrors)
-    fprintf(['  %d FILE(S) FAILED TO LOAD - THE TOTAL ABOVE IS ' ...
+    say(['  %d FILE(S) FAILED TO LOAD - THE TOTAL ABOVE IS ' ...
         'INCOMPLETE\n'], numel(summary.loadErrors));
     for k = 1:numel(summary.loadErrors)
-        fprintf('       %s\n', summary.loadErrors{k});
+        say('       %s\n', summary.loadErrors{k});
     end
 end
 
 if isempty(summary.warnings)
-    fprintf('  WARNINGS    : none\n');
+    say('  WARNINGS    : none\n');
 else
-    fprintf('  WARNINGS    : %d identifier(s)\n', numel(summary.warnings));
+    say('  WARNINGS    : %d identifier(s)\n', numel(summary.warnings));
     for k = 1:numel(summary.warnings)
-        fprintf('       %5d x %s\n', summary.warnings(k).count, ...
+        say('       %5d x %s\n', summary.warnings(k).count, ...
             summary.warnings(k).identifier);
     end
 end
 
 if ~isempty(summary.setupErrors)
-    fprintf('\n  --- INSTRUMENTATION FAILED - NOT GREEN ---\n');
+    say('\n  --- INSTRUMENTATION FAILED - NOT GREEN ---\n');
     for k = 1:numel(summary.setupErrors)
-        fprintf('    %s\n', summary.setupErrors{k});
+        say('    %s\n', summary.setupErrors{k});
     end
 end
 
-fprintf('  MANIFEST    : %s\n', iTernary(summary.manifest.ok, 'OK', 'FAILED'));
-fprintf('  STATIC      : %s\n', iTernary(summary.static.ok, 'OK', 'NOT CLEAN'));
+say('  MANIFEST    : %s\n', iTernary(summary.manifest.ok, 'OK', 'FAILED'));
+say('  STATIC      : %s\n', iTernary(summary.static.ok, 'OK', 'NOT CLEAN'));
 % NAMED IN THE VERDICT BLOCK because it can turn the gate red, and every other
 % condition that can do that is named here.
-fprintf('  TAG AUDIT   : %s\n', iTernary(summary.tagAudit.ok, ...
+say('  TAG AUDIT   : %s\n', iTernary(summary.tagAudit.ok, ...
     sprintf('OK, %d point(s) not in this tier', summary.tagAudit.excluded), ...
     'FAILED - a tag no tier names'));
 if summary.green
-    fprintf('  GATE        : GREEN\n');
+    say('  GATE        : GREEN\n');
 else
-    fprintf('  GATE        : NOT GREEN\n');
+    say('  GATE        : NOT GREEN\n');
 end
 if ~isempty(summary.logFile)
-    fprintf('  UPLOAD THIS : %s\n', summary.logFile);
+    say('  UPLOAD THIS : %s\n', summary.logFile);
 end
-fprintf('%s\n', repmat('-', 1, 72));
+say('%s\n', repmat('-', 1, 72));
 end
 
 % =========================================================================
@@ -1678,6 +1700,8 @@ function iWriteLog(summary, capture, opt)
 %   has to be in it: environment, manifest, static checks, totals, which files
 %   loaded, per-class seconds, the warning inventory, and the raw console text
 %   with the failure diagnostics and the measured SPEED numbers.
+say = @(varargin) gjToolbox.internal.logbook(sprintf(varargin{:}), ...
+    opt.FileID, opt.ShowOnScreen);                 % R8
 fid = fopen(summary.logFile, 'w');
 if fid < 0
     warning('gjToolbox:runTests:noLog', ...
@@ -1897,7 +1921,7 @@ for k = 1:numel(capture)
 end
 fprintf(fid, '\n');
 
-fprintf('  full log    : %s\n', summary.logFile);
+say('  full log    : %s\n', summary.logFile);
 end
 
 % =========================================================================

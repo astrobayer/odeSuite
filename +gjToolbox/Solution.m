@@ -494,8 +494,14 @@ classdef Solution
             invariantSet = gjToolbox.referenceInvariants(obj.R.', obj.V.', mu);
         end
 
-        function out = report(obj)
+        function out = report(obj, varargin)
             %REPORT One call that says whether to trust the run.
+            %   obj.report(FileID = fid, ShowOnScreen = false) prints through
+            %   gjToolbox.internal.logbook (ci-admin R8) when called without an
+            %   output: FileID, a file identifier from fopen the text also goes to
+            %   (-1, default: none); ShowOnScreen, print it on screen (default true).
+            options = gjToolbox.internal.optionsEntry("Solution_report", ...
+                string.empty, varargin);
             d = obj.Diagnostics;
             lines = strings(0, 1);
             % THE HEADER IS READ FROM THE RUN, not from the class name.
@@ -523,7 +529,8 @@ classdef Solution
 
             text = strjoin(lines, newline);
             if nargout == 0
-                fprintf("%s\n", text);
+                gjToolbox.internal.logbook(sprintf("%s\n", text), options.FileID, ...
+                    options.ShowOnScreen);                              % R8
             else
                 out = text;
             end

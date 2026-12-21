@@ -182,8 +182,16 @@ classdef Budget < handle
             obj.TotalCount = 0;
         end
 
-        function varargout = summary(obj)
+        function varargout = summary(obj, varargin)
             %SUMMARY Per-phase report as a table, or printed when nargout = 0.
+            %   obj.summary(FileID = fid, ShowOnScreen = false) prints through
+            %   gjToolbox.internal.logbook (ci-admin R8): FileID, a file
+            %   identifier from fopen the report also goes to (-1, default:
+            %   none); ShowOnScreen, print it on screen (default true).
+            options = gjToolbox.internal.optionsEntry("Budget_summary", ...
+                string.empty, varargin);
+            say = @(varargin) gjToolbox.internal.logbook(sprintf(varargin{:}), ...
+                options.FileID, options.ShowOnScreen);                 % R8
             nm  = gjToolbox.Phase.names();
             c   = obj.Counts(:);
             tot = obj.TotalCount;
@@ -199,19 +207,19 @@ classdef Budget < handle
                 'Force-evaluation budget: %g of %g used', tot, obj.MaxEvals);
 
             if nargout == 0
-                fprintf('\n  Force-evaluation budget\n');
-                fprintf('  -----------------------\n');
+                say('\n  Force-evaluation budget\n');
+                say('  -----------------------\n');
                 for i = 1:numel(nm)
-                    fprintf('  %-12s %12g  %6.1f %%\n', nm(i), c(i), pctCol(i));
+                    say('  %-12s %12g  %6.1f %%\n', nm(i), c(i), pctCol(i));
                 end
-                fprintf('  %-12s %12g\n', 'TOTAL', tot);
+                say('  %-12s %12g\n', 'TOTAL', tot);
                 if isfinite(obj.MaxEvals)
-                    fprintf('  %-12s %12g  (%.1f %% of budget)\n', ...
+                    say('  %-12s %12g  (%.1f %% of budget)\n', ...
                         'LIMIT', obj.MaxEvals, 100 * tot / obj.MaxEvals);
                 else
-                    fprintf('  %-12s %12s\n', 'LIMIT', 'none');
+                    say('  %-12s %12s\n', 'LIMIT', 'none');
                 end
-                fprintf('\n');
+                say('\n');
             else
                 varargout{1} = t;
             end

@@ -67,7 +67,7 @@ if nargin < 1
 end
 out = optionsEngine(optionsSchemas(), "gjToolbox", target, varargin{:});
 if nargout == 0 && istable(out)
-    disp(out);
+    gjToolbox.internal.logbook(formattedDisplayText(out));   % R8
 else
     varargout{1} = out;
 end

@@ -1,2 +1,5 @@
 # The public functions that keep their arguments block, and why (options
 # standard R1). function <name> <reason>   target <name> <reason>
+# The files that print on screen themselves (R8). print <name> <reason>
+print Options a disp method of the class: MATLAB calls it with the object alone
+print Rat a disp method of the class: MATLAB calls it with the object alone

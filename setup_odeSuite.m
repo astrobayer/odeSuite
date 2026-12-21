@@ -71,6 +71,12 @@ function [added, report] = setup_odeSuite(varargin)
 %     Verbose       logical [1 x 1]  Print the version banner and one line
 %                                    per step, and let the build print its
 %                                    compiler output. Default true.
+%     FileID        double  [1 x 1]  File identifier from fopen the report
+%                                    lines also go to; -1 (default) none
+%                                    (ci-admin R8). The compiler output of
+%                                    the build is MATLAB's own.
+%     ShowOnScreen  logical [1 x 1]  Print the report lines on screen.
+%                                    Default true.
 %     Save          logical [1 x 1]  Call SAVEPATH after the path is set, so
 %                                    it persists across MATLAB sessions.
 %                                    Default true. Pass false in CI, in tests
@@ -162,6 +168,8 @@ if nargin >= 1 && (ischar(varargin{1}) || isstring(varargin{1})) && ...
     return
 end
 opt = iParseOptions(varargin{:});
+say = @(varargin) gjToolbox.internal.logbook(sprintf(varargin{:}), opt.FileID, ...
+    opt.ShowOnScreen);                                         % R8
 
 root = fileparts(mfilename('fullpath'));
 if exist(fullfile(root, '+gjToolbox'), 'dir') ~= 7
@@ -207,32 +215,32 @@ report = struct('Added', added, 'Needs', needs, 'Saved', saved, ...
 
 if opt.Verbose
     try
-        fprintf('%s\n', gjToolbox.versionInfo("string"));
+        say('%s\n', gjToolbox.versionInfo("string"));
     catch
-        fprintf('Gauss-Jackson Toolbox (gjToolbox.versionInfo did not resolve)\n');
+        say('Gauss-Jackson Toolbox (gjToolbox.versionInfo did not resolve)\n');
     end
     if isempty(added)
-        fprintf('  path   : already set up, nothing added\n');
+        say('  path   : already set up, nothing added\n');
     else
-        fprintf('  path   : added %s\n', strjoin(added, ', '));
+        say('  path   : added %s\n', strjoin(added, ', '));
     end
     if needs == "none"
-        fprintf('  needs  : no other toolbox\n');
+        say('  needs  : no other toolbox\n');
     else
-        fprintf('  needs  : %s, found\n', needs);
+        say('  needs  : %s, found\n', needs);
     end
     if saved
-        fprintf('  saved  : path written by savepath\n');
+        say('  saved  : path written by savepath\n');
     elseif ~opt.Save
-        fprintf('  saved  : no (Save = false), this session only\n');
+        say('  saved  : no (Save = false), this session only\n');
     else
-        fprintf('  saved  : NO, savepath failed (see the warning)\n');
+        say('  saved  : NO, savepath failed (see the warning)\n');
     end
-    fprintf('  build  : %s - %s\n', build, buildDetail);
-    fprintf('  docs   : %s - %s\n', docs, docsDetail);
-    fprintf('  data   : none, this toolbox reads and writes no data\n');
-    fprintf('  tests  : runTest_odeSuite("fast")   writes tests/last_run.txt\n');
-    fprintf('  try    : gjExample01QuickStart\n');
+    say('  build  : %s - %s\n', build, buildDetail);
+    say('  docs   : %s - %s\n', docs, docsDetail);
+    say('  data   : none, this toolbox reads and writes no data\n');
+    say('  tests  : runTest_odeSuite("fast")   writes tests/last_run.txt\n');
+    say('  try    : gjExample01QuickStart\n');
 end
 
 if nargout == 0
@@ -249,6 +257,8 @@ arguments
     opt.Save         (1, 1) logical = true
     opt.Build        (1, 1) string ...
         {mustBeMember(opt.Build, ["auto", "always", "never"])} = "auto"
+    opt.FileID       (1, 1) double {mustBeInteger} = -1
+    opt.ShowOnScreen (1, 1) logical = true
 end
 end
 

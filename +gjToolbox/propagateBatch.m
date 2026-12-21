@@ -66,6 +66,12 @@ function [sols, summary] = propagateBatch(dyn, tspan, R0, V0, varargin)
 %              Default false. A batch option, not a gjToolbox.Options
 %              property: it says how the BATCH reports, and a single arc
 %              prints nothing (decision D-251).
+%     FileID   double [1 x 1]   File identifier from fopen the member lines
+%              also go to; -1 (default) none. Under parfor a member runs on
+%              a worker, where the client's file is not open: its line goes
+%              to the screen only (ci-admin R8, logbook).
+%     ShowOnScreen  logical [1 x 1]  Print the member lines on screen.
+%              Default true.
 %
 %   OUTPUTS
 %     sols     cell [1 x K]  Member k holds a gjToolbox.Solution, or the
@@ -203,12 +209,12 @@ sols = cell(1, K);
 if useParallel
     parfor k = 1:K
         sols{k} = iMember(model, tspan, R0(:, k), V0(:, k), each(k), ...
-            k, verbose);
+            k, verbose, -1, nv.ShowOnScreen);       % no client file on a worker
     end
 else
     for k = 1:K
         sols{k} = iMember(model, tspan, R0(:, k), V0(:, k), each(k), ...
-            k, verbose);
+            k, verbose, nv.FileID, nv.ShowOnScreen);
     end
 end
 
@@ -326,7 +332,7 @@ workers = pool.NumWorkers;
 end
 
 % =========================================================================
-function out = iMember(model, tspan, r0, v0, opts, k, verbose)
+function out = iMember(model, tspan, r0, v0, opts, k, verbose, fileID, showOnScreen)
 %IMEMBER One arc, with its own counter, and its error kept in its own slot.
 %   A MEMBER'S OWN COUNTER IS NOT AN OPTIMISATION. gjToolbox.Budget is a
 %   handle, so without this every member of a SERIAL batch would report the
@@ -349,13 +355,15 @@ end
 try
     out = gjToolbox.propagate(memberModel, tspan, r0, v0, opts);
     if verbose
-        fprintf('  member %d: %d force evaluation(s)\n', k, ...
-            out.Diagnostics.ForceEvals.total);
+        gjToolbox.internal.logbook(sprintf( ...
+            '  member %d: %d force evaluation(s)\n', k, ...
+            out.Diagnostics.ForceEvals.total), fileID, showOnScreen);
     end
 catch ME
     out = ME;
     if verbose
-        fprintf('  member %d: FAILED, %s\n', k, ME.identifier);
+        gjToolbox.internal.logbook(sprintf('  member %d: FAILED, %s\n', k, ...
+            ME.identifier), fileID, showOnScreen);
     end
 end
 end

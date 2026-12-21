@@ -17,7 +17,11 @@ classdef tOptionsConformance < matlab.unittest.TestCase
 %           tOptionsEngine.m) differ from the pinned originals;
 %       R6  a converted function checks one of its options again with a
 %           MATLAB validator (mustBe*), which would raise MATLAB's identifier;
-%       R7  the help of a converted function does not name one of its options.
+%       R7  the help of a converted function does not name one of its options;
+%       R8  a function of the package prints on screen other than through
+%           +<toolbox>/+internal/logbook.m (fprintf to the screen, disp,
+%           display), or a function that calls logbook takes options whose
+%           target lacks FileID or ShowOnScreen.
 %     Change this file in ONE place (ci-admin options/) and copy it.
 %
 %       results = runtests("tOptionsConformance")
@@ -30,6 +34,10 @@ classdef tOptionsConformance < matlab.unittest.TestCase
 %                                   admits are a per-epoch kernel
 %       target <name> <reason>      a registry target no function names
 %                                   (e.g. used only through another front)
+%       print <name> <reason>       a file of the package (relative to it,
+%                                   dots, private/ and +internal/ included:
+%                                   "private.drawTable") that may print on
+%                                   screen itself (R8)
 %
 %   Created:  2026-12-18
 %   Author:   Matthias Weigelt with support of Anthropic Claude
@@ -46,6 +54,10 @@ classdef tOptionsConformance < matlab.unittest.TestCase
 %             shSeries, shClimatology) is a public unit like a file below the
 %             package; its targets were reported as named by no function (R3).
 %             Function files at the root (setup_, runTest_) stay outside.
+%   1.3.0 (2026-12-21, Claude Opus 5.5): R8, messaging (the owner, 21-Dec-2026:
+%             "Adopt for all messaging in all repos the attached function";
+%             FileID and ShowOnScreen options of every function that prints);
+%             logbook.m and tLogbook.m are pinned common files.
 
     properties (Constant)
         % SHA-256 of the common files, line ends normalised to LF, trailing
@@ -54,6 +66,8 @@ classdef tOptionsConformance < matlab.unittest.TestCase
         EngineSha256 = "71336f3b5f64bc43a999b90fa797d942fa77f11beefbb964a7043f18a5f84492"
         EntrySha256 = "f0a4c1e30a9cd937f0d606cc2a7ea5442b3383a5d9bfa3903cdc19600ae493f0"
         EngineTestSha256 = "3786b2525bfb26f913543d2e043bccbb14729b498176006a92a8440a9bb1c80b"
+        LogbookSha256 = "0c936c5ae4be3805c353e710d03f25dd9a3d60f2e2301f1e1418f81aa79fe54f"
+        LogbookTestSha256 = "b12c96ff2ed1d8dfd4ebb96f6b68de499d946678ef1a686e3cadff99ce44af60"
     end
 
     properties
@@ -80,8 +94,11 @@ classdef tOptionsConformance < matlab.unittest.TestCase
             % R4: no drift between toolboxes.
             files = [fullfile(tc.Package, "private", "optionsEngine.m"), ...
                 fullfile(tc.Package, "+internal", "optionsEntry.m"), ...
-                fullfile(tc.Root, "tests", "tOptionsEngine.m")];
-            pins = [tc.EngineSha256, tc.EntrySha256, tc.EngineTestSha256];
+                fullfile(tc.Root, "tests", "tOptionsEngine.m"), ...
+                fullfile(tc.Package, "+internal", "logbook.m"), ...
+                fullfile(tc.Root, "tests", "tLogbook.m")];
+            pins = [tc.EngineSha256, tc.EntrySha256, tc.EngineTestSha256, ...
+                tc.LogbookSha256, tc.LogbookTestSha256];
             for k = 1:numel(files)
                 tc.assertTrue(isfile(files(k)), files(k) + " is missing");
                 tc.verifyEqual(iSha256(files(k)), pins(k), files(k) + " differs from the " + ...
@@ -155,6 +172,54 @@ classdef tOptionsConformance < matlab.unittest.TestCase
             end
             tc.verifyEmpty(bad, "options checked again by a MATLAB validator (R6):" + ...
                 newline + strjoin(bad, newline));
+        end
+
+        function tEveryMessageGoesThroughTheLogbook(tc)
+            % R8: no file of the package prints on screen itself; logbook.m does.
+            bad = strings(0, 1);
+            for f = iPackageFiles(tc.Package)
+                if any(f.name == tc.Exempt.prints)
+                    continue
+                end
+                hits = iScreenOutput(string(fileread(f.file)));
+                if ~isempty(hits)
+                    bad(end + 1, 1) = f.name + ": " + strjoin(hits, " | "); %#ok<AGROW>
+                end
+            end
+            tc.verifyEmpty(bad, "screen output outside logbook (R8); print through " + ...
+                "<toolbox>.internal.logbook(msg, options.FileID, options.ShowOnScreen):" + ...
+                newline + strjoin(bad, newline));
+        end
+
+        function tEveryPrintingFunctionTakesFileIDAndShowOnScreen(tc)
+            % R8: a function that calls logbook gives its caller the two options.
+            bad = strings(0, 1);
+            targets = tc.Front.fn();
+            for u = tc.Units(~arrayfun(@(u) isempty(u.targets), tc.Units))
+                text = regexprep(string(splitlines(fileread(u.file))), "%.*$", "");
+                if ~any(contains(text, ".internal.logbook("))
+                    continue
+                end
+                for t = u.targets(ismember(u.targets, targets))
+                    T = tc.Front.fn(t, "-doc");
+                    missing = setdiff(["FileID" "ShowOnScreen"], string(T.Name));
+                    if ~isempty(missing)
+                        bad(end + 1, 1) = u.name + " (" + t + "): " + ...
+                            strjoin(missing, ", "); %#ok<AGROW>
+                    end
+                end
+            end
+            tc.verifyEmpty(bad, "functions that print without the options FileID and " + ...
+                "ShowOnScreen (R8):" + newline + strjoin(bad, newline));
+        end
+
+        function tThePrintExemptionsAreCurrent(tc)
+            % A print exemption names a file of the package.
+            names = [iPackageFiles(tc.Package).name];
+            for f = tc.Exempt.prints
+                tc.verifyTrue(any(f == names), "optionsExempt.txt exempts " + f + ...
+                    " from R8, which is no file of the package");
+            end
         end
 
         function tTheHelpNamesEveryOption(tc)
@@ -292,9 +357,88 @@ for k = 1:numel(files)
 end
 end
 
+function files = iPackageFiles(package)
+% Every .m file below the package and every classdef file at the root beside it, but
+% the carried common files; name relative to the package, dots ("private.helper").
+list = dir(fullfile(package, "**", "*.m"));
+top = string(fileparts(package));
+files = struct("file", {}, "name", {});
+for k = 1:numel(list)
+    if any(string(list(k).name) == ["optionsEngine.m" "optionsEntry.m" "logbook.m"])
+        continue
+    end
+    file = string(fullfile(list(k).folder, list(k).name));
+    parts = split(extractAfter(file, strlength(top) + 1), filesep)';
+    parts(1) = [];                                   % the package folder
+    parts = regexprep(parts, "^[+@]", "");
+    parts(end) = extractBefore(parts(end), ".m");
+    files(end + 1) = struct("file", file, "name", strjoin(parts, ".")); %#ok<AGROW>
+end
+for u = iUnits(package)
+    if ~startsWith(u.file, string(package))         % the root classdef files
+        [~, stem] = fileparts(u.file);
+        files(end + 1) = struct("file", u.file, "name", string(stem)); %#ok<AGROW>
+    end
+end
+end
+
+function hits = iScreenOutput(text)
+% The lines of TEXT that print on screen: disp, display, fprintf to the screen (a text
+% (or a bracketed concatenation of texts) as its first argument, or file identifier 1 or
+% 2), in code, not in comments or text.
+hits = strings(1, 0);
+for line = string(splitlines(text))'
+    code = iCodeOnly(line);
+    if ~isempty(regexp(code, "^\s*function\>", "once"))
+        continue                                     % a disp or display method's declaration
+    end
+    if ~isempty(regexp(code, "(^|[^\w.])(disp|display)\s*\(", "once")) || ...
+            ~isempty(regexp(code, "^\s*(disp|display)\s+\S", "once")) || ...
+            ~isempty(regexp(code, "(^|[^\w.])fprintf\s*\(\s*(@|\[|[12]\s*[,)])", "once"))
+        hits(end + 1) = strtrim(line); %#ok<AGROW>
+    end
+end
+end
+
+function code = iCodeOnly(line)
+% LINE with every text literal replaced by @ and the comment removed. A quote after a
+% name, a closing bracket, a digit, a dot or another quote is a transpose.
+q = char(39);                                       % the single quote
+c = char(line);
+out = blanks(0);
+k = 1;
+while k <= numel(c)
+    ch = c(k);
+    prev = strtrim(out);
+    transpose = ch == q && ~isempty(prev) && ...
+        (isstrprop(prev(end), "alphanum") || any(prev(end) == [')]}._"' q]));
+    if ch == '%'
+        break
+    elseif (ch == q && ~transpose) || ch == '"'
+        j = k + 1;
+        while j <= numel(c)
+            if c(j) == ch && j < numel(c) && c(j + 1) == ch
+                j = j + 2;                           % a doubled quote inside the text
+            elseif c(j) == ch
+                break
+            else
+                j = j + 1;
+            end
+        end
+        out = [out '@']; %#ok<AGROW>
+        k = j + 1;
+    else
+        out = [out ch]; %#ok<AGROW>
+        k = k + 1;
+    end
+end
+code = string(out);
+end
+
 function E = iExempt(file)
 E.functions = strings(1, 0);
 E.targets = strings(1, 0);
+E.prints = strings(1, 0);
 if ~isfile(file)
     return
 end
@@ -304,13 +448,15 @@ for raw = string(splitlines(fileread(file)))'
         continue
     end
     words = split(line)';
-    assert(numel(words) >= 3 && any(words(1) == ["function" "target"]), ...
+    assert(numel(words) >= 3 && any(words(1) == ["function" "target" "print"]), ...
         "tOptionsConformance:exempt", "optionsExempt.txt: """ + line + """ is not " + ...
-        """function|target <name> <reason>""");
+        """function|target|print <name> <reason>""");
     if words(1) == "function"
         E.functions(end + 1) = words(2);
-    else
+    elseif words(1) == "target"
         E.targets(end + 1) = words(2);
+    else
+        E.prints(end + 1) = words(2);
     end
 end
 end

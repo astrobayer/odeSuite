@@ -66,7 +66,8 @@ files = unique(vertcat(chunks{:}));
 % ci-admin options/, so they follow the organisation's text, not this toolbox's
 % help, lint and version rules; tOptionsConformance checks they are the pinned ones.
 [~, names, ext] = fileparts(files);
-carried = ["optionsEngine" "optionsEntry" "tOptionsEngine" "tOptionsConformance"];
+carried = ["optionsEngine" "optionsEntry" "tOptionsEngine" "tOptionsConformance" ...
+    "logbook" "tLogbook"];
 files = files(~(ismember(names, carried) & ext == ".m"));
 if isempty(files)
     files = strings(0, 1);

@@ -57,6 +57,11 @@ registry = struct();
     registry.referenceKepler = @iTarget_referenceKepler;
     registry.selectStep = @iTarget_selectStep;
     registry.workPrecision = @iTarget_workPrecision;
+    % R8: the methods that print and take no other option
+    registry.Budget_summary = @() iTarget_messagesOnly("Budget_summary");
+    registry.Plan_summary = @() iTarget_messagesOnly("Plan_summary");
+    registry.Solution_report = @() iTarget_messagesOnly("Solution_report");
+    registry.Comparison_report = @() iTarget_messagesOnly("Comparison_report");
 end
 
 % ------------------------------------------------------------------------------------
@@ -271,7 +276,14 @@ function S = iTarget_coeffVerify()
 % generated from its arguments block by convertToEngine.py.
 S.name = "coeffVerify";
 S.version = 1;
-S.fields = cell(0, 6);
+S.fields = {
+    "FileID", -1, "double", [1 1], ...
+        "File identifier from fopen the messages also go to (-1: none)", ...
+        {"Integer", true}
+    "ShowOnScreen", true, "logical", [1 1], ...
+        "Print the messages on screen", ...
+        {}
+    };
 S.rules = cell(0, 3);
 end
 
@@ -349,6 +361,12 @@ S.fields = {
     "Verbose", false, "logical", [1 1], ...
         "see the help of gjToolbox.propagateBatch", ...
         {}
+    "FileID", -1, "double", [1 1], ...
+        "File identifier from fopen the messages also go to (-1: none)", ...
+        {"Integer", true}
+    "ShowOnScreen", true, "logical", [1 1], ...
+        "Print the messages on screen", ...
+        {}
     };
 S.rules = cell(0, 3);
 end
@@ -417,6 +435,23 @@ S.fields = {
         {"AllowNaN", true}
     "OutputFile", "", "string", [1 1], ...
         "see the help of gjToolbox.workPrecision", ...
+        {}
+    };
+S.rules = cell(0, 3);
+end
+
+% ----------------------------------------------------------------------------------
+function S = iTarget_messagesOnly(name)
+% The options of a method that prints and takes no other option (ci-admin R8):
+% Budget.summary, Plan.summary, Solution.report, Comparison.report; NAME is its target.
+S.name = name;
+S.version = 1;
+S.fields = {
+    "FileID", -1, "double", [1 1], ...
+        "File identifier from fopen the messages also go to (-1: none)", ...
+        {"Integer", true}
+    "ShowOnScreen", true, "logical", [1 1], ...
+        "Print the messages on screen", ...
         {}
     };
 S.rules = cell(0, 3);

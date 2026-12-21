@@ -30,6 +30,7 @@
 %
 % Helpers
 %   earthConstants   Earth's gravity constants, the one copy every default reads.
+%   logbook          Show a message on screen and write it to a file: the one way a
 %   optionsEntry     The one entry line of every function that takes options.
 %   stepLastNode     Resolve and check the node a stepper call stops at.
 %   stepReport       Assemble a stepper call's output struct and warn on weak

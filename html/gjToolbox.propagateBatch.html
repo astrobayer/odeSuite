@@ -77,6 +77,12 @@
              Default false. A batch option, not a gjToolbox.Options
              property: it says how the BATCH reports, and a single arc
              prints nothing (decision D-251).
+    FileID   double [1 x 1]   File identifier from fopen the member lines
+             also go to; -1 (default) none. Under parfor a member runs on
+             a worker, where the client's file is not open: its line goes
+             to the screen only (ci-admin R8, logbook).
+    ShowOnScreen  logical [1 x 1]  Print the member lines on screen.
+             Default true.
 </pre>
 <h2>OUTPUTS</h2>
 <pre>    sols     cell [1 x K]  Member k holds a gjToolbox.Solution, or the

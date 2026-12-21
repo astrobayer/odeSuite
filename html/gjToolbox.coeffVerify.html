@@ -47,6 +47,13 @@
                             because the shipped data is reached through a
                             memoised accessor with no way in.
 </pre>
+<h2>OPTIONS</h2>
+<pre>    FileID        double  [1 x 1]  File identifier from fopen the report
+                                   printed without an output also goes
+                                   to; -1 (default) none (ci-admin R8).
+    ShowOnScreen  logical [1 x 1]  Print that report on screen. Default
+                                   true.
+</pre>
 <h2>OUTPUTS</h2>
 <pre>    report  table  [K x 5]  Nine rows per order, one per property of the
                             ALGORITHM list (K = 9 x number of orders), in

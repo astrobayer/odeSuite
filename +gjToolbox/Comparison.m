@@ -160,8 +160,14 @@ classdef Comparison
                 obj.Stats.MaxPosition, obj.Stats.AlongTrackExponent));
         end
 
-        function out = report(obj)
+        function out = report(obj, varargin)
             %REPORT One call that says how far apart the two arcs are.
+            %   obj.report(FileID = fid, ShowOnScreen = false) prints through
+            %   gjToolbox.internal.logbook (ci-admin R8) when called without an
+            %   output: FileID, a file identifier from fopen the text also goes to
+            %   (-1, default: none); ShowOnScreen, print it on screen (default true).
+            options = gjToolbox.internal.optionsEntry("Comparison_report", ...
+                string.empty, varargin);
             lines = strings(0, 1);
             lines(end + 1) = "Arc comparison, A minus B";
             lines(end + 1) = sprintf("  %d sample(s) over [%.17g %.17g] s", ...
@@ -188,7 +194,8 @@ classdef Comparison
             if nargout > 0
                 out = text;
             else
-                disp(text);
+                gjToolbox.internal.logbook(sprintf("%s\n", text), options.FileID, ...
+                    options.ShowOnScreen);                              % R8
             end
         end
     end

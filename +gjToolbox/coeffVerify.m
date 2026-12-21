@@ -36,6 +36,13 @@ function report = coeffVerify(varargin)
 %                             because the shipped data is reached through a
 %                             memoised accessor with no way in.
 %
+%   OPTIONS
+%     FileID        double  [1 x 1]  File identifier from fopen the report
+%                                    printed without an output also goes
+%                                    to; -1 (default) none (ci-admin R8).
+%     ShowOnScreen  logical [1 x 1]  Print that report on screen. Default
+%                                    true.
+%
 %   OUTPUTS
 %     report  table  [K x 5]  Nine rows per order, one per property of the
 %                             ALGORITHM list (K = 9 x number of orders), in
@@ -198,7 +205,7 @@ function report = coeffVerify(varargin)
 %   provenance.
 %   Generated 2026-09-10 10:20 UTC by Claude Opus 5 (Anthropic).
 
-[~, dataPairs, leading] = gjToolbox.internal.optionsEntry("coeffVerify", ...
+[options, dataPairs, leading] = gjToolbox.internal.optionsEntry("coeffVerify", ...
     ["Tables"], varargin, 1);
 order = leadingArguments(leading{:});
 data = dataArguments(dataPairs{:});
@@ -225,7 +232,8 @@ end
 report = vertcat(rows{:});
 
 if nargout == 0
-    disp(report);
+    gjToolbox.internal.logbook(formattedDisplayText(report), options.FileID, ...
+        options.ShowOnScreen);                                  % R8
     bad = report(~report.Passed, :);
     if ~isempty(bad)
         names = strjoin(compose("%s (order %d, residual %.3g > %.3g)", ...

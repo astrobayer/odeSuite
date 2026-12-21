@@ -1201,7 +1201,7 @@ for k = 1:numel(files)
     suite(k).name = nm;
 
     args = {f, 'Tag', cellstr(tags)};
-    if any(strcmp(nm, {'tOptionsEngine', 'tOptionsConformance'}))
+    if any(strcmp(nm, {'tOptionsEngine', 'tOptionsConformance', 'tLogbook'}))
         % THE CARRIED TESTS OF THE OPTIONS STANDARD (D-332) carry no tag, being
         % the same file in every toolbox; every tier runs them whole.
         args = {f};

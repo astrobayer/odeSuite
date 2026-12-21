@@ -66,7 +66,7 @@ classdef tOptionsConformance < matlab.unittest.TestCase
         EngineSha256 = "71336f3b5f64bc43a999b90fa797d942fa77f11beefbb964a7043f18a5f84492"
         EntrySha256 = "f0a4c1e30a9cd937f0d606cc2a7ea5442b3383a5d9bfa3903cdc19600ae493f0"
         EngineTestSha256 = "3786b2525bfb26f913543d2e043bccbb14729b498176006a92a8440a9bb1c80b"
-        LogbookSha256 = "b94ace62681681194a949f5761e538525aace279135f34bab51636e3cb33d531"
+        LogbookSha256 = "0c936c5ae4be3805c353e710d03f25dd9a3d60f2e2301f1e1418f81aa79fe54f"
         LogbookTestSha256 = "b12c96ff2ed1d8dfd4ebb96f6b68de499d946678ef1a686e3cadff99ce44af60"
     end
 

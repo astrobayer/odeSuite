@@ -15,7 +15,7 @@
 # anything is counted, so a zip round trip through a Windows tool does not
 # report the whole tree as altered.
 
-7bcbdede0143  10336-0252207919      42  +gjToolbox/+internal/Contents.m
+cd8297a0f3e7  17070-0269735973      43  +gjToolbox/+internal/Contents.m
 34d9747d0285  26422-1766065083     593  +gjToolbox/+internal/coreEvents.m
 d7c6f0b77eef  32859-1900399034     327  +gjToolbox/+internal/coreInterpolant.m
 c33d8d9a0de9  45590-1221604152     121  +gjToolbox/+internal/coreLte.m
@@ -28,7 +28,7 @@ ab3523c60389  33077-1786942382     603  +gjToolbox/+internal/coreStartup.m
 0e09a807a862  08337-2078042228     448  +gjToolbox/+internal/coreStep.m
 52e3b721a241  33319-1890062979     285  +gjToolbox/+internal/coreStepNative.m
 bc06a798bc16  55501-0100796347      43  +gjToolbox/+internal/earthConstants.m
-b94ace626816  50862-0398868317      75  +gjToolbox/+internal/logbook.m
+0c936c5ae4be  58319-0423285555      76  +gjToolbox/+internal/logbook.m
 f0a4c1e30a9c  45040-0500144065     311  +gjToolbox/+internal/optionsEntry.m
 176103ca6d13  22440-0311454634      65  +gjToolbox/+internal/stepLastNode.m
 5afb5dad9012  09731-0500289212      89  +gjToolbox/+internal/stepReport.m
@@ -193,7 +193,7 @@ fea539bfc5ac  49136-0214640964      58  html/gjToolbox.referenceTruthOscillator.
 052fbc68fa15  29227-0239987341     288  html/gjToolbox.workPrecision.html
 1af9a1b9edb6  02175-1079966119      79  html/helptoc.xml
 0cf6fa399525  53458-1623853357      91  html/index.html
-634d2c387cdb  50454-0014584598      14  info.xml
+03553f2be03f  50454-0014584600      14  info.xml
 6768d73f2c40  23257-1195030948     153  mex/gj_arc.c
 2efd96615d18  45893-0851183985      89  mex/gj_arc.h
 19dfd53d4f8b  11975-1571373513     184  mex/gj_bench.c
@@ -262,7 +262,7 @@ c4ae8ee3468a  19413-1646930059     318  tests/tLte.m
 74b84abdddd5  64673-0385153859     731  tests/tMcpi.m
 ef8281dca663  35813-1252117856     142  tests/tMexState.m
 126b73ca1e1f  05288-1039001423    1217  tests/tNative.m
-1412f1bbf4cf  06798-1834957135     474  tests/tOptionsConformance.m
+43f21ada4290  07017-1838685943     474  tests/tOptionsConformance.m
 3786b2525bfb  20837-0788567290     646  tests/tOptionsEngine.m
 ef8a2abe70ed  33773-1716529075     320  tests/tPerformance.m
 6070718447ad  26632-0478511369     617  tests/tPlan.m

@@ -46,10 +46,11 @@ function logbook(msg, fileID, showOnScreen)
 %                          error (MATLAB:FileIO:InvalidFid).
 %
 %   EXAMPLE
-%     demoBox.internal.logbook(sprintf("%d %% done\n", 50));      % 50 % done
-%     f = fopen(tempname, "w");
-%     demoBox.internal.logbook(sprintf("C:\\data\\x.txt\n"), f, false);
-%     fclose(f);
+%     % in a function of the toolbox <toolbox>, with its options at hand:
+%     %   <toolbox>.internal.logbook(sprintf("%d %% done\n", 50));   % 50 % done
+%     %   f = fopen(tempname, "w");
+%     %   <toolbox>.internal.logbook(sprintf("C:\\data\n"), f, false);   % file only
+%     %   fclose(f);
 %
 %   LIMITATIONS
 %     Text only: a table or an object is turned into text by the caller

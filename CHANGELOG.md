@@ -8,6 +8,16 @@ This file is the *only* narrative record of version history; the version
 number itself lives exclusively in `+gjToolbox/versionInfo.m` (design decision
 D-10), and `buildtool check` fails if any source file hard-codes one.
 
+## [0.16.1] - 2026-12-29
+
+Speed (the owner, 2026-12-28: "Fix the issue in other toolboxes as well ... Ensure no loss of
+precision"). No result changes: every stored number is bitwise the one 0.16.0 stored.
+
+### Changed
+- `propagate` keeps the history of each span as one element and joins them once at the end of the
+  run. It appended every span to arrays that held the whole run, so the copying grew with the
+  square of the number of spans: 128 of 365 s for one satellite pair and day of degree-60 partials.
+
 ## [0.16.0] - 2026-12-21
 
 Messaging (ci-admin `docs/OPTIONS_STANDARD.md` R8; the owner, 2026-12-21: "Adopt for all

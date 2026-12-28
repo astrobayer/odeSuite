@@ -360,7 +360,7 @@ end
 
 [diagnostics, acc] = iDiagnostics(acc, ctx);
 state = acc.state;
-history = acc.history;
+history = iJoin(acc.history);
 evt = acc.evt;
 dyn = acc.dyn;
 closed = acc.closed;
@@ -428,8 +428,7 @@ end
 % NODES IS THE RECORD OF WHICH GRID NODE EACH ROW IS, taken from the kernel's
 % own integer indices rather than recovered from T. Every Solution method maps
 % rows to nodes through it; none may assume that row 1 is node 0 (D-159).
-history = struct('T', zeros(0, 1), 'R', [], 'V', [], 'A', [], ...
-    'Nodes', zeros(0, 1));
+history = struct('T', {}, 'R', {}, 'V', {}, 'A', {}, 'Nodes', {});
 
 % THE STARTUP'S OWN NODES ARE PART OF THE ARC (decision D-56). The stepper
 % reports what IT produced, which begins one node past the top of the
@@ -926,37 +925,46 @@ end
 
 % =========================================================================
 function history = iCollect(history, out, plan)
-%ICOLLECT Append one span's history, keeping only what the plan stores.
+%ICOLLECT Add one span's history, keeping only what the plan stores.
 %   THE OUTPUT POLICY IS APPLIED HERE, SPAN BY SPAN (decision D-178), by
 %   gjToolbox.Plan.stored - so what is carried from one span to the next is
 %   the stored history and not the arc's, and the Solution is built from it
-%   with no second selection. The rule is asked about every row held so far
-%   and the new ones: rows already kept stay kept for "all", "nodes" and an
-%   index vector, and are not copied again; "final" keeps only the newest.
+%   with no second selection. HISTORY is one element per span, joined once by
+%   iJoin at the end of the run: appending to one array copied everything held
+%   so far at every span, 35 per cent of a run of 60 windows. The rule is
+%   asked about the new rows behind the last one held: rows already kept stay
+%   kept for "all", "nodes" and an index vector; "final" keeps only the
+%   newest, and then the held one goes.
 %   The stepper's buffer for the span in hand is still full - that is the
 %   owed peak-memory item of 5a.3m, not something this function can see.
-old = numel(history.Nodes);
-[rows, columns] = plan.stored([reshape(history.Nodes, 1, []), ...
-    reshape(out.Nodes, 1, [])]);
-if ~all(rows(1:old))
-    keep = rows(1:old);
-    history.T = history.T(keep);
-    history.R = history.R(:, :, keep);
-    history.V = history.V(:, :, keep);
-    history.A = history.A(:, :, keep);
-    history.Nodes = history.Nodes(keep);
+held = zeros(1, 0);
+for k = numel(history):-1:1
+    if ~isempty(history(k).Nodes)
+        held = history(k).Nodes(end);
+        break
+    end
 end
-take = rows(old + 1:end);
+[rows, columns] = plan.stored([held, reshape(out.Nodes, 1, [])]);
+if ~isempty(held) && ~rows(1)
+    history = history([]);
+end
+take = rows(numel(held) + 1:end);
 if columns
     width = ':';
 else
     width = 1;
 end
-history.T = [history.T; reshape(out.T(take), [], 1)];
-history.R = cat(3, history.R, out.R(:, width, take));
-history.V = cat(3, history.V, out.V(:, width, take));
-history.A = cat(3, history.A, out.A(:, width, take));
-history.Nodes = [history.Nodes; reshape(out.Nodes(take), [], 1)];
+history(end + 1) = struct('T', reshape(out.T(take), [], 1), ...
+    'R', out.R(:, width, take), 'V', out.V(:, width, take), ...
+    'A', out.A(:, width, take), 'Nodes', reshape(out.Nodes(take), [], 1));
+end
+
+% =========================================================================
+function joined = iJoin(history)
+%IJOIN The spans iCollect kept, as one history: the same rows in order.
+joined = struct('T', vertcat(history.T), 'R', cat(3, history.R), ...
+    'V', cat(3, history.V), 'A', cat(3, history.A), ...
+    'Nodes', vertcat(history.Nodes));
 end
 
 % =========================================================================

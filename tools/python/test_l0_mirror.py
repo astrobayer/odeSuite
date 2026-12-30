@@ -1323,6 +1323,23 @@ class TestRepository(unittest.TestCase):
                                    return_value=set()):
                 self.assertEqual(listed(), exposed)
 
+    def test_the_handover_carries_the_figures_texternal_looks_up(self):
+        """[CONTRACT] The cross-validation figures are still in the handover.
+
+        tExternal.verdictIsRecorded makes the same check in MATLAB, which a
+        commit of records alone skips (decision D-333). The figures are READ
+        FROM tExternal.m, so they are written down once.
+        """
+        source = (rc.REPO_ROOT / "tests" / "tExternal.m").read_text(
+            encoding="utf-8")
+        figures = re.findall(r'contains\(txt, "([^"]+)"\)', source)
+        self.assertEqual(len(figures), 2,
+                         "tExternal.verdictIsRecorded no longer looks up two "
+                         "figures in the form this check reads")
+        text = (rc.REPO_ROOT / "HANDOVER.md").read_text(encoding="utf-8")
+        missing = [f for f in figures if f not in text]
+        self.assertEqual(missing, [], "gone from the handover")
+
     def test_every_discovered_test_file_is_a_classdef(self):
         """[CONTRACT] runTest_odeSuite globs tests/t*.m and runs the classdef ones."""
         for f in sorted((rc.REPO_ROOT / "tests").glob("t*.m")):

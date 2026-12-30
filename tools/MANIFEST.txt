@@ -92,11 +92,11 @@ e1b6cd6a293d  06293-0281925491      77  +gjToolbox/referenceTruthOscillator.m
 2313085a6009  11415-0300406829      76  +gjToolbox/valueSummary.m
 33fc5e852b99  64228-0154684377     180  +gjToolbox/versionInfo.m
 2f3b1623b13c  00690-1324868856     868  +gjToolbox/workPrecision.m
-da761ec84d52  14052-1927702281     358  .github/workflows/ci.yml
+d2cb51935331  57916-0635371884     370  .github/workflows/ci.yml
 42076c6db5c6  23766-0298114246      71  .github/workflows/release.yml
 e4e8bc1811f4  34315-1942795589     725  CHANGELOG.md
 7fe1866d935d  20035-1007766738      99  CLAUDE.md
-79c40344eb24  38624-2033132134   15369  HANDOVER.md
+7c970953904d  42703-0498542464   15394  HANDOVER.md
 d2a299728393  07836-2048874597     226  README.md
 2a3f50045765  31383-1614466108     355  buildfile.m
 184473664b7a  09390-1580567851     194  docs/DATA_POOL.md
@@ -320,5 +320,5 @@ e2b72a51aa02  53229-0082324167      24  tools/python/requirements.txt
 004e0256a1fd  48922-1087791100     487  tools/python/rkn_reference.py
 af43eadaa68f  51609-0100198210      48  tools/python/roundeddiv.py
 2006b7826d81  61295-0676870763     102  tools/python/sync_header.py
-10aba20de903  19650-0414891280    3488  tools/python/test_l0_mirror.py
+87c880ccc44f  25891-1907288972    3505  tools/python/test_l0_mirror.py
 675cfb118549  48173-0963088684     129  tools/python/units_audit.py

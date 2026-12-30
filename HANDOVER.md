@@ -14502,6 +14502,31 @@ names is a handle, an object or a data struct). **Fifth run (`965d97a`, matthias
 
 **MINOR, 0.14.2 -> 0.15.0.** Below 1.0 a breaking change is a minor step (as 0.14.0).
 
+## 5a.3ca A COMMIT OF RECORDS ALONE SKIPS MATLAB, D-333
+## *(2026-12-30)*
+
+**D-333 `local` RUNS ON ci-actions v3.1.1 WITH `records-only`.** The owner, 2026-12-30:
+"Merge and fix all of it", on the finding that odeSuite was the one toolbox whose
+pull-request job was still on v2.1.2. (a) A commit that changes only `HANDOVER.md`,
+`CHANGELOG.md` and `tools/MANIFEST.txt` since MATLAB last ran green on the same pull
+request runs the static script and skips MATLAB; the job still reports. `actions: read`
+is granted for the look-up. (b) **A MATLAB test does read the handover here**:
+`tExternal.verdictIsRecorded` looks up the two cross-validation figures. The mirror's
+`TestRepository` now makes the same check in the script, with the figures read from
+`tExternal.m`, so a records commit that loses them is still red. The manifest is verified
+by the script (`make_manifest.py --check`), and so is that both files exist. (c) The
+documentation gates' marker (D-327 (b)) is judged by the MATLAB command and therefore not
+on a skipped run; none of the three files is an input of those gates, so the verdict of
+the green run stands. CI only: no version change.
+
+**Predicted.** Fast **1280**, unchanged; the mirror one test more.
+
+**Verdict.** Local (matthiaspc, scratch clone, no MATLAB): manifest OK, mirror 174 OK (12
+skipped), doc_sync OK, header sync OK; the new check is red with a figure removed. CI on
+A8, run 52782490315 on `e0d2b7e`: **1280 / 1280, GREEN**, as predicted, 55 of 55 classes,
+job 7 min 11 s. This paragraph is the records-only commit of #133: its own run shows
+whether MATLAB is skipped.
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

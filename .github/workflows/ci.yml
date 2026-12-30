@@ -243,8 +243,20 @@ jobs:
   # into the log, for a session that cannot download artefacts.
   local:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.tier != 'docs' }}
-    uses: astrobayer/ci-actions/.github/workflows/matlab-local.yml@v2.1.2
+    uses: astrobayer/ci-actions/.github/workflows/matlab-local.yml@v3.1.1
+    # actions: read for records-only: which earlier commit ran MATLAB green
+    permissions:
+      contents: read
+      actions: read
     with:
+      # A commit that changes only these files since MATLAB last ran green on this
+      # pull request runs the script below and skips MATLAB (D-333). What MATLAB
+      # checks in them, the script checks too: the manifest, that they exist, and
+      # the two figures tExternal looks up in the handover (TestRepository).
+      records-only: |
+        HANDOVER.md
+        CHANGELOG.md
+        tools/MANIFEST.txt
       # THE STATIC GATES AND THE MIRROR, in Git Bash on A8 before MATLAB
       # starts (D-327; they were a hosted job until 2026-12-09). Same
       # commands, same order: the manifest first, then the cheap

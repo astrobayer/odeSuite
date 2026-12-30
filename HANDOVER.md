@@ -14521,6 +14521,12 @@ the green run stands. CI only: no version change.
 
 **Predicted.** Fast **1280**, unchanged; the mirror one test more.
 
+**Verdict.** Local (matthiaspc, scratch clone, no MATLAB): manifest OK, mirror 174 OK (12
+skipped), doc_sync OK, header sync OK; the new check is red with a figure removed. CI on
+A8, run 52782490315 on `e0d2b7e`: **1280 / 1280, GREEN**, as predicted, 55 of 55 classes,
+job 7 min 11 s. This paragraph is the records-only commit of #133: its own run shows
+whether MATLAB is skipped.
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a

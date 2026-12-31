@@ -159,7 +159,7 @@ f08f9c778c46  39340-1019703064     174  html/gjToolbox.internal.coreStep.html
 a66be233b672  12617-1313044350     168  html/gjToolbox.internal.coreStepNative.html
 b84481bdf4c9  21324-0150780700      51  html/gjToolbox.internal.earthConstants.html
 2528a9126638  57828-0096289760      43  html/gjToolbox.internal.stencilContract.html
-ca3216b99b15  33399-0187170437      52  html/gjToolbox.internal.stencilSums.html
+06c731e5d861  33441-0187347407      53  html/gjToolbox.internal.stencilSums.html
 e436d240f741  51182-0215791779      56  html/gjToolbox.internal.stepLastNode.html
 18c553475a96  50205-0419295118      73  html/gjToolbox.internal.stepReport.html
 29038ae98015  58775-0099436314      44  html/gjToolbox.internal.ternary.html

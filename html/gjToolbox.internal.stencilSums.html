@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>gjToolbox.internal.stencilSums</title>
+<link rel="stylesheet" type="text/css" href="gjToolbox.css"/>
+</head>
+<body>
+<div class="content">
+<p class="crumb"><a href="index.html">Gauss-Jackson Toolbox</a></p>
+<h1>gjToolbox.internal.stencilSums</h1>
+<p class="lead">The two running sums at every stencil node.</p>
+<pre>STENCILSUMS The two running sums at every stencil node.
+  THE EXACT RELATIONS: the state at one node fixes both sums there; the
+  trapezoidal recurrences carry them to the others. Both are linear in (A, R0, V0), which is why the
+  correction of a table is summed like a table (decision D-334).
+</pre>
+<h2>SYNTAX</h2>
+<pre>    [s, S] = gjToolbox.internal.stencilSums(A, R0, V0, C, offsets, idx0, h)
+</pre>
+<h2>INPUTS</h2>
+<pre>    A        double [n x m x M]  Accelerations at the stencil nodes, m/s^2.
+    R0       double [n x m]      Position at stencil node IDX0, m.
+    V0       double [n x m]      Velocity at stencil node IDX0, m/s.
+    C        struct [1 x 1]      Coefficient tables of gjToolbox.coeffTables.
+    offsets  double [1 x M]      The stencil's node numbers, contiguous.
+    idx0     double [1 x 1]      Which stencil node R0 and V0 belong to.
+    h        double [1 x 1]      The step, s.
+</pre>
+<h2>OUTPUTS</h2>
+<pre>    s        double [n x m x M]  First sums, m/s^2: v = h (s + b.A).
+    S        double [n x m x M]  Second sums, m/s^2: r = h^2 (S + a.A).
+</pre>
+<h2>ERRORS</h2>
+<pre>    gjToolbox:startup:size  The stencil is not contiguous.
+</pre>
+<h2>ALGORITHM</h2>
+<pre>    s_0 = v_0/h - b(0).A,  S_0 = r_0/h^2 - a(0).A, then
+    s_(j+1) = s_j + (a_j + a_(j+1))/2,  S_(j+1) = S_j + s_j + a_j/2.
+</pre>
+<h2>EXAMPLE</h2>
+<pre>    C = gjToolbox.coeffTables(8);
+    A = zeros(3, 1, C.M);                                   % a free particle
+    [s, S] = gjToolbox.internal.stencilSums(A, zeros(3, 1), ...
+        [1; 0; 0], C, 0:C.M - 1, 1, 60);
+
+  See also GJTOOLBOX.INTERNAL.CORESTARTUP, GJTOOLBOX.INTERNAL.CORERESEED,
+  GJTOOLBOX.INTERNAL.STENCILCONTRACT.</pre>
+<p class="footer">Gauss-Jackson Toolbox 0.17.0 (2026-12-31)</p>
+</div>
+</body>
+</html>

@@ -14527,6 +14527,48 @@ A8, run 52782490315 on `e0d2b7e`: **1280 / 1280, GREEN**, as predicted, 55 of 55
 job 7 min 11 s. This paragraph is the records-only commit of #133: its own run shows
 whether MATLAB is skipped.
 
+**D-334 A CHANGE OF SLOPE IS CARRIED AND CORRECTED: THE BREAKPOINT KIND "kink" - 0.17.0.** The
+owner, 2026-12-31: "fix the integrator restarts in odeSuite too", on routeB's closed loop without
+noise, whose error came from the restarts at the knots of the empirical accelerations.
+
+*Measured first.* Bender's lower pair (397 km, field to degree 120, h = 5 s, order 8), knots with
+values held at zero, against the same arc without knots, 6 h: 1.72e-7 m and 1.94e-10 m/s with knots
+every 30 min, 8.7e-8 m every 2 h. A restart converges, but on a one-sided stencil, whose truncation
+differs from the running table's and stays in the orbit. The knots are restarts because D-187 makes
+every window edge one; for a hat, which is zero at the edges of its support, nothing jumps there.
+
+*What was tried and rejected.* Carrying the table as it is (a second `"interpolate"`). Exact while the
+acceleration is zero, and wrong as soon as it is not: at h = 5 s with knots every 30 min, 8.5e-6 m at
+1e-7 m/s^2 and 7.0e-6 relative in the sensitivities (at h = 60 s 7.4e-3 m at 1e-6 m/s^2, 2.7e-3). A
+closed loop without noise would not have shown it.
+
+*The rule.*
+1. A source declares `"kink"` and implements `kinkChange(t, r, v, tKink)`: the force formula that holds
+   after the knot minus the one before it, evaluated at any t, and the same of Gp. It is zero at the
+   knot; a source for which it is not is refused (`gjToolbox:reseed:kink`), one without the method
+   before the run (`gjToolbox:plan:breakpointKind`).
+2. `coreReseed("kink")` solves for the correction dA of the M-1 past accelerations:
+   dA = D + a(R + dR) - a(R), dR and dV being what dA sums to with the state at the knot kept. The sums
+   are linear, so they are corrected by those of dA. Everything is a difference: with D = 0 nothing
+   moves, not by a bit.
+3. A column that opens starts from a zero table and zero sums, its exact past, before the correction.
+4. In placement, dense output and the smoothness monitor a kink is treated as a restart.
+5. A window edge its source declares a kink stays one; every other edge is a restart (D-187).
+
+*Measured after.* The Bender case: 0 m and 0 m/s, both spacings. `hatDynamicsSource`, against h/4 with
+restarts: at h = 5 s sensitivities 5e-14 relative at every amplitude, as a restart; at h = 60 s 7.7e-10
+and 1.4e-6 m, the smooth arc's own truncation. Cost at h = 5 s: 40 evaluations a knot (four passes)
+where a restart adds 43; none where nothing changes. What is left out is the change of the
+gradient's formula in the columns, second order in an empirical acceleration.
+
+**Predicted.** Fast 1280 + 13 (`tKink`) = 1293. **Missed by two**: `tHelpExamples` has one point per
+help block, and `stencilSums` and `stencilContract` are two new ones. Corrected: **1295**.
+
+**Verdict.** Local (matthiaspc, scratch clone, R2026a, every class in a run of its own, four at a
+time): **1295 / 1295**, 56 of 56 classes. `tMcpi` and `tStormerCowell` were red on the manifest in that
+round, because a class running beside them in the same folder injects its faults into the tree; alone
+both are GREEN. Manifest OK, mirror 174 OK (12 skipped), doc_sync OK, header sync OK. CI: open.
+
 ## 5a.4 Errata found while building L0
 
 1. **The structural lint mis-parsed `[a(1) '...']`.** The transpose-versus-string heuristic treated a
@@ -14637,6 +14679,7 @@ whether MATLAB is skipped.
 | **0.8.0** | The interface review: names a user can guess, D-247..D-256 | - | ☑ **GREEN on CI 2026-12-02, run 46776310706 on `3489592` (MATLAB gate 997 / 997 as predicted, 51 classes, gate wall 162.5 s, job 3.6 min on A8; static gates + mirror, theory), merged as `ca59aa9` (PR #105, 2026-12-02)** · local tier green 2026-12-02 · `run_gjToolbox` 997 / 997, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK (283 files), static OK, warnings none, GATE GREEN, as predicted, 84.0 s; `run_gjToolbox("Full", true)` 1024 / 1024, GREEN, as predicted, 74.9 s (R2026a Update 4, Windows); Python mirror 169 OK, doc_sync OK, the MATLAB generator and `make_doc_html.py` agree on 69 pages · the first run read 995 / 997: `tToolboxMetadata` x2, `info.xml` not regenerated after the version step (`gjToolboxBuild.writeInfoXml`), fixed · `Solution` RColumns / VColumns / ColumnMap / ClosedWindows; `Options` case-insensitive names, signature file, `"centered"`, no `Verbose`; `propagateBatch(..., Verbose =)`; `altIrkGauss(..., opts, Stages =)`, `altMcpi(..., opts, Degree =)`; `modelEncke` mu required, `selectStep` Mu warns when omitted; `propagate:tspan`; comments in present tense · D-256 (core kernels to `private/`) OWED · siblings: NonGravForces #167 (test-only) merged as `3b7797f`; orbitintegration #62 (its D-90, 4.0.1) CI quick tier 506 / 506 GREEN against `ca59aa9`, its full tier pending, its PDF job red on a tutorial record owed since its D-89 · `versionInfo` 0.7.2 -> 0.8.0, ReleaseDate 2026-12-02 · predicted 997 default, 51 classes, 1024 Full |
 | **0.9.0** | The kernels are `gjToolbox.internal`; `Plan.preview` and `Plan.context` public, D-257, D-258 | - | ☑ **GREEN on CI 2026-12-02, run 46845606025 on `278133e` (MATLAB gate 1001 / 1001 as predicted, 51 classes, gate wall 162.7 s, job 3.6 min on A8; static gates + mirror, theory), merged as `f866114` (PR #107, 2026-12-02)** · local tier green 2026-12-02 · `run_gjToolbox` 1001 / 1001, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK, static OK, warnings none, GATE GREEN, as predicted, 82.9 s; `Full` 1028 / 1028 GREEN, as predicted, 73.0 s (R2026a Update 4, Windows); mirror 169 OK, doc_sync OK, 70 pages reproduced by `make_doc_html.py` · first run 1000 / 1001, a criterion defect in a new `tPlan` test (a 60 s step on a 1 rad/s mock), fixed · `units_audit.py` and the `doc_sync` self-test follow `+internal` · siblings: orbitintegration #64 (its D-92 `Plan.context`, D-93 `verbose` progress, 4.1.0) merged as `9ad60a5`, its full tier 508 / 508 GREEN against `f866114`; NonGravForces unchanged · discharges D-256 · `versionInfo` 0.8.0 -> 0.9.0 · predicted 1001 default, 51 classes, 1028 Full |
 | **0.9.1** | The numerics review's critical findings: leap-second day, backward side binding, dense output across a restart, the velocity path tested, D-259..D-262 | - | ☑ **GREEN on CI 2026-12-03, run 47133966262 on `38512e3` (MATLAB gate 1006 / 1006 as predicted, 51 of 51 classes, warnings none, gate wall 164.9 s, job 3.7 min on A8; static gates + mirror, theory), merged as `b983630` (PR #109, 2026-12-03), released as `v0.9.1`** · local tier green 2026-12-03 · `run_gjToolbox` 1006 / 1006, 0 failed, 0 incomplete, 51 of 51 classes, manifest OK (285 files), static OK, warnings none, GATE GREEN, as predicted, 91.8 s (R2026a Update 4, Windows); mirror 169 OK, doc_sync OK · `Full` 1033 / 1033 GREEN, as predicted · every new test fault-injected (6 faulty trees) · `versionInfo` 0.9.0 -> 0.9.1 · predicted 1006 default, 51 classes, 1033 Full |
+| **0.17.0** | The breakpoint kind `"kink"`: a change of slope is carried and corrected instead of restarted (D-334). The owner, 2026-12-31: "fix the integrator restarts in odeSuite too" | - | ☐ predicted fast 1295; local 1295 / 1295 2026-12-31, CI open |
 | **0.16.1** | Speed: `propagate`'s `iCollect` keeps one struct element per span and `iJoin` joins them once; before, every span copied the whole history (128 of 365 s for one pair-day of degree-60 field partials, profiled 2026-12-28). The owner, 2026-12-28: "Fix the issue in other toolboxes as well. You are allowed to open PRs and merged if CI is green. Ensure no loss of precision." No arithmetic is touched, results bitwise. Predicted **1280** (unchanged). Measured on matthiaspc (scratch clone, 2026-12-29): 1280 / 1280, no warning identifier | - | ☐ CI on A8: the pull request's run |
 | **0.16.0** | Messaging (ci-admin R8; the owner, 2026-12-21: "Adopt for all messaging in all repos the attached function for messaging. fileID and showOnScreen become Options in every function that prints messages on the screen"): the carried `gjToolbox.internal.logbook` and `tests/tLogbook.m`, `tOptionsConformance` 1.3.0; `FileID`, `ShowOnScreen` on `coeffVerify`, `propagateBatch` (file only on the client), `Budget.summary`, `Plan.summary`, `Solution.report`, `Comparison.report` (four new targets), `setup_odeSuite`, `runTest_odeSuite`; the `disp` methods of `Options` and `Rat` exempt. Predicted **1279** (1269 + 7 `tLogbook` + 3 conformance). **Measured on matthiaspc at `8b9796a`: 1273 / 1273, GREEN - 6 short of the prediction, a finding:** the base was wrong (1269 was the PASSED count of the run at `9521d80`, whose size was already 1273 with the 3 new conformance points; 4 of them failed there) and `tLogbook` ran 0 points - `runTest_odeSuite` selects classes by tag and lets only `tOptionsEngine` and `tOptionsConformance` run whole; `tLogbook` now joins them. Predicted **1280** (1273 + 7). **CI on A8 at `4269956`: 1280 / 1280 passed, as predicted; merged as #130 (`d59dcc3`)** | - | ☐ local tier · CI on A8 |
 | **0.15.1** | The common entry helper `optionsEntry` 1.3.0 (ci-admin #69): a memo of small name-value pairs and of stamped structs given alone; `tests/tOptionsConformance.m` re-pinned; no result changes, the count unchanged | - | ☐ local tier green 2026-12-19 · `runTest_odeSuite()` **1269 / 1269 on `8cd7ee1`**, GATE GREEN, as predicted (matthiaspc, scratch clone, R2026a); the first 1.3.0 (`aa07cac`) failed 13 and left 10 incomplete on an empty string array (`MATLAB:string:CannotConvertMissingElementToChar`), fixed in ci-admin #69 before its merge · CI on A8: the pull request's run |

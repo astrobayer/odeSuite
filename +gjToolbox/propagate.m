@@ -638,7 +638,7 @@ acc.dyn = iSideBind(acc.dyn, grid, boundaries(b), ...
     iNextBoundary(boundaries, b), ctx.breakNodes, ctx.breakModes);
 [acc.state, reseedReport] = gjToolbox.internal.coreReseed(acc.dyn, grid, ...
     acc.state, C, mode, Floor = ctx.reseedFloor);
-if mode == "restart"
+if mode ~= "carry"
     acc.monitor = iMonitorRestart(acc.monitor);
     acc.restarts = iAddRestart(acc.restarts, reseedReport.Stencil, ...
         before, grid, acc.encke);
@@ -752,6 +752,15 @@ for k = 1:numel(map.Parameter)
     if next(k) > 0 && next(k) ~= j
         state.R(:, col) = 0;
         state.V(:, col) = 0;
+        % ITS TABLE IS ZERO TOO: the parameter did not act before. A restart
+        % rebuilds it; a "kink" corrects what is there, which must not be the
+        % previous parameter's (decision D-334).
+        rows = (col - 1) * state.n + (1:state.n);
+        state.Aw(rows, :) = 0;
+        for f = ["sum", "comp"]
+            state.sHalf.(f)(:, col) = 0;
+            state.S.(f)(:, col) = 0;
+        end
     end
 end
 dyn = dyn.withSource(dyn.Source.withActive(next));
@@ -822,6 +831,8 @@ function mode = iModeAt(node, breakNodes, breakModes)
 mode = "carry";
 if any(breakModes(breakNodes == node) == "restart")
     mode = "restart";
+elseif any(breakModes(breakNodes == node) == "kink")
+    mode = "kink";
 end
 end
 

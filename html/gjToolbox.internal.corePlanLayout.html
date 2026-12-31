@@ -62,8 +62,9 @@
     gjToolbox:plan:breakpointKind     A prepared source's
                                       BreakpointKinds do not describe
                                       its Breakpoints: wrong length, or
-                                      a kind that is neither "restart"
-                                      nor "interpolate".
+                                      a kind that is none of "restart",
+                                      "interpolate" and "kink", or "kink"
+                                      without a kinkChange().
     gjToolbox:plan:native             DYN is bound natively and the run
                                       asks for something the C arc cannot
                                       honour: Variational other than
@@ -102,7 +103,9 @@
     switches there, and a reused column changes parameter there, and a
     table carried across either is a polynomial fitted through a step. A
     model breakpoint at the same node keeps its origin and becomes a
-    restart (decision D-187).
+    restart (decision D-187), except a "kink": its source declares that no
+    forcing jumps there, and kinkChange answers for every parameter (D-334).
+    A kink obeys the placement rules of a restart.
 
     A SOURCE'S BREAKPOINTS OUTSIDE THE ARC ARE DROPPED, before and after
     it alike; those at nodes 0..N are kept, the ends included, because the
@@ -148,7 +151,7 @@
 <pre>    (none) This function implements no published algorithm.
 
   See also GJTOOLBOX.INTERNAL.COREPLAN, GJTOOLBOX.PLAN, GJTOOLBOX.INTERNAL.CORERESEED.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.17.0 (2026-12-31)</p>
 </div>
 </body>
 </html>

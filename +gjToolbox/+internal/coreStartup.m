@@ -385,11 +385,13 @@ residual = Inf;
 % m = 1 the two tests are one test and nothing is ever held.
 trajectoryDone = false;
 for iterations = 1:opt.MaxIter
-    [s, S] = iSums(A, R0, V0, C, offsets, idx0, h);
+    [s, S] = gjToolbox.internal.stencilSums(A, R0, V0, C, offsets, idx0, h);
     newA = zeros(n, m, M);
     for j = 1:M
-        rj = h ^ 2 * (S(:, :, j) + iContractPages(A, C.aSummed(j, :)));
-        vj = h * (s(:, :, j) + iContractPages(A, C.bSummed(j, :)));
+        rj = h ^ 2 * (S(:, :, j) + ...
+            gjToolbox.internal.stencilContract(A, C.aSummed(j, :)));
+        vj = h * (s(:, :, j) + ...
+            gjToolbox.internal.stencilContract(A, C.bSummed(j, :)));
         % BASE + OFFSET, and the missing "base" here was invisible for
         % as long as every startup began at node 0. A restart based at a
         % breakpoint then ITERATED at the start of the arc while seeding
@@ -470,48 +472,6 @@ v = v + (h / 6) * (k1v + 2 * k2v + 2 * k3v + k4v);
 end
 
 % =========================================================================
-function [s, S] = iSums(A, R0, V0, C, offsets, idx0, h)
-%ISUMS The two running sums at every stencil node, from the exact relations.
-[n, m, M] = size(A);
-s = zeros(n, m, M);
-S = zeros(n, m, M);
-s(:, :, idx0) = V0 / h - iContractPages(A, C.bSummed(idx0, :));
-S(:, :, idx0) = R0 / h ^ 2 - iContractPages(A, C.aSummed(idx0, :));
-
-for j = (idx0 + 1):M
-    s(:, :, j) = s(:, :, j - 1) + (A(:, :, j - 1) + A(:, :, j)) / 2;
-    S(:, :, j) = S(:, :, j - 1) + s(:, :, j - 1) + A(:, :, j - 1) / 2;
-end
-for j = (idx0 - 1):-1:1
-    s(:, :, j) = s(:, :, j + 1) - (A(:, :, j) + A(:, :, j + 1)) / 2;
-    S(:, :, j) = S(:, :, j + 1) - s(:, :, j) - A(:, :, j) / 2;
-end
-% OFFSETS IS READ ONLY BY THE CHECK BELOW, and that is the point: the
-% recurrences step from one stencil slot to the next, and the slots are
-% contiguous by construction. Reading the node number in the recurrences
-% instead would let a non-contiguous stencil pass silently.
-assert(all(diff(offsets) == 1), ...
-    'gjToolbox:startup:size', 'the stencil is not contiguous');
-end
-
-% =========================================================================
-function out = iContractPages(A, row)
-%ICONTRACTPAGES sum_j row(j) * A(:,:,j), as one matrix-vector product.
-%   THE TRAJECTORY'S ROWS ARE CONTRACTED ON THEIR OWN when other columns ride
-%   with it, by the same n-row product a single-column run makes, so that
-%   the BLAS kernel chosen for n*m rows cannot round column 1 differently
-%   (decision D-326, as coreStep's iContractWindow). At m = 1 this is the
-%   one product it always was.
-[n, m, M] = size(A);
-Aw = reshape(A, n * m, M);
-out = Aw * row(:);
-if m > 1
-    out(1:n) = Aw(1:n, :) * row(:);
-end
-out = reshape(out, n, m);
-end
-
-% =========================================================================
 function [state, stencil] = iAssemble(A, R0, V0, C, offsets, n, m, h, ...
     grid, base, seed)
 %IASSEMBLE Pack the converged stencil into the kernel's working state.
@@ -521,13 +481,13 @@ function [state, stencil] = iAssemble(A, R0, V0, C, offsets, n, m, h, ...
 %   would start at t0 + 4h and eval() could not answer before it. They are
 %   the method's own output, not a guess. Decision D-56.
 %
-%   ONLY THE NODES AT OR AFTER t0 ARE RETURNED. iSums fills s and S from
+%   ONLY THE NODES AT OR AFTER t0 ARE RETURNED. stencilSums fills s and S from
 %   idx0 upwards, so the states below it are not available here - and they
 %   are outside the requested span anyway, where a centred startup's nodes
 %   at negative offsets are scaffolding, not answers.
 M = C.M;
 idx0 = find(offsets == 0, 1);
-[s, S] = iSums(A, R0, V0, C, offsets, idx0, h);
+[s, S] = gjToolbox.internal.stencilSums(A, R0, V0, C, offsets, idx0, h);
 
 top = M;
 aTop = A(:, :, top);
@@ -583,8 +543,8 @@ if resumed
     state.R = R0;
     state.V = V0;
 else
-    state.R = h ^ 2 * (STop + iContractPages(A, C.aSummed(top, :)));
-    state.V = h * (sTop + iContractPages(A, C.bSummed(top, :)));
+    state.R = h ^ 2 * (STop + gjToolbox.internal.stencilContract(A, C.aSummed(top, :)));
+    state.V = h * (sTop + gjToolbox.internal.stencilContract(A, C.bSummed(top, :)));
 end
 state.Epoch = grid.Epoch;
 % THE ORIGIN TRAVELS WITH THE STATE, as the epoch does, because the native
@@ -597,7 +557,9 @@ stencil = struct('Nodes', base + offsets(keep), ...
     'R', zeros(n, m, K), 'V', zeros(n, m, K), 'A', A(:, :, keep));
 for q = 1:K
     j = keep(q);
-    stencil.R(:, :, q) = h ^ 2 * (S(:, :, j) + iContractPages(A, C.aSummed(j, :)));
-    stencil.V(:, :, q) = h * (s(:, :, j) + iContractPages(A, C.bSummed(j, :)));
+    stencil.R(:, :, q) = h ^ 2 * (S(:, :, j) + ...
+        gjToolbox.internal.stencilContract(A, C.aSummed(j, :)));
+    stencil.V(:, :, q) = h * (s(:, :, j) + ...
+        gjToolbox.internal.stencilContract(A, C.bSummed(j, :)));
 end
 end

@@ -124,6 +124,12 @@ classdef EnckeSource < gjToolbox.DynamicsSource
 %                  double [3x3]; Gp double [3 x p].
 %     reference    The conic. INPUT t double [1 x K] offsets, s. OUTPUTS
 %                  rRef, vRef, aRef double [3 x K].
+%     declaresKinkChange  The inner source's answer. INPUTS none. OUTPUT tf
+%                  logical [1x1].
+%     kinkChange   The inner source's change of the force formula at a
+%                  "kink", at the total state (D-334). INPUTS t double
+%                  [1x1]; D, DV double [n x 1], deviations; tKink double
+%                  [1x1]. OUTPUTS the inner source's.
 %     toTotal      Add the conic back to column 1. INPUTS R, V, A double
 %                  [n x m x K], t double [1 x K]. OUTPUTS the same, total.
 %     toDeviation  Remove the conic from column 1. INPUTS R, V double
@@ -317,6 +323,19 @@ classdef EnckeSource < gjToolbox.DynamicsSource
             % formed exactly (decision D-308). See the class help.
             [Rh, Rl] = iTwoSum(D, rRef);
             A = aPert - iCentralDifference(Rh, Rl, rRef, obj.Mu);
+        end
+
+        function tf = declaresKinkChange(obj)
+            %DECLARESKINKCHANGE The inner source's answer.
+            tf = obj.Inner.Source.declaresKinkChange();
+        end
+
+        function varargout = kinkChange(obj, t, D, DV, tKink)
+            %KINKCHANGE The inner source's, at the total state (D-334).
+            %   The reference conic has no kink, so the change is the model's.
+            [rRef, vRef] = obj.reference(t);
+            [varargout{1:max(nargout, 1)}] = ...
+                obj.Inner.Source.kinkChange(t, D + rRef, DV + vRef, tKink);
         end
 
         function tf = hasGradient(obj)

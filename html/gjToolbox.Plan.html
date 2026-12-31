@@ -37,8 +37,9 @@
                                   (string: "segment" | "model" | "event" |
                                   "parameter"),
                                   ReseedMode (string: "carry" |
-                                  "interpolate" | "restart"). The ORIGIN
-                                  is kept so a diagnostic can attribute a
+                                  "interpolate" | "restart" | "kink"). The</pre>
+<h2>ORIGIN</h2>
+<pre>                                  is kept so a diagnostic can attribute a
                                   restart to whoever asked for it. It
                                   does NOT determine the mode: a
                                   "segment" boundary interpolates and a
@@ -49,7 +50,8 @@
                                   the acceleration is continuous. A
                                   "parameter" boundary is the edge of a
                                   carried sensitivity's window, and is
-                                  always a "restart" (decision D-187).
+                                  a "restart" (decision D-187) unless the
+                                  source declares a "kink" there (D-334).
     ColumnMap     struct [1 x 1]  What every column of the state is.
     ActivationSchedule table [Q x 4]  Variables Column, Parameter,
                                   ActiveFrom, ActiveTo. Empty when no
@@ -150,7 +152,7 @@
 
   See also GJTOOLBOX.PROPAGATE, GJTOOLBOX.SOLUTION,
   GJTOOLBOX.INTERNAL.COREPLAN.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.17.0 (2026-12-31)</p>
 </div>
 </body>
 </html>

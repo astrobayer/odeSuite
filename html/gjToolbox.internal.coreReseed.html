@@ -23,7 +23,7 @@
   so the reseed cost IS the reduced-dynamic overhead and it is budgeted
   explicitly rather than discovered.
 
-  THREE MODES, AND THE DRIVER CHOOSES - never this function.
+  FOUR MODES, AND THE DRIVER CHOOSES - never this function.
     "carry"        A segment label changed and nothing else did. No work
                    at all, and no evaluations.
     "interpolate"  The STEP SIZE changed and the force model is
@@ -52,6 +52,17 @@
                    the boundary state. This is the correct and only safe
                    handling; interpolating across a discontinuity loses
                    the order and does not say so.
+    "kink"         THE FORCE IS CONTINUOUS AND ITS SLOPE IS NOT, and the
+                   source can evaluate the new side's formula before the
+                   boundary (kinkChange). The table is carried and its past
+                   is corrected to what the new side's formula would have
+                   left there, so it is smooth on the new side. Where the
+                   formula does not change - an empirical acceleration of
+                   zero - nothing is corrected and the orbit is the one of
+                   a run without the boundary, to the bit. A restart there
+                   costs the truncation of a one-sided stencil every time:
+                   1.7e-7 m over 6 h with knots every 30 min, h = 5 s and a
+                   field to degree 120 (decision D-334).
 
   THE VARIATIONAL COLUMNS RESTART TOO, AND PHI DOES NOT RESET. Phi is
   CONTINUOUS across a force discontinuity - the trajectory's sensitivity
@@ -72,17 +83,20 @@
     grid   gjToolbox.Grid     [1 x 1]  The grid the state is currently on.
     state  struct [1 x 1]  The kernel state at the boundary.
     C      struct [1 x 1]  Coefficient tables.
-    mode   string [1 x 1]  "carry" | "interpolate" | "restart".
+    mode   string [1 x 1]  "carry" | "interpolate" | "restart" |
+                           "kink".
     Name-value options, all optional:
     NewGrid gjToolbox.Grid [1 x 1]  The grid to continue on. Required for
                            "interpolate", and its node 0 must be the
                            boundary on the same axis (same epoch, Origin
                            at the boundary time); defaults to GRID
                            otherwise.
-    MaxIter double [1 x 1]  Passed to the startup for "restart".
+    MaxIter double [1 x 1]  Passed to the startup for "restart", and
+                            the cap of the iteration of "kink".
                             Default 12.
     Floor   double [1 x 1]  Passed to the startup for "restart" as its
-                            convergence FLOOR. Default 0, which is what
+                            convergence FLOOR, and used so by "kink".
+                            Default 0, which is what
                             every formulation but Encke wants: a
                             right-hand side that is a DIFFERENCE cannot
                             resolve a residual below the roundoff of the
@@ -90,6 +104,8 @@
                             tolerance relative to the small result asks
                             for digits that were already spent. See
                             gjToolbox.EnckeSource.scaleFloor.
+    Tol     double [1 x 1]  Relative convergence tolerance of "kink", as
+                            coreStartup's. Default 8*eps.
 </pre>
 <h2>OUTPUTS</h2>
 <pre>    state   struct [1 x 1]  Reseeded, on the new grid.
@@ -103,11 +119,12 @@
                             converged nodes from the boundary on, as
                             gjToolbox.internal.coreStartup reports them
                             (.Nodes [1 x K], .R .V .A [n x m x K]), which
-                            the driver keeps (D-56); for the other two
-                            modes the same fields, empty.
+                            the driver keeps (D-56); for "kink" the
+                            boundary node alone; for the other two modes
+                            the same fields, empty.
 </pre>
 <h2>ERRORS</h2>
-<pre>    gjToolbox:reseed:modeRequired  MODE is not one of the three. The
+<pre>    gjToolbox:reseed:modeRequired  MODE is not one of the four. The
                                    driver picks it from the breakpoint's
                                    metadata; guessing here would mean
                                    guessing whether the force model is
@@ -117,6 +134,13 @@
                                    NewGrid, or with one whose epoch
                                    differs from GRID's or whose node 0 is
                                    not at the boundary time.
+    gjToolbox:reseed:kink          "kink" was asked for and the source's
+                                   kinkChange is not zero at the boundary:
+                                   the force jumps there, which needs
+                                   "restart".
+    gjToolbox:startup:noConvergence  The correction of "kink" did not
+                                   converge within MaxIter.
+    kinkChange's own pass through (gjToolbox:dynamics:noKinkChange).
 </pre>
 <h2>ALGORITHM</h2>
 <pre>    "interpolate" evaluates the current interpolant at the new stencil's
@@ -138,6 +162,17 @@
     implementation does not meet it with a one-sided startup and the
     number is reported rather than hidden. Reducing it means a cheaper
     starter, not a tolerance to loosen.
+
+    "kink" solves for the correction dA of the M-1 past nodes, zero at the
+    boundary, whose state stays:
+         dA = D + a(t, R + dR, V + dV) - a(t, R, V)
+    with D the source's kinkChange (the formula after the boundary minus the
+    one before it), R and V the states the table reconstructs, and dR, dV
+    what dA alone sums to. The second term is small, (h M omega)^2/6 of the
+    first, so few passes suffice: M-1 evaluations each and once more for
+    a(t, R, V). Sums are linear, so theirs are corrected by those of dA.
+    What D leaves out of the columns is the change of the GRADIENT's formula,
+    second order in an empirical acceleration.
 </pre>
 <h2>EXAMPLE</h2>
 <pre>    C = gjToolbox.coeffTables(8);
@@ -158,7 +193,7 @@
 
   See also GJTOOLBOX.INTERNAL.CORESTARTUP, GJTOOLBOX.INTERNAL.COREINTERPOLANT,
   GJTOOLBOX.INTERNAL.COREPLAN.</pre>
-<p class="footer">Gauss-Jackson Toolbox 0.13.0 (2026-12-04)</p>
+<p class="footer">Gauss-Jackson Toolbox 0.17.0 (2026-12-31)</p>
 </div>
 </body>
 </html>

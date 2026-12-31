@@ -182,7 +182,17 @@ classdef (Abstract) DynamicsSource
 %                                     set that agrees across the join)
 %                                     rebuilds the stencil from the
 %                                     integrator's own interpolant and
-%                                     costs nothing. EMPTY, the default,
+%                                     costs nothing. "kink" (the
+%                                     acceleration is continuous and its
+%                                     SLOPE is not, and neither jumps the
+%                                     forcing of any sensitivity: the knot
+%                                     of a piecewise-linear empirical
+%                                     acceleration) carries the table and
+%                                     corrects it with kinkChange, which the
+%                                     source must implement; it costs less
+%                                     than a restart and leaves no
+%                                     truncation behind (D-334). EMPTY, the
+%                                     default,
 %                                     means "restart" for every
 %                                     breakpoint - omission is
 %                                     distinguishable from choice, and the
@@ -283,6 +293,16 @@ classdef (Abstract) DynamicsSource
 %                   accel and gradient in turn.
 %     isFused       Whether evaluate() is cheaper than two calls. INPUTS
 %                   none. OUTPUT tf logical [1x1]. Default false.
+%     declaresKinkChange  Whether kinkChange is implemented. INPUTS none.
+%                   OUTPUT tf logical [1x1]. Default false.
+%     kinkChange    How the force formula changes at a "kink" (D-334): the
+%                   formula that holds after tKink minus the one before it,
+%                   both evaluated at t, which may lie on either side. INPUTS
+%                   t double [1x1], s; R, V double [n x 1]; tKink double
+%                   [1x1], s. OUTPUTS dA double [n x 1], zero at t = tKink;
+%                   dGp double [n x p], full width, the same difference of
+%                   the partials. The base class raises
+%                   gjToolbox:dynamics:noKinkChange.
 %     release       Teardown, called under onCleanup. INPUTS none. OUTPUT
 %                   obj. Default returns obj unchanged.
 %     emptySpec     (Static) The ParameterSpec of a model with no estimated
@@ -311,6 +331,8 @@ classdef (Abstract) DynamicsSource
 %                                     StateSize the run cannot use.
 %     gjToolbox:dynamics:nativeGradient  A NativeGradient is malformed, in
 %                                     the same ways (D-238).
+%     gjToolbox:dynamics:noKinkChange     kinkChange() was asked of a source
+%                                     that does not implement it.
 %     gjToolbox:dynamics:notPrepared      accel() was called on a source
 %                                         that prepare() has not seen.
 %     gjToolbox:dynamics:noGradient       gradient() was called on a source
@@ -468,6 +490,24 @@ classdef (Abstract) DynamicsSource
             %   is refused before anything is spent when the source will
             %   not publish one. The base class answers false.
             tf = false;
+        end
+
+        function tf = declaresKinkChange(~)
+            %DECLARESKINKCHANGE Whether kinkChange() is implemented.
+            %   Asked by the planner before the run when a breakpoint is
+            %   declared "kink" (D-334). The base class answers false.
+            tf = false;
+        end
+
+        function [dA, dGp] = kinkChange(obj, t, R, V, tKink) %#ok<INUSD,STOUT>
+            %KINKCHANGE How the force formula changes at a "kink". REFUSES here.
+            %   The formula that holds after TKINK minus the one before it,
+            %   both evaluated at t - before or after TKINK - and the state
+            %   given: zero at TKINK, where the force is continuous. dGp is
+            %   the same difference of the partials, full width.
+            error('gjToolbox:dynamics:noKinkChange', ...
+                '%s declares a "kink" breakpoint and supplies no kinkChange().', ...
+                class(obj));
         end
 
         function obj = release(obj)

@@ -8,6 +8,24 @@ This file is the *only* narrative record of version history; the version
 number itself lives exclusively in `+gjToolbox/versionInfo.m` (design decision
 D-10), and `buildtool check` fails if any source file hard-codes one.
 
+## [0.17.0] - 2026-12-31
+
+A knot of a piecewise-linear acceleration no longer costs the truncation of a restart (the owner,
+2026-12-31: "fix the integrator restarts in odeSuite too"). Existing sources run as before, to the
+bit: the new behaviour is a source's to declare.
+
+### Added
+- The breakpoint kind `"kink"`: the force is continuous and its slope is not. The difference table is
+  carried and its past corrected for the change of the force's formula, instead of being rebuilt from
+  a one-sided stencil. With nothing to change the orbit is that of a run without the knot, to the
+  bit; a restart left 1.7e-7 m over 6 h (knots every 30 min, h = 5 s, field to degree 120).
+- `DynamicsSource.kinkChange` and `declaresKinkChange`, which such a source implements; the
+  variational and the Encke source pass them on.
+- `tests/tKink.m` and its fixture `tests/hatDynamicsSource.m`.
+
+### Changed
+- `coreStartup`'s two sums are functions of their own, `+internal/stencilSums` and `stencilContract`.
+
 ## [0.16.1] - 2026-12-29
 
 Speed (the owner, 2026-12-28: "Fix the issue in other toolboxes as well ... Ensure no loss of

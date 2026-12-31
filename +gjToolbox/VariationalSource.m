@@ -76,6 +76,12 @@ classdef VariationalSource < gjToolbox.DynamicsSource
 %     withInner     A copy wrapping a replacement inner dynamics, for a
 %                   wrapper below that changes during a run. INPUT dyn
 %                   gjToolbox.Dynamics [1x1]. OUTPUT src.
+%     declaresKinkChange  The inner source's answer. INPUTS none. OUTPUT tf
+%                   logical [1x1].
+%     kinkChange    The inner source's change of the force formula at a
+%                   "kink", for every carried column (D-334). INPUTS t
+%                   double [1x1]; R, V double [n x m]; tKink double [1x1].
+%                   OUTPUT dA double [n x m].
 %     withActive    A copy whose carried columns serve the given parameters
 %                   for the next segment. INPUT active double [1 x q],
 %                   declared parameter indices, 0 for an unforced column.
@@ -257,6 +263,26 @@ classdef VariationalSource < gjToolbox.DynamicsSource
         function tf = hasGradient(~)
             %HASGRADIENT The extended system supplies no second derivative.
             tf = false;
+        end
+
+        function tf = declaresKinkChange(obj)
+            %DECLARESKINKCHANGE The inner source's answer.
+            tf = obj.Inner.Source.declaresKinkChange();
+        end
+
+        function dA = kinkChange(obj, t, R, V, tKink)
+            %KINKCHANGE The inner source's, for every carried column (D-334).
+            %   The state transition columns are forced by nothing, and the
+            %   change of the gradient's formula is left out (coreReseed).
+            [a1, dGp] = obj.Inner.Source.kinkChange(t, R(:, 1), V(:, 1), tKink);
+            dA = zeros(size(R));
+            dA(:, 1) = a1;
+            active = obj.Active;
+            if isempty(active)
+                active = obj.ColumnMap.ParameterId;
+            end
+            on = active > 0;
+            dA(:, obj.ColumnMap.Parameter(on)) = dGp(:, active(on));
         end
 
         function obj = withInner(obj, dyn)

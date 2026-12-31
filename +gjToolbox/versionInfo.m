@@ -119,8 +119,8 @@ function v = iBuildMetadata()
 
 v = struct();
 v.Name        = "Gauss-Jackson Toolbox";
-v.Version     = "0.16.1";              % THE version literal. Nowhere else.
-v.ReleaseDate = datetime(2026, 12, 19, "TimeZone", "UTC");
+v.Version     = "0.17.0";              % THE version literal. Nowhere else.
+v.ReleaseDate = datetime(2026, 12, 31, "TimeZone", "UTC");
 v.BuildDate   = iReadBuildStamp();
 v.GeneratedBy = "Claude Opus 5 (Anthropic), 2026-07-31";
 v.MatlabMin   = "R2024b";             % arguments blocks, string, allfinite

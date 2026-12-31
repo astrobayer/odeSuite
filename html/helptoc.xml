@@ -40,6 +40,8 @@
         <tocitem target="gjToolbox.internal.coreStep.html">gjToolbox.internal.coreStep - The summed Gauss-Jackson stepping loop. THE HOT PATH.</tocitem>
         <tocitem target="gjToolbox.internal.coreStepNative.html">gjToolbox.internal.coreStepNative - The summed Gauss-Jackson stepping loop, taken in C.</tocitem>
         <tocitem target="gjToolbox.internal.earthConstants.html">gjToolbox.internal.earthConstants - Earth's gravity constants, the one copy every default reads.</tocitem>
+        <tocitem target="gjToolbox.internal.stencilContract.html">gjToolbox.internal.stencilContract - sum_j row(j) * A(:,:,j), as one matrix-vector product.</tocitem>
+        <tocitem target="gjToolbox.internal.stencilSums.html">gjToolbox.internal.stencilSums - The two running sums at every stencil node.</tocitem>
         <tocitem target="gjToolbox.internal.stepLastNode.html">gjToolbox.internal.stepLastNode - Resolve and check the node a stepper call stops at.</tocitem>
         <tocitem target="gjToolbox.internal.stepReport.html">gjToolbox.internal.stepReport - Assemble a stepper call's output struct and warn on weak contraction.</tocitem>
         <tocitem target="gjToolbox.internal.ternary.html">gjToolbox.internal.ternary - Choose between two values by a logical scalar, for message text.</tocitem>

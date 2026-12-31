@@ -26,7 +26,8 @@ classdef Plan
 %                                   (string: "segment" | "model" | "event" |
 %                                   "parameter"),
 %                                   ReseedMode (string: "carry" |
-%                                   "interpolate" | "restart"). The ORIGIN
+%                                   "interpolate" | "restart" | "kink"). The
+%                                   ORIGIN
 %                                   is kept so a diagnostic can attribute a
 %                                   restart to whoever asked for it. It
 %                                   does NOT determine the mode: a
@@ -38,7 +39,8 @@ classdef Plan
 %                                   the acceleration is continuous. A
 %                                   "parameter" boundary is the edge of a
 %                                   carried sensitivity's window, and is
-%                                   always a "restart" (decision D-187).
+%                                   a "restart" (decision D-187) unless the
+%                                   source declares a "kink" there (D-334).
 %     ColumnMap     struct [1 x 1]  What every column of the state is.
 %     ActivationSchedule table [Q x 4]  Variables Column, Parameter,
 %                                   ActiveFrom, ActiveTo. Empty when no

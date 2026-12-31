@@ -32,6 +32,8 @@
 %   earthConstants   Earth's gravity constants, the one copy every default reads.
 %   logbook          Show a message on screen and write it to a file: the one way a
 %   optionsEntry     The one entry line of every function that takes options.
+%   stencilContract  sum_j row(j) * A(:,:,j), as one matrix-vector product.
+%   stencilSums      The two running sums at every stencil node.
 %   stepLastNode     Resolve and check the node a stepper call stops at.
 %   stepReport       Assemble a stepper call's output struct and warn on weak
 %   ternary          Choose between two values by a logical scalar, for message text.

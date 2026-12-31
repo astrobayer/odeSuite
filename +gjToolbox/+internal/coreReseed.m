@@ -12,7 +12,7 @@ function [state, report] = coreReseed(dyn, grid, state, C, mode, opt)
 %   so the reseed cost IS the reduced-dynamic overhead and it is budgeted
 %   explicitly rather than discovered.
 %
-%   THREE MODES, AND THE DRIVER CHOOSES - never this function.
+%   FOUR MODES, AND THE DRIVER CHOOSES - never this function.
 %     "carry"        A segment label changed and nothing else did. No work
 %                    at all, and no evaluations.
 %     "interpolate"  The STEP SIZE changed and the force model is
@@ -41,6 +41,17 @@ function [state, report] = coreReseed(dyn, grid, state, C, mode, opt)
 %                    the boundary state. This is the correct and only safe
 %                    handling; interpolating across a discontinuity loses
 %                    the order and does not say so.
+%     "kink"         THE FORCE IS CONTINUOUS AND ITS SLOPE IS NOT, and the
+%                    source can evaluate the new side's formula before the
+%                    boundary (kinkChange). The table is carried and its past
+%                    is corrected to what the new side's formula would have
+%                    left there, so it is smooth on the new side. Where the
+%                    formula does not change - an empirical acceleration of
+%                    zero - nothing is corrected and the orbit is the one of
+%                    a run without the boundary, to the bit. A restart there
+%                    costs the truncation of a one-sided stencil every time:
+%                    1.7e-7 m over 6 h with knots every 30 min, h = 5 s and a
+%                    field to degree 120 (decision D-334).
 %
 %   THE VARIATIONAL COLUMNS RESTART TOO, AND PHI DOES NOT RESET. Phi is
 %   CONTINUOUS across a force discontinuity - the trajectory's sensitivity
@@ -61,17 +72,20 @@ function [state, report] = coreReseed(dyn, grid, state, C, mode, opt)
 %     grid   gjToolbox.Grid     [1 x 1]  The grid the state is currently on.
 %     state  struct [1 x 1]  The kernel state at the boundary.
 %     C      struct [1 x 1]  Coefficient tables.
-%     mode   string [1 x 1]  "carry" | "interpolate" | "restart".
+%     mode   string [1 x 1]  "carry" | "interpolate" | "restart" |
+%                            "kink".
 %     Name-value options, all optional:
 %     NewGrid gjToolbox.Grid [1 x 1]  The grid to continue on. Required for
 %                            "interpolate", and its node 0 must be the
 %                            boundary on the same axis (same epoch, Origin
 %                            at the boundary time); defaults to GRID
 %                            otherwise.
-%     MaxIter double [1 x 1]  Passed to the startup for "restart".
+%     MaxIter double [1 x 1]  Passed to the startup for "restart", and
+%                             the cap of the iteration of "kink".
 %                             Default 12.
 %     Floor   double [1 x 1]  Passed to the startup for "restart" as its
-%                             convergence FLOOR. Default 0, which is what
+%                             convergence FLOOR, and used so by "kink".
+%                             Default 0, which is what
 %                             every formulation but Encke wants: a
 %                             right-hand side that is a DIFFERENCE cannot
 %                             resolve a residual below the roundoff of the
@@ -79,6 +93,8 @@ function [state, report] = coreReseed(dyn, grid, state, C, mode, opt)
 %                             tolerance relative to the small result asks
 %                             for digits that were already spent. See
 %                             gjToolbox.EnckeSource.scaleFloor.
+%     Tol     double [1 x 1]  Relative convergence tolerance of "kink", as
+%                             coreStartup's. Default 8*eps.
 %
 %   OUTPUTS
 %     state   struct [1 x 1]  Reseeded, on the new grid.
@@ -92,11 +108,12 @@ function [state, report] = coreReseed(dyn, grid, state, C, mode, opt)
 %                             converged nodes from the boundary on, as
 %                             gjToolbox.internal.coreStartup reports them
 %                             (.Nodes [1 x K], .R .V .A [n x m x K]), which
-%                             the driver keeps (D-56); for the other two
-%                             modes the same fields, empty.
+%                             the driver keeps (D-56); for "kink" the
+%                             boundary node alone; for the other two modes
+%                             the same fields, empty.
 %
 %   ERRORS
-%     gjToolbox:reseed:modeRequired  MODE is not one of the three. The
+%     gjToolbox:reseed:modeRequired  MODE is not one of the four. The
 %                                    driver picks it from the breakpoint's
 %                                    metadata; guessing here would mean
 %                                    guessing whether the force model is
@@ -106,6 +123,13 @@ function [state, report] = coreReseed(dyn, grid, state, C, mode, opt)
 %                                    NewGrid, or with one whose epoch
 %                                    differs from GRID's or whose node 0 is
 %                                    not at the boundary time.
+%     gjToolbox:reseed:kink          "kink" was asked for and the source's
+%                                    kinkChange is not zero at the boundary:
+%                                    the force jumps there, which needs
+%                                    "restart".
+%     gjToolbox:startup:noConvergence  The correction of "kink" did not
+%                                    converge within MaxIter.
+%     kinkChange's own pass through (gjToolbox:dynamics:noKinkChange).
 %
 %   ALGORITHM
 %     "interpolate" evaluates the current interpolant at the new stencil's
@@ -127,6 +151,17 @@ function [state, report] = coreReseed(dyn, grid, state, C, mode, opt)
 %     implementation does not meet it with a one-sided startup and the
 %     number is reported rather than hidden. Reducing it means a cheaper
 %     starter, not a tolerance to loosen.
+%
+%     "kink" solves for the correction dA of the M-1 past nodes, zero at the
+%     boundary, whose state stays:
+%          dA = D + a(t, R + dR, V + dV) - a(t, R, V)
+%     with D the source's kinkChange (the formula after the boundary minus the
+%     one before it), R and V the states the table reconstructs, and dR, dV
+%     what dA alone sums to. The second term is small, (h M omega)^2/6 of the
+%     first, so few passes suffice: M-1 evaluations each and once more for
+%     a(t, R, V). Sums are linear, so theirs are corrected by those of dA.
+%     What D leaves out of the columns is the change of the GRADIENT's formula,
+%     second order in an empirical acceleration.
 %
 %   EXAMPLE
 %     C = gjToolbox.coeffTables(8);
@@ -161,9 +196,10 @@ arguments
     opt.NewGrid = []
     opt.MaxIter (1, 1) double {mustBePositive} = 12
     opt.Floor (1, 1) double {mustBeNonnegative} = 0
+    opt.Tol (1, 1) double {mustBePositive} = 8 * eps
 end
 
-valid = ["carry", "interpolate", "restart"];
+valid = ["carry", "interpolate", "restart", "kink"];
 if ~ismember(mode, valid)
     error('gjToolbox:reseed:modeRequired', ...
         ['The reseed mode must be one of %s; got "%s". The DRIVER picks ' ...
@@ -211,6 +247,15 @@ switch mode
             'ForceEvals', dyn.Budget.total - startEvals, ...
             'Iterations', 0, 'SumsPreserved', false, ...
             'Stencil', iNoStencil());
+
+    case "kink"
+        [state, iterations] = iKinkReseed(dyn, grid, state, C, opt);
+        here = struct('Nodes', state.Node, 'R', state.R, 'V', state.V, ...
+            'A', reshape(state.Aw(:, state.Slot), state.n, state.m));
+        report = struct('Mode', mode, ...
+            'ForceEvals', dyn.Budget.total - startEvals, ...
+            'Iterations', iterations, 'SumsPreserved', iterations == 0, ...
+            'Stencil', here);
 
     otherwise
         newGrid = opt.NewGrid;
@@ -288,6 +333,94 @@ state.h = hNew;
 state.sHalf = gjToolbox.compensated.init(sTop - A(:, :, end) / 2);
 state.S = gjToolbox.compensated.init(STop);
 state.Node = 0;
+end
+
+% =========================================================================
+function [state, iterations] = iKinkReseed(dyn, grid, state, C, opt)
+%IKINKRESEED Correct the table's past for a change of the force's formula.
+%   Everything is a DIFFERENCE added to what the table holds, never a value
+%   put in its place: re-evaluating the past reproduces the stored numbers to
+%   1e-8 m and not to the bit (D-163), and where nothing changes nothing may
+%   move.
+M = C.M;
+n = state.n;
+m = state.m;
+h = grid.Step;
+offsets = -(M - 1):0;
+tk = grid.offset(state.Node);
+t = arrayfun(@(k) grid.offset(state.Node + k), offsets);
+[R, V] = gjToolbox.internal.coreInterpolant(state, C, offsets);
+
+% kinkChange is the later formula minus the earlier one; the table goes along
+% the step, which a backward arc takes against time (D-261).
+D = zeros(n, m, M);
+for j = 1:M
+    D(:, :, j) = sign(h) * ...
+        dyn.Source.kinkChange(t(j), R(:, :, j), V(:, :, j), tk);
+end
+atKink = max(abs(D(:, :, M)), [], 'all');
+if atKink > 1e-6 * max(abs(D), [], 'all')
+    error('gjToolbox:reseed:kink', ...
+        ['%s declares a "kink" at %.17g s and its force changes there by up ' ...
+         'to %.3g, so it jumps. Declare the breakpoint "restart".'], ...
+        class(dyn.Source), tk, atKink);
+end
+D(:, :, M) = 0;
+iterations = 0;
+if ~any(D, 'all')
+    return
+end
+
+startupDyn = dyn.withPhase(gjToolbox.Phase.Startup);
+readOrder = mod(state.Slot + (0:M - 1), M) + 1;            % oldest first
+A = reshape(state.Aw(:, readOrder), n, m, M);
+before = zeros(n, m, M);
+for j = 1:M - 1
+    before(:, :, j) = startupDyn.accel(t(j), R(:, :, j), V(:, :, j));
+end
+
+dA = D;
+trajectoryDone = false;                                    % as coreStartup, D-326
+for iterations = 1:opt.MaxIter
+    [ds, dS] = gjToolbox.internal.stencilSums(dA, zeros(n, m), zeros(n, m), ...
+        C, offsets, M, h);
+    new = zeros(n, m, M);
+    for j = 1:M - 1
+        dr = h ^ 2 * (dS(:, :, j) + ...
+            gjToolbox.internal.stencilContract(dA, C.aSummed(j, :)));
+        dv = h * (ds(:, :, j) + ...
+            gjToolbox.internal.stencilContract(dA, C.bSummed(j, :)));
+        new(:, :, j) = D(:, :, j) + (startupDyn.accel(t(j), ...
+            R(:, :, j) + dr, V(:, :, j) + dv) - before(:, :, j));
+    end
+    if trajectoryDone
+        new(:, 1, :) = dA(:, 1, :);
+    end
+    change = abs(new - dA);
+    size1 = max(abs(A(:, 1, :) + new(:, 1, :)), [], 'all');
+    trajectoryDone = trajectoryDone || ...
+        max(change(:, 1, :), [], 'all') <= opt.Tol * max(size1, opt.Floor);
+    residual = max(change, [], 'all');
+    scale = max(max(abs(A + new), [], 'all'), opt.Floor);
+    dA = new;
+    if residual <= opt.Tol * scale
+        break
+    end
+end
+if residual > opt.Tol * scale
+    error('gjToolbox:startup:noConvergence', ...
+        ['The correction of the table at the kink at %.17g s did not converge: ' ...
+         'residual %.3g against a tolerance of %.3g after %d iterations. The ' ...
+         'step is too large for order %d; halve it, or lower the order.'], ...
+        tk, residual, opt.Tol * scale, opt.MaxIter, C.order);
+end
+
+[ds, dS] = gjToolbox.internal.stencilSums(dA, zeros(n, m), zeros(n, m), ...
+    C, offsets, M, h);
+% dA is 0 at the knot, so sHalf, the first sum less a/2 there, takes ds alone.
+state.Aw(:, readOrder) = reshape(A + dA, n * m, M);
+state.sHalf = gjToolbox.compensated.add(state.sHalf, ds(:, :, M));
+state.S = gjToolbox.compensated.add(state.S, dS(:, :, M));
 end
 
 % =========================================================================

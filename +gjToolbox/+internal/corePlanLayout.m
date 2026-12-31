@@ -51,8 +51,9 @@ function plan = corePlanLayout(dyn, grid, opts)
 %     gjToolbox:plan:breakpointKind     A prepared source's
 %                                       BreakpointKinds do not describe
 %                                       its Breakpoints: wrong length, or
-%                                       a kind that is neither "restart"
-%                                       nor "interpolate".
+%                                       a kind that is none of "restart",
+%                                       "interpolate" and "kink", or "kink"
+%                                       without a kinkChange().
 %     gjToolbox:plan:native             DYN is bound natively and the run
 %                                       asks for something the C arc cannot
 %                                       honour: Variational other than
@@ -91,7 +92,9 @@ function plan = corePlanLayout(dyn, grid, opts)
 %     switches there, and a reused column changes parameter there, and a
 %     table carried across either is a polynomial fitted through a step. A
 %     model breakpoint at the same node keeps its origin and becomes a
-%     restart (decision D-187).
+%     restart (decision D-187), except a "kink": its source declares that no
+%     forcing jumps there, and kinkChange answers for every parameter (D-334).
+%     A kink obeys the placement rules of a restart.
 %
 %     A SOURCE'S BREAKPOINTS OUTSIDE THE ARC ARE DROPPED, before and after
 %     it alike; those at nodes 0..N are kept, the ends included, because the
@@ -329,7 +332,9 @@ mode = mode(keep);
 if ~isempty(edges)
     nodes = round(grid.indexOf(time));
     shared = ismember(nodes, edgeNodes);
-    mode(shared) = "restart";
+    % A "kink" STAYS ONE AT AN EDGE: its source declared that no sensitivity's
+    % forcing jumps there, and kinkChange answers for every parameter (D-334).
+    mode(shared & mode ~= "kink") = "restart";
     fresh = ~ismember(edgeNodes, nodes);
     time = [time, edges(fresh)];
     origin = [origin, repmat("parameter", 1, nnz(fresh))];
@@ -455,7 +460,8 @@ function iCheckRestarts(breakNodes, modes, grid, opts)
 %   and the side binding reads it (decisions D-261, D-279, D-299).
 C = gjToolbox.coeffTables(opts.Order);
 reached = iStartupReach(C, opts);
-inside = breakNodes(modes == "restart" & breakNodes > 0 & breakNodes <= reached);
+rebuilt = ismember(modes, ["restart", "kink"]);        % a kink obeys the same rules
+inside = breakNodes(rebuilt & breakNodes > 0 & breakNodes <= reached);
 if ~isempty(inside)
     b = min(inside);
     error('gjToolbox:plan:restartInStartup', ...
@@ -467,7 +473,7 @@ if ~isempty(inside)
         b, grid.offset(b), opts.Startup, reached, reached);
 end
 nodes = reshape(unique(breakNodes), 1, []);
-live = unique(breakNodes(modes == "restart" & breakNodes > reached & ...
+live = unique(breakNodes(rebuilt & breakNodes > reached & ...
     breakNodes < grid.N));
 for b = reshape(live, 1, [])
     after = [nodes(nodes > b), grid.N];
@@ -501,12 +507,12 @@ if isempty(kinds)
     kinds = repmat("restart", 1, numel(breaks));
     return
 end
-allowed = ["restart", "interpolate"];
+allowed = ["restart", "interpolate", "kink"];
 bad = ~ismember(kinds, allowed);
 if numel(kinds) ~= numel(breaks) || any(bad)
     if any(bad)
-        detail = sprintf('kind "%s" is neither "%s" nor "%s"', ...
-            kinds(find(bad, 1)), allowed(1), allowed(2));
+        detail = sprintf('kind "%s" is none of "%s", "%s" and "%s"', ...
+            kinds(find(bad, 1)), allowed);
     else
         detail = sprintf( ...
             '%d kind(s) against %d breakpoint(s)', ...
@@ -519,6 +525,13 @@ if numel(kinds) ~= numel(breaks) || any(bad)
          'reseed the wrong boundary the cheap way - which produces a ' ...
          'trajectory, not an error. Leave the property empty to get ' ...
          '"restart" everywhere.'], class(src), detail);
+end
+if any(kinds == "kink") && ~src.declaresKinkChange()
+    error('gjToolbox:plan:breakpointKind', ...
+        ['%s declares a "kink" and no kinkChange(): the integrator corrects ' ...
+         'its table with the change of the force formula, which only the ' ...
+         'source knows. Implement kinkChange() and declaresKinkChange(), or ' ...
+         'declare "restart".'], class(src));
 end
 end
 
@@ -664,7 +677,11 @@ corrector = steps * iters;
 % interpolant through the stored nodes is the stored window. Pricing it at
 % M would charge for a reseed that is never run (decision D-163).
 restarts = sum(breaks.ReseedMode == "restart");
-restartCost = restarts * startup;
+% A "kink" COSTS M-1 PER PASS AND M-1 BEFORE THEM, and nothing where the source
+% changes nothing: a run without sensitivities is priced as if it did (D-334).
+kinks = sum(breaks.ReseedMode == "kink");
+typicalPasses = 4;
+restartCost = restarts * startup + kinks * (M - 1) * (1 + typicalPasses);
 
 budget = struct( ...
     'Startup', startup, ...

@@ -52,8 +52,8 @@ classdef FunctionHandleSource < gjToolbox.DynamicsSource
 %                   ("auto" | "on" | "off", default "auto"); Breakpoints
 %                   double [1xB] offsets in s (optional); BreakpointKinds
 %                   string [1xB], "restart" or "interpolate" per
-%                   breakpoint (optional; empty reads as "restart"
-%                   throughout). OUTPUT src.
+%                   breakpoint, not "kink", which needs a kinkChange()
+%                   (optional; empty reads as "restart" throughout). OUTPUT src.
 %     prepare       Bind to one run. INPUT context struct [1x1]. OUTPUT src.
 %     accel         Acceleration. INPUTS t double [1x1], R double [n x m],
 %                   V double [n x m]. OUTPUT A double [n x m].
